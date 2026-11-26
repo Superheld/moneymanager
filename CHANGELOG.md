@@ -3,6 +3,19 @@
 Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.0.0/); Versionierung [SemVer](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+**Geändert:** Der Bereich Rücklagen steht in Reitern. Im ersten stehen die Rücklagen
+selbst, in zwei Gruppen nebeneinander und je in einer kurzen Zeile: **Wertverluste** (mit
+Kaufpreis und Nutzungsdauer; ein Balken gegen den Kaufpreis mit einem Strich für den
+Wertverlust bis heute) und **Sparraten** (alle anderen; der Stand der letzten zwölf Monate
+als Linie). „Wartet auf Zuordnung", „Geld und Konten" (Diesen Monat, Wo das Geld liegt,
+Faustformel), „Schon abgeschlossen" und die Vorschläge haben je einen eigenen Reiter. Die
+Kennzahl „Ziele gesamt" ist weggefallen, der Erklärtext steht hinter seiner Frage.
+
+**Neu:** Bei einem Wertverlust steht, was ein Verkauf der Sache bringen müsste, damit er
+zusammen mit dem Zurückgelegten wieder den Kaufpreis ergibt.
+
 ## [0.31.0-pre.4] — 2026-11-26
 
 Umbuchungsverträge erkennen ihre Umbuchungen genauer, und der Bereich Rücklagen zeigt,

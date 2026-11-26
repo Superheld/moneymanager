@@ -54,8 +54,17 @@ describe("wertverlustVerlauf", () => {
 
 describe("wertverlustNeben", () => {
   it("sagt, wie viel der Stand nicht deckt — und null, wenn er reicht", () => {
-    expect(wertverlustNeben(kauf, 30000, "2026-03-15")).toEqual({ bisHeute: 48000, fehlt: 18000 });
-    expect(wertverlustNeben(kauf, 50000, "2026-03-15")).toEqual({ bisHeute: 48000, fehlt: 0 });
-    expect(wertverlustNeben(kauf, -5000, "2026-03-15")).toEqual({ bisHeute: 48000, fehlt: 53000 });
+    expect(wertverlustNeben(kauf, 30000, "2026-03-15")).toMatchObject({ bisHeute: 48000, fehlt: 18000 });
+    expect(wertverlustNeben(kauf, 50000, "2026-03-15")).toMatchObject({ bisHeute: 48000, fehlt: 0 });
+    expect(wertverlustNeben(kauf, -5000, "2026-03-15")).toMatchObject({ bisHeute: 48000, fehlt: 53000 });
+  });
+
+  it("nennt, was ein Verkauf bringen müsste: Kaufpreis minus Zurückgelegtes, nie unter null", () => {
+    // Erlös und Stand ergeben zusammen wieder den Kaufpreis.
+    expect(wertverlustNeben(kauf, 30000, "2026-03-15")).toMatchObject({ kaufpreis: kauf.preis, verkaufNoetig: kauf.preis - 30000 });
+    // Mehr zurückgelegt als der Kaufpreis: nichts mehr nötig.
+    expect(wertverlustNeben(kauf, kauf.preis + 1, "2026-03-15").verkaufNoetig).toBe(0);
+    // Ein Stand im Minus zählt als null — der Verkauf müsste den ganzen Kaufpreis bringen.
+    expect(wertverlustNeben(kauf, -5000, "2026-03-15").verkaufNoetig).toBe(kauf.preis);
   });
 });

@@ -83,10 +83,24 @@ export interface Wertverlust {
   readonly bisHeute: Cent;
   /** Um wie viel der Stand darunter liegt; 0, wenn er reicht. */
   readonly fehlt: Cent;
+  /** Der Kaufpreis — die ganze Länge des Balkens, an dem Stand und Wertverlust stehen. */
+  readonly kaufpreis: Cent;
+  /**
+   * Was ein Verkauf der Sache bringen müsste, damit er zusammen mit dem Zurückgelegten den
+   * Kaufpreis wieder ergibt: Kaufpreis − Stand, nie unter null. Ein Stand im Minus zählt
+   * als null — er ist nichts, was beim Ersetzen zur Verfügung stünde, und sein Minus hat
+   * seinen Monat schon gekostet.
+   */
+  readonly verkaufNoetig: Cent;
 }
 
-/** Wertverlust bis `am` und was der Stand davon nicht deckt. */
+/** Wertverlust bis `am`, was der Stand davon nicht deckt, und was ein Verkauf bringen müsste. */
 export function wertverlustNeben(kauf: Kaufangabe, stand: Cent, am: string): Wertverlust {
   const bisHeute = wertverlustAm(kauf, am);
-  return { bisHeute, fehlt: Math.max(0, bisHeute - stand) };
+  return {
+    bisHeute,
+    fehlt: Math.max(0, bisHeute - stand),
+    kaufpreis: kauf.preis,
+    verkaufNoetig: Math.max(0, kauf.preis - Math.max(0, stand)),
+  };
 }

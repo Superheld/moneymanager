@@ -50,12 +50,36 @@ describe("Wertverlust neben einer Rücklage", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain(`${vor("ruecklagen.wertverlust.bisHeute")}1.200,00`);
     expect(text).toContain(vor("ruecklagen.wertverlust.fehlt"));
-    expect(text).toContain(i18n.t("ruecklagen.standHeute"));
+    expect(screen.getByTitle(i18n.t("ruecklagen.standHeute"))).toBeInTheDocument();
   });
 
   it("steht ohne Kauf und Nutzungsdauer nicht da", async () => {
     await mitRuecklage();
     expect(document.body.textContent).not.toContain(vor("ruecklagen.wertverlust.bisHeute"));
+  });
+
+  /** Die Karte einer Gruppe — der Titel sitzt drei Ebenen unter ihrer Fläche. */
+  const gruppe = (g: string) => screen.getByText(i18n.t(`ruecklagen.gruppe.${g}.titel`)).parentElement!.parentElement!.parentElement as HTMLElement;
+
+  it("steht mit Kaufangaben unter den Wertverlusten, mit dem Balken gegen den Kaufpreis und dem, was ein Verkauf bringen müsste", async () => {
+    await mitRuecklage({ datum: "2015-01-10", preis: 120000, nutzungsdauerMonate: 60 });
+    const karte = gruppe("wertverlust");
+    expect(karte.textContent).toContain("Ostmann");
+    expect(gruppe("sparrate").textContent).not.toContain("Ostmann");
+    // Der Balken misst am Kaufpreis, nicht am Ziel der Rücklage.
+    expect(within(karte).getByRole("meter", { name: i18n.t("ruecklagen.wertverlust.balken") })).toBeInTheDocument();
+    expect(karte.textContent).toContain(i18n.t("ruecklagen.wertverlust.vonKaufpreis", { betrag: "1.200,00\u00a0€" }));
+    expect(karte.textContent).toContain(vor("ruecklagen.wertverlust.verkaufNoetig"));
+    // Die Sorte sagt hier nichts — ein Wertverlust wird immer abgeschlossen.
+    expect(within(karte).queryByText(i18n.t("ruecklagen.sorte.abschliessend"))).toBeNull();
+  });
+
+  it("steht ohne Kaufangaben unter den Sparraten, mit dem Stand der letzten Monate als Linie", async () => {
+    await mitRuecklage();
+    const karte = gruppe("sparrate");
+    expect(karte.textContent).toContain("Ostmann");
+    expect(within(karte).getByRole("img", { name: /\d+/ })).toBeInTheDocument();
+    expect(gruppe("wertverlust").textContent).toContain(i18n.t("ruecklagen.gruppe.wertverlust.leer"));
   });
 
   it("zeichnet im Verlauf eine zweite Linie mit eigenem Namen in der Legende", async () => {

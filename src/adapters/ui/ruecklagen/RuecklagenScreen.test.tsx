@@ -188,6 +188,7 @@ describe("Rücklagen — abschliessen", () => {
     expect(a).toMatchObject({ ruecklageId: "rue-drav", betrag: 0 });
     expect(a.istbuchungId).toBeUndefined();
 
+    await nutzer.click(await screen.findByRole("tab", { name: i18n.t("ruecklagen.register.abgeschlossen") }));
     const pille = await screen.findByText(i18n.t("ruecklagen.pillBeendet"));
     const zeile = pille.closest("tr") as HTMLElement;
     expect(zeile.textContent).toContain("Quenvala");
@@ -284,6 +285,7 @@ describe("Rücklagen — diesen Monat und die Faustformel", () => {
 
     await mitRuecklage("Waschmaschine", 60000, 12);
 
+    await userEvent.click(await screen.findByRole("tab", { name: (await import("../../../i18n/i18n")).default.t("ruecklagen.register.geld") }));
     // 200,00 Umbuchung + 3,12 Zinsen — das Paar zählt einmal, die Zinsen zählen mit.
     await waitFor(() => expect(document.body.textContent).toMatch(/203,12/));
     expect(document.body.textContent).toMatch(/eingegangen/);
@@ -308,6 +310,7 @@ describe("Rücklagen — diesen Monat und die Faustformel", () => {
     });
     await sqliteRuecklagenRepository.speichern({ id: "rk", bezeichnung: "Puffer", rate: 5000, beginn: "2026-01-01", kontoId: "spar" });
     rendere(<RuecklagenScreen />);
+    await userEvent.click(await screen.findByRole("tab", { name: (await import("../../../i18n/i18n")).default.t("ruecklagen.register.geld") }));
     // 1.500,00 gegen 3.000,00 → 50 %.
     await waitFor(() => expect(document.body.textContent).toMatch(/50 %/));
     expect(document.body.textContent).toMatch(/1\.500,00/);
@@ -319,6 +322,7 @@ describe("Rücklagen — diesen Monat und die Faustformel", () => {
     const { sqliteZahlungskontoRepository } = await import("../../persistence/sqliteStammdatenRepositories");
     await sqliteZahlungskontoRepository.speichern({ id: "tg", bezeichnung: "Tagesgeld", typ: "Tagesgeld", klasse: "ruecklage", inhaberIds: [], saldo: 42000 });
     rendere(<RuecklagenScreen />);
+    await userEvent.click(await screen.findByRole("tab", { name: i18n.t("ruecklagen.register.geld") }));
     expect(await screen.findByRole("img", { name: i18n.t("ruecklagen.tachoOhneMassstabAria") })).toBeInTheDocument();
     expect(document.body.textContent).toContain(i18n.t("ruecklagen.mindestTitel"));
     // Der Stand der Rücklagenkonten steht im Hinweis.
@@ -351,7 +355,8 @@ describe("Rücklagen — die Geschichte", () => {
     });
     expect(await sqliteRuecklagenRepository.alle()).toHaveLength(0);
 
-    expect(await screen.findByText(i18n.t("ruecklagen.ausbuchungenTitel"))).toBeInTheDocument();
+    await nutzer.click(await screen.findByRole("tab", { name: i18n.t("ruecklagen.register.abgeschlossen") }));
+    expect((await screen.findAllByText(i18n.t("ruecklagen.ausbuchungenTitel"))).length).toBeGreaterThan(0);
     const pille = await screen.findByText(i18n.t("ruecklagen.pillBeendet"));
     const zeile = pille.closest("tr") as HTMLElement;
     expect(zeile.textContent).toContain("Wendlinger");
@@ -379,6 +384,7 @@ describe("Rücklagen — die Geschichte", () => {
       zyklusBeginn: "2025-01-01", zyklusRate: 4000,
     });
     rendere(<RuecklagenScreen />);
+    await nutzer.click(await screen.findByRole("tab", { name: i18n.t("ruecklagen.register.abgeschlossen") }));
 
     const pille = await screen.findByText(i18n.t("ruecklagen.pillBeendet"));
     const zeile = pille.closest("tr") as HTMLElement;

@@ -228,9 +228,18 @@ Fernseher schon zwei Fünftel seines Werts verloren hat.
 - **Linear auf null, in vollen Monaten** (`wertverlustAm` in `wertverlust.ts`): Kaufpreis ×
   volle Monate seit dem Kauf ÷ Nutzungsdauer, gedeckelt auf den Kaufpreis. Kein Restwert,
   keine andere Kurve — das wären Annahmen, die niemand getroffen hat.
-- **Die Liste zeigt ihn klein neben dem Stand** („Wertverlust bis heute … · fehlt …", das
-  Fehlende nur, wenn der Stand darunter liegt); die grosse Zahl bleibt der Stand. Schmal
-  eine kleine Zeile unter dem Balken.
+- **Die Liste zeigt ihn unter der Zeile** („Wertverlust bis heute … · fehlt … · ein Verkauf
+  müsste … bringen", das Fehlende nur, wenn der Stand darunter liegt); die grosse Zahl
+  bleibt der Stand. Schmal eine kleine Zeile unter dem Balken.
+- **Was ein Verkauf bringen müsste** (seit 2026-11-27, `verkaufNoetig` an `Wertverlust`):
+  Kaufpreis − Stand, nie unter null; ein Stand im Minus zählt als null. Die Frage dahinter:
+  zu welchem Preis müsste die Sache weg, damit Erlös und Zurückgelegtes zusammen wieder
+  den Kaufpreis ergeben.
+- **Die Angabe entscheidet die GRUPPE im Bereich** (seit 2026-11-27, `gruppe` an
+  `Ruecklagenzeile`): mit Kauf und Nutzungsdauer steht eine Rücklage unter
+  „Wertverluste", ohne unter „Sparraten". Beide heissen Rücklage; die Gruppe ist kein
+  eigenes Feld und ändert keine Rechnung — auch das Soll nicht: es beginnt weiter bei
+  null und folgt Ziel und Frist bzw. der Rate, nicht dem Wertverlust.
 - **Der Verlauf zeichnet ihn als zweite, gestrichelte Linie** (`ruecklagenWertverlust`,
   `zweiteLinie` an `VerlaufChart`), ab dem Kauf — liegt der vor dem Beginn der Rücklage,
   stehen davor leere Monate nur mit dieser Linie.
@@ -329,8 +338,9 @@ dort nur, welche Konten etwas tragen und welche Rücklage auf keinem liegt.
 
 Drei Entscheidungen:
 
-- **Sie steht nach der Liste** (und nach „Wartet auf Zuordnung"), vor der Geschichte. In
-  der Liste wird gearbeitet (anlegen, abschliessen); hier wird nachgesehen.
+- **Sie steht im Reiter „Geld und Konten"** (seit 2026-11-27), mit „Diesen Monat" und der
+  Faustformel. Im ersten Reiter wird gearbeitet (anlegen, abschliessen); hier wird
+  nachgesehen.
 - **„Ohne Konto" ist ein eigener Abschnitt am Ende**: eine Rücklage ohne Konto oder mit
   einem gelöschten. Die Spalte „Sorte" sagt, ob sie weiterläuft; die Zeile öffnet den
   Dialog, in dem man das Konto einträgt.

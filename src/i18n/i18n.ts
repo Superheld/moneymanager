@@ -1285,6 +1285,32 @@ const de = {
     feldRateHinweis: "was du monatlich zurücklegst",
     feldBeginn: "Beginn",
     listeTitel: "Deine Rücklagen",
+    // Die Reiter des Bereichs (seit 2026-11-27): im ersten wird gearbeitet, in den
+    // anderen nachgesehen.
+    register: {
+      ruecklagen: "Rücklagen",
+      wartend: "Wartet auf Zuordnung ({{count}})",
+      geld: "Geld und Konten",
+      abgeschlossen: "Schon abgeschlossen",
+      vorschlaege: "Vorschläge ({{count}})",
+    },
+    // Die beiden Gruppen der Liste. Ein Wertverlust ist an Kaufpreis und Nutzungsdauer zu
+    // erkennen, alles andere ist eine Sparrate.
+    gruppe: {
+      wertverlust: {
+        titel: "Wertverluste",
+        hinweis: "Gleichen aus, was eine Sache an Wert verliert — gerechnet vom Kaufpreis.",
+        leer: "Noch keiner. Aus einer Rücklage wird ein Wertverlust, sobald du beim Bearbeiten Kaufdatum, Kaufpreis und Nutzungsdauer einträgst.",
+      },
+      sparrate: {
+        titel: "Sparraten",
+        hinweis: "Bauen Monat für Monat auf. Du entnimmst daraus, und sie dürfen ins Minus.",
+        leer: "Noch keine.",
+      },
+    },
+    standLinie: "Stand der letzten {{monate}} Monate",
+    vonZiel: "Ziel {{betrag}}",
+    davonDaKurz: "davon da {{betrag}}",
     listeHinweis: "Ausgaben in ihrer Kategorie trägt jede von selbst. Ein Klick auf den Namen zeigt den Verlauf.",
     ohneKategorie: "keine Kategorie",
     standHeute: "Stand heute",
@@ -1294,6 +1320,9 @@ const de = {
     wertverlust: {
       bisHeute: "Wertverlust bis heute {{betrag}}",
       fehlt: "fehlt {{betrag}}",
+      verkaufNoetig: "ein Verkauf müsste {{betrag}} bringen",
+      vonKaufpreis: "von {{betrag}}",
+      balken: "Stand / Kaufpreis",
       legende: "Wertverlust seit dem Kauf",
       titel: "Wertverlust zeigen",
       hinweis: "Für etwas, das du schon hast und das diese Rücklage einmal ersetzen soll. Die Liste zeigt dann neben dem Stand, wie viel es bis heute an Wert verloren hat. An Stand und Rate ändert das nichts.",
@@ -1318,6 +1347,9 @@ const de = {
     fortschreibungImMinus: "im Minus abgeschlossen ({{betrag}})",
     wartend: {
       titel: "Wartet auf Zuordnung",
+      kurz_one: "{{count}} Ausgabe wartet auf die Wahl einer Rücklage.",
+      kurz_other: "{{count}} Ausgaben warten auf die Wahl einer Rücklage.",
+      zuordnen: "Zuordnen",
       untertitel: "An der Kategorie dieser Buchungen hängen mehrere Rücklagen. Bis du wählst, welche sie trägt, zählt sie als ungeplant.",
       spalteDatum: "Datum",
       spalteName: "Empfänger",
@@ -4009,6 +4041,28 @@ const en: typeof de = {
     feldRateHinweis: "what you set aside monthly",
     feldBeginn: "Start",
     listeTitel: "Your reserves",
+    register: {
+      ruecklagen: "Reserves",
+      wartend: "Awaiting assignment ({{count}})",
+      geld: "Money and accounts",
+      abgeschlossen: "Already closed",
+      vorschlaege: "Suggestions ({{count}})",
+    },
+    gruppe: {
+      wertverlust: {
+        titel: "Loss in value",
+        hinweis: "Make up for what a thing loses in value — counted from its purchase price.",
+        leer: "None yet. A reserve becomes one as soon as you enter purchase date, purchase price and useful life when editing it.",
+      },
+      sparrate: {
+        titel: "Savings rates",
+        hinweis: "Build up month by month. You draw from them, and they may go negative.",
+        leer: "None yet.",
+      },
+    },
+    standLinie: "Balance over the last {{monate}} months",
+    vonZiel: "target {{betrag}}",
+    davonDaKurz: "of which there {{betrag}}",
     listeHinweis: "Each one carries spending in its category on its own. Click a name to see its history.",
     ohneKategorie: "no category",
     standHeute: "Balance today",
@@ -4016,6 +4070,9 @@ const en: typeof de = {
     wertverlust: {
       bisHeute: "Loss in value to date {{betrag}}",
       fehlt: "missing {{betrag}}",
+      verkaufNoetig: "a sale would have to bring {{betrag}}",
+      vonKaufpreis: "of {{betrag}}",
+      balken: "Balance / purchase price",
       legende: "Loss in value since purchase",
       titel: "Show loss in value",
       hinweis: "For something you already own that this reserve is meant to replace one day. The list then shows next to the balance how much value it has lost so far. Balance and rate stay as they are.",
@@ -4040,6 +4097,9 @@ const en: typeof de = {
     fortschreibungImMinus: "closed in the red ({{betrag}})",
     wartend: {
       titel: "Awaiting assignment",
+      kurz_one: "{{count}} expense is waiting for a reserve to be chosen.",
+      kurz_other: "{{count}} expenses are waiting for a reserve to be chosen.",
+      zuordnen: "Assign",
       untertitel: "Several reserves are attached to the category of these transactions. Until you choose which one carries it, it counts as unplanned.",
       spalteDatum: "Date",
       spalteName: "Payee",

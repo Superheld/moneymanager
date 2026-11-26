@@ -329,6 +329,7 @@ export {
   abschlussvorschau,
   type Abschlussvorschau,
   type Ruecklagenzeile,
+  type Ruecklagengruppe,
   type Ausbuchungszeile,
   type Buchungswahl,
   type Buchungsvorschlag,
