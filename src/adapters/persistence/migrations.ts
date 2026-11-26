@@ -2647,4 +2647,21 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE vertrag DROP COLUMN status`,
     ],
   },
+  {
+    version: 87, // Ruecklage: wofuer zurueckgelegt wird — Wertverlust oder Sparrate, gewaehlt statt abgeleitet
+    sql: [
+      // Der Bereich zeigt seine Ruecklagen in zwei Gruppen. Einen Tag lang folgte die
+      // Gruppe daraus, ob Kaufangaben eingetragen waren; jetzt waehlt der Nutzer sie, und
+      // sie steht an der Ruecklage. GERECHNET wird damit nichts.
+      //
+      // Jede bestehende Ruecklage ist eine Sparrate — bis auf die, an denen schon Kauf und
+      // Nutzungsdauer stehen: die hat jemand ausdruecklich eingetragen, damit ihr
+      // Wertverlust gezeigt wird (v82), und genau diese Aussage wird ueberfuehrt. Erraten
+      // wird nichts: ohne die drei Angaben bleibt es bei der Sparrate.
+      `ALTER TABLE ruecklage ADD COLUMN gruppe TEXT NOT NULL DEFAULT 'sparrate'`,
+      `UPDATE ruecklage SET gruppe = 'wertverlust'
+        WHERE kauf_datum IS NOT NULL AND kauf_preis IS NOT NULL AND nutzungsdauer_monate IS NOT NULL
+          AND art = 'abschliessend'`,
+    ],
+  },
 ];

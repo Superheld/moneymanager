@@ -1420,7 +1420,8 @@ function ruecklagenFaelle(
   // im Verlauf beginnt die zweite Linie vor der Ruecklage. Die Umstellungsprobe spielt
   // diesen Abschnitt auch in Schemata vor Migration 81 ein; sie legt die drei Spalten
   // deshalb dort mit an (`NUR_SCHEMA_DANACH` in `src/umstellungsprobe.test.ts`).
-  setzen("UPDATE ruecklage SET kauf_datum = ?, kauf_preis = ?, nutzungsdauer_monate = ? WHERE id = ?", [
+  // Seit Migration 87 ist die Art gewaehlt und gespeichert: der Fernseher ist ein Wertverlust.
+  setzen("UPDATE ruecklage SET kauf_datum = ?, kauf_preis = ?, nutzungsdauer_monate = ?, gruppe = 'wertverlust' WHERE id = ?", [
     tagIn(-24, 15), 120000, 60, "rue-fall-fernseher",
   ]);
 }

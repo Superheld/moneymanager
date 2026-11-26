@@ -153,8 +153,10 @@ Was das für den Code hier heisst:
   Kaufpreis, der Wertverlust bis heute als `marke`, darunter was fehlt und was ein Verkauf
   bringen müsste) und **Sparraten** (alles andere; `StandLinie` mit dem Stand der letzten
   zwölf Monate und der Nulllinie). Zwei Zeichnungen, weil es zwei Fragen sind: „habe ich
-  so viel da, wie die Sache verloren hat" und „trägt die Rate". Welche Gruppe, sagt die
-  Sicht (`Ruecklagenzeile.gruppe`). Breit ist jede Rücklage EINE Zeile auf festem Raster
+  so viel da, wie die Sache verloren hat" und „trägt die Rate". Welche Gruppe, hat der
+  Nutzer gewählt (`Ruecklage.gruppe`, Migration 87): die erste Frage im `RuecklageDialog`,
+  und die Felder darunter folgen ihr — ein Wertverlust fragt offen nach Kaufpreis,
+  Kaufdatum und Nutzungsdauer und zeigt keine Sorte, eine Sparrate umgekehrt. Breit ist jede Rücklage EINE Zeile auf festem Raster
   (`.ruecklage-zeile`: Name mit Rate, Kategorie, Konto · Zeichnung · Stand · Knöpfe); der
   Name öffnet den Verlauf (`RuecklageVerlauf`). Der Erklärtext steht auf jeder Breite
   hinter seiner Frage. An

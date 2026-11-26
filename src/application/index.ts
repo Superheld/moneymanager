@@ -329,7 +329,6 @@ export {
   abschlussvorschau,
   type Abschlussvorschau,
   type Ruecklagenzeile,
-  type Ruecklagengruppe,
   type Ausbuchungszeile,
   type Buchungswahl,
   type Buchungsvorschlag,
@@ -390,7 +389,7 @@ export type { AbrufBefund, Abrufergebnis, DepotBefund } from "./abrufAusfuehren"
 export type { Abrufstand, Zugangsstand } from "./fints/abrufstand";
 export type { Belegungssicht } from "./kontobelegung";
 export type { GeldAufKonto, GeldJeKonto, RuecklageOhneKonto } from "./ruecklagen/geldJeKonto";
-export type { Anspruch, Belegungsposten, Kaufangabe, Kontobelegung, Ruecklagenart, Wertverlust, Wertverlustpunkt } from "../core";
+export type { Anspruch, Belegungsposten, Kaufangabe, Kontobelegung, Ruecklagenart, Ruecklagengruppe, Wertverlust, Wertverlustpunkt } from "../core";
 // Was das Bankprofil hergibt, wird GERECHNET — also nicht in der Oberfläche: welcher
 // Speicherzeitraum gilt, wenn zwei Formate verschiedene nennen, und ob ein Konto einen
 // Vorfall überhaupt darf, sind Entscheidungen mit genau einer richtigen Antwort.

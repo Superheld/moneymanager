@@ -114,6 +114,8 @@ const de = {
       zuordnungVorBeginn: "Die Buchung liegt vor dem Beginn dieser Rücklage.",
       kaufUnvollstaendig: "Für den Wertverlust braucht es Kaufdatum, Kaufpreis und Nutzungsdauer — alle drei oder keins.",
       kaufNurAbschliessend: "Einen Wertverlust zeigt nur eine Rücklage, die abgeschlossen wird.",
+      wertverlustNurAbschliessend: "Ein Wertverlust steht für eine Sache und wird abgeschlossen — eine Rücklage, die weiterläuft, bleibt eine Sparrate.",
+      wertverlustOhneKauf: "Ein Wertverlust braucht Kaufpreis, Kaufdatum und Nutzungsdauer.",
       kaufpreisGroesserNull: "Der Kaufpreis muss größer als 0 sein.",
       nutzungsdauerGroesserNull: "Die Nutzungsdauer (Monate) muss größer als 0 sein.",
       kategorieFehlt: "Eine Rücklage braucht eine Kategorie.",
@@ -1300,7 +1302,7 @@ const de = {
       wertverlust: {
         titel: "Wertverluste",
         hinweis: "Gleichen aus, was eine Sache an Wert verliert — gerechnet vom Kaufpreis.",
-        leer: "Noch keiner. Aus einer Rücklage wird ein Wertverlust, sobald du beim Bearbeiten Kaufdatum, Kaufpreis und Nutzungsdauer einträgst.",
+        leer: "Noch keiner. Die Art wählst du beim Anlegen oder Bearbeiten einer Rücklage.",
       },
       sparrate: {
         titel: "Sparraten",
@@ -1309,6 +1311,20 @@ const de = {
       },
     },
     standLinie: "Stand der letzten {{monate}} Monate",
+    // Die erste Frage im Dialog: die Art entscheidet, welche Felder folgen.
+    art: {
+      frage: "Welche Art von Rücklage?",
+      sparrate: {
+        titel: "Sparrate",
+        text: "Baut Monat für Monat auf; du entnimmst daraus, und sie darf ins Minus. Urlaub, Reparaturen.",
+      },
+      wertverlust: {
+        titel: "Wertverlust",
+        text: "Gleicht aus, was eine Sache an Wert verliert, gerechnet vom Kaufpreis. Fernseher, Waschmaschine.",
+        gesperrt: "Nicht für eine Rücklage, die weiterläuft — sie steht für eine Art von Ausgaben, nicht für eine Sache.",
+      },
+      zielAusKauf: "folgt dem Kaufpreis, bis du es änderst",
+    },
     vonZiel: "Ziel {{betrag}}",
     davonDaKurz: "davon da {{betrag}}",
     listeHinweis: "Ausgaben in ihrer Kategorie trägt jede von selbst. Ein Klick auf den Namen zeigt den Verlauf.",
@@ -2903,6 +2919,8 @@ const en: typeof de = {
       zuordnungVorBeginn: "The transaction is before this reserve began.",
       kaufUnvollstaendig: "The loss in value needs purchase date, purchase price and useful life — all three or none.",
       kaufNurAbschliessend: "Only a reserve that is closed shows a loss in value.",
+      wertverlustNurAbschliessend: "A loss in value stands for one thing and gets closed — a reserve that keeps running stays a savings rate.",
+      wertverlustOhneKauf: "A loss in value needs purchase price, purchase date and useful life.",
       kaufpreisGroesserNull: "The purchase price must be greater than 0.",
       nutzungsdauerGroesserNull: "The useful life (months) must be greater than 0.",
       kategorieFehlt: "A reserve needs a category.",
@@ -4052,7 +4070,7 @@ const en: typeof de = {
       wertverlust: {
         titel: "Loss in value",
         hinweis: "Make up for what a thing loses in value — counted from its purchase price.",
-        leer: "None yet. A reserve becomes one as soon as you enter purchase date, purchase price and useful life when editing it.",
+        leer: "None yet. You choose the kind when creating or editing a reserve.",
       },
       sparrate: {
         titel: "Savings rates",
@@ -4061,6 +4079,19 @@ const en: typeof de = {
       },
     },
     standLinie: "Balance over the last {{monate}} months",
+    art: {
+      frage: "What kind of reserve?",
+      sparrate: {
+        titel: "Savings rate",
+        text: "Builds up month by month; you draw from it, and it may go negative. Holidays, repairs.",
+      },
+      wertverlust: {
+        titel: "Loss in value",
+        text: "Makes up for what a thing loses in value, counted from its purchase price. TV, washing machine.",
+        gesperrt: "Not for a reserve that keeps running — it stands for a kind of spending, not for one thing.",
+      },
+      zielAusKauf: "follows the purchase price until you change it",
+    },
     vonZiel: "target {{betrag}}",
     davonDaKurz: "of which there {{betrag}}",
     listeHinweis: "Each one carries spending in its category on its own. Click a name to see its history.",

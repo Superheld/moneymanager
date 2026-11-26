@@ -37,6 +37,8 @@ async function mitRuecklage(kauf?: { datum: string; preis: number; nutzungsdauer
   await sqliteRuecklagenRepository.speichern({
     id: "rue-ostmann", bezeichnung: "Ostmann", beginn: "2024-03-01", ziel: 60000, fristMonate: 120,
     kategorieId: "kat-hasloh", art: "abschliessend", findetAb: "2024-03-01", kauf,
+    // Die Art ist gewählt, nicht aus den Kaufangaben abgeleitet (Migration 87).
+    gruppe: kauf ? "wertverlust" : "sparrate",
   });
   rendere(<RuecklagenScreen />);
   await waitFor(() => expect(document.body.textContent).toMatch("Ostmann"));
@@ -90,12 +92,42 @@ describe("Wertverlust neben einer Rücklage", () => {
     expect(document.querySelector("[data-zweite-linie]")).not.toBeNull();
   });
 
+  it("legt einen Wertverlust neu an: Ziel und Frist folgen Kaufpreis und Nutzungsdauer", async () => {
+    const nutzer = userEvent.setup();
+    rendere(<RuecklagenScreen />);
+    // Der Knopf steht im Seitenkopf und im leeren Zustand — der erste genügt.
+    await nutzer.click((await screen.findAllByRole("button", { name: /^\+?Rücklage$/i }))[0]);
+    const dialog = within(await screen.findByRole("dialog"));
+    // Ohne Wahl eine Sparrate: die Kauffelder stehen nicht da.
+    expect(dialog.queryByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldNutzungsdauer") })).toBeNull();
+    await nutzer.click(dialog.getByRole("radio", { name: new RegExp(`^${i18n.t("ruecklagen.art.wertverlust.titel")}`) }));
+    // Die Sorte steht bei einem Wertverlust nicht zur Wahl — er wird abgeschlossen.
+    expect(dialog.queryByText(i18n.t("ruecklagen.feldSorte"))).toBeNull();
+
+    await nutzer.type(dialog.getByLabelText(new RegExp(`^${i18n.t("ruecklagen.feldBezeichnung")}`)), "Vossberg");
+    await nutzer.click(dialog.getByRole("button", { name: new RegExp(i18n.t("ruecklagen.kategorieWaehlen")) }));
+    await nutzer.click(await screen.findByRole("button", { name: /Hasloh/ }));
+    await nutzer.type(dialog.getByRole("textbox", { name: new RegExp(`^${i18n.t("ruecklagen.wertverlust.feldKaufpreis")}`) }), "900");
+    await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldKaufdatum") }), "2025-02-01{Enter}");
+    await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldNutzungsdauer") }), "72");
+    await nutzer.click(dialog.getByRole("button", { name: i18n.t("ruecklagen.speichern") }));
+
+    await waitFor(async () => {
+      const [r] = await sqliteRuecklagenRepository.alle();
+      expect(r).toMatchObject({
+        bezeichnung: "Vossberg", gruppe: "wertverlust", art: "abschliessend", ziel: 90000, fristMonate: 72,
+        kauf: { datum: "2025-02-01", preis: 90000, nutzungsdauerMonate: 72 },
+      });
+    });
+  });
+
   it("wird im Dialog eingetragen und landet im Schema", async () => {
     const nutzer = userEvent.setup();
     await mitRuecklage();
     await nutzer.click(screen.getByRole("button", { name: i18n.t("ruecklagen.bearbeiten") }));
     const dialog = within(await screen.findByRole("dialog"));
-    await nutzer.click(dialog.getByRole("button", { name: new RegExp(i18n.t("ruecklagen.wertverlust.titel")) }));
+    // Die Art wählen — erst dann stehen die Kauffelder da.
+    await nutzer.click(dialog.getByRole("radio", { name: new RegExp(`^${i18n.t("ruecklagen.art.wertverlust.titel")}`) }));
     const datum = dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldKaufdatum") });
     await nutzer.type(datum, "2024-03-15{Enter}");
     await nutzer.type(dialog.getByRole("textbox", { name: new RegExp(`^${i18n.t("ruecklagen.wertverlust.feldKaufpreis")}`) }), "1200");
@@ -104,6 +136,7 @@ describe("Wertverlust neben einer Rücklage", () => {
     await waitFor(async () => {
       const [r] = await sqliteRuecklagenRepository.alle();
       expect(r.kauf).toEqual({ datum: "2024-03-15", preis: 120000, nutzungsdauerMonate: 60 });
+      expect(r.gruppe).toBe("wertverlust");
       // Ziel und Beginn bleiben, wie sie waren.
       expect(r).toMatchObject({ ziel: 60000, fristMonate: 120, beginn: "2024-03-01" });
     });

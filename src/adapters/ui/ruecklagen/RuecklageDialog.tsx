@@ -16,9 +16,17 @@
 //   • **Die Rate ist eine Reihe mit „gilt ab"**, wie der Budgetbetrag: beim Bearbeiten gilt
 //     eine geänderte Rate ab dem laufenden Monat, eine ältere Version lässt sich antippen
 //     und korrigieren oder entfernen (nie die letzte).
-//   • **Kauf und Nutzungsdauer** (seit Migration 82) stehen eingeklappt unter „Wertverlust
-//     zeigen", nur bei einer, die abgeschlossen wird. Sie ändern keine Rechnung; die Liste
-//     zeigt daraus neben dem Stand den Wertverlust bis heute.
+//   • **Die erste Frage ist die ART** (seit 2026-11-27): „Wertverlust" oder „Sparrate" —
+//     die beiden Gruppen des Bereichs. Die Felder darunter folgen ihr: ein Wertverlust
+//     fragt nach Kaufpreis, Kaufdatum und Nutzungsdauer (Pflicht, offen statt eingeklappt)
+//     und wird immer abgeschlossen; eine Sparrate fragt nach der Sorte und zeigt keine
+//     Kaufangaben. Die Art ist ein eigenes, gespeichertes Feld (`Ruecklage.gruppe`,
+//     Migration 87) und lässt sich auch später ändern. Eine Rücklage, die weiterläuft,
+//     kann kein Wertverlust werden — die Sorte steht fest.
+//   • **Bei einem neuen Wertverlust folgen Ziel und Frist dem Kauf** (Kaufpreis und
+//     Nutzungsdauer), solange niemand sie selbst geändert hat: das ist die Rate, die den
+//     Wertverlust ausgleicht. Beim Bearbeiten wird nichts nachgezogen — ein geändertes
+//     Ziel ändert die Rate des laufenden Zyklus, und das soll niemandem nebenbei passieren.
 //
 // Bis 2026-11-10 lag sein Zustand im `RuecklagenScreen`; als eigene Komponente mit eigenem
 // Zustand beginnt jeder Dialog frisch — der Screen sagt nur, für welche Rücklage.
@@ -39,6 +47,7 @@ import {
   type Kategoriebelegung,
   type Ruecklage,
   type Ruecklagenart,
+  type Ruecklagengruppe,
   type Zahlungskonto,
 } from "../../../application";
 import { ruecklageAktualisieren, ruecklageAnlegen, ruecklageRateLoeschen } from "../../dienste";
@@ -47,7 +56,7 @@ import { Auswahl } from "../bausteine/Auswahl";
 import { CategoryPicker } from "../bausteine/CategoryPicker";
 import { Datumsfeld } from "../bausteine/Datumsfeld";
 import { IconButton, IconLeiste } from "../bausteine/IconButton";
-import { Klappblock } from "../bausteine/Klappblock";
+import { Option, Optionsgruppe } from "../bausteine/Optionsgruppe";
 import { Modal } from "../bausteine/Modal";
 import { fehlerNachricht, useGeld } from "../bausteine/einstellungenKontext";
 import { useLoeschfrage } from "../bausteine/Loeschfrage";
@@ -113,7 +122,32 @@ export function RuecklageDialog({
   const [kaufDatum, setKaufDatum] = useState(r?.kauf?.datum ?? "");
   const [kaufPreis, setKaufPreis] = useState(r?.kauf ? String(minorZuMajor(r.kauf.preis, geld.waehrung)) : "");
   const [nutzungsdauer, setNutzungsdauer] = useState(r?.kauf ? String(r.kauf.nutzungsdauerMonate) : "");
-  const [kaufOffen, setKaufOffen] = useState(!!r?.kauf);
+  /** Die Art — die erste Frage des Dialogs, gespeichert an der Rücklage; ein Vorschlag ist eine Sparrate. */
+  const [gruppe, setGruppe] = useState<Ruecklagengruppe>(r?.gruppe ?? "sparrate");
+  /** Hat jemand Ziel oder Frist selbst geändert? Dann folgen sie dem Kauf nicht mehr. */
+  const [zielEigen, setZielEigen] = useState(false);
+  const istWertverlust = gruppe === "wertverlust";
+  /** Eine, die weiterläuft, steht für eine Art von Ausgaben, nicht für eine Sache. */
+  const wertverlustGesperrt = r?.art === "fortlaufend";
+
+  function gruppeWaehlen(g: Ruecklagengruppe) {
+    setGruppe(g);
+    setFehler(null);
+    // Ein Wertverlust wird abgeschlossen und hat ein Ziel: den Kaufpreis.
+    if (g === "wertverlust" && !r) {
+      setArt("abschliessend");
+      setForm("ziel");
+    }
+  }
+  /** Neu angelegt folgen Ziel und Frist dem Kauf, bis jemand sie selbst anfasst. */
+  function kaufpreisSetzen(v: string) {
+    setKaufPreis(v);
+    if (!r && !zielEigen) setZiel(v);
+  }
+  function nutzungsdauerSetzen(v: string) {
+    setNutzungsdauer(v);
+    if (!r && !zielEigen) setFristMonate(v);
+  }
   const [fehler, setFehler] = useState<string | null>(null);
   const reihe = r?.raten ?? [];
   // Die beiden Hinweise zur Kategorie: eine andere Rücklage daran heisst, dass Buchungen
@@ -156,7 +190,10 @@ export function RuecklageDialog({
       kontoId: kontoId || undefined,
       kategorieId: kategorieId || undefined,
       art,
-      // Nur bei einer, die abgeschlossen wird; leer heisst „nichts angegeben".
+      gruppe,
+      // Kauf und Nutzungsdauer gehen mit, wo sie stehen dürfen (nur bei einer, die
+      // abgeschlossen wird) — auch bei einer Sparrate: dort ruhen sie, und wer wieder auf
+      // Wertverlust stellt, findet sie vor.
       ...(art === "abschliessend"
         ? {
             kaufDatum: kaufDatum || undefined,
@@ -181,6 +218,19 @@ export function RuecklageDialog({
       onClose={onClose}
       footer={<><Button variant="primary" onClick={speichern}>{t("ruecklagen.speichern")}</Button><Button variant="link" onClick={onClose}>{t("ruecklagen.abbrechen")}</Button>{fehler && <span className="err">{fehler}</span>}</>}
     >
+      <Optionsgruppe wert={gruppe} aufAendern={gruppeWaehlen} label={t("ruecklagen.art.frage")} style={{ marginBottom: "var(--sp-4)" }}>
+        <div style={{ fontWeight: "var(--fw-semi)", marginBottom: "var(--sp-2)" }}>{t("ruecklagen.art.frage")}</div>
+        <Option wert="sparrate">
+          <span><b>{t("ruecklagen.art.sparrate.titel")}</b> <span className="hinweis">{t("ruecklagen.art.sparrate.text")}</span></span>
+        </Option>
+        <Option wert="wertverlust" disabled={wertverlustGesperrt}>
+          <span>
+            <b>{t("ruecklagen.art.wertverlust.titel")}</b>{" "}
+            <span className="hinweis">{t(wertverlustGesperrt ? "ruecklagen.art.wertverlust.gesperrt" : "ruecklagen.art.wertverlust.text")}</span>
+          </span>
+        </Option>
+      </Optionsgruppe>
+
       <div className="form-grid">
         <FormField label={t("ruecklagen.feldBezeichnung")} required>
           <input className="field" value={bezeichnung} onChange={(e) => setBezeichnung(e.target.value)} placeholder={t("ruecklagen.feldBezeichnungPlatzhalter")} />
@@ -204,7 +254,25 @@ export function RuecklageDialog({
           )}
         </FormField>
 
-        {/* Die Sorte: beim Anlegen eine Wahl, beim Bearbeiten nur noch Auskunft. */}
+        {/* Was die Sache gekostet hat und wie lange sie hält — bei einem Wertverlust
+            Pflicht und offen: daran misst die Liste (Balken gegen den Kaufpreis). */}
+        {istWertverlust && (
+          <>
+            <FormField label={`${t("ruecklagen.wertverlust.feldKaufpreis")} ${geld.symbol}`} required>
+              <input className="field" inputMode="decimal" value={kaufPreis} onChange={(e) => kaufpreisSetzen(e.target.value)} placeholder={geld.format(0)} />
+            </FormField>
+            <FormField label={t("ruecklagen.wertverlust.feldKaufdatum")} required>
+              <Datumsfeld ariaLabel={t("ruecklagen.wertverlust.feldKaufdatum")} wert={kaufDatum} aufAenderung={setKaufDatum} />
+            </FormField>
+            <FormField label={t("ruecklagen.wertverlust.feldNutzungsdauer")} required hint={t("ruecklagen.wertverlust.feldNutzungsdauerHinweis")}>
+              <input className="field" inputMode="numeric" value={nutzungsdauer} onChange={(e) => nutzungsdauerSetzen(e.target.value)} placeholder="60" />
+            </FormField>
+          </>
+        )}
+
+        {/* Die Sorte: beim Anlegen eine Wahl, beim Bearbeiten nur noch Auskunft. Nur bei
+            einer Sparrate — ein Wertverlust wird immer abgeschlossen. */}
+        {!istWertverlust && (
         <FormField label={t("ruecklagen.feldSorte")} hint={t(`ruecklagen.sorteHinweis.${art}`)}>
           {r ? (
             <div className="field" aria-label={t("ruecklagen.feldSorte")} style={{ border: "none", paddingLeft: 0 }}>
@@ -222,6 +290,7 @@ export function RuecklageDialog({
             />
           )}
         </FormField>
+        )}
 
         {/* Die Form ist eine Wahl mit zwei sichtbaren Möglichkeiten und kein
             Kästchen: „hat ein Ziel" beantwortet die Frage nur in einer Richtung,
@@ -240,11 +309,11 @@ export function RuecklageDialog({
 
         {form === "ziel" ? (
           <>
-            <FormField label={`${t("ruecklagen.feldZiel")} ${geld.symbol}`} required hint={t("ruecklagen.feldZielHinweis")}>
-              <input className="field" inputMode="decimal" value={ziel} onChange={(e) => setZiel(e.target.value)} placeholder={geld.format(0)} />
+            <FormField label={`${t("ruecklagen.feldZiel")} ${geld.symbol}`} required hint={t(istWertverlust && !r && !zielEigen ? "ruecklagen.art.zielAusKauf" : "ruecklagen.feldZielHinweis")}>
+              <input className="field" inputMode="decimal" value={ziel} onChange={(e) => { setZielEigen(true); setZiel(e.target.value); }} placeholder={geld.format(0)} />
             </FormField>
             <FormField label={t("ruecklagen.feldFrist")} required hint={t("ruecklagen.feldFristHinweis")}>
-              <input className="field" inputMode="numeric" value={fristMonate} onChange={(e) => setFristMonate(e.target.value)} placeholder="96" />
+              <input className="field" inputMode="numeric" value={fristMonate} onChange={(e) => { setZielEigen(true); setFristMonate(e.target.value); }} placeholder="96" />
             </FormField>
           </>
         ) : (
@@ -306,25 +375,6 @@ export function RuecklageDialog({
           />
         </FormField>
       </div>
-      {/* Kauf und Nutzungsdauer — eingeklappt, weil es die Ausnahme ist (eine Rücklage für
-          etwas, das man schon hat). Nur bei einer, die abgeschlossen wird: sie steht für
-          EINEN Gegenstand (`ruecklagenPflege`, `kaufPruefen`). */}
-      {art === "abschliessend" && (
-        <Klappblock titel={t("ruecklagen.wertverlust.titel")} offen={kaufOffen} onUmschalten={() => setKaufOffen((x) => !x)}>
-          <p className="hinweis" style={{ margin: "0 0 var(--sp-3)" }}>{t("ruecklagen.wertverlust.hinweis")}</p>
-          <div className="form-grid">
-            <FormField label={t("ruecklagen.wertverlust.feldKaufdatum")}>
-              <Datumsfeld ariaLabel={t("ruecklagen.wertverlust.feldKaufdatum")} wert={kaufDatum} aufAenderung={setKaufDatum} />
-            </FormField>
-            <FormField label={`${t("ruecklagen.wertverlust.feldKaufpreis")} ${geld.symbol}`}>
-              <input className="field" inputMode="decimal" value={kaufPreis} onChange={(e) => setKaufPreis(e.target.value)} placeholder={geld.format(0)} />
-            </FormField>
-            <FormField label={t("ruecklagen.wertverlust.feldNutzungsdauer")} hint={t("ruecklagen.wertverlust.feldNutzungsdauerHinweis")}>
-              <input className="field" inputMode="numeric" value={nutzungsdauer} onChange={(e) => setNutzungsdauer(e.target.value)} placeholder="60" />
-            </FormField>
-          </div>
-        </Klappblock>
-      )}
       {loeschfrage.dialog}
     </Modal>
   );
