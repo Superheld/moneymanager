@@ -59,6 +59,11 @@ async function karte(titel: string): Promise<HTMLElement> {
   return el.parentElement!.parentElement!.parentElement as HTMLElement;
 }
 
+/** Wechselt in einen Reiter des Bereichs — er steht erst da, wenn die Sicht geladen ist. */
+async function reiter(id: string): Promise<void> {
+  await userEvent.click(await screen.findByRole("tab", { name: i18n.t(`ruecklagen.register.${id}`) }));
+}
+
 describe("Rücklagen — Kennzahlen über beide Formen", () => {
   it("zählt die Rücklage über die Kategorie in Soll, Gedecktes, Deckung und Bedarf", async () => {
     await bestand();
@@ -69,7 +74,9 @@ describe("Rücklagen — Kennzahlen über beide Formen", () => {
     // Da: 300,00 auf dem Tagesgeld + 100,00 auf dem Sparkonto. Deckung 400 / 600 → 67 %.
     expect(stand.textContent).toMatch(/400,00/);
     expect(stand.textContent).toMatch(/67/);
-    // Bedarf diesen Monat: 100,00 + 20,00 + 300,00.
+    // Bedarf diesen Monat: 100,00 + 20,00 + 300,00 — in der Zeile oben und im Reiter daneben.
+    expect(stand.textContent).toMatch(/420,00/);
+    await reiter("geld");
     const fluss = await karte(i18n.t("ruecklagen.flussTitel"));
     expect(fluss.textContent).toMatch(/420,00/);
   });
@@ -82,6 +89,7 @@ describe("Rücklagen — Kennzahlen über beide Formen", () => {
       startdatum: monatsanfang(6), charakter: "Umschichtung", kontoId: "giro", gegenkontoId: "tg",
     });
     rendere(<RuecklagenScreen />);
+    await reiter("geld");
     const fluss = await karte(i18n.t("ruecklagen.flussTitel"));
     await waitFor(() => expect(fluss.textContent).toContain("Dauerauftrag Ostrau"));
     expect(fluss.textContent).toContain(i18n.t("ruecklagen.flussPlanListe"));
@@ -107,6 +115,7 @@ describe("Rücklagen — Wo das Geld liegt", () => {
   it("zeigt je Konto die Rücklagen beider Formen, was gedeckt ist und was fehlt", async () => {
     await bestand();
     rendere(<RuecklagenScreen />);
+    await reiter("geld");
     await karte(i18n.t("ruecklagen.geldJeKonto.titel"));
 
     const tg = await screen.findByRole("region", { name: "Tagesgeld" });
@@ -127,6 +136,7 @@ describe("Rücklagen — Wo das Geld liegt", () => {
     const nutzer = userEvent.setup();
     await bestand();
     rendere(<RuecklagenScreen />);
+    await reiter("geld");
 
     const ohne = await screen.findByRole("region", { name: i18n.t("ruecklagen.geldJeKonto.ohneKontoTitel") });
     expect(ohne.textContent).toContain("Wendhausen");
@@ -144,6 +154,7 @@ describe("Rücklagen — Wo das Geld liegt", () => {
   it("fehlt, wenn keine Rücklage etwas beansprucht und keine ohne Konto ist", async () => {
     await sqliteZahlungskontoRepository.speichern({ id: "tg", bezeichnung: "Tagesgeld", typ: "Tagesgeld", klasse: "ruecklage", inhaberIds: [], saldo: 100000 });
     rendere(<RuecklagenScreen />);
+    await reiter("geld");
     await screen.findByText(i18n.t("ruecklagen.mindestTitel"));
     expect(screen.queryByText(i18n.t("ruecklagen.geldJeKonto.titel"))).toBeNull();
   });

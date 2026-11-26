@@ -275,6 +275,9 @@ export function ruecklagenGeschichte(
   return [...zeilen, ...ohneAusbuchung].sort((a, b) => b.datum.localeCompare(a.datum));
 }
 
+/** Die beiden Gruppen, in denen der Bereich seine Rücklagen zeigt (`Ruecklagenzeile.gruppe`). */
+export type Ruecklagengruppe = "wertverlust" | "sparrate";
+
 /**
  * Eine Rücklage, wie die EINE Liste des Bereichs sie zeigt (seit Paket 4, ADR-0006) — beide
  * Sorten, jede Zahl schon gerechnet. Bis dahin standen zwei Karten da: die Rücklagen von
@@ -283,6 +286,15 @@ export function ruecklagenGeschichte(
 export interface Ruecklagenzeile {
   readonly ruecklage: Ruecklage;
   readonly art: Ruecklagenart;
+  /**
+   * In welcher der beiden Gruppen des Bereichs sie steht (seit 2026-11-27): ein
+   * **Wertverlust** gleicht aus, was eine Sache an Wert verliert, und ist an Kaufpreis und
+   * Nutzungsdauer zu erkennen; alles andere ist eine **Sparrate** — sie baut auf, es wird
+   * daraus entnommen, und sie darf ins Minus. Die Gruppe folgt aus den Angaben und ist
+   * kein eigenes Feld: wer den Kauf nachträgt, macht aus einer Sparrate einen Wertverlust.
+   * Gerechnet wird damit nichts.
+   */
+  readonly gruppe: Ruecklagengruppe;
   /** Der Name der Kategorie; fehlt bei einem Altfall ohne Kategorie. */
   readonly kategorieName?: string;
   /**
@@ -477,6 +489,7 @@ export async function ruecklagenLaden(
     return {
       ruecklage: r,
       art,
+      gruppe: r.kauf ? "wertverlust" : "sparrate",
       kategorieName: r.kategorieId ? kategorieNamen.get(r.kategorieId) : undefined,
       rate: art === "fortlaufend" ? planrateIm(r, heute.slice(0, 7)) : monatsRuecklage(r),
       stand,

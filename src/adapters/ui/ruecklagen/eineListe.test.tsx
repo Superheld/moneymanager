@@ -57,14 +57,16 @@ async function bestand() {
 /** Der Block einer Rücklage in der Liste — von ihrem Namen aus (ab der zweiten trägt er die Trennlinie). */
 async function eintrag(name: string): Promise<HTMLElement> {
   const link = await screen.findByRole("button", { name: i18n.t("ruecklagen.verlaufAuf", { name }) });
-  return (link.closest("[style*='padding-top']") as HTMLElement | null) ?? (link.parentElement!.parentElement!.parentElement as HTMLElement);
+  return link.closest(".ruecklage-zeile") as HTMLElement;
 }
 
 describe("Rücklagen — die eine Liste", () => {
-  it("zeigt beide Sorten in EINER Liste, je mit Sorte, Kategorie, Rate, Stand und Konto", async () => {
+  it("zeigt beide Sorten unter den Sparraten, je mit Sorte, Kategorie, Rate, Stand und Konto", async () => {
     await bestand();
     rendere(<RuecklagenScreen />);
-    expect(await screen.findByText(i18n.t("ruecklagen.listeTitel"))).toBeInTheDocument();
+    // Ohne Kaufangaben sind beide Sparraten; die Gruppe der Wertverluste steht leer daneben.
+    expect(await screen.findByText(i18n.t("ruecklagen.gruppe.sparrate.titel"))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t("ruecklagen.gruppe.wertverlust.leer"))).toBeInTheDocument();
     // Die beiden Karten von davor gibt es nicht mehr.
     expect(document.body.textContent).not.toMatch(/Von Hand ausgebucht|Über die Kategorie/);
 
@@ -79,10 +81,12 @@ describe("Rücklagen — die eine Liste", () => {
     const abschluss = await eintrag("Ombrast");
     expect(within(abschluss).getByText(i18n.t("ruecklagen.sorte.abschliessend"))).toBeInTheDocument();
     expect(abschluss.textContent).toMatch(/Geraete/);
-    // Ohne Konto: die Pille und der Satz in der zweiten Zeile.
-    expect(within(abschluss).getByText(i18n.t("ruecklagen.pillNurRechnung"))).toBeInTheDocument();
-    // Mit Ziel ein Fortschritt: drei Monate zu 100,00 gegen 1.200,00.
-    expect(abschluss.textContent).toMatch(/300,00 \/ 1\.200,00/);
+    // Ohne Konto: es steht in der Zeile unter dem Namen.
+    expect(abschluss.textContent).toContain(i18n.t("ruecklagen.kontoKeins"));
+    // Drei Monate zu 100,00, und das Ziel daneben.
+    expect(abschluss.textContent).toMatch(/300,00/);
+    expect(abschluss.textContent).toContain(i18n.t("ruecklagen.vonZiel", { betrag: "§" }).split("§")[0]);
+    expect(abschluss.textContent).toMatch(/1\.200,00/);
   });
 
   it("bietet das Abschliessen nur an einer an, die abgeschlossen wird — ohne Ausbuchen daneben", async () => {

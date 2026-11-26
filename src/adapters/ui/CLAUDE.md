@@ -44,7 +44,7 @@ ein Baustein; was einer benutzt, gehört in dessen Ordner** — auch wenn es all
 | `uebersicht/` | „wie stehe ich gerade da": Monatskarten, Budgets, Was da ist, Depotstand (Regeln in `uebersicht/CLAUDE.md`) |
 | `analyse/` | „wie war es über einen Zeitraum": Register Verlauf, Kategorien, Ausblick, Planrechnung, Befunde, Depot, Bericht |
 | `budgets/` | die monatlichen Budgets: Tabelle, Dialog, Verlauf, Vorschläge |
-| `ruecklagen/` | Rücklagen beider Sorten in EINER Liste und ihr Verlauf (`RuecklageVerlauf`), Abschliessen (`AbschlussDialog`), „Wartet auf Zuordnung" (`WartetKarte`), Vorschläge (`VorschlaegeKarte`), Fluss, Tacho, „Wo das Geld liegt" (je Konto, `GeldJeKontoKarte`) |
+| `ruecklagen/` | Rücklagen in Reitern und zwei Gruppen (Wertverluste, Sparraten; `StandLinie`) und ihr Verlauf (`RuecklageVerlauf`), Abschliessen (`AbschlussDialog`), „Wartet auf Zuordnung" (`WartetKarte`), Vorschläge (`VorschlaegeKarte`), Fluss, Tacho, „Wo das Geld liegt" (je Konto, `GeldJeKontoKarte`) |
 | `vermoegen/` | Nettovermögen mit Verlauf, die Vorsorge mit dem, was für sie zählt, die Depots mit Verrechnungskonto, Vermögenswerte und Schulden als Werte zum Stichtag |
 | `vertraege/` | Verträge und ihre Erkennung |
 | `kontoauszug/` | der Kontoauszug („Buchungen", `ScreenId` `konten`) samt Depotauszug, Vormerkungen, `SammelDialog` und `DublettenVergleich`; der Buchungsdialog selbst liegt in `bausteine/` (unten) |
@@ -143,13 +143,21 @@ Was das für den Code hier heisst:
   Bereich sie benutzt; bis Paket 4 lagen sie in `bausteine/`, weil der Bereich Rücklagen
   sie für die aufbauenden mitbenutzte, und die Umleitung ihrer Wörter (`budgetTexte`)
   ist mit ihnen gegangen. Geteilt bleibt nur der Chart (`bausteine/VerlaufChart`).
-- **EINE Liste, EIN Dialog für beide Sorten.** Der Bereich Rücklagen zeigt jede Rücklage
-  in derselben Liste (`RuecklagenScreen`, Zeilen fertig aus `Ruecklagenzeile`): Name,
-  Sorte als Pille, Kategorie, Rate, Stand (auch im Minus), mit Ziel der Fortschritt, das
-  Konto oder dass keines da ist; mit Kauf und Nutzungsdauer klein neben dem Stand der
-  Wertverlust bis heute und was fehlt (seit Migration 82, nur Anzeige,
-  `src/core/ruecklagen/CLAUDE.md`), im Verlauf als zweite, gestrichelte Linie ab dem
-  Kauf. Der Name öffnet den Verlauf (`RuecklageVerlauf`). An
+- **Der Bereich steht in Reitern, und die Rücklagen in ZWEI Gruppen** (seit 2026-11-27,
+  `RuecklagenScreen`). Reiter: *Rücklagen* (womit man arbeitet) · *Wartet auf Zuordnung
+  (n)* · *Geld und Konten* („Diesen Monat", „Wo das Geld liegt", Faustformel) · *Schon
+  abgeschlossen* · *Vorschläge (n)* — jeder nur, wenn er Inhalt hat. Bis dahin standen
+  acht Karten untereinander. Im ersten Reiter: eine Zeile, dass etwas wartet (die Tabelle
+  hat ihren Reiter), die Kennzahlen in einer Karte, dann die Gruppen nebeneinander —
+  **Wertverluste** (an Kaufpreis und Nutzungsdauer zu erkennen; `CoverageTrack` gegen den
+  Kaufpreis, der Wertverlust bis heute als `marke`, darunter was fehlt und was ein Verkauf
+  bringen müsste) und **Sparraten** (alles andere; `StandLinie` mit dem Stand der letzten
+  zwölf Monate und der Nulllinie). Zwei Zeichnungen, weil es zwei Fragen sind: „habe ich
+  so viel da, wie die Sache verloren hat" und „trägt die Rate". Welche Gruppe, sagt die
+  Sicht (`Ruecklagenzeile.gruppe`). Breit ist jede Rücklage EINE Zeile auf festem Raster
+  (`.ruecklage-zeile`: Name mit Rate, Kategorie, Konto · Zeichnung · Stand · Knöpfe); der
+  Name öffnet den Verlauf (`RuecklageVerlauf`). Der Erklärtext steht auf jeder Breite
+  hinter seiner Frage. An
   einer, die abgeschlossen wird, steht „abschließen" (`AbschlussDialog`, ohne
   Buchungswahl, seit Paket 5) — nur beim Altbestand ohne Kategorie weiter „ausgebucht"
   (`AusbuchungDialog`, mit Buchungswahl). Welcher Knopf, sagt die Sicht (`abschlussweg`). `RuecklageDialog` legt beide an:
@@ -658,12 +666,13 @@ das bedeutet, ist enger als es klingt, und die Grenze gehört benannt:
     Konten (n)" eingeklappt. Ohne Konto bleibt die Liste oben und offen (sie trägt den
     leeren Zustand); auch über einem Depot steht der Kopf, sonst käme man vom Depot nur
     über die eingeklappte Liste weg.
-  - **Rücklagen:** „Wartet auf Zuordnung" ganz oben, dann je Rücklage eine Zeile (Name,
-    Stand bzw. Stand / Ziel, Balken, mit Kauf darunter klein der Wertverlust), die ganze Zeile öffnet Sorte, Rate, Knöpfe und den
-    Verlauf. Eingeklappt darunter: Stand, Faustformel und „Diesen Monat" (eine Zeile mit
-    den Überschriften der Karten darin), „Wo das Geld liegt", die Vorschläge, „Schon
-    abgeschlossen"; der Erklärtext hinter „Wie funktioniert eine Rücklage?". Ohne eine
-    einzige Rücklage stehen die Vorschläge offen — sie sind dann der Weg hinein.
+  - **Rücklagen:** dieselben Reiter wie breit (oben, „Rücklagen und Budgets"), die
+    beiden Gruppen untereinander. Je Rücklage eine Zeile (Name, Stand bzw. Stand / Ziel,
+    Balken, mit Kauf darunter klein der Wertverlust), die ganze Zeile öffnet Sorte, Rate,
+    Knöpfe und den Verlauf. Was bis 2026-11-27 eingeklappt darunter stand (Faustformel,
+    „Diesen Monat", „Wo das Geld liegt", Vorschläge, „Schon abgeschlossen"), liegt in
+    seinem Reiter. Ohne eine einzige Rücklage stehen die Vorschläge im ersten Reiter —
+    sie sind dann der Weg hinein.
 
   Geprüft in `kontoauszug/schmal.test.tsx` und `ruecklagen/schmal.test.tsx`.
 - **Die übrigen BEREICHE sind es nicht.** Ihre Raster stehen weiter als `max-width`-Abfragen

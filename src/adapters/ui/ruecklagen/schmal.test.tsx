@@ -72,22 +72,17 @@ const vorher = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCU
 const klappzeile = (schluessel: string) => screen.findByRole("button", { name: new RegExp(t(schluessel).replace(/[()?]/g, "\\$&")) });
 
 describe("Rücklagen — schmal", () => {
-  it("stellt Wartendes vor die Liste und rückt Stand und Faustformel eingeklappt darunter", async () => {
+  it("stellt Wartendes vor die Rücklagen; Faustformel und Konten liegen im Reiter daneben", async () => {
     await bestand();
     schmalStellen();
     rendere(<RuecklagenScreen />);
 
-    const wartet = await screen.findByText(t("ruecklagen.wartend.titel"));
-    const liste = await screen.findByText(t("ruecklagen.listeTitel"));
-    const faustformel = await klappzeile("ruecklagen.mindestTitel");
-    const geld = await klappzeile("ruecklagen.geldJeKonto.titel");
-    expect(vorher(wartet, liste)).toBe(true);
-    expect(vorher(liste, faustformel)).toBe(true);
-    expect(vorher(faustformel, geld)).toBe(true);
-    // Die Zeile nennt die Karten, die darin stehen — mit ihren eigenen Überschriften.
-    expect(faustformel.textContent).toContain(t("ruecklagen.standTitel"));
-    // Eingeklappt: die Karten selbst stehen nicht da.
-    expect(screen.queryByText(t("ruecklagen.standUntertitel"))).not.toBeInTheDocument();
+    const wartet = await screen.findByText(t("ruecklagen.wartend.kurz", { count: 1 }));
+    const gruppe = await screen.findByText(t("ruecklagen.gruppe.sparrate.titel"));
+    expect(vorher(wartet, gruppe)).toBe(true);
+    // Was man nachsieht, steht nicht auf dieser Seite, sondern hinter seinem Reiter.
+    expect(await screen.findByRole("tab", { name: t("ruecklagen.register.geld") })).toBeInTheDocument();
+    expect(screen.queryByText(t("ruecklagen.mindestTitel"))).not.toBeInTheDocument();
     expect(screen.queryByText(t("ruecklagen.geldJeKonto.ohneKontoTitel"))).not.toBeInTheDocument();
   });
 
@@ -123,34 +118,32 @@ describe("Rücklagen — schmal", () => {
     expect(await screen.findByText(t("ruecklagen.verlaufTitel", { name: "Asperlin" }))).toBeInTheDocument();
   });
 
-  it("klappt Wo das Geld liegt auf, samt Ohne Konto", async () => {
+  it("zeigt Wo das Geld liegt im Reiter Geld und Konten, samt Ohne Konto", async () => {
     await bestand();
     schmalStellen();
     const nutzer = userEvent.setup();
     rendere(<RuecklagenScreen />);
 
-    const zeile = await klappzeile("ruecklagen.geldJeKonto.titel");
-    await nutzer.click(zeile);
-    expect(zeile).toHaveAttribute("aria-expanded", "true");
+    await nutzer.click(await screen.findByRole("tab", { name: t("ruecklagen.register.geld") }));
     expect(await screen.findByText(t("ruecklagen.geldJeKonto.untertitel"))).toBeInTheDocument();
     expect(screen.getAllByText(t("ruecklagen.geldJeKonto.ohneKontoTitel")).length).toBeGreaterThan(0);
+    expect(screen.getByText(t("ruecklagen.mindestTitel"))).toBeInTheDocument();
   });
 });
 
 describe("Rücklagen — breit", () => {
-  it("stellt Stand und Faustformel offen über die Liste und Wartendes danach, wie bisher", async () => {
+  it("stellt Wartendes und den Stand über die Gruppen; Name und Knöpfe stehen in der Zeile", async () => {
     await bestand();
     rendere(<RuecklagenScreen />);
 
-    const stand = await screen.findByText(t("ruecklagen.standUntertitel"));
-    const liste = await screen.findByText(t("ruecklagen.listeTitel"));
-    const wartet = await screen.findByText(t("ruecklagen.wartend.titel"));
-    expect(vorher(stand, liste)).toBe(true);
-    expect(vorher(liste, wartet)).toBe(true);
-    // Offen und ohne Zeilen zum Aufklappen; der Erklärtext steht da.
-    expect(screen.getByText(/Ziel mit Frist/)).toBeInTheDocument();
-    expect(screen.getByText(t("ruecklagen.geldJeKonto.untertitel"))).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: new RegExp(t("ruecklagen.erklaerungFrage").replace("?", "\\?")) })).not.toBeInTheDocument();
+    const wartet = await screen.findByText(t("ruecklagen.wartend.kurz", { count: 1 }));
+    const stand = await screen.findByText(t("ruecklagen.standTitel"));
+    const gruppe = await screen.findByText(t("ruecklagen.gruppe.sparrate.titel"));
+    expect(vorher(wartet, stand)).toBe(true);
+    expect(vorher(stand, gruppe)).toBe(true);
+    // Der Erklärtext steht auch breit hinter seiner Frage.
+    expect(screen.queryByText(/Ziel mit Frist/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: new RegExp(t("ruecklagen.erklaerungFrage").replace("?", "\\?")) })).toBeInTheDocument();
     // Der Name öffnet den Verlauf wie bisher; die Knöpfe stehen in der Zeile.
     expect(screen.getByRole("button", { name: t("ruecklagen.verlaufAuf", { name: "Asperlin" }) })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: t("ruecklagen.bearbeiten") })).toHaveLength(2);

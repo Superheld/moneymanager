@@ -1534,6 +1534,37 @@ select.field.tabellenfilter {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Rücklagen breit: je Rücklage EINE Zeile — Name mit Herkunft · Zeichnung · Stand · Knöpfe.
+   Die Zeichnung (Balken oder Linie) nimmt, was übrig bleibt; Stand und Knöpfe so viel, wie
+   sie brauchen. `min-width: 0` an den beiden ersten Spalten, sonst zöge ein langer Name die
+   Karte auf. */
+.ruecklage-zeile {
+  display: grid;
+  /* Stand und Knöpfe mit FESTER Breite: mit `auto` läge jede Zeile auf ihrem eigenen
+     Raster, und die Zeichnungen stünden nicht untereinander. */
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 104px 84px;
+  gap: var(--sp-1) var(--sp-3);
+  align-items: center;
+}
+.ruecklage-zeile-herkunft {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Die eine Zeile über den Rücklagen, wenn Ausgaben auf eine Zuordnung warten. */
+.ruecklagen-wartet {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--warn-wash);
+  font-size: var(--fs-sm);
+}
+
 /* Der Wertverlust schmal: eine kleine Zeile unter Stand und Balken, rechtsbuendig wie der
    Stand, auf den sie sich bezieht. Klein, damit die Zeile der Rücklage nicht wächst. */
 .ruecklage-kurz-wertverlust {

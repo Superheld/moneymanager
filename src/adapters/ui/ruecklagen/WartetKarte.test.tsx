@@ -45,10 +45,16 @@ async function bestand() {
   });
 }
 
+/** Die Tabelle steht in ihrem eigenen Reiter; im ersten steht nur, dass etwas wartet. */
+async function zumWartenden(): Promise<void> {
+  await userEvent.click(await screen.findByRole("tab", { name: new RegExp(`^${i18n.t("ruecklagen.wartend.titel")}`) }));
+}
+
 describe("Rücklagen — Wartet auf Zuordnung", () => {
   it("zeigt die wartende Buchung mit Datum, Empfänger, Kategorie und Betrag", async () => {
     await bestand();
     rendere(<RuecklagenScreen />);
+    await zumWartenden();
     const titel = await screen.findByText(i18n.t("ruecklagen.wartend.titel"));
     const karte = titel.closest(".card") as HTMLElement ?? document.body;
     expect(karte.textContent).toContain("Trevulan");
@@ -66,6 +72,7 @@ describe("Rücklagen — Wartet auf Zuordnung", () => {
     const nutzer = userEvent.setup();
     await bestand();
     rendere(<RuecklagenScreen />);
+    await zumWartenden();
     const wahl = await screen.findByRole("combobox", { name: i18n.t("ruecklagen.wartend.spalteWahl") });
     await nutzer.selectOptions(wahl, "r-kopr");
 
@@ -80,6 +87,7 @@ describe("Rücklagen — Wartet auf Zuordnung", () => {
     const nutzer = userEvent.setup();
     await bestand();
     rendere(<RuecklagenScreen />);
+    await zumWartenden();
     const wahl = await screen.findByRole("combobox", { name: i18n.t("ruecklagen.wartend.spalteWahl") });
     await nutzer.selectOptions(wahl, i18n.t("buchungRuecklage.keine"));
     await waitFor(async () => {
@@ -111,6 +119,7 @@ describe("Rücklagen — Wartet auf Zuordnung", () => {
       const nutzer = userEvent.setup();
       await bestand();
       rendere(<RuecklagenScreen />);
+      await zumWartenden();
       const wahl = await screen.findByRole("combobox", { name: i18n.t("ruecklagen.wartend.spalteWahl") });
       const zweitzeile = wahl.closest(".datentabelle-zweitzeile") as HTMLElement;
       expect(zweitzeile).not.toBeNull();
