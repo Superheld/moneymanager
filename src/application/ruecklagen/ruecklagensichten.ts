@@ -23,6 +23,7 @@ import {
   monatsRuecklage,
   planrateIm,
   ruecklagenart,
+  ruecklagengruppe,
   ruecklagenFortschreibung,
   ruecklagenstand,
   verlaufsfenster,
@@ -37,6 +38,7 @@ import {
   type Fortschreibungsmonat,
   type Zustaendigkeitssicht,
   type Ruecklagenart,
+  type Ruecklagengruppe,
   type Cent,
   type IstBuchung,
   type Kategorie,
@@ -275,9 +277,6 @@ export function ruecklagenGeschichte(
   return [...zeilen, ...ohneAusbuchung].sort((a, b) => b.datum.localeCompare(a.datum));
 }
 
-/** Die beiden Gruppen, in denen der Bereich seine Rücklagen zeigt (`Ruecklagenzeile.gruppe`). */
-export type Ruecklagengruppe = "wertverlust" | "sparrate";
-
 /**
  * Eine Rücklage, wie die EINE Liste des Bereichs sie zeigt (seit Paket 4, ADR-0006) — beide
  * Sorten, jede Zahl schon gerechnet. Bis dahin standen zwei Karten da: die Rücklagen von
@@ -287,12 +286,8 @@ export interface Ruecklagenzeile {
   readonly ruecklage: Ruecklage;
   readonly art: Ruecklagenart;
   /**
-   * In welcher der beiden Gruppen des Bereichs sie steht (seit 2026-11-27): ein
-   * **Wertverlust** gleicht aus, was eine Sache an Wert verliert, und ist an Kaufpreis und
-   * Nutzungsdauer zu erkennen; alles andere ist eine **Sparrate** — sie baut auf, es wird
-   * daraus entnommen, und sie darf ins Minus. Die Gruppe folgt aus den Angaben und ist
-   * kein eigenes Feld: wer den Kauf nachträgt, macht aus einer Sparrate einen Wertverlust.
-   * Gerechnet wird damit nichts.
+   * In welcher der beiden Gruppen des Bereichs sie steht — die gewählte, gespeicherte
+   * Angabe der Rücklage (`ruecklagengruppe`, seit Migration 87). Gerechnet wird damit nichts.
    */
   readonly gruppe: Ruecklagengruppe;
   /** Der Name der Kategorie; fehlt bei einem Altfall ohne Kategorie. */
@@ -489,11 +484,12 @@ export async function ruecklagenLaden(
     return {
       ruecklage: r,
       art,
-      gruppe: r.kauf ? "wertverlust" : "sparrate",
+      gruppe: ruecklagengruppe(r),
       kategorieName: r.kategorieId ? kategorieNamen.get(r.kategorieId) : undefined,
       rate: art === "fortlaufend" ? planrateIm(r, heute.slice(0, 7)) : monatsRuecklage(r),
       stand,
-      ...(r.kauf ? { wertverlust: wertverlustNeben(r.kauf, stand, heute) } : {}),
+      // Nur an einem Wertverlust: an einer Sparrate ruhen die Kaufangaben, falls welche da sind.
+      ...(r.kauf && ruecklagengruppe(r) === "wertverlust" ? { wertverlust: wertverlustNeben(r.kauf, stand, heute) } : {}),
       soll: p.soll,
       tatsaechlich: p.tatsaechlich,
       kontoName: r.kontoId ? kontoNamen.get(r.kontoId) : undefined,

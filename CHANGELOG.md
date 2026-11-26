@@ -9,12 +9,19 @@ Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 selbst, in zwei Gruppen nebeneinander und je in einer kurzen Zeile: **Wertverluste** (mit
 Kaufpreis und Nutzungsdauer; ein Balken gegen den Kaufpreis mit einem Strich für den
 Wertverlust bis heute) und **Sparraten** (alle anderen; der Stand der letzten zwölf Monate
-als Linie). „Wartet auf Zuordnung", „Geld und Konten" (Diesen Monat, Wo das Geld liegt,
+als Linie). Welche Gruppe, bestimmt die gewählte Art. „Wartet auf Zuordnung", „Geld und Konten" (Diesen Monat, Wo das Geld liegt,
 Faustformel), „Schon abgeschlossen" und die Vorschläge haben je einen eigenen Reiter. Die
 Kennzahl „Ziele gesamt" ist weggefallen, der Erklärtext steht hinter seiner Frage.
 
 **Neu:** Bei einem Wertverlust steht, was ein Verkauf der Sache bringen müsste, damit er
 zusammen mit dem Zurückgelegten wieder den Kaufpreis ergibt.
+
+**Neu:** Die Art einer Rücklage wählst du selbst — „Wertverlust" oder „Sparrate" ist die
+erste Frage beim Anlegen und Bearbeiten, und die Felder darunter folgen ihr. Ein
+Wertverlust fragt nach Kaufpreis, Kaufdatum und Nutzungsdauer; bei einem neuen folgen Ziel
+und Frist daraus. Die Art lässt sich später ändern. **Migration 87** legt dafür eine Spalte
+an: jede bestehende Rücklage wird eine Sparrate, ausser denen, an denen Kauf und
+Nutzungsdauer schon eingetragen sind. An Stand, Raten und Kosten ändert sich nichts.
 
 ## [0.31.0-pre.4] — 2026-11-26
 

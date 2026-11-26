@@ -235,11 +235,34 @@ Fernseher schon zwei Fünftel seines Werts verloren hat.
   Kaufpreis − Stand, nie unter null; ein Stand im Minus zählt als null. Die Frage dahinter:
   zu welchem Preis müsste die Sache weg, damit Erlös und Zurückgelegtes zusammen wieder
   den Kaufpreis ergeben.
-- **Die Angabe entscheidet die GRUPPE im Bereich** (seit 2026-11-27, `gruppe` an
-  `Ruecklagenzeile`): mit Kauf und Nutzungsdauer steht eine Rücklage unter
-  „Wertverluste", ohne unter „Sparraten". Beide heissen Rücklage; die Gruppe ist kein
-  eigenes Feld und ändert keine Rechnung — auch das Soll nicht: es beginnt weiter bei
-  null und folgt Ziel und Frist bzw. der Rate, nicht dem Wertverlust.
+- **Gezeigt wird er nur an einem Wertverlust** (unten, „Die Art"): an einer Sparrate
+  ruhen die Kaufangaben, falls welche da sind.
+
+## Die Art: Wertverlust oder Sparrate (Migration 87)
+
+Eine vierte Frage neben Sorte, Form und Kategorie, und die erste im Dialog: **wofür** wird
+zurückgelegt? `Ruecklage.gruppe` (Spalte `gruppe`), vom Nutzer gewählt und gespeichert:
+
+| | sagt | Beispiel |
+|---|---|---|
+| `wertverlust` | gleicht aus, was EINE Sache an Wert verliert; gemessen am Kaufpreis | Fernseher, Waschmaschine |
+| `sparrate` | baut auf, es wird daraus entnommen, darf ins Minus | Urlaub, Reparaturen |
+
+Beide heissen Rücklage; der Bereich zeigt sie in zwei Gruppen.
+
+- **Gewählt, nicht abgeleitet.** Einen Tag lang folgte die Gruppe daraus, ob Kaufangaben
+  eingetragen waren — eine Entscheidung, die niemand getroffen hatte. Migration 87 macht
+  jede bestehende Rücklage zur Sparrate, ausser der, an der Kauf und Nutzungsdauer schon
+  standen: die hatte jemand eingetragen, damit ihr Wertverlust gezeigt wird.
+- **Ein Wertverlust wird abgeschlossen und braucht Kauf und Nutzungsdauer**
+  (`gruppePruefen`: `ruecklage.wertverlustNurAbschliessend`, `…OhneKauf`). Er steht für
+  eine Sache; ohne die Angaben hätte er nichts, woran er misst.
+- **Die Art lässt sich ändern**, anders als die Sorte — gerechnet wird damit nichts. Wer
+  auf Sparrate stellt, behält die Kaufangaben; sie ruhen.
+- **Sie ändert keine Rechnung**, auch das Soll nicht: es beginnt weiter bei null und folgt
+  Ziel und Frist bzw. der Rate, nicht dem Wertverlust. Bei einem NEUEN Wertverlust belegt
+  der Dialog Ziel und Frist aus Kaufpreis und Nutzungsdauer vor — das ist die Rate, die
+  den Wertverlust ausgleicht.
 - **Der Verlauf zeichnet ihn als zweite, gestrichelte Linie** (`ruecklagenWertverlust`,
   `zweiteLinie` an `VerlaufChart`), ab dem Kauf — liegt der vor dem Beginn der Rücklage,
   stehen davor leere Monate nur mit dieser Linie.

@@ -176,6 +176,8 @@ describe("Migrationen — frische Anwendung der ganzen Kette", () => {
     expect(spalten(db, "ruecklage")).toEqual(
       expect.arrayContaining(["kauf_datum", "kauf_preis", "nutzungsdauer_monate"]),
     );
+    // v87 — die Art der Rücklage (Wertverlust oder Sparrate)
+    expect(spalten(db, "ruecklage")).toContain("gruppe");
     // v23 — der Vertrag trägt die Kategorie, an der die Kategorisierungs-Kette hängt
     expect(spalten(db, "vertrag")).toContain("kategorie_id");
     // v9/v10/v11/v13
@@ -2147,6 +2149,39 @@ describe("Migration 81 — eine Rücklage: die aufbauenden Budgets werden Rückl
     // stehengebliebene Budget der Kollision nicht, und das hat gültige Verweise.
     const db = vor81();
     apply(db, 80, 81);
+    expect(db.exec("PRAGMA foreign_key_check")).toEqual([]);
+    db.close();
+  });
+});
+
+describe("Migration 87 — die Art der Rücklage, gewählt statt abgeleitet", () => {
+  it("macht jede Rücklage zur Sparrate, ausser der mit Kauf und Nutzungsdauer", () => {
+    const db = new SQL.Database();
+    db.run("PRAGMA foreign_keys = ON");
+    apply(db, 0, 86);
+    db.run("INSERT INTO kategorie (id, name, default_charakter) VALUES ('kat-heim','Wellbrock','Aufwand')");
+    const zeile = (id: string, art: string, kauf: string) =>
+      db.run(
+        `INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, beginn, kategorie_id, art, findet_ab, kauf_datum, kauf_preis, nutzungsdauer_monate)
+         VALUES ('${id}','${id}',60000,12,'2026-01-01','kat-heim','${art}','2026-01-01',${kauf})`,
+      );
+    zeile("r-ohne", "abschliessend", "NULL,NULL,NULL");
+    zeile("r-kauf", "abschliessend", "'2024-03-15',120000,60");
+    // Eine halbe Angabe (nur von Hand in der Datei möglich) ist keine Aussage.
+    zeile("r-halb", "abschliessend", "'2024-03-15',NULL,NULL");
+    zeile("r-laeuft", "fortlaufend", "NULL,NULL,NULL");
+    const alt = "SELECT id, bezeichnung, ziel, frist_monate, beginn, kategorie_id, art, findet_ab, kauf_datum, kauf_preis, nutzungsdauer_monate FROM ruecklage ORDER BY id";
+    const vorher = db.exec(alt)[0].values;
+    apply(db, 86, 87);
+    expect(db.exec(alt)[0].values).toEqual(vorher);
+    const gruppen = "SELECT id, gruppe FROM ruecklage ORDER BY id";
+    const erwartet = [["r-halb", "sparrate"], ["r-kauf", "wertverlust"], ["r-laeuft", "sparrate"], ["r-ohne", "sparrate"]];
+    expect(db.exec(gruppen)[0].values).toEqual(erwartet);
+    // Ein zweiter Lauf überspringt die Spalte und überschreibt keine Wahl, die danach fiel.
+    db.run("UPDATE ruecklage SET gruppe = 'sparrate' WHERE id = 'r-kauf'");
+    db.run("UPDATE ruecklage SET kauf_datum = NULL, kauf_preis = NULL, nutzungsdauer_monate = NULL WHERE id = 'r-kauf'");
+    apply(db, 86, 87);
+    expect(db.exec("SELECT gruppe FROM ruecklage WHERE id = 'r-kauf'")[0].values).toEqual([["sparrate"]]);
     expect(db.exec("PRAGMA foreign_key_check")).toEqual([]);
     db.close();
   });

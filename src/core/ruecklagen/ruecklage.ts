@@ -54,6 +54,28 @@ import {
 export type Ruecklagenart = "fortlaufend" | "abschliessend";
 
 /**
+ * Wofür zurückgelegt wird (seit Migration 87) — die beiden Gruppen des Bereichs, vom
+ * Nutzer GEWÄHLT und gespeichert:
+ *
+ *   - `wertverlust` — gleicht aus, was EINE Sache an Wert verliert (Fernseher,
+ *     Waschmaschine); gemessen wird am Kaufpreis (`kauf`).
+ *   - `sparrate`    — baut Monat für Monat auf, es wird daraus entnommen, und sie darf ins
+ *     Minus (Urlaub, Reparaturen).
+ *
+ * Ein eigenes Feld und nicht aus den Kaufangaben abgeleitet: einen Tag lang folgte die
+ * Gruppe daraus, ob `kauf` eingetragen war — eine Entscheidung, die niemand getroffen
+ * hatte und die man der Rücklage nicht ansah. Eine dritte Frage neben Sorte und Form; ein
+ * Wertverlust ist immer `abschliessend` (er steht für eine Sache), eine Sparrate beides.
+ * Gerechnet wird damit bisher nichts.
+ */
+export type Ruecklagengruppe = "wertverlust" | "sparrate";
+
+/** Die Gruppe einer Rücklage; ohne Angabe eine Sparrate (jeder Bestand vor Migration 87 ohne Kaufangaben). */
+export function ruecklagengruppe(r: Pick<Ruecklage, "gruppe">): Ruecklagengruppe {
+  return r.gruppe ?? "sparrate";
+}
+
+/**
  * Eine freie Rate und der Monat (`YYYY-MM`), ab dem sie gilt — dasselbe Muster wie
  * `Budgetbetrag` und aus demselben Grund: eine Änderung darf die Vergangenheit nicht
  * umschreiben. Mit Ziel gibt es keine Reihe, die Rate folgt aus Ziel ÷ Frist.
@@ -111,6 +133,8 @@ export interface Ruecklage {
    * oder Kosten liest es. Fehlt es, ist nichts angegeben.
    */
   readonly kauf?: Kaufangabe;
+  /** Wofür zurückgelegt wird (`Ruecklagengruppe`); fehlt es, gilt `sparrate`. */
+  readonly gruppe?: Ruecklagengruppe;
 }
 
 /** Kauf und Nutzungsdauer eines Gegenstands — alle drei oder keins (`ruecklagenPflege`). */

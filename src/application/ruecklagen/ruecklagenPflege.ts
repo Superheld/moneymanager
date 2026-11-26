@@ -17,7 +17,7 @@
 //     ist eine neue Frage — sie gehört ins Abschliessen (`ruecklageAbschliessen`), nicht
 //     in diesen Dialog.
 
-import { FachlicherFehler, freieRate, hatZiel, istCent, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagenart } from "../../core";
+import { FachlicherFehler, freieRate, hatZiel, istCent, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagenart, type Ruecklagengruppe } from "../../core";
 import type { BudgetRepository, LedgerPort, RuecklagenAusbuchung, RuecklagenRepository } from "../ports";
 
 /**
@@ -63,6 +63,13 @@ export interface RuecklagenEingabe {
    * alle drei oder keins, nur bei einer, die abgeschlossen wird (`kaufPruefen`). Nur für
    * die Anzeige des Wertverlusts; gerechnet wird damit nichts.
    */
+  /**
+   * Wofür zurückgelegt wird (seit Migration 87) — gewählt, nicht abgeleitet. Anders als
+   * die Sorte lässt sie sich ändern: gerechnet wird damit nichts. Fehlt sie, bleibt beim
+   * Bearbeiten die bisherige, beim Anlegen gilt `sparrate`. Ein Wertverlust wird immer
+   * abgeschlossen und braucht Kauf und Nutzungsdauer (`gruppePruefen`).
+   */
+  gruppe?: Ruecklagengruppe;
   kaufDatum?: string;
   /** Kaufpreis in Minor Units. */
   kaufPreis?: Cent;
@@ -90,6 +97,17 @@ function kaufPruefen(e: RuecklagenEingabe, art: Ruecklagenart): Kaufangabe | und
   if (!(preis > 0) || !istCent(preis)) throw new FachlicherFehler("ruecklage.kaufpreisGroesserNull");
   if (!(monate > 0)) throw new FachlicherFehler("ruecklage.nutzungsdauerGroesserNull");
   return { datum, preis, nutzungsdauerMonate: monate };
+}
+
+/**
+ * Ein Wertverlust steht für EINE Sache: er wird abgeschlossen, und er misst am Kaufpreis —
+ * ohne Kauf und Nutzungsdauer hätte er nichts, woran er misst.
+ */
+function gruppePruefen(gruppe: Ruecklagengruppe, art: Ruecklagenart, kauf: Kaufangabe | undefined): Ruecklagengruppe {
+  if (gruppe !== "wertverlust") return "sparrate";
+  if (art !== "abschliessend") throw new FachlicherFehler("ruecklage.wertverlustNurAbschliessend");
+  if (!kauf) throw new FachlicherFehler("ruecklage.wertverlustOhneKauf");
+  return "wertverlust";
 }
 
 /**
@@ -154,6 +172,7 @@ export async function ruecklageAnlegen(
     rate: undefined,
     art: e.art ?? "abschliessend",
     kauf: kaufPruefen(e, e.art ?? "abschliessend"),
+    gruppe: gruppePruefen(e.gruppe ?? "sparrate", e.art ?? "abschliessend", kaufPruefen(e, e.art ?? "abschliessend")),
     findetAb: gebaut.beginn,
     raten: gebaut.rate ? [{ abMonat: gebaut.beginn.slice(0, 7), betrag: gebaut.rate }] : [],
   };
@@ -210,6 +229,7 @@ export async function ruecklageAktualisieren(
     rate: undefined,
     art: vorher?.art ?? "abschliessend",
     kauf: kaufPruefen(e, vorher?.art ?? "abschliessend"),
+    gruppe: gruppePruefen(e.gruppe ?? vorher?.gruppe ?? "sparrate", vorher?.art ?? "abschliessend", kaufPruefen(e, vorher?.art ?? "abschliessend")),
     findetAb,
     raten,
   };

@@ -20,6 +20,7 @@ interface Zeile {
   beendet_am: string | null;
   art: string;
   findet_ab: string | null;
+  gruppe: string | null;
   kauf_datum: string | null;
   kauf_preis: number | null;
   nutzungsdauer_monate: number | null;
@@ -47,7 +48,7 @@ interface AusbuchungsZeile {
 }
 
 const SPALTEN =
-  "id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, art, findet_ab, kauf_datum, kauf_preis, nutzungsdauer_monate";
+  "id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, art, findet_ab, kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe";
 
 /**
  * Eine Zeile als Rücklage. `beendetAm` kommt mit; bei `alle()` ist es durch den Filter
@@ -67,6 +68,7 @@ function ausZeile(z: Zeile, raten: readonly Ruecklagenrate[]): Ruecklage {
     beendetAm: z.beendet_am ?? undefined,
     art: z.art as Ruecklagenart,
     findetAb: z.findet_ab ?? undefined,
+    gruppe: z.gruppe === "wertverlust" ? "wertverlust" : "sparrate",
     raten,
     // Nur vollständig — eine halbe Angabe (nur von Hand in der Datei möglich) zeigte einen
     // Wertverlust, den niemand so angegeben hat.
@@ -122,20 +124,23 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
     // Rücklage weiterreicht (`{ ...r, beginn }` beim Abschliessen), reicht sie mit.
     await db.execute(
       `INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, art, findet_ab,
-                              kauf_datum, kauf_preis, nutzungsdauer_monate)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,'abschliessend'),$11,$12,$13,$14)
+                              kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,'abschliessend'),$11,$12,$13,$14,COALESCE($16,'sparrate'))
        ON CONFLICT(id) DO UPDATE SET bezeichnung = excluded.bezeichnung,
          ziel = excluded.ziel, frist_monate = excluded.frist_monate, rate = excluded.rate,
          beginn = excluded.beginn, kategorie_id = excluded.kategorie_id,
          konto_id = excluded.konto_id, beendet_am = excluded.beendet_am,
          kauf_datum = excluded.kauf_datum, kauf_preis = excluded.kauf_preis,
          nutzungsdauer_monate = excluded.nutzungsdauer_monate,
-         art = COALESCE($15, ruecklage.art), findet_ab = excluded.findet_ab`,
+         art = COALESCE($15, ruecklage.art), findet_ab = excluded.findet_ab,
+         gruppe = COALESCE($17, ruecklage.gruppe)`,
       [
         r.id, r.bezeichnung, r.ziel ?? null, r.fristMonate ?? null, r.rate ?? null, r.beginn,
         r.kategorieId ?? null, r.kontoId ?? null, r.beendetAm ?? null, r.art ?? null, r.findetAb ?? null,
         r.kauf?.datum ?? null, r.kauf?.preis ?? null, r.kauf?.nutzungsdauerMonate ?? null,
         r.art ?? null,
+        // Die Gruppe (Migration 87) wie die Sorte: wer sie nicht mitgibt, lässt sie stehen.
+        r.gruppe ?? null, r.gruppe ?? null,
       ],
     );
   },

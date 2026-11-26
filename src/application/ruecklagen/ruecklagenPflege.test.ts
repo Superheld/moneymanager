@@ -420,6 +420,30 @@ describe("Kauf und Nutzungsdauer (Migration 82, nur für die Anzeige)", () => {
     expect(daten[0].kauf).toBeUndefined();
   });
 
+  it("speichert die gewählte Art — ohne Wahl eine Sparrate, auch mit Kaufangaben", async () => {
+    const { repo, daten } = memRuecklagen();
+    await ruecklageAnlegen(repo, { ...mitZiel, ...kauf });
+    expect(daten[0].gruppe).toBe("sparrate");
+    const w = await ruecklageAnlegen(repo, { ...mitZiel, ...kauf, gruppe: "wertverlust" });
+    expect(w.gruppe).toBe("wertverlust");
+  });
+
+  it("lässt die Art später ändern und behält sie, wenn die Eingabe sie nicht nennt", async () => {
+    const { repo, daten } = memRuecklagen();
+    const r = await ruecklageAnlegen(repo, { ...mitZiel, ...kauf, gruppe: "wertverlust" });
+    await ruecklageAktualisieren(repo, r.id, { ...mitZiel, ...kauf }, "2026-05-10");
+    expect(daten[0].gruppe).toBe("wertverlust");
+    // Auf Sparrate gestellt: die Kaufangaben ruhen, sie gehen nicht verloren.
+    await ruecklageAktualisieren(repo, r.id, { ...mitZiel, ...kauf, gruppe: "sparrate" }, "2026-05-10");
+    expect(daten[0]).toMatchObject({ gruppe: "sparrate", kauf: { preis: kauf.kaufPreis } });
+  });
+
+  it("weist einen Wertverlust ohne Kaufangaben ab, und einen an einer Rücklage, die weiterläuft", async () => {
+    const { repo } = memRuecklagen();
+    await expect(ruecklageAnlegen(repo, { ...mitZiel, gruppe: "wertverlust" })).rejects.toThrow("ruecklage.wertverlustOhneKauf");
+    await expect(ruecklageAnlegen(repo, { ...frei, art: "fortlaufend", gruppe: "wertverlust" })).rejects.toThrow("ruecklage.wertverlustNurAbschliessend");
+  });
+
   it("weist eine halbe Angabe ab, eine an einer Rücklage, die weiterläuft, und unsinnige Werte", async () => {
     const { repo } = memRuecklagen();
     await expect(ruecklageAnlegen(repo, { ...mitZiel, kaufDatum: "2024-03-15" })).rejects.toThrow("ruecklage.kaufUnvollstaendig");
