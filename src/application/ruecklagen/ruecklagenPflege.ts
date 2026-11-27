@@ -17,7 +17,7 @@
 //     ist eine neue Frage — sie gehört ins Abschliessen (`ruecklageAbschliessen`), nicht
 //     in diesen Dialog.
 
-import { FachlicherFehler, freieRate, hatZiel, istCent, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagenart, type Ruecklagengruppe } from "../../core";
+import { FachlicherFehler, freieRate, hatZiel, istCent, wertverlustplan, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagenart, type Ruecklagengruppe } from "../../core";
 import type { BudgetRepository, LedgerPort, RuecklagenAusbuchung, RuecklagenRepository } from "../ports";
 
 /**
@@ -117,7 +117,10 @@ function gruppePruefen(gruppe: Ruecklagengruppe, art: Ruecklagenart, kauf: Kaufa
  * Doppelangabe, sondern ein Widerspruch: aus Ziel ÷ Frist ergäbe sich eine Rate, und
  * daneben stünde eine andere — welche gilt, entschiede dann die Reihenfolge im Code.
  */
-function baue(e: RuecklagenEingabe, id: string): Ruecklage {
+function baue(roh: RuecklagenEingabe, id: string, plan?: Wertverlustvorgabe): Ruecklage {
+  // Ein Wertverlust rechnet vom Wert zurück: Ziel und Frist folgen aus Wert, Stichtag und
+  // Haltbarkeit (`wertverlustplan`), eine eigene Rate hat er nicht.
+  const e: RuecklagenEingabe = plan ? { ...roh, ziel: plan.ziel || undefined, fristMonate: plan.ziel ? plan.fristMonate : undefined, rate: undefined } : roh;
   const bezeichnung = e.bezeichnung.trim();
   if (!bezeichnung) throw new FachlicherFehler("bezeichnung.fehlt");
   if (!e.kategorieId) throw new FachlicherFehler("ruecklage.kategorieFehlt");
@@ -129,7 +132,9 @@ function baue(e: RuecklagenEingabe, id: string): Ruecklage {
   const mitRate = (e.rate ?? 0) > 0;
 
   if (mitZiel && mitRate) throw new FachlicherFehler("ruecklage.zielOderRate");
-  if (!mitZiel && !mitRate) throw new FachlicherFehler("ruecklage.zielOderRate");
+  // Ohne beides nur ein Wertverlust, dessen Sache schon nichts mehr wert ist: er trägt
+  // dann allein seinen Anfangsbestand und legt nichts mehr zurück.
+  if (!mitZiel && !mitRate && !plan) throw new FachlicherFehler("ruecklage.zielOderRate");
   if (mitZiel) {
     if (!((e.ziel ?? 0) > 0) || !istCent(e.ziel as Cent)) throw new FachlicherFehler("ziel.groesserNull");
     if (!((fristMonate ?? 0) > 0)) throw new FachlicherFehler("frist.groesserNull");
@@ -147,7 +152,23 @@ function baue(e: RuecklagenEingabe, id: string): Ruecklage {
     beginn: e.beginn,
     kategorieId: e.kategorieId,
     kontoId: e.kontoId || undefined,
+    ...(plan?.anfangsbestand ? { anfangsbestand: plan.anfangsbestand } : {}),
   };
+}
+
+/** Was `wertverlustplan` einer Rücklage vorgibt. */
+type Wertverlustvorgabe = ReturnType<typeof wertverlustplan>;
+
+/**
+ * Der Plan eines Wertverlusts, gerechnet auf den Beginn der Rücklage — `undefined` bei
+ * einer Sparrate. Geprüft wird die Art dabei mit (`gruppePruefen`).
+ */
+function planFuer(e: RuecklagenEingabe, gruppe: Ruecklagengruppe, art: Ruecklagenart): { gruppe: Ruecklagengruppe; kauf: Kaufangabe | undefined; plan?: Wertverlustvorgabe } {
+  const kauf = kaufPruefen(e, art);
+  const geprueft = gruppePruefen(gruppe, art, kauf);
+  if (geprueft !== "wertverlust" || !kauf) return { gruppe: geprueft, kauf };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e.beginn)) throw new FachlicherFehler("beginn.ungueltig");
+  return { gruppe: geprueft, kauf, plan: wertverlustplan(kauf, e.beginn) };
 }
 
 /**
@@ -165,14 +186,15 @@ export async function ruecklageAnlegen(
   e: RuecklagenEingabe,
   budgetRepo?: BudgetRepository,
 ): Promise<Ruecklage> {
-  const gebaut = baue(e, crypto.randomUUID());
+  const w = planFuer(e, e.gruppe ?? "sparrate", e.art ?? "abschliessend");
+  const gebaut = baue(e, crypto.randomUUID(), w.plan);
   await kategoriePruefen(budgetRepo, gebaut.kategorieId);
   const r: Ruecklage = {
     ...gebaut,
     rate: undefined,
     art: e.art ?? "abschliessend",
-    kauf: kaufPruefen(e, e.art ?? "abschliessend"),
-    gruppe: gruppePruefen(e.gruppe ?? "sparrate", e.art ?? "abschliessend", kaufPruefen(e, e.art ?? "abschliessend")),
+    kauf: w.kauf,
+    gruppe: w.gruppe,
     findetAb: gebaut.beginn,
     raten: gebaut.rate ? [{ abMonat: gebaut.beginn.slice(0, 7), betrag: gebaut.rate }] : [],
   };
@@ -204,8 +226,12 @@ export async function ruecklageAktualisieren(
   heute: string,
   budgetRepo?: BudgetRepository,
 ): Promise<Ruecklage> {
-  const gebaut = baue(e, ruecklageId);
   const vorher = (await repo.alle()).find((r) => r.id === ruecklageId);
+  // Ein Wertverlust wird bei JEDEM Speichern auf seinen Beginn neu gerechnet: Anfangsbestand,
+  // Ziel und Frist folgen aus Wert, Stichtag und Haltbarkeit. Wer auf Sparrate stellt,
+  // verliert den Anfangsbestand — er gehörte der Sache, nicht der Rate.
+  const w = planFuer(e, e.gruppe ?? vorher?.gruppe ?? "sparrate", vorher?.art ?? "abschliessend");
+  const gebaut = baue(e, ruecklageId, w.plan);
   if (gebaut.kategorieId !== vorher?.kategorieId) await kategoriePruefen(budgetRepo, gebaut.kategorieId);
   const reihe = vorher?.raten ?? [];
   const nachgetragen = !!gebaut.kategorieId && !vorher?.kategorieId;
@@ -228,8 +254,8 @@ export async function ruecklageAktualisieren(
     ...gebaut,
     rate: undefined,
     art: vorher?.art ?? "abschliessend",
-    kauf: kaufPruefen(e, vorher?.art ?? "abschliessend"),
-    gruppe: gruppePruefen(e.gruppe ?? vorher?.gruppe ?? "sparrate", vorher?.art ?? "abschliessend", kaufPruefen(e, vorher?.art ?? "abschliessend")),
+    kauf: w.kauf,
+    gruppe: w.gruppe,
     findetAb,
     raten,
   };
@@ -334,6 +360,7 @@ export async function ruecklageAusbuchen(
     // aus dem Abschluss allein. Mit mehreren Zeilen trägt die Reihe den Zyklus selbst
     // (`zyklen` in `core/ruecklagen/topf.ts`); eine einzelne Zahl wäre dann falsch.
     zyklusRate: hatZiel(ruecklage) ? undefined : (ruecklage.raten?.length ?? 0) > 1 ? undefined : freieRate(ruecklage) || undefined,
+    zyklusAnfang: ruecklage.anfangsbestand,
   };
   // Zuerst die Aufzeichnung, dann der Zustandswechsel: bricht es dazwischen ab, steht
   // eine Ausbuchung ohne Folgen da. Andersherum wäre der Zyklus neu gestartet und
@@ -364,6 +391,8 @@ export async function ruecklageAusbuchen(
     ...ruecklage,
     beginn: e.datum,
     ziel: e.ziel ?? ruecklage.ziel,
+    // Der Anfangsbestand gehörte dem Zyklus, der hier endet.
+    anfangsbestand: undefined,
   };
   await repo.speichern(neu);
   return neu;

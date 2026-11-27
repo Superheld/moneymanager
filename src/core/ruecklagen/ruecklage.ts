@@ -135,6 +135,16 @@ export interface Ruecklage {
   readonly kauf?: Kaufangabe;
   /** Wofür zurückgelegt wird (`Ruecklagengruppe`); fehlt es, gilt `sparrate`. */
   readonly gruppe?: Ruecklagengruppe;
+  /**
+   * Womit der LAUFENDE Zyklus beginnt (seit Migration 88), in Cent über null — der Stand
+   * am Tag des Beginns, bevor die erste Rate dazukommt. Bei einem Wertverlust ist es, was
+   * die Sache vor dem Beginn der Rücklage schon an Wert verloren hat (`wertverlustplan`).
+   *
+   * Ein Bestand, keine Zuführung: er steht im Stand und im Anspruch auf das Konto, aber
+   * KEIN Monat kostet ihn — auch kein vergangener. Eine Entnahme zehrt zuerst ihn auf und
+   * kostet erst, was über ihn und die Raten hinausgeht (`zyklusKosten`). Fehlt er, null.
+   */
+  readonly anfangsbestand?: Cent;
 }
 
 /** Kauf und Nutzungsdauer eines Gegenstands — alle drei oder keins (`ruecklagenPflege`). */
@@ -465,6 +475,8 @@ export interface Ruecklagenzyklus {
   readonly zyklusZiel?: Cent;
   readonly zyklusFrist?: number;
   readonly zyklusRate?: Cent;
+  /** Womit der Zyklus begann (`Ruecklage.anfangsbestand`, seit Migration 88); fehlt er, null. */
+  readonly zyklusAnfang?: Cent;
 }
 
 /** Kennt die Ausbuchung den Zyklus, den sie beendet hat? */

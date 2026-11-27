@@ -438,6 +438,32 @@ describe("Kauf und Nutzungsdauer (Migration 82, nur für die Anzeige)", () => {
     expect(daten[0]).toMatchObject({ gruppe: "sparrate", kauf: { preis: kauf.kaufPreis } });
   });
 
+  it("rechnet einen Wertverlust vom Wert zurück: Anfangsbestand, Ziel und Frist folgen aus den drei Angaben", async () => {
+    const { repo, daten } = memRuecklagen();
+    // Wert 1.200,00 am 15.03.2024, hält 60 Monate; angelegt am 20.11.2026, 32 Monate später.
+    const angaben = { kaufDatum: "2024-03-15", kaufPreis: 120000, nutzungsdauerMonate: 60 };
+    const r = await ruecklageAnlegen(repo, { bezeichnung: "Halvorsen", kategorieId: "kat-1", beginn: "2026-11-20", gruppe: "wertverlust", ...angaben });
+    expect(r).toMatchObject({ anfangsbestand: 64000, ziel: 56000, fristMonate: 28, beginn: "2026-11-20", raten: [] });
+    // Ein mitgeschicktes Ziel zählt nicht — der Wert entscheidet.
+    await ruecklageAktualisieren(repo, r.id, { bezeichnung: "Halvorsen", kategorieId: "kat-1", beginn: "2026-11-20", ziel: 1, fristMonate: 1, ...angaben, kaufPreis: 60000 }, "2026-12-01");
+    expect(daten[0]).toMatchObject({ anfangsbestand: 32000, ziel: 28000, fristMonate: 28 });
+    // Auf Sparrate gestellt, fällt der Anfangsbestand weg; Ziel und Frist kommen wieder aus der Eingabe.
+    await ruecklageAktualisieren(repo, r.id, { ...mitZiel, ...angaben, gruppe: "sparrate" }, "2026-12-01");
+    expect(daten[0].anfangsbestand).toBeUndefined();
+    expect(daten[0]).toMatchObject({ ziel: mitZiel.ziel, fristMonate: mitZiel.fristMonate });
+  });
+
+  it("legt einen Wertverlust an, dessen Sache schon nichts mehr wert ist: nur Anfangsbestand, keine Rate", async () => {
+    const { repo } = memRuecklagen();
+    const r = await ruecklageAnlegen(repo, {
+      bezeichnung: "Halvorsen", kategorieId: "kat-1", beginn: "2026-11-20", gruppe: "wertverlust",
+      kaufDatum: "2015-01-10", kaufPreis: 120000, nutzungsdauerMonate: 60,
+    });
+    expect(r).toMatchObject({ anfangsbestand: 120000 });
+    expect(r.ziel).toBeUndefined();
+    expect(r.fristMonate).toBeUndefined();
+  });
+
   it("weist einen Wertverlust ohne Kaufangaben ab, und einen an einer Rücklage, die weiterläuft", async () => {
     const { repo } = memRuecklagen();
     await expect(ruecklageAnlegen(repo, { ...mitZiel, gruppe: "wertverlust" })).rejects.toThrow("ruecklage.wertverlustOhneKauf");

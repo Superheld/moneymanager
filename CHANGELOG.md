@@ -17,11 +17,18 @@ Kennzahl „Ziele gesamt" ist weggefallen, der Erklärtext steht hinter seiner F
 zusammen mit dem Zurückgelegten wieder den Kaufpreis ergibt.
 
 **Neu:** Die Art einer Rücklage wählst du selbst — „Wertverlust" oder „Sparrate" ist die
-erste Frage beim Anlegen und Bearbeiten, und die Felder darunter folgen ihr. Ein
-Wertverlust fragt nach Kaufpreis, Kaufdatum und Nutzungsdauer; bei einem neuen folgen Ziel
-und Frist daraus. Die Art lässt sich später ändern. **Migration 87** legt dafür eine Spalte
-an: jede bestehende Rücklage wird eine Sparrate, ausser denen, an denen Kauf und
-Nutzungsdauer schon eingetragen sind. An Stand, Raten und Kosten ändert sich nichts.
+erste Frage beim Anlegen und Bearbeiten, und die Felder darunter folgen ihr. Die Art lässt
+sich später ändern. **Migration 87** legt dafür eine Spalte an: jede bestehende Rücklage
+wird eine Sparrate, ausser denen, an denen Kauf und Nutzungsdauer schon eingetragen sind.
+
+**Neu:** Ein Wertverlust rechnet vom Wert zurück. Du gibst drei Dinge an — was die Sache
+wert war, an welchem Tag, und wie lange sie ab da hält (am Kauftag ist der Wert der
+Kaufpreis; wer den Kauftag nicht mehr weiss, nimmt den Wert von heute). Die Rücklage
+beginnt dann mit dem, was die Sache bis dahin schon verloren hat, und legt ab jetzt ihren
+Wertverlust je Monat zurück; Ziel, Frist und Beginn fragt der Dialog dafür nicht mehr.
+Kein vergangener Monat ändert sich dadurch. **Migration 88** legt zwei leere Spalten an.
+Ein Wertverlust von vor diesem Update rechnet weiter wie bisher, bis du ihn einmal
+speicherst.
 
 ## [0.31.0-pre.4] — 2026-11-26
 

@@ -213,18 +213,22 @@ Eine Rücklage auf einer Unterkategorie nimmt dem monatlichen Budget darüber ih
 ab, wie ein Unterbudget; das Budget sagt es an seiner Zeile („ohne Rücklage …",
 `herausgerechnet` in `zustaendigkeit.ts`, nur für Rücklagen, deren Fenster den Tag enthält).
 
-## Der Wertverlust neben dem Stand — nur Anzeige
+## Der Wertverlust neben dem Stand
 
 Seit Migration 82 kann eine Rücklage, die **abgeschlossen wird**, sagen, was sie einmal
-ersetzen soll: Kaufdatum, Kaufpreis, Nutzungsdauer in Monaten (`Ruecklage.kauf`, Spalten
-`kauf_datum`, `kauf_preis`, `nutzungsdauer_monate`; alle drei oder keins, geprüft in
-`ruecklagenPflege`). Der Fall: ein Fernseher, vor zwei Jahren gekauft, hält fünf Jahre —
+ersetzen soll: was die Sache wert war, an welchem Tag, und wie lange sie ab da hält
+(`Ruecklage.kauf`, Spalten `kauf_datum`, `kauf_preis`, `nutzungsdauer_monate`; alle drei
+oder keins, geprüft in `ruecklagenPflege`). Die Spalten heissen nach dem Kauf, gemeint
+ist seit 2026-11-27 allgemeiner **ein Wert zu einem Stichtag**: am Kauftag ist der Wert
+der Kaufpreis, und wer den Kauftag nicht mehr weiss, trägt den heutigen Wert mit dem
+heutigen Tag ein — dieselbe Form wie beim Kontostand und bei den Vermögenswerten. Der Fall: ein Fernseher, vor zwei Jahren gekauft, hält fünf Jahre —
 die Rücklage dafür beginnt erst später bei null, und ihr Stand allein sagt nicht, dass der
 Fernseher schon zwei Fünftel seines Werts verloren hat.
 
-- **Gerechnet wird damit nichts.** Stand, Raten, Kosten, Ergebnis und Kontobelegung lesen
-  `kauf` nicht; die Umstellungsprobe bleibt unverändert grün. Die Zahl ist eine Auskunft
-  neben dem Stand, keine zweite Rechnung.
+- **Die Rechnung liest `kauf` nicht** — Stand, Raten, Kosten, Ergebnis und Kontobelegung
+  rechnen aus Ziel, Frist und Anfangsbestand. Bei einem Wertverlust setzt die Anwendung
+  diese drei beim Speichern AUS `kauf` (unten, „Vom Wert zurück"); an einer Sparrate
+  ruht die Angabe.
 - **Linear auf null, in vollen Monaten** (`wertverlustAm` in `wertverlust.ts`): Kaufpreis ×
   volle Monate seit dem Kauf ÷ Nutzungsdauer, gedeckelt auf den Kaufpreis. Kein Restwert,
   keine andere Kurve — das wären Annahmen, die niemand getroffen hat.
@@ -237,6 +241,14 @@ Fernseher schon zwei Fünftel seines Werts verloren hat.
   den Kaufpreis ergeben.
 - **Gezeigt wird er nur an einem Wertverlust** (unten, „Die Art"): an einer Sparrate
   ruhen die Kaufangaben, falls welche da sind.
+- **Der Verlauf zeichnet ihn als zweite, gestrichelte Linie** (`ruecklagenWertverlust`,
+  `zweiteLinie` an `VerlaufChart`), ab dem Kauf — liegt der vor dem Beginn der Rücklage,
+  stehen davor leere Monate nur mit dieser Linie.
+- **Nur bei einer, die abgeschlossen wird** (`ruecklage.kaufNurAbschliessend`): sie steht
+  für EINEN Gegenstand. Eine, die weiterläuft, trägt eine Art von Ausgaben auf Dauer; ein
+  Kaufdatum hätte dort keinen Gegenstand.
+- **Beim Abschliessen bleibt die Angabe stehen**; wer den neuen Gegenstand einträgt, ändert
+  sie im Dialog. Von selbst wird nichts umgeschrieben.
 
 ## Die Art: Wertverlust oder Sparrate (Migration 87)
 
@@ -259,18 +271,46 @@ Beide heissen Rücklage; der Bereich zeigt sie in zwei Gruppen.
   eine Sache; ohne die Angaben hätte er nichts, woran er misst.
 - **Die Art lässt sich ändern**, anders als die Sorte — gerechnet wird damit nichts. Wer
   auf Sparrate stellt, behält die Kaufangaben; sie ruhen.
-- **Sie ändert keine Rechnung**, auch das Soll nicht: es beginnt weiter bei null und folgt
-  Ziel und Frist bzw. der Rate, nicht dem Wertverlust. Bei einem NEUEN Wertverlust belegt
-  der Dialog Ziel und Frist aus Kaufpreis und Nutzungsdauer vor — das ist die Rate, die
-  den Wertverlust ausgleicht.
-- **Der Verlauf zeichnet ihn als zweite, gestrichelte Linie** (`ruecklagenWertverlust`,
-  `zweiteLinie` an `VerlaufChart`), ab dem Kauf — liegt der vor dem Beginn der Rücklage,
-  stehen davor leere Monate nur mit dieser Linie.
-- **Nur bei einer, die abgeschlossen wird** (`ruecklage.kaufNurAbschliessend`): sie steht
-  für EINEN Gegenstand. Eine, die weiterläuft, trägt eine Art von Ausgaben auf Dauer; ein
-  Kaufdatum hätte dort keinen Gegenstand.
-- **Beim Abschliessen bleibt die Angabe stehen**; wer den neuen Gegenstand einträgt, ändert
-  sie im Dialog. Von selbst wird nichts umgeschrieben.
+- **Die Art selbst liest keine Rechnung.** Was ein Wertverlust anders rechnet, steht in
+  drei gewöhnlichen Feldern, die die Anwendung beim Speichern setzt (unten).
+
+## Vom Wert zurück: der Anfangsbestand (Migration 88)
+
+Ein Wertverlust fragt drei Dinge — Wert, Stichtag, Haltbarkeit — und nichts sonst. Daraus
+rechnet `wertverlustplan` (`wertverlust.ts`) auf den Beginn der Rücklage:
+
+Beispiel: 1.200 am 15.03.2024, hält 60 Monate; die Rücklage wird am 20.11.2026 angelegt,
+32 volle Monate später.
+
+| Feld | Wert | sagt |
+|---|---|---|
+| `anfangsbestand` | 640 | was die Sache vor dem Beginn schon verloren hat |
+| `ziel` | 560 | was sie ab dem Beginn noch verliert |
+| `fristMonate` | 28 | wie lange sie ab dem Beginn noch hält |
+
+Die Rate ist damit 20 im Monat, wie von Anfang an, und der Stand folgt dem Wertverlust.
+
+- **Der Anfangsbestand ist ein Bestand, keine Zuführung** (`Ruecklage.anfangsbestand`,
+  Spalte `anfangsbestand`): er steht im Stand und im Anspruch auf das Konto, aber KEIN
+  Monat kostet ihn — auch kein vergangener. Als Rate nachgetragen (ein Beginn am
+  Stichtag) hätte er jeden Monat seit dem Stichtag belastet, und abgeschlossene Monate
+  zeigten andere Zahlen, nur weil heute jemand etwas einträgt.
+- **Er steckt an EINER Stelle im Kern**: `ratenBis` zählt ihn zu jedem Monat dazu, auch
+  vor dem Beginn (`Zyklus.anfang`). Dadurch bleibt die Rate jedes Monats der blosse
+  Zuwachs, die Fortschreibung führt ihn als Übertrag des ersten Monats, und die max-Regel
+  rechnet ihn von selbst als schon da: eine Entnahme zehrt zuerst ihn auf und kostet
+  erst, was über ihn und die Raten hinausgeht. `anfangsbestand.test.ts` prüft jede Zeile.
+- **Der Abschluss hält ihn fest** (`zyklus_anfang` an `ruecklage_ausbuchung`,
+  `Ruecklagenzyklus.zyklusAnfang`), wie Ziel, Frist und Rate: sonst kosteten die Monate
+  des abgeschlossenen Zyklus danach anders. Der neue Zyklus beginnt ohne ihn.
+- **Ein Wertverlust wird bei jedem Speichern neu gerechnet** (`planFuer` in
+  `ruecklagenPflege`): ein mitgeschicktes Ziel zählt nicht, und einer von vor dem
+  Umbau — bei null begonnen — bekommt mit dem ersten Speichern seinen Anfangsbestand.
+  Wer auf Sparrate stellt, verliert ihn. Ist die Sache schon nichts mehr wert, trägt die
+  Rücklage nur ihn und legt nichts mehr zurück.
+- **Liegt der Stichtag am oder nach dem Beginn**, ist er null — der Fall „Wert von heute".
+- **Nach dem Abschliessen stehen die drei Angaben noch für die ALTE Sache.** Wer neu
+  beginnt, trägt die neue im Dialog ein; von selbst wird nichts umgeschrieben.
 
 ## Zwei Kostenregeln, und wo jede gilt
 

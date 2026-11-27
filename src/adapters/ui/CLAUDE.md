@@ -155,8 +155,10 @@ Was das für den Code hier heisst:
   zwölf Monate und der Nulllinie). Zwei Zeichnungen, weil es zwei Fragen sind: „habe ich
   so viel da, wie die Sache verloren hat" und „trägt die Rate". Welche Gruppe, hat der
   Nutzer gewählt (`Ruecklage.gruppe`, Migration 87): die erste Frage im `RuecklageDialog`,
-  und die Felder darunter folgen ihr — ein Wertverlust fragt offen nach Kaufpreis,
-  Kaufdatum und Nutzungsdauer und zeigt keine Sorte, eine Sparrate umgekehrt. Breit ist jede Rücklage EINE Zeile auf festem Raster
+  und die Felder darunter folgen ihr — ein Wertverlust fragt nur „Wert", „am" und „hält
+  ab da noch" und rechnet darunter vor, womit die Rücklage beginnt und was sie im Monat
+  zurücklegt (`wertverlustVorschau` aus der Anwendung); Sorte, Form, Ziel, Frist, Rate
+  und Beginn zeigt nur die Sparrate. Breit ist jede Rücklage EINE Zeile auf festem Raster
   (`.ruecklage-zeile`: Name mit Rate, Kategorie, Konto · Zeichnung · Stand · Knöpfe); der
   Name öffnet den Verlauf (`RuecklageVerlauf`). Der Erklärtext steht auf jeder Breite
   hinter seiner Frage. An

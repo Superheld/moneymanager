@@ -2664,4 +2664,19 @@ export const MIGRATIONS: Migration[] = [
           AND art = 'abschliessend'`,
     ],
   },
+  {
+    version: 88, // Ruecklage: ein Anfangsbestand, den kein Monat kostet — nur das Schema
+    sql: [
+      // Ein Wertverlust rechnet vom Wert zurueck: was die Sache VOR dem Beginn der
+      // Ruecklage schon verloren hat, steht als Stand da. Als Rate nachgetragen kostete es
+      // vergangene Monate; deshalb ist es ein Bestand am Beginn des Zyklus und keine
+      // Zufuehrung. NULL heisst null — jede bestehende Ruecklage rechnet wie vorher, und
+      // gesetzt wird der Wert erst, wenn jemand einen Wertverlust anlegt oder speichert.
+      //
+      // Die zweite Spalte haelt ihn am Abschluss fest, wie Ziel, Frist und Rate (v76):
+      // sonst verloere der abgeschlossene Zyklus ihn, und seine Monate kosteten danach anders.
+      `ALTER TABLE ruecklage ADD COLUMN anfangsbestand INTEGER`,
+      `ALTER TABLE ruecklage_ausbuchung ADD COLUMN zyklus_anfang INTEGER`,
+    ],
+  },
 ];
