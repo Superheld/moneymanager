@@ -2679,4 +2679,22 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE ruecklage_ausbuchung ADD COLUMN zyklus_anfang INTEGER`,
     ],
   },
+  {
+    version: 89, // Ruecklage: die Buchung des Kaufs an einem Wertverlust — nur das Schema
+    sql: [
+      // Ein Wertverlust braucht keine Kategorie mehr: er steht fuer EINE Sache, und was
+      // ihm gehoert, ist die Buchung, mit der sie gekauft wurde — gewaehlt im Dialog. Sie
+      // faellt damit aus den Budgets und aus den Kosten ihres Monats; die Sache kostet
+      // ueber die Raten. NULL heisst „keine gewaehlt": jede bestehende Ruecklage rechnet
+      // wie vorher, und eine bestehende Kategorie bleibt stehen, bis jemand sie loest.
+      //
+      // SET NULL und nicht CASCADE: eine geloeschte Buchung nimmt nur die Verknuepfung
+      // mit — Wert, Stichtag und Haltbarkeit der Sache bleiben, der Abschluss ebenso.
+      //
+      // Die zweite Spalte haelt sie am Abschluss fest, wie den Anfangsbestand (v88):
+      // beginnt die Ruecklage fuer die naechste Sache neu, bleibt der alte Kauf, was er war.
+      `ALTER TABLE ruecklage ADD COLUMN kauf_buchung_id TEXT REFERENCES ist_buchung(id) ON DELETE SET NULL`,
+      `ALTER TABLE ruecklage_ausbuchung ADD COLUMN zyklus_kauf_buchung_id TEXT REFERENCES ist_buchung(id) ON DELETE SET NULL`,
+    ],
+  },
 ];

@@ -91,6 +91,45 @@ export interface Buchungswahl {
   readonly kategorieId?: string;
 }
 
+/** Eine Ausgabe, die der Kauf eines Wertverlusts sein kann — mit dem, der sie schon hat. */
+export interface Kaufbuchung extends Buchungswahl {
+  /** Die Rücklage, deren Sache mit ihr gekauft wurde — laufend oder an einem Abschluss festgehalten. */
+  readonly kaufVon?: string;
+}
+
+/** So viele Treffer zeigt die Suche nach der Buchung des Kaufs. */
+const KAUFWAHL_ANZAHL = 8;
+
+/**
+ * Die Auswahl für die Buchung des Kaufs im Dialog EINES Wertverlusts: was zum Suchtext
+ * passt, jüngste zuerst, die gewählte immer vorn.
+ *
+ * Eine Suche und keine Liste der jüngsten: der Kauf liegt beim Anlegen oft Jahre zurück,
+ * und unter den letzten fünfzig Abflüssen fände ihn niemand. Jedes Wort des Suchtexts
+ * muss treffen — im Namen, im Datum oder am Anfang des Betrags. Ohne Suchtext steht nur
+ * die gewählte da. Was schon einem anderen Wertverlust gehört, steht nicht zur Wahl
+ * (`kaufbuchungPruefen` wiese es ab).
+ */
+export function kaufbuchungswahl(
+  sicht: Pick<Ruecklagensicht, "kaufwahl">,
+  suche: string,
+  ruecklageId: string | undefined,
+  gewaehlt: string | undefined,
+): Kaufbuchung[] {
+  const frei = sicht.kaufwahl.filter((b) => !b.kaufVon || b.kaufVon === ruecklageId);
+  const vorn = frei.filter((b) => b.id === gewaehlt);
+  const worte = suche.toLowerCase().split(/\s+/).filter(Boolean);
+  if (worte.length === 0) return vorn;
+  const trifft = (b: Kaufbuchung) => {
+    const name = b.bezeichnung.toLowerCase();
+    // Der Betrag in Haupteinheiten, mit Punkt und mit Komma: wer „1199" oder „1199,00"
+    // tippt, meint dieselbe Zahlung.
+    const betrag = (Math.abs(b.betrag) / 100).toFixed(2);
+    return worte.every((w) => name.includes(w) || b.datum.includes(w) || betrag.startsWith(w.replace(",", ".")));
+  };
+  return [...vorn, ...frei.filter((b) => b.id !== gewaehlt && trifft(b)).slice(0, KAUFWAHL_ANZAHL)];
+}
+
 /** Eine Buchung in der Auswahl EINER Rücklage — mit der Auskunft, ob sie nahe liegt. */
 export interface Buchungsvorschlag extends Buchungswahl {
   /** Liegt die Buchung in der Kategorie der Rücklage (oder darunter)? */
@@ -199,6 +238,7 @@ export function ruecklagenGeschichte(
   bestand?: Abschlussbestand,
 ): Ausbuchungszeile[] {
   const beendetIds = new Set(beendete.map((r) => r.id));
+  const wertverluste = new Set((bestand?.ruecklagen ?? []).filter((r) => ruecklagengruppe(r) === "wertverlust").map((r) => r.id));
   // Je Rücklage einmal: der Stand jedes ihrer Zyklen am Abschlusstag (`abschlussstaende`).
   const staende = new Map<string, ReadonlyMap<string, Abschlussstand>>();
   const standVon = (a: RuecklagenAusbuchung): Abschlussstand | undefined => {
@@ -227,7 +267,9 @@ export function ruecklagenGeschichte(
     // Ein Abschliessen erkennt man an dem, was ihm fehlt: keine Buchung, kein Betrag, aber
     // eine Kategorie und ein festgehaltener Zyklus. Eine Ausbuchung aus der Zeit davor
     // trägt eine Buchung oder einen Betrag und wird gezeigt wie bisher.
-    const stand = !a.istbuchungId && a.betrag === 0 && a.kategorieId && hatGeschichte(a) ? standVon(a) : undefined;
+    // Ein Wertverlust braucht dafür keine Kategorie (Migration 89): er wird immer abgeschlossen.
+    const abgeschlossen = !!a.kategorieId || wertverluste.has(a.ruecklageId);
+    const stand = !a.istbuchungId && a.betrag === 0 && abgeschlossen && hatGeschichte(a) ? standVon(a) : undefined;
     if (stand) {
       return {
         id: a.id,
@@ -384,6 +426,12 @@ export interface Ruecklagensicht {
   readonly geschichte: readonly Ausbuchungszeile[];
   /** Abflüsse, die sich beim Ausbuchen verknüpfen lassen — jüngste zuerst. */
   readonly buchungswahl: readonly Buchungswahl[];
+  /**
+   * Ausgaben, die der Kauf eines Wertverlusts sein können — jüngste zuerst, ALLE: gesucht
+   * wird in `kaufbuchungswahl`. Ohne Umbuchungen und ohne Vertragszahlungen (die bleiben
+   * Fixkosten, eine Wahl änderte an ihnen nichts).
+   */
+  readonly kaufwahl: readonly Kaufbuchung[];
   /** Was von den liquiden Mitteln in die Rücklagen wandert — Bedarf, Plan und Ist. */
   readonly fluss: Ruecklagenfluss;
   /** Was an jeder Kategorie schon hängt — für die Hinweise im Dialog. */
@@ -500,6 +548,12 @@ export async function ruecklagenLaden(
     monatDanach(heute),
   );
 
+  // Wem eine Buchung als Kauf schon gehört — laufend oder an einem Abschluss festgehalten.
+  const kaufVon = new Map<string, string>();
+  for (const a of ausbuchungen) if (a.zyklusKaufBuchungId) kaufVon.set(a.zyklusKaufBuchungId, a.ruecklageId);
+  for (const r of [...ruecklagen, ...beendete]) if (r.kauf?.buchungId) kaufVon.set(r.kauf.buchungId, r.id);
+  const mitVertrag = new Set(vertragszuordnungen.filter((z) => z.vertragId).map((z) => z.istbuchungId));
+
   const deckung = ruecklagenDeckung(ruecklagen, heute, kontostaende, budget.bestand);
   const kontoNamen = new Map(konten.map((k) => [k.id, k.bezeichnung]));
   const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
@@ -520,7 +574,7 @@ export async function ruecklagenLaden(
       tatsaechlich: p.tatsaechlich,
       kontoName: r.kontoId ? kontoNamen.get(r.kontoId) : undefined,
       ausbuchbar: art !== "fortlaufend",
-      ...(art !== "fortlaufend" ? { abschlussweg: r.kategorieId ? ("abschliessen" as const) : ("ausbuchen" as const) } : {}),
+      ...(art !== "fortlaufend" ? { abschlussweg: r.kategorieId || ruecklagengruppe(r) === "wertverlust" ? ("abschliessen" as const) : ("ausbuchen" as const) } : {}),
     };
   });
 
@@ -564,6 +618,16 @@ export async function ruecklagenLaden(
         betrag: sp.betrag,
         bezeichnung: sp.gegenpartei || sp.verwendungszweck || "",
         kategorieId: sp.kategorieId,
+      })),
+    kaufwahl: spurenAus(buchungen.filter((b) => b.charakter === "Aufwand" && b.transferId == null && b.betrag < 0 && !mitVertrag.has(b.id)), umsaetze)
+      .sort((a, b) => b.datum.localeCompare(a.datum))
+      .map((sp) => ({
+        id: sp.id,
+        datum: sp.datum,
+        betrag: sp.betrag,
+        bezeichnung: sp.gegenpartei || sp.verwendungszweck || "",
+        kategorieId: sp.kategorieId,
+        ...(kaufVon.has(sp.id) ? { kaufVon: kaufVon.get(sp.id) } : {}),
       })),
   };
 }

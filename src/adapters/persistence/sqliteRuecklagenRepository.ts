@@ -25,6 +25,7 @@ interface Zeile {
   kauf_datum: string | null;
   kauf_preis: number | null;
   nutzungsdauer_monate: number | null;
+  kauf_buchung_id: string | null;
 }
 
 interface Ratenzeile {
@@ -45,12 +46,13 @@ interface AusbuchungsZeile {
   zyklus_frist: number | null;
   zyklus_rate: number | null;
   zyklus_anfang: number | null;
+  zyklus_kauf_buchung_id: string | null;
   bezeichnung: string | null;
   kategorie_id: string | null;
 }
 
 const SPALTEN =
-  "id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, art, findet_ab, kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe, anfangsbestand";
+  "id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, art, findet_ab, kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe, anfangsbestand, kauf_buchung_id";
 
 /**
  * Eine Zeile als Rücklage. `beendetAm` kommt mit; bei `alle()` ist es durch den Filter
@@ -76,7 +78,14 @@ function ausZeile(z: Zeile, raten: readonly Ruecklagenrate[]): Ruecklage {
     // Nur vollständig — eine halbe Angabe (nur von Hand in der Datei möglich) zeigte einen
     // Wertverlust, den niemand so angegeben hat.
     ...(z.kauf_datum && z.kauf_preis != null && z.nutzungsdauer_monate != null
-      ? { kauf: { datum: z.kauf_datum, preis: z.kauf_preis as Cent, nutzungsdauerMonate: z.nutzungsdauer_monate } }
+      ? {
+          kauf: {
+            datum: z.kauf_datum,
+            preis: z.kauf_preis as Cent,
+            nutzungsdauerMonate: z.nutzungsdauer_monate,
+            ...(z.kauf_buchung_id ? { buchungId: z.kauf_buchung_id } : {}),
+          },
+        }
       : {}),
   };
 }
@@ -127,8 +136,8 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
     // Rücklage weiterreicht (`{ ...r, beginn }` beim Abschliessen), reicht sie mit.
     await db.execute(
       `INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, art, findet_ab,
-                              kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe, anfangsbestand)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,'abschliessend'),$11,$12,$13,$14,COALESCE($16,'sparrate'),$18)
+                              kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe, anfangsbestand, kauf_buchung_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,'abschliessend'),$11,$12,$13,$14,COALESCE($16,'sparrate'),$18,$19)
        ON CONFLICT(id) DO UPDATE SET bezeichnung = excluded.bezeichnung,
          ziel = excluded.ziel, frist_monate = excluded.frist_monate, rate = excluded.rate,
          beginn = excluded.beginn, kategorie_id = excluded.kategorie_id,
@@ -136,7 +145,8 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
          kauf_datum = excluded.kauf_datum, kauf_preis = excluded.kauf_preis,
          nutzungsdauer_monate = excluded.nutzungsdauer_monate,
          art = COALESCE($15, ruecklage.art), findet_ab = excluded.findet_ab,
-         gruppe = COALESCE($17, ruecklage.gruppe), anfangsbestand = excluded.anfangsbestand`,
+         gruppe = COALESCE($17, ruecklage.gruppe), anfangsbestand = excluded.anfangsbestand,
+         kauf_buchung_id = excluded.kauf_buchung_id`,
       [
         r.id, r.bezeichnung, r.ziel ?? null, r.fristMonate ?? null, r.rate ?? null, r.beginn,
         r.kategorieId ?? null, r.kontoId ?? null, r.beendetAm ?? null, r.art ?? null, r.findetAb ?? null,
@@ -146,6 +156,8 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
         r.gruppe ?? null, r.gruppe ?? null,
         // Der Anfangsbestand (Migration 88) wie Ziel und Frist: jedes Speichern schreibt ihn.
         r.anfangsbestand ?? null,
+        // Die Kauf-Buchung (Migration 89) gehört zu den Kaufangaben und geht mit ihnen.
+        r.kauf?.buchungId ?? null,
       ],
     );
   },
@@ -175,17 +187,20 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
     const db = await getDb();
     await db.execute(
       `INSERT INTO ruecklage_ausbuchung
-         (id, ruecklage_id, datum, betrag, istbuchung_id, notiz, zyklus_beginn, zyklus_ziel, zyklus_frist, zyklus_rate, zyklus_anfang)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+         (id, ruecklage_id, datum, betrag, istbuchung_id, notiz, zyklus_beginn, zyklus_ziel, zyklus_frist, zyklus_rate, zyklus_anfang,
+          zyklus_kauf_buchung_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
        ON CONFLICT(id) DO UPDATE SET datum = excluded.datum, betrag = excluded.betrag,
          istbuchung_id = excluded.istbuchung_id, notiz = excluded.notiz,
          zyklus_beginn = excluded.zyklus_beginn, zyklus_ziel = excluded.zyklus_ziel,
          zyklus_frist = excluded.zyklus_frist, zyklus_rate = excluded.zyklus_rate,
-         zyklus_anfang = excluded.zyklus_anfang`,
+         zyklus_anfang = excluded.zyklus_anfang,
+         zyklus_kauf_buchung_id = excluded.zyklus_kauf_buchung_id`,
       [
         a.id, a.ruecklageId, a.datum, a.betrag, a.istbuchungId ?? null, a.notiz ?? null,
         a.zyklusBeginn ?? null, a.zyklusZiel ?? null, a.zyklusFrist ?? null, a.zyklusRate ?? null,
         a.zyklusAnfang ?? null,
+        a.zyklusKaufBuchungId ?? null,
       ],
     );
   },
@@ -197,7 +212,7 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
       // Ergebnisrechnung eine Zahl ohne Zeile.
       `SELECT a.id, a.ruecklage_id, a.datum, a.betrag, a.istbuchung_id, a.notiz,
               a.zyklus_beginn, a.zyklus_ziel, a.zyklus_frist, a.zyklus_rate, a.zyklus_anfang,
-              r.bezeichnung, r.kategorie_id
+              a.zyklus_kauf_buchung_id, r.bezeichnung, r.kategorie_id
          FROM ruecklage_ausbuchung a LEFT JOIN ruecklage r ON r.id = a.ruecklage_id
         ORDER BY a.datum DESC`,
     );
@@ -213,6 +228,7 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
       zyklusFrist: z.zyklus_frist ?? undefined,
       zyklusRate: z.zyklus_rate ?? undefined,
       zyklusAnfang: z.zyklus_anfang ?? undefined,
+      zyklusKaufBuchungId: z.zyklus_kauf_buchung_id ?? undefined,
       bezeichnung: z.bezeichnung ?? undefined,
       kategorieId: z.kategorie_id ?? undefined,
     }));

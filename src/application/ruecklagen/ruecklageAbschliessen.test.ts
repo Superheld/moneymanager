@@ -75,6 +75,20 @@ describe("ruecklageAbschliessen", () => {
     expect(aufgezeichnet[0].betrag).toBe(0);
   });
 
+  it("schliesst einen Wertverlust ohne Kategorie ab und hält die Buchung seines Kaufs fest", async () => {
+    const wv: Ruecklage = {
+      id: "r-toen", bezeichnung: "Tönnhusen", art: "abschliessend", gruppe: "wertverlust", beginn: "2026-02-01", findetAb: "2026-02-01",
+      ziel: 120000, fristMonate: 60, kauf: { datum: "2026-02-01", preis: 120000, nutzungsdauerMonate: 60, buchungId: "b-kauf" },
+    };
+    const { deps, daten, aufgezeichnet } = aufbau(wv, [{ ...ausgabe("b-kauf", "2026-02-01", -120000), kategorieId: undefined }]);
+    // Raten Februar bis April 60,00; der Kauf ist keine Entnahme — alles wird frei.
+    const e = await ruecklageAbschliessen(deps, "r-toen", { datum: "2026-05-10", folge: "neu" }, "2026-05-12");
+    expect(e).toMatchObject({ frei: 6000, ungedeckt: 0 });
+    expect(aufgezeichnet[0]).toMatchObject({ zyklusKaufBuchungId: "b-kauf", zyklusBeginn: "2026-02-01" });
+    expect(daten[0]).toMatchObject({ beginn: "2026-05-10" });
+    expect(daten[0].kauf?.buchungId).toBeUndefined();
+  });
+
   it("weist ab, was nicht abgeschlossen wird", async () => {
     const weiter = aufbau({ ...FREI, art: "fortlaufend" });
     await expect(ruecklageAbschliessen(weiter.deps, "r-fenr", { datum: "2026-05-10", folge: "ende" }, "2026-05-12")).rejects.toThrow("ruecklage.laeuftWeiterAbschluss");

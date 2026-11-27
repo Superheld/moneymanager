@@ -464,6 +464,42 @@ describe("Kauf und Nutzungsdauer (Migration 82, nur für die Anzeige)", () => {
     expect(r.fristMonate).toBeUndefined();
   });
 
+  it("legt einen Wertverlust ohne Kategorie an — eine Sparrate braucht sie weiter", async () => {
+    const { repo } = memRuecklagen();
+    const angaben = { kaufDatum: "2026-05-10", kaufPreis: 120000, nutzungsdauerMonate: 60 };
+    const r = await ruecklageAnlegen(repo, { bezeichnung: "Tönnhusen", beginn: "2026-05-10", gruppe: "wertverlust", ...angaben });
+    expect(r.kategorieId).toBeUndefined();
+    await expect(ruecklageAnlegen(repo, { ...mitZiel, kategorieId: undefined })).rejects.toThrow("ruecklage.kategorieFehlt");
+    // Auf Sparrate gestellt, fehlt sie — und das Speichern sagt es.
+    await expect(ruecklageAktualisieren(repo, r.id, { ...mitZiel, kategorieId: undefined, ...angaben, gruppe: "sparrate" }, "2026-06-01")).rejects.toThrow("ruecklage.kategorieFehlt");
+  });
+
+  it("nimmt die Buchung des Kaufs an einem Wertverlust — nur eine Ausgabe, und jede nur einmal", async () => {
+    const { repo, daten } = memRuecklagen();
+    const kaufb: IstBuchung = { id: "b-kauf", datum: "2026-05-10", betrag: -120000, kontoId: "giro", charakter: "Aufwand", quelle: "manuell" };
+    const eingang: IstBuchung = { id: "b-ein", datum: "2026-05-11", betrag: 5000, kontoId: "giro", charakter: "Ertrag", quelle: "manuell" };
+    const bein: IstBuchung = { id: "b-um", datum: "2026-05-12", betrag: -5000, kontoId: "giro", charakter: "Umschichtung", quelle: "manuell", transferId: "t1" };
+    const { ledger } = memLedger([kaufb, eingang, bein]);
+    const w = { bezeichnung: "Tönnhusen", beginn: "2026-05-10", gruppe: "wertverlust" as const, kaufDatum: "2026-05-10", kaufPreis: 120000, nutzungsdauerMonate: 60 };
+    const r = await ruecklageAnlegen(repo, { ...w, kaufBuchungId: "b-kauf" }, undefined, ledger);
+    expect(r.kauf).toMatchObject({ buchungId: "b-kauf" });
+    await expect(ruecklageAnlegen(repo, { ...w, bezeichnung: "Wulfsen", kaufBuchungId: "b-ein" }, undefined, ledger)).rejects.toThrow("ruecklage.kaufbuchungNurAusgabe");
+    await expect(ruecklageAnlegen(repo, { ...w, bezeichnung: "Wulfsen", kaufBuchungId: "b-um" }, undefined, ledger)).rejects.toThrow("ruecklage.kaufbuchungNurAusgabe");
+    await expect(ruecklageAnlegen(repo, { ...w, bezeichnung: "Wulfsen", kaufBuchungId: "b-weg" }, undefined, ledger)).rejects.toThrow("buchung.fehlt");
+    await expect(ruecklageAnlegen(repo, { ...w, bezeichnung: "Wulfsen", kaufBuchungId: "b-kauf" }, undefined, ledger)).rejects.toThrow("ruecklage.kaufbuchungVergeben");
+    // Unverändert gespeichert wird sie nicht neu geprüft; auf Sparrate gestellt, fällt sie weg.
+    await ruecklageAktualisieren(repo, r.id, { ...w, kaufBuchungId: "b-kauf" }, "2026-06-01", undefined, memLedger().ledger);
+    expect(daten[0].kauf?.buchungId).toBe("b-kauf");
+    await ruecklageAktualisieren(repo, r.id, { ...mitZiel, ...w, gruppe: "sparrate", kaufBuchungId: "b-kauf" }, "2026-06-01", undefined, ledger);
+    expect(daten[0].kauf).toEqual({ datum: "2026-05-10", preis: 120000, nutzungsdauerMonate: 60 });
+  });
+
+  it("bucht einen Wertverlust nie aus, auch ohne Kategorie — er wird abgeschlossen", async () => {
+    const { repo } = memRuecklagen();
+    const r = await ruecklageAnlegen(repo, { bezeichnung: "Tönnhusen", beginn: "2026-05-10", gruppe: "wertverlust", kaufDatum: "2026-05-10", kaufPreis: 120000, nutzungsdauerMonate: 60 });
+    await expect(ruecklageAusbuchen(repo, memLedger().ledger, r, { datum: "2026-06-04" })).rejects.toThrow("ruecklage.abschliessenStattAusbuchen");
+  });
+
   it("weist einen Wertverlust ohne Kaufangaben ab, und einen an einer Rücklage, die weiterläuft", async () => {
     const { repo } = memRuecklagen();
     await expect(ruecklageAnlegen(repo, { ...mitZiel, gruppe: "wertverlust" })).rejects.toThrow("ruecklage.wertverlustOhneKauf");

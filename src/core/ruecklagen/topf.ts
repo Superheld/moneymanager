@@ -22,7 +22,7 @@
 import { addMonate, addTage, parseIso, toIso } from "../basis/datum";
 import type { Cent } from "../basis/geld";
 import type { Fortschreibungsmonat } from "../fortschreibung";
-import { hatGeschichte, type Ruecklage, type Ruecklagenart, type Ruecklagenrate, type Ruecklagenzyklus } from "./ruecklage";
+import { hatGeschichte, ruecklagengruppe, type Ruecklage, type Ruecklagenart, type Ruecklagenrate, type Ruecklagenzyklus } from "./ruecklage";
 
 /** Die Sorte einer Rücklage; ohne Angabe `abschliessend`, wie jede vor Migration 79. */
 export function ruecklagenart(r: Pick<Ruecklage, "art">): Ruecklagenart {
@@ -631,9 +631,15 @@ export function abschliessen(
       zyklusFrist: r.fristMonate,
       zyklusRate: mitReihe ? undefined : r.rate,
       zyklusAnfang: r.anfangsbestand,
+      zyklusKaufBuchungId: ruecklagengruppe(r) === "wertverlust" ? r.kauf?.buchungId : undefined,
     },
     // Der Anfangsbestand gehörte dem Zyklus, der hier endet; der neue beginnt bei null.
-    ruecklage: folge === "neu" ? { ...r, beginn: am, ziel: neuesZiel ?? r.ziel, anfangsbestand: undefined } : { ...r, beendetAm: am },
+    // Ebenso die Kauf-Buchung: sie steht jetzt am Abschluss, und die nächste Sache
+    // bekommt ihre eigene.
+    ruecklage:
+      folge === "neu"
+        ? { ...r, beginn: am, ziel: neuesZiel ?? r.ziel, anfangsbestand: undefined, kauf: r.kauf ? { ...r.kauf, buchungId: undefined } : undefined }
+        : { ...r, beendetAm: am },
     raten,
     entnahmen: weg,
     rest: Math.max(0, stand),

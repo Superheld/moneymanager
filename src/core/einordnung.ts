@@ -23,6 +23,8 @@
 //   4. Aufwand mit Vertrag         → Fixkosten.
 //   5. Alles Weitere beantwortet die Zuständigkeit (`ruecklagen/zustaendigkeit.ts`), je
 //      Anteil, in dieser Reihenfolge (Teil B des Entwurfs zu ADR-0006, Abschnitt 2):
+//        0. die Kauf-Buchung eines Wertverlusts → gehört der Rücklage, ohne Entnahme zu
+//           sein (`kauf`): die Sache kostet über die Raten;
 //        a. eine ausdrückliche Zuordnung zu einer Rücklage → Entnahme aus ihr;
 //        b. nicht budgetrelevant → Entnahme, WENN für die Buchung vor der Umstellung
 //           eine Rücklage ausgebucht wurde; sonst ungeplant;
@@ -85,6 +87,13 @@ export interface Einordnung {
    * eine alte Ausbuchung — die rechnet nach der alten Regel (`ausgebucht`).
    */
   readonly ruecklageId?: string;
+  /**
+   * Bei `ruecklage`: der Anteil ist der KAUF der Sache, deren Wertverlust die Rücklage
+   * ausgleicht — keine Entnahme aus ihrem Stand. Er steht trotzdem unter dieser Art: das
+   * Geld ging vom Konto, ohne dass der Monat es kostet, und genau das führt die
+   * Überleitung unter den Entnahmen.
+   */
+  readonly kauf?: true;
   /** Bei `ruecklage` über eine alte Ausbuchung: die Rücklagen, deren Ausbuchung sie nennt. */
   readonly ausgebucht?: readonly string[];
   /**
@@ -178,6 +187,8 @@ export function einordner(kontext: Einordnungskontext): (b: IstBuchung) => Einor
           return { ...basis, art: "laufend", budgetId: z.budgetId };
         case "ruecklage":
           return { ...basis, art: "ruecklage", ruecklageId: z.ruecklageId };
+        case "kauf":
+          return { ...basis, art: "ruecklage", ruecklageId: z.ruecklageId, kauf: true };
         case "ausgebucht":
           return { ...basis, art: "ruecklage", ausgebucht: z.ruecklageIds };
         case "wartet":

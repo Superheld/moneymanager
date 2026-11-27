@@ -530,12 +530,13 @@ beforeAll(async () => {
  *     `zahlungsregel` ist hier noch leer und fällt. Überführt wird in der Probe nichts,
  *     das prüft `migrations.test.ts`.
  *   • 88 — der Anfangsbestand einer Rücklage und seine Spalte am Abschluss, beide leer.
+ *   • 89 — die Kauf-Buchung eines Wertverlusts und ihre Spalte am Abschluss, beide leer.
  *   • 87 — die Art der Rücklage (Wertverlust oder Sparrate) als Spalte. Ihr UPDATE trifft
  *     hier nichts: die Kaufangaben schreibt der Spielstand erst danach, samt der Art.
  *   • 85/86 — das Vertragsende statt des gespeicherten Status. Der Spielstand schreibt
  *     keinen Status mehr; die Probe rechnet über keinen gekündigten Vertrag.
  */
-const NUR_SCHEMA_DANACH = new Set([82, 83, 84, 85, 86, 87, 88]);
+const NUR_SCHEMA_DANACH = new Set([82, 83, 84, 85, 86, 87, 88, 89]);
 
 function migrationen(db: Database, filter: (version: number) => boolean): void {
   for (const m of MIGRATIONS.filter((x) => filter(x.version))) for (const sql of m.sql) db.run(sql);

@@ -27,6 +27,7 @@ import {
   hatZiel,
   istCent,
   ruecklagenart,
+  ruecklagengruppe,
   zyklen,
   type Cent,
   type Ruecklage,
@@ -73,7 +74,9 @@ export async function ruecklageAbschliessen(
   const r = ruecklagen.find((x) => x.id === ruecklageId);
   if (!r) throw new FachlicherFehler("ruecklage.unbekannt");
   if (ruecklagenart(r) === "fortlaufend") throw new FachlicherFehler("ruecklage.laeuftWeiterAbschluss");
-  if (!r.kategorieId) throw new FachlicherFehler("ruecklage.ohneKategorie");
+  // Ohne Kategorie nur ein Wertverlust: er braucht keine (Migration 89). Jede andere ohne
+  // Kategorie ist Altbestand und wird wie vorher mit ihrer Buchung ausgebucht.
+  if (!r.kategorieId && ruecklagengruppe(r) !== "wertverlust") throw new FachlicherFehler("ruecklage.ohneKategorie");
   if (e.datum > heute) throw new FachlicherFehler("ruecklage.abschlussZukunft");
   // Nur im laufenden Monat: ein Tag davor schöbe die Rate jenes Monats und die Ausgaben
   // danach in den neuen Zyklus — ein vergangener Monat kostete dann anders. So ändert das

@@ -356,7 +356,9 @@ export function ergebnisbasis(eingabe: ErgebnisEingabe): Ergebnisbasis {
 export function ruecklagenEntnahmen(einordnungen: readonly Einordnung[]): Map<string, Ruecklagenentnahme[]> {
   const raus = new Map<string, Ruecklagenentnahme[]>();
   for (const x of einordnungen) {
-    if (x.art !== "ruecklage" || !x.ruecklageId) continue;
+    // Der Kauf der Sache ist keine Entnahme: der Stand misst, was sie an Wert verloren
+    // hat, und sänke sonst um ihren ganzen Preis.
+    if (x.art !== "ruecklage" || !x.ruecklageId || x.kauf) continue;
     const e = { datum: x.buchung.datum, betrag: x.betrag };
     const liste = raus.get(x.ruecklageId);
     if (liste) liste.push(e);
