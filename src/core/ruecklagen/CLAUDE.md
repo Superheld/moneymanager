@@ -312,6 +312,54 @@ Die Rate ist damit 20 im Monat, wie von Anfang an, und der Stand folgt dem Wertv
 - **Nach dem Abschliessen stehen die drei Angaben noch für die ALTE Sache.** Wer neu
   beginnt, trägt die neue im Dialog ein; von selbst wird nichts umgeschrieben.
 
+## Ein Wertverlust ohne Kategorie, mit der Buchung seines Kaufs (Migration 89)
+
+**Ein Wertverlust braucht keine Kategorie.** Er steht für EINE Sache; eine Kategorie fände
+dagegen jede Ausgabe ihrer Art. Die Pflicht zur Kategorie gilt deshalb nur noch für die
+Sparrate (`baue` in `ruecklagenPflege`), und der Dialog zeigt das Feld bei einem
+Wertverlust nicht. Drei Dinge folgen daraus:
+
+- **Eine bestehende Kategorie bleibt, bis jemand sie löst.** Still weggenommen fielen die
+  Ausgaben, die sie gefunden hat, zurück in ihre Monate — auch die früheren. Der Dialog
+  nennt die Kategorie und bietet das Lösen ausdrücklich an, mit dieser Folge daneben.
+- **Ohne Kategorie ist er kein Altbestand.** „Ohne Kategorie" hiess bis dahin „von vor der
+  Umstellung, wird mit Buchungswahl ausgebucht". Ein Wertverlust wird immer abgeschlossen
+  (`ruecklageAbschliessen` nimmt ihn ohne Kategorie, `ruecklageAusbuchen` weist ihn ab),
+  und die Geschichte erkennt sein Abschliessen auch ohne Kategorie.
+- **Über die Zuordnung findet er nichts** (`waehlbareRuecklagen`, `fremdeRuecklagen`
+  verlangen weiter eine Kategorie). Was ihm gehört, ist die Buchung seines Kaufs.
+
+**Die Buchung des Kaufs** (`Kaufangabe.buchungId`, Spalte `kauf_buchung_id`) wird im
+Dialog gesucht (`kaufbuchungswahl`: Name, Betrag oder Datum — der Kauf liegt oft Jahre
+zurück, eine Liste der jüngsten fände ihn nicht) und füllt Wert und Tag; beide bleiben
+änderbar. Gewählt, gehört die Buchung dem Wertverlust, **ohne eine Entnahme zu sein**:
+
+| | mit gewählter Kauf-Buchung |
+|---|---|
+| Budget ihrer Kategorie | zählt sie nicht |
+| Kosten ihres Monats | nichts — die Sache kostet über die Raten |
+| Stand der Rücklage | sinkt nicht um sie (er misst, was die Sache verloren hat) |
+| Überleitung | führt sie unter den Entnahmen: Geld ging vom Konto, ohne Kosten zu sein |
+
+Dafür hat die Zuständigkeit eine eigene Art (`kauf` in `zustaendigkeit.ts`), die vor
+allem anderen kommt und der ganzen Buchung gilt; die Einordnung führt sie als
+`ruecklage` mit `kauf: true`, und `ruecklagenEntnahmen` lässt sie aus. Als gewöhnliche
+Entnahme sänke der Stand um den ganzen Kaufpreis, und „ein Verkauf müsste bringen" wäre
+Unsinn.
+
+- **Sie ändert einen vergangenen Monat**, wenn sie in einem liegt: er kostet den Kauf
+  nicht mehr. Das ist der Zweck und geschieht nur durch eine ausdrückliche Wahl; der
+  Hinweis am Feld sagt es. Was die Sache vor dem Beginn der Rücklage verloren hat,
+  kostet dann keinen Monat (der Anfangsbestand, oben).
+- **Nur eine Ausgabe ohne Gegenbein, und jede nur einmal** (`kaufbuchungPruefen`); eine
+  Vertragszahlung steht nicht zur Wahl — sie bleibt Fixkosten.
+- **Sie wirkt nur an einem Wertverlust.** Auf Sparrate gestellt, ruhen Wert, Tag und
+  Haltbarkeit; die Buchung fällt weg — eine ruhende Verknüpfung sähe niemand mehr.
+- **Der Abschluss hält sie fest** (`zyklusKaufBuchungId`, wie den Anfangsbestand): beginnt
+  die Rücklage für die nächste Sache neu, bleibt der alte Kauf, was er war, und die
+  Rücklage selbst trägt keine mehr. Beide Spalten verweisen mit `ON DELETE SET NULL` auf
+  die Buchung — eine gelöschte nimmt nur die Verknüpfung mit.
+
 ## Zwei Kostenregeln, und wo jede gilt
 
 | Regel | gilt für | rechnet |

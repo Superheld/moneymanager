@@ -320,6 +320,9 @@ export {
   ruecklagenLaden,
   // Sortiert eine schon geladene Auswahl für EINE Rücklage — wie `budgetstaende(sicht, am)`.
   buchungswahlFuer,
+  // Sucht in der schon geladenen Sicht nach der Buchung des Kaufs eines Wertverlusts.
+  kaufbuchungswahl,
+  type Kaufbuchung,
   // Verlauf und Buchungen EINER Rücklage aus der schon geladenen Sicht — wie `budgetVerlauf`.
   ruecklagenVerlauf,
   wertverlustVorschau,

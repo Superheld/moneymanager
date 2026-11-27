@@ -27,7 +27,7 @@ import type { Cent } from "./basis/geld";
 import { kategorieAnteile, type IstBuchung } from "./buchung/istbuchung";
 import type { Budget } from "./budgets/budget";
 import type { Kategorie } from "./kategorien/kategorie";
-import type { Ruecklage, Ruecklagenzyklus } from "./ruecklagen/ruecklage";
+import { ruecklagengruppe, type Ruecklage, type Ruecklagenzyklus } from "./ruecklagen/ruecklage";
 import type { Ruecklagenentnahme } from "./ruecklagen/topf";
 import { findetAm, type Ruecklagenzuordnung } from "./ruecklagen/zuordnung";
 
@@ -45,6 +45,12 @@ export type Zustaendig =
   | { readonly art: "laufend"; readonly budgetId: string }
   /** Eine Rücklage trägt ihn: eine Entnahme nach der max-Regel. */
   | { readonly art: "ruecklage"; readonly ruecklageId: string }
+  /**
+   * Der KAUF der Sache, deren Wertverlust eine Rücklage ausgleicht (`Kaufangabe.buchungId`).
+   * Keine Entnahme: der Stand der Rücklage sinkt nicht um ihn, und kein Budget zählt ihn —
+   * die Sache kostet über die Raten, nicht im Monat des Kaufs. Deshalb eine eigene Art.
+   */
+  | { readonly art: "kauf"; readonly ruecklageId: string }
   /**
    * Eine Entnahme über eine ALTE Verknüpfung: eine Ausbuchung nennt die Buchung. Ihre
    * Kosten rechnet `altabschlussKosten`, nicht die max-Regel — deshalb eine eigene Art.
@@ -71,6 +77,9 @@ export type Zustaendig =
  *
  * Die Reihenfolge (Teil B des Entwurfs, Abschnitt 2):
  *
+ *   0. Die Kauf-Buchung eines Wertverlusts (seit Migration 89) — an der Rücklage selbst
+ *      oder an einem ihrer Abschlüsse festgehalten. Sie gilt der GANZEN Buchung und kommt
+ *      vor allem anderen: wer sie im Dialog gewählt hat, hat gesagt, was sie ist.
  *   1. Ausdrückliche Zuordnung — erst die für die Kategorie des Anteils, dann die für die
  *      ganze Buchung. Eine Zeile ohne Rücklage heisst „ausdrücklich keine": weiter, aber
  *      ohne Rücklagen.
@@ -106,6 +115,14 @@ export function zustaendigkeit(
     else ruecklagenAn.set(r.kategorieId, [r]);
   }
   const bekannt = new Set(ruecklagen.map((r) => r.id));
+  // Buchung → der Wertverlust, dessen Sache mit ihr gekauft wurde. Die laufende Angabe
+  // gilt nur an einem Wertverlust (an einer Sparrate ruhen die Kaufangaben); was ein
+  // Abschluss festhält, galt damals und bleibt.
+  const kaufVon = new Map<string, string>();
+  for (const a of abschluesse) if (a.zyklusKaufBuchungId && bekannt.has(a.ruecklageId)) kaufVon.set(a.zyklusKaufBuchungId, a.ruecklageId);
+  for (const r of ruecklagen) {
+    if (r.kauf?.buchungId && ruecklagengruppe(r) === "wertverlust") kaufVon.set(r.kauf.buchungId, r.id);
+  }
   const zuordnung = new Map<string, Ruecklagenzuordnung>();
   for (const z of zuordnungen) zuordnung.set(`${z.istbuchungId}\u0000${z.kategorieId ?? ""}`, z);
   const ausgebucht = new Map<string, string[]>();
@@ -117,6 +134,8 @@ export function zustaendigkeit(
   }
 
   return (anteil) => {
+    const kauf = kaufVon.get(anteil.istbuchungId);
+    if (kauf) return { art: "kauf", ruecklageId: kauf };
     const ausdruecklich =
       (anteil.kategorieId ? zuordnung.get(`${anteil.istbuchungId}\u0000${anteil.kategorieId}`) : undefined) ??
       zuordnung.get(`${anteil.istbuchungId}\u0000`);
@@ -342,7 +361,7 @@ export function ruecklagenAnteile(sicht: Zustaendigkeitssicht): Set<string> {
   const raus = new Set<string>();
   for (const x of getrageneAnteile(sicht)) {
     const t = x.traeger;
-    if (t.art === "ruecklage" || t.art === "wartet") raus.add(`${x.buchung.id}#${x.anteil}`);
+    if (t.art === "ruecklage" || t.art === "kauf" || t.art === "wartet") raus.add(`${x.buchung.id}#${x.anteil}`);
   }
   return raus;
 }

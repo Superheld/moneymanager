@@ -8,9 +8,12 @@
 //
 // Was an den Feldern Entscheidung ist:
 //
-//   • **Die Kategorie ist Pflicht** — beim Anlegen und beim Speichern. Eine Rücklage ohne
-//     Kategorie aus der Zeit davor bleibt gültig, bis jemand sie hier bearbeitet; dann
-//     fehlt sie, und der Dialog sagt das, bevor er speichert (der Use-Case prüft es auch).
+//   • **Die Kategorie ist Pflicht für eine Sparrate** — beim Anlegen und beim Speichern.
+//     Eine ohne Kategorie aus der Zeit davor bleibt gültig, bis jemand sie hier
+//     bearbeitet; dann fehlt sie, und der Dialog sagt das, bevor er speichert (der
+//     Use-Case prüft es auch). **Ein Wertverlust hat das Feld nicht** (seit Migration 89):
+//     ihm gehört die Buchung seines Kaufs, gesucht im Dialog; sie füllt Wert und Tag.
+//     Eine Kategorie aus der Zeit davor bleibt, bis jemand sie hier ausdrücklich löst.
 //   • **Die Sorte steht beim Bearbeiten fest** und wird nur angezeigt: ein Wechsel änderte
 //     vergangene Monate (`ruecklagenPflege`).
 //   • **Die Rate ist eine Reihe mit „gilt ab"**, wie der Budgetbetrag: beim Bearbeiten gilt
@@ -47,6 +50,7 @@ import {
   waehlbareKonten,
   type Kategorie,
   type Kategoriebelegung,
+  type Kaufbuchung,
   type Ruecklage,
   type Ruecklagenart,
   type Ruecklagengruppe,
@@ -82,6 +86,7 @@ export function RuecklageDialog({
   konten,
   kategorien,
   kategoriebelegung,
+  kaufsuche,
   onClose,
   onGespeichert,
   onGeaendert,
@@ -94,6 +99,11 @@ export function RuecklageDialog({
   kategorien: readonly Kategorie[];
   /** Was an jeder Kategorie schon hängt — für die beiden Hinweise unter dem Feld. */
   kategoriebelegung?: Kategoriebelegung;
+  /**
+   * Sucht die Buchung des Kaufs (`kaufbuchungswahl`, vom Screen an die geladene Sicht
+   * gebunden); die gewählte steht immer vorn. Ohne sie zeigt der Dialog das Feld nicht.
+   */
+  kaufsuche?: (suche: string, gewaehlt: string | undefined) => readonly Kaufbuchung[];
   onClose: () => void;
   onGespeichert: () => void | Promise<void>;
   /** Nach dem Entfernen einer Version der Rate: neu laden, ohne den Dialog zu schliessen. */
@@ -124,11 +134,28 @@ export function RuecklageDialog({
   const [kaufDatum, setKaufDatum] = useState(r?.kauf?.datum ?? "");
   const [kaufPreis, setKaufPreis] = useState(r?.kauf ? String(minorZuMajor(r.kauf.preis, geld.waehrung)) : "");
   const [nutzungsdauer, setNutzungsdauer] = useState(r?.kauf ? String(r.kauf.nutzungsdauerMonate) : "");
+  /** Die Buchung, mit der die Sache gekauft wurde — nur an einem Wertverlust (Migration 89). */
+  const [kaufBuchungId, setKaufBuchungId] = useState(r?.kauf?.buchungId ?? "");
+  const [kaufSuche, setKaufSuche] = useState("");
   /** Die Art — die erste Frage des Dialogs, gespeichert an der Rücklage; ein Vorschlag ist eine Sparrate. */
   const [gruppe, setGruppe] = useState<Ruecklagengruppe>(r?.gruppe ?? "sparrate");
   const istWertverlust = gruppe === "wertverlust";
   /** Womit ein Wertverlust beginnt und was er im Monat zurücklegt — aus der Anwendung, nicht hier gerechnet. */
   const vorschau = istWertverlust ? wertverlustVorschau(geld.parse(kaufPreis), kaufDatum, Number(nutzungsdauer), beginn) : null;
+  const kauftreffer = istWertverlust && kaufsuche ? kaufsuche(kaufSuche, kaufBuchungId || undefined) : [];
+  const gewaehlterKauf = kauftreffer.find((b) => b.id === kaufBuchungId);
+  // Ein Wertverlust braucht keine Kategorie. Eine bestehende bleibt stehen, bis jemand sie
+  // hier löst — still wegnehmen änderte vergangene Monate, ohne dass es jemand wollte.
+  const alteKategorie = istWertverlust && r?.kategorieId ? r.kategorieId : "";
+
+  /** Die Buchung des Kaufs wählen: sie sagt, was die Sache gekostet hat und wann. */
+  function kaufWaehlen(b: Kaufbuchung) {
+    setKaufBuchungId(b.id);
+    setKaufPreis(String(minorZuMajor(Math.abs(b.betrag), geld.waehrung)));
+    setKaufDatum(b.datum);
+    setKaufSuche("");
+    setFehler(null);
+  }
   /** Eine, die weiterläuft, steht für eine Art von Ausgaben, nicht für eine Sache. */
   const wertverlustGesperrt = r?.art === "fortlaufend";
 
@@ -145,6 +172,8 @@ export function RuecklageDialog({
   // nicht an (der Altfall bleibt, wie er ist — das Budget gewinnt).
   const andere = (kategorieId && kategoriebelegung?.ruecklagen.get(kategorieId)?.filter((x) => x.id !== r?.id)) || [];
   const mitBudget = !!kategorieId && kategorieId !== r?.kategorieId && !!kategoriebelegung?.monatlich.has(kategorieId);
+
+  const kaufzeile = (b: Kaufbuchung) => `${b.datum} · ${geld.formatMitSymbol(b.betrag)}${b.bezeichnung ? ` · ${b.bezeichnung}` : ""}`;
 
   /** Eine bestehende Version der Rate zum Korrigieren ins Feld holen. */
   function versionBearbeiten(abMonat: string, betrag: number) {
@@ -180,7 +209,8 @@ export function RuecklageDialog({
       rateAb: !istWertverlust && r && form === "rate" ? rateAb : undefined,
       beginn,
       kontoId: kontoId || undefined,
-      kategorieId: kategorieId || undefined,
+      // Ein Wertverlust schickt nur eine Kategorie, die schon dranhing und nicht gelöst wurde.
+      kategorieId: (istWertverlust ? (alteKategorie && kategorieId === alteKategorie ? alteKategorie : "") : kategorieId) || undefined,
       art,
       gruppe,
       // Kauf und Nutzungsdauer gehen mit, wo sie stehen dürfen (nur bei einer, die
@@ -191,6 +221,7 @@ export function RuecklageDialog({
             kaufDatum: kaufDatum || undefined,
             kaufPreis: kaufPreis.trim() ? (geld.parse(kaufPreis) ?? 0) : undefined,
             nutzungsdauerMonate: nutzungsdauer.trim() ? Number(nutzungsdauer) || 0 : undefined,
+            kaufBuchungId: istWertverlust ? kaufBuchungId || undefined : undefined,
           }
         : {}),
     };
@@ -206,7 +237,7 @@ export function RuecklageDialog({
   return (
     <Modal
       title={r ? t("ruecklagen.modalBearbeiten") : t("ruecklagen.modalAnlegen")}
-      subtitle={t("ruecklagen.modalUntertitel")}
+      subtitle={t(istWertverlust ? "ruecklagen.wertverlust.modalUntertitel" : "ruecklagen.modalUntertitel")}
       onClose={onClose}
       footer={<><Button variant="primary" onClick={speichern}>{t("ruecklagen.speichern")}</Button><Button variant="link" onClick={onClose}>{t("ruecklagen.abbrechen")}</Button>{fehler && <span className="err">{fehler}</span>}</>}
     >
@@ -228,9 +259,10 @@ export function RuecklageDialog({
           <input className="field" value={bezeichnung} onChange={(e) => setBezeichnung(e.target.value)} placeholder={t("ruecklagen.feldBezeichnungPlatzhalter")} />
         </FormField>
 
-        {/* Über die Kategorie findet die Rücklage ihre Ausgaben von selbst — deshalb
+        {/* Über die Kategorie findet eine Sparrate ihre Ausgaben von selbst — deshalb
             Pflicht. Fehlt sie bei einer bestehenden (aus der Zeit davor), sagt es der
-            Hinweis, bevor das Speichern es sagt. */}
+            Hinweis, bevor das Speichern es sagt. Ein Wertverlust hat das Feld nicht. */}
+        {!istWertverlust && (
         <FormField label={t("ruecklagen.feldKategorie")} required hint={t("ruecklagen.feldKategorieHinweis")}>
           <CategoryPicker kategorien={[...kategorien]} value={kategorieId} onChange={setKategorieId} placeholder={t("ruecklagen.kategorieWaehlen")} />
           {r && !r.kategorieId && !kategorieId && (
@@ -245,6 +277,56 @@ export function RuecklageDialog({
             <div className="hinweis" style={{ marginTop: 6 }}>{t("ruecklagen.kategorieHatBudget")}</div>
           )}
         </FormField>
+        )}
+
+        {/* Ein Wertverlust aus der Zeit davor hängt noch an einer Kategorie. Sie bleibt,
+            bis jemand sie ausdrücklich löst — und der Hinweis sagt, was das Lösen kostet. */}
+        {alteKategorie && (
+          <div className="hinweis" style={{ gridColumn: "1 / -1" }}>
+            {kategorieId === alteKategorie ? (
+              <>
+                {t("ruecklagen.wertverlust.kategorieNoch", { name: kategorien.find((k) => k.id === alteKategorie)?.name ?? "" })}{" "}
+                <Button variant="link" type="button" onClick={() => setKategorieId("")}>{t("ruecklagen.wertverlust.kategorieLoesen")}</Button>
+              </>
+            ) : (
+              t("ruecklagen.wertverlust.kategorieGeloest")
+            )}
+          </div>
+        )}
+
+        {/* Die Buchung des Kaufs: gesucht, nicht aus einer Liste der jüngsten gewählt —
+            der Kauf liegt oft Jahre zurück. Sie füllt Wert und Tag; beides bleibt
+            änderbar (der Beleg kann mehr enthalten als die Sache). */}
+        {istWertverlust && kaufsuche && (
+          <div style={{ gridColumn: "1 / -1" }}>
+            <FormField label={t("ruecklagen.wertverlust.feldKaufbuchung")} hint={t("ruecklagen.wertverlust.feldKaufbuchungHinweis")}>
+              {gewaehlterKauf ? (
+                <div style={{ display: "flex", alignItems: "center", gap: "var(--sp-3)", flexWrap: "wrap" }}>
+                  <span className="num">{kaufzeile(gewaehlterKauf)}</span>
+                  <Button variant="link" type="button" onClick={() => setKaufBuchungId("")}>{t("ruecklagen.wertverlust.kaufbuchungLoesen")}</Button>
+                </div>
+              ) : (
+                <>
+                  <input
+                    className="field"
+                    aria-label={t("ruecklagen.wertverlust.feldKaufbuchung")}
+                    value={kaufSuche}
+                    onChange={(e) => setKaufSuche(e.target.value)}
+                    placeholder={t("ruecklagen.wertverlust.kaufbuchungSuchen")}
+                  />
+                  {kaufSuche.trim() && kauftreffer.length === 0 && (
+                    <div className="hinweis" style={{ marginTop: 6 }}>{t("ruecklagen.wertverlust.kaufbuchungKeine")}</div>
+                  )}
+                  {kauftreffer.map((b) => (
+                    <div key={b.id} style={{ marginTop: 4 }}>
+                      <Button variant="link" type="button" onClick={() => kaufWaehlen(b)}>{kaufzeile(b)}</Button>
+                    </div>
+                  ))}
+                </>
+              )}
+            </FormField>
+          </div>
+        )}
 
         {/* Was die Sache gekostet hat und wie lange sie hält — bei einem Wertverlust
             Pflicht und offen: daran misst die Liste (Balken gegen den Kaufpreis). */}

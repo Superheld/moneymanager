@@ -105,8 +105,8 @@ describe("Wertverlust neben einer Rücklage", () => {
     expect(dialog.queryByText(i18n.t("ruecklagen.feldSorte"))).toBeNull();
 
     await nutzer.type(dialog.getByLabelText(new RegExp(`^${i18n.t("ruecklagen.feldBezeichnung")}`)), "Vossberg");
-    await nutzer.click(dialog.getByRole("button", { name: new RegExp(i18n.t("ruecklagen.kategorieWaehlen")) }));
-    await nutzer.click(await screen.findByRole("button", { name: /Hasloh/ }));
+    // Eine Kategorie fragt ein Wertverlust nicht (Migration 89): er steht für eine Sache.
+    expect(dialog.queryByRole("button", { name: new RegExp(i18n.t("ruecklagen.kategorieWaehlen")) })).toBeNull();
     await nutzer.type(dialog.getByRole("textbox", { name: new RegExp(`^${i18n.t("ruecklagen.wertverlust.feldKaufpreis")}`) }), "900");
     // Ziel, Frist, Rate und Beginn fragt ein Wertverlust nicht — sie folgen aus den dreien.
     expect(dialog.queryByLabelText(new RegExp(`^${i18n.t("ruecklagen.feldZiel")}`))).toBeNull();
@@ -127,7 +127,64 @@ describe("Wertverlust neben einer Rücklage", () => {
         kauf: { datum: heute, preis: 90000, nutzungsdauerMonate: 72 },
       });
       expect(r.anfangsbestand).toBeUndefined();
+      expect(r.kategorieId).toBeUndefined();
     });
+  });
+
+  it("sucht die Buchung des Kaufs im Dialog: sie füllt Wert und Tag und gehört danach dem Wertverlust", async () => {
+    const { sqliteLedgerRepository } = await import("../../persistence/sqliteLedgerRepository");
+    const { sqliteZahlungskontoRepository } = await import("../../persistence/sqliteStammdatenRepositories");
+    await sqliteZahlungskontoRepository.speichern({ id: "giro", bezeichnung: "Girokonto", typ: "Giro", klasse: "liquide", inhaberIds: [], saldo: 100000 });
+    await sqliteLedgerRepository.speichern({
+      id: "b-uhlen", datum: "2025-08-14", betrag: -48000, kontoId: "giro", charakter: "Aufwand", quelle: "manuell", kategorieId: "kat-hasloh",
+    });
+    await sqliteLedgerRepository.speichern({
+      id: "b-sonst", datum: "2025-08-20", betrag: -1900, kontoId: "giro", charakter: "Aufwand", quelle: "manuell", kategorieId: "kat-hasloh",
+    });
+    const nutzer = userEvent.setup();
+    rendere(<RuecklagenScreen />);
+    await nutzer.click((await screen.findAllByRole("button", { name: /^\+?Rücklage$/i }))[0]);
+    const dialog = within(await screen.findByRole("dialog"));
+    await nutzer.click(dialog.getByRole("radio", { name: new RegExp(`^${i18n.t("ruecklagen.art.wertverlust.titel")}`) }));
+    await nutzer.type(dialog.getByLabelText(new RegExp(`^${i18n.t("ruecklagen.feldBezeichnung")}`)), "Uhlenbrook");
+
+    // Gesucht über den Betrag; die andere Ausgabe trifft nicht.
+    await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldKaufbuchung") }), "480");
+    expect(dialog.queryByRole("button", { name: /2025-08-20/ })).toBeNull();
+    await nutzer.click(dialog.getByRole("button", { name: /2025-08-14/ }));
+    // Wert und Tag kommen aus der Buchung.
+    expect(dialog.getByRole("textbox", { name: new RegExp(`^${i18n.t("ruecklagen.wertverlust.feldKaufpreis")}`) })).toHaveValue("480");
+    expect(dialog.getByRole("button", { name: i18n.t("ruecklagen.wertverlust.kaufbuchungLoesen") })).toBeInTheDocument();
+    await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldNutzungsdauer") }), "48");
+    await nutzer.click(dialog.getByRole("button", { name: i18n.t("ruecklagen.speichern") }));
+
+    await waitFor(async () => {
+      const [r] = await sqliteRuecklagenRepository.alle();
+      expect(r).toMatchObject({
+        bezeichnung: "Uhlenbrook", gruppe: "wertverlust",
+        kauf: { datum: "2025-08-14", preis: 48000, nutzungsdauerMonate: 48, buchungId: "b-uhlen" },
+      });
+      expect(r.kategorieId).toBeUndefined();
+    });
+  });
+
+  it("lässt die Kategorie eines Wertverlusts von vorher stehen, bis jemand sie löst", async () => {
+    const nutzer = userEvent.setup();
+    await mitRuecklage({ datum: "2024-03-15", preis: 120000, nutzungsdauerMonate: 60 });
+    await nutzer.click(screen.getByRole("button", { name: i18n.t("ruecklagen.bearbeiten") }));
+    const dialog = within(await screen.findByRole("dialog"));
+    // Kein Kategoriefeld, aber die Auskunft, dass sie noch dranhängt.
+    expect(dialog.queryByRole("button", { name: new RegExp(i18n.t("ruecklagen.kategorieWaehlen")) })).toBeNull();
+    expect(dialog.getByText(new RegExp("Hasloh"))).toBeInTheDocument();
+    await nutzer.click(dialog.getByRole("button", { name: i18n.t("ruecklagen.speichern") }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect((await sqliteRuecklagenRepository.alle())[0].kategorieId).toBe("kat-hasloh");
+
+    await nutzer.click(await screen.findByRole("button", { name: i18n.t("ruecklagen.bearbeiten") }));
+    const wieder = within(await screen.findByRole("dialog"));
+    await nutzer.click(wieder.getByRole("button", { name: i18n.t("ruecklagen.wertverlust.kategorieLoesen") }));
+    await nutzer.click(wieder.getByRole("button", { name: i18n.t("ruecklagen.speichern") }));
+    await waitFor(async () => expect((await sqliteRuecklagenRepository.alle())[0].kategorieId).toBeUndefined());
   });
 
   it("wird im Dialog eingetragen und landet im Schema", async () => {

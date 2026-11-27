@@ -717,11 +717,11 @@ export function geldJeKonto(heute: string): Promise<GeldJeKonto> {
 }
 
 export function ruecklageAnlegen(eingabe: RuecklagenEingabe) {
-  return ruecklageAnlegenUseCase(sqliteRuecklagenRepository, eingabe, sqliteBudgetRepository);
+  return ruecklageAnlegenUseCase(sqliteRuecklagenRepository, eingabe, sqliteBudgetRepository, sqliteLedgerRepository);
 }
 
 export function ruecklageAktualisieren(id: string, eingabe: RuecklagenEingabe, heute: string) {
-  return ruecklageAktualisierenUseCase(sqliteRuecklagenRepository, id, eingabe, heute, sqliteBudgetRepository);
+  return ruecklageAktualisierenUseCase(sqliteRuecklagenRepository, id, eingabe, heute, sqliteBudgetRepository, sqliteLedgerRepository);
 }
 
 /** Eine Version der Ratenreihe einer Rücklage entfernen — nie die letzte. */

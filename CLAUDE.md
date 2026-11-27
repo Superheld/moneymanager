@@ -36,7 +36,8 @@ daneben. Regeln in `src/core/vermoegen/CLAUDE.md`.
 **Rücklagen und Budgets** trennen nach dem, was der Nutzer meint: Geld, das Monat für
 Monat für etwas Späteres zurückgelegt wird, ist eine **Rücklage** — eine, die weiterläuft
 (Reparaturen), oder eine, die abgeschlossen wird (Urlaub, ein Gerät); sie findet ihre
-Ausgaben über ihre Kategorie. Ein **Budget** ist ein Rahmen für einen Monat. Seit
+Ausgaben über ihre Kategorie — ausser dem Wertverlust, der für eine Sache steht und dem
+die Buchung ihres Kaufs gehört. Ein **Budget** ist ein Rahmen für einen Monat. Seit
 Migration 81 (ADR-0006) gilt das auch im Datenmodell: das frühere aufbauende Budget ist
 eine Rücklage in der Tabelle `ruecklage`, und `budget` heisst nur noch „monatlich". Die
 Regeln stehen in `src/core/ruecklagen/CLAUDE.md` und `src/core/budgets/CLAUDE.md`.

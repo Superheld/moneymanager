@@ -36,6 +36,7 @@ import {
   type Ruecklagenvorschlag,
   type Ruecklagenzeile,
   buchungswahlFuer,
+  kaufbuchungswahl,
   ruecklagenVerlauf,
 } from "../../../application";
 import {
@@ -680,6 +681,7 @@ export function RuecklagenScreen() {
           konten={konten}
           kategorien={sicht?.kategorien ?? []}
           kategoriebelegung={sicht?.kategoriebelegung}
+          kaufsuche={sicht ? (suche, gewaehlt) => kaufbuchungswahl(sicht, suche, bearbeitet === "neu" ? undefined : bearbeitet.id, gewaehlt) : undefined}
           onClose={() => setBearbeitet(null)}
           onGespeichert={async () => { setBearbeitet(null); await laden(); }}
           onGeaendert={laden}

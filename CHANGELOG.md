@@ -30,6 +30,17 @@ Kein vergangener Monat ändert sich dadurch. **Migration 88** legt zwei leere Sp
 Ein Wertverlust von vor diesem Update rechnet weiter wie bisher, bis du ihn einmal
 speicherst.
 
+**Geändert:** Ein Wertverlust braucht keine Kategorie mehr; das Feld steht bei ihm nicht
+mehr im Dialog. Hängt ein bestehender noch an einer, bleibt sie, bis du sie dort
+ausdrücklich löst — danach trägt er keine Ausgaben dieser Kategorie mehr, auch die
+früheren fallen zurück in ihre Monate. Eine Sparrate braucht ihre Kategorie weiterhin.
+
+**Neu:** Im Dialog eines Wertverlusts lässt sich die Buchung des Kaufs suchen (nach Name,
+Betrag oder Datum). Sie füllt Wert und Tag, und sie gehört danach dem Wertverlust: kein
+Budget zählt sie, und ihr Monat kostet sie nicht mehr — die Sache kostet über die Raten.
+Liegt die Buchung in einem vergangenen Monat, ändert sich dieser Monat. Wird die Rücklage
+abgeschlossen, bleibt der Kauf, was er war. **Migration 89** legt zwei leere Spalten an.
+
 ## [0.31.0-pre.4] — 2026-11-26
 
 Umbuchungsverträge erkennen ihre Umbuchungen genauer, und der Bereich Rücklagen zeigt,

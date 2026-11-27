@@ -181,6 +181,9 @@ describe("Migrationen — frische Anwendung der ganzen Kette", () => {
     // v88 — der Anfangsbestand und seine Spalte am Abschluss
     expect(spalten(db, "ruecklage")).toContain("anfangsbestand");
     expect(spalten(db, "ruecklage_ausbuchung")).toContain("zyklus_anfang");
+    // v89 — die Buchung des Kaufs und ihre Spalte am Abschluss
+    expect(spalten(db, "ruecklage")).toContain("kauf_buchung_id");
+    expect(spalten(db, "ruecklage_ausbuchung")).toContain("zyklus_kauf_buchung_id");
     // v23 — der Vertrag trägt die Kategorie, an der die Kategorisierungs-Kette hängt
     expect(spalten(db, "vertrag")).toContain("kategorie_id");
     // v9/v10/v11/v13

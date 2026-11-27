@@ -155,6 +155,14 @@ export interface Kaufangabe {
   readonly preis: Cent;
   /** Wie viele Monate er hält; danach ist sein Wert null. */
   readonly nutzungsdauerMonate: number;
+  /**
+   * Die Buchung, mit der die Sache gekauft wurde (seit Migration 89) — gewählt im Dialog
+   * eines Wertverlusts, nie erraten. Sie gehört dann dem Wertverlust: kein Budget zählt
+   * sie, ihr Monat kostet sie nicht, und der Stand der Rücklage sinkt nicht um sie —
+   * die Sache kostet über die Raten (`zustaendigkeit`, Art `kauf`). Wirkt nur an einer
+   * Rücklage der Gruppe `wertverlust`.
+   */
+  readonly buchungId?: string;
 }
 
 /**
@@ -477,6 +485,12 @@ export interface Ruecklagenzyklus {
   readonly zyklusRate?: Cent;
   /** Womit der Zyklus begann (`Ruecklage.anfangsbestand`, seit Migration 88); fehlt er, null. */
   readonly zyklusAnfang?: Cent;
+  /**
+   * Die Kauf-Buchung der Sache, für die der Zyklus stand (`Kaufangabe.buchungId`, seit
+   * Migration 89). Festgehalten, damit sie auch nach dem Abschliessen dem Wertverlust
+   * gehört — sonst fiele sie zurück in ihre Kategorie, und ihr Monat kostete anders.
+   */
+  readonly zyklusKaufBuchungId?: string;
 }
 
 /** Kennt die Ausbuchung den Zyklus, den sie beendet hat? */
