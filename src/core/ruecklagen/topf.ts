@@ -67,6 +67,13 @@ export interface Zyklus {
   readonly fristMonate?: number;
   /** Die freien Raten; leer bei einem Zyklus mit Ziel. */
   readonly raten: readonly Ruecklagenrate[];
+  /**
+   * Womit er beginnt (`Ruecklage.anfangsbestand`): ein Bestand, den kein Monat gekostet
+   * hat. `ratenBis` zählt ihn zu JEDEM Monat dazu, auch vor dem Beginn — so bleibt die
+   * Rate jedes Monats der blosse Zuwachs, und die Kostenregel rechnet ihn von selbst als
+   * schon da: max(Anfang + Raten, Entnahmen) wächst erst, wenn die Entnahmen ihn aufzehren.
+   */
+  readonly anfang?: Cent;
   /** Die Ausbuchung, die ihn abgeschlossen hat. */
   readonly abschlussId?: string;
   /**
@@ -132,6 +139,7 @@ export function zyklen(r: Ruecklage, abschluesse: readonly Ruecklagenzyklus[]): 
       ziel: mitZiel ? r.ziel : undefined,
       fristMonate: mitZiel ? r.fristMonate : undefined,
       raten: laufendeRaten(r),
+      ...(r.anfangsbestand ? { anfang: r.anfangsbestand } : {}),
     });
   }
   return raus;
@@ -167,6 +175,7 @@ export function abgeschlossenerZyklus(
     ziel: mitZiel ? a.zyklusZiel : undefined,
     fristMonate: mitZiel ? a.zyklusFrist : undefined,
     raten,
+    ...(bekannt && a.zyklusAnfang ? { anfang: a.zyklusAnfang } : {}),
     abschlussId: a.id,
     istbuchungId: a.istbuchungId,
   };
@@ -203,16 +212,19 @@ export function rateDerReihe(raten: readonly Ruecklagenrate[], monat: string): C
  */
 export function ratenBis(z: Zyklus, monat: string): Cent {
   if (!z.beginn) return 0;
+  // Der Anfangsbestand steht zu jedem Monat da, auch vor dem Beginn (`Zyklus.anfang`):
+  // sonst wäre er die „Rate" des ersten Monats und kostete ihn.
+  const anfang = z.anfang ?? 0;
   const letzter = letzterRatenmonat(z);
   const bis = letzter && letzter < monat ? letzter : monat;
   const erster = monatVon(z.beginn);
-  if (bis < erster) return 0;
+  if (bis < erster) return anfang;
   if (zyklusHatZiel(z)) {
     const ziel = z.ziel as Cent;
     const n = Math.max(0, monatsAbstand(erster, bis) + 1);
-    return Math.min(Math.round((ziel * n) / (z.fristMonate as number)), ziel);
+    return anfang + Math.min(Math.round((ziel * n) / (z.fristMonate as number)), ziel);
   }
-  let summe = 0;
+  let summe = anfang;
   for (let m = erster; m <= bis; m = monatVerschoben(m, 1)) summe += rateDerReihe(z.raten, m);
   return summe;
 }
@@ -618,8 +630,10 @@ export function abschliessen(
       zyklusZiel: r.ziel,
       zyklusFrist: r.fristMonate,
       zyklusRate: mitReihe ? undefined : r.rate,
+      zyklusAnfang: r.anfangsbestand,
     },
-    ruecklage: folge === "neu" ? { ...r, beginn: am, ziel: neuesZiel ?? r.ziel } : { ...r, beendetAm: am },
+    // Der Anfangsbestand gehörte dem Zyklus, der hier endet; der neue beginnt bei null.
+    ruecklage: folge === "neu" ? { ...r, beginn: am, ziel: neuesZiel ?? r.ziel, anfangsbestand: undefined } : { ...r, beendetAm: am },
     raten,
     entnahmen: weg,
     rest: Math.max(0, stand),

@@ -21,6 +21,7 @@ interface Zeile {
   art: string;
   findet_ab: string | null;
   gruppe: string | null;
+  anfangsbestand: number | null;
   kauf_datum: string | null;
   kauf_preis: number | null;
   nutzungsdauer_monate: number | null;
@@ -43,12 +44,13 @@ interface AusbuchungsZeile {
   zyklus_ziel: number | null;
   zyklus_frist: number | null;
   zyklus_rate: number | null;
+  zyklus_anfang: number | null;
   bezeichnung: string | null;
   kategorie_id: string | null;
 }
 
 const SPALTEN =
-  "id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, art, findet_ab, kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe";
+  "id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, art, findet_ab, kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe, anfangsbestand";
 
 /**
  * Eine Zeile als Rücklage. `beendetAm` kommt mit; bei `alle()` ist es durch den Filter
@@ -69,6 +71,7 @@ function ausZeile(z: Zeile, raten: readonly Ruecklagenrate[]): Ruecklage {
     art: z.art as Ruecklagenart,
     findetAb: z.findet_ab ?? undefined,
     gruppe: z.gruppe === "wertverlust" ? "wertverlust" : "sparrate",
+    ...(z.anfangsbestand ? { anfangsbestand: z.anfangsbestand as Cent } : {}),
     raten,
     // Nur vollständig — eine halbe Angabe (nur von Hand in der Datei möglich) zeigte einen
     // Wertverlust, den niemand so angegeben hat.
@@ -124,8 +127,8 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
     // Rücklage weiterreicht (`{ ...r, beginn }` beim Abschliessen), reicht sie mit.
     await db.execute(
       `INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, art, findet_ab,
-                              kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,'abschliessend'),$11,$12,$13,$14,COALESCE($16,'sparrate'))
+                              kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe, anfangsbestand)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,'abschliessend'),$11,$12,$13,$14,COALESCE($16,'sparrate'),$18)
        ON CONFLICT(id) DO UPDATE SET bezeichnung = excluded.bezeichnung,
          ziel = excluded.ziel, frist_monate = excluded.frist_monate, rate = excluded.rate,
          beginn = excluded.beginn, kategorie_id = excluded.kategorie_id,
@@ -133,7 +136,7 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
          kauf_datum = excluded.kauf_datum, kauf_preis = excluded.kauf_preis,
          nutzungsdauer_monate = excluded.nutzungsdauer_monate,
          art = COALESCE($15, ruecklage.art), findet_ab = excluded.findet_ab,
-         gruppe = COALESCE($17, ruecklage.gruppe)`,
+         gruppe = COALESCE($17, ruecklage.gruppe), anfangsbestand = excluded.anfangsbestand`,
       [
         r.id, r.bezeichnung, r.ziel ?? null, r.fristMonate ?? null, r.rate ?? null, r.beginn,
         r.kategorieId ?? null, r.kontoId ?? null, r.beendetAm ?? null, r.art ?? null, r.findetAb ?? null,
@@ -141,6 +144,8 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
         r.art ?? null,
         // Die Gruppe (Migration 87) wie die Sorte: wer sie nicht mitgibt, lässt sie stehen.
         r.gruppe ?? null, r.gruppe ?? null,
+        // Der Anfangsbestand (Migration 88) wie Ziel und Frist: jedes Speichern schreibt ihn.
+        r.anfangsbestand ?? null,
       ],
     );
   },
@@ -170,15 +175,17 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
     const db = await getDb();
     await db.execute(
       `INSERT INTO ruecklage_ausbuchung
-         (id, ruecklage_id, datum, betrag, istbuchung_id, notiz, zyklus_beginn, zyklus_ziel, zyklus_frist, zyklus_rate)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         (id, ruecklage_id, datum, betrag, istbuchung_id, notiz, zyklus_beginn, zyklus_ziel, zyklus_frist, zyklus_rate, zyklus_anfang)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
        ON CONFLICT(id) DO UPDATE SET datum = excluded.datum, betrag = excluded.betrag,
          istbuchung_id = excluded.istbuchung_id, notiz = excluded.notiz,
          zyklus_beginn = excluded.zyklus_beginn, zyklus_ziel = excluded.zyklus_ziel,
-         zyklus_frist = excluded.zyklus_frist, zyklus_rate = excluded.zyklus_rate`,
+         zyklus_frist = excluded.zyklus_frist, zyklus_rate = excluded.zyklus_rate,
+         zyklus_anfang = excluded.zyklus_anfang`,
       [
         a.id, a.ruecklageId, a.datum, a.betrag, a.istbuchungId ?? null, a.notiz ?? null,
         a.zyklusBeginn ?? null, a.zyklusZiel ?? null, a.zyklusFrist ?? null, a.zyklusRate ?? null,
+        a.zyklusAnfang ?? null,
       ],
     );
   },
@@ -189,7 +196,7 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
       // einzige Spur einer beendeten Rücklage, und ohne Namen wäre ihr Posten in der
       // Ergebnisrechnung eine Zahl ohne Zeile.
       `SELECT a.id, a.ruecklage_id, a.datum, a.betrag, a.istbuchung_id, a.notiz,
-              a.zyklus_beginn, a.zyklus_ziel, a.zyklus_frist, a.zyklus_rate,
+              a.zyklus_beginn, a.zyklus_ziel, a.zyklus_frist, a.zyklus_rate, a.zyklus_anfang,
               r.bezeichnung, r.kategorie_id
          FROM ruecklage_ausbuchung a LEFT JOIN ruecklage r ON r.id = a.ruecklage_id
         ORDER BY a.datum DESC`,
@@ -205,6 +212,7 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
       zyklusZiel: z.zyklus_ziel ?? undefined,
       zyklusFrist: z.zyklus_frist ?? undefined,
       zyklusRate: z.zyklus_rate ?? undefined,
+      zyklusAnfang: z.zyklus_anfang ?? undefined,
       bezeichnung: z.bezeichnung ?? undefined,
       kategorieId: z.kategorie_id ?? undefined,
     }));

@@ -92,7 +92,7 @@ describe("Wertverlust neben einer Rücklage", () => {
     expect(document.querySelector("[data-zweite-linie]")).not.toBeNull();
   });
 
-  it("legt einen Wertverlust neu an: Ziel und Frist folgen Kaufpreis und Nutzungsdauer", async () => {
+  it("legt einen Wertverlust aus drei Angaben an: Wert, Stichtag, Haltbarkeit — ohne Ziel, Frist und Beginn zu fragen", async () => {
     const nutzer = userEvent.setup();
     rendere(<RuecklagenScreen />);
     // Der Knopf steht im Seitenkopf und im leeren Zustand — der erste genügt.
@@ -108,16 +108,25 @@ describe("Wertverlust neben einer Rücklage", () => {
     await nutzer.click(dialog.getByRole("button", { name: new RegExp(i18n.t("ruecklagen.kategorieWaehlen")) }));
     await nutzer.click(await screen.findByRole("button", { name: /Hasloh/ }));
     await nutzer.type(dialog.getByRole("textbox", { name: new RegExp(`^${i18n.t("ruecklagen.wertverlust.feldKaufpreis")}`) }), "900");
-    await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldKaufdatum") }), "2025-02-01{Enter}");
+    // Ziel, Frist, Rate und Beginn fragt ein Wertverlust nicht — sie folgen aus den dreien.
+    expect(dialog.queryByLabelText(new RegExp(`^${i18n.t("ruecklagen.feldZiel")}`))).toBeNull();
+    expect(dialog.queryByText(i18n.t("ruecklagen.feldBeginn"))).toBeNull();
+    // Stichtag heute: nichts ist vorher verloren, die Rücklage beginnt bei null.
+    const n = new Date();
+    const heute = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+    await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldKaufdatum") }), `${heute}{Enter}`);
     await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldNutzungsdauer") }), "72");
+    // Vorgerechnet, bevor gespeichert ist: 900,00 über 72 Monate sind 12,50 im Monat.
+    expect(dialog.getByText(/12,50/)).toBeInTheDocument();
     await nutzer.click(dialog.getByRole("button", { name: i18n.t("ruecklagen.speichern") }));
 
     await waitFor(async () => {
       const [r] = await sqliteRuecklagenRepository.alle();
       expect(r).toMatchObject({
-        bezeichnung: "Vossberg", gruppe: "wertverlust", art: "abschliessend", ziel: 90000, fristMonate: 72,
-        kauf: { datum: "2025-02-01", preis: 90000, nutzungsdauerMonate: 72 },
+        bezeichnung: "Vossberg", gruppe: "wertverlust", art: "abschliessend", beginn: heute, ziel: 90000, fristMonate: 72,
+        kauf: { datum: heute, preis: 90000, nutzungsdauerMonate: 72 },
       });
+      expect(r.anfangsbestand).toBeUndefined();
     });
   });
 
@@ -137,8 +146,10 @@ describe("Wertverlust neben einer Rücklage", () => {
       const [r] = await sqliteRuecklagenRepository.alle();
       expect(r.kauf).toEqual({ datum: "2024-03-15", preis: 120000, nutzungsdauerMonate: 60 });
       expect(r.gruppe).toBe("wertverlust");
-      // Ziel und Beginn bleiben, wie sie waren.
-      expect(r).toMatchObject({ ziel: 60000, fristMonate: 120, beginn: "2024-03-01" });
+      // Der Beginn bleibt; Ziel und Frist folgen jetzt dem Wert und der Haltbarkeit. Der
+      // Stichtag liegt nach dem Beginn: vorher ist nichts verloren, kein Anfangsbestand.
+      expect(r).toMatchObject({ ziel: 120000, fristMonate: 60, beginn: "2024-03-01" });
+      expect(r.anfangsbestand).toBeUndefined();
     });
   });
 });

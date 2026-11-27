@@ -77,6 +77,35 @@ export function wertverlustVerlauf(kauf: Kaufangabe, vonMonat: string, bisMonat:
   return raus;
 }
 
+/** Womit ein Wertverlust rechnet, der am Tag `beginn` als Rücklage beginnt (`wertverlustplan`). */
+export interface Wertverlustplan {
+  /** Was die Sache vor dem Beginn der Rücklage schon verloren hat — ihr Anfangsbestand. */
+  readonly anfangsbestand: Cent;
+  /** Was sie ab dem Beginn noch verliert — das Ziel der Raten; 0, wenn sie schon nichts mehr wert ist. */
+  readonly ziel: Cent;
+  /** Wie viele Monate sie ab dem Beginn noch hält — die Frist der Raten. */
+  readonly fristMonate: number;
+}
+
+/**
+ * Ein Wertverlust rechnet VOM WERT ZURÜCK: aus Wert, Stichtag und Haltbarkeit (`Kaufangabe`
+ * — am Kauftag ist der Wert der Kaufpreis) folgt, womit die Rücklage beginnt und was sie
+ * ab dann zurücklegt.
+ *
+ * Beispiel: 1.200 am 15.03.2024, hält 60 Monate; die Rücklage beginnt am 20.11.2026
+ * (32 volle Monate später). Verloren sind 640 — der Anfangsbestand —, es bleiben 560 über
+ * 28 Monate, also 20 im Monat wie von Anfang an.
+ *
+ * Der Anfangsbestand kostet keinen Monat (`Ruecklage.anfangsbestand`): was vor dem Beginn
+ * verloren ging, steht als Stand da und ändert keinen vergangenen Monat. Liegt der
+ * Stichtag am oder nach dem Beginn, ist er null, und Ziel und Frist sind Wert und Haltbarkeit.
+ */
+export function wertverlustplan(kauf: Kaufangabe, beginn: string): Wertverlustplan {
+  const vergangen = Math.max(0, Math.min(volleMonate(kauf.datum, beginn), kauf.nutzungsdauerMonate));
+  const anfangsbestand = wertverlustAm(kauf, beginn);
+  return { anfangsbestand, ziel: kauf.preis - anfangsbestand, fristMonate: kauf.nutzungsdauerMonate - vergangen };
+}
+
 /** Was eine Zeile der Liste neben dem Stand zeigt. */
 export interface Wertverlust {
   /** Der Wertverlust bis heute, positiv. */

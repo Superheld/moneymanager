@@ -28,6 +28,7 @@ import {
   ruecklagenstand,
   verlaufsfenster,
   wertverlustNeben,
+  wertverlustplan,
   wertverlustVerlauf,
   type Wertverlust,
   type Wertverlustpunkt,
@@ -275,6 +276,31 @@ export function ruecklagenGeschichte(
     }));
 
   return [...zeilen, ...ohneAusbuchung].sort((a, b) => b.datum.localeCompare(a.datum));
+}
+
+/** Was der Dialog zu einem Wertverlust vorrechnet, bevor er gespeichert ist. */
+export interface Wertverlustvorschau {
+  /** Was die Sache bis zum Beginn der Rücklage schon verloren hat — damit beginnt ihr Stand. */
+  readonly anfangsbestand: Cent;
+  /** Was sie ab dann im Monat verliert — die Rate. */
+  readonly rate: Cent;
+  /** Wie viele Monate sie ab dem Beginn noch hält. */
+  readonly fristMonate: number;
+}
+
+/**
+ * Rechnet vor, was aus Wert, Stichtag und Haltbarkeit folgt, wenn die Rücklage am Tag
+ * `beginn` beginnt — dieselbe Rechnung, mit der sie gespeichert wird (`wertverlustplan`).
+ * `null`, solange eine der Angaben fehlt oder unbrauchbar ist.
+ */
+export function wertverlustVorschau(preis: Cent | null | undefined, datum: string, nutzungsdauerMonate: number, beginn: string): Wertverlustvorschau | null {
+  if (!preis || !(preis > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(datum) || !(nutzungsdauerMonate > 0)) return null;
+  const plan = wertverlustplan({ datum, preis, nutzungsdauerMonate: Math.round(nutzungsdauerMonate) }, beginn);
+  return {
+    anfangsbestand: plan.anfangsbestand,
+    rate: plan.fristMonate > 0 ? Math.round(plan.ziel / plan.fristMonate) : 0,
+    fristMonate: plan.fristMonate,
+  };
 }
 
 /**

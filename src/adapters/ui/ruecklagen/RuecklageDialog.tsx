@@ -23,10 +23,11 @@
 //     Kaufangaben. Die Art ist ein eigenes, gespeichertes Feld (`Ruecklage.gruppe`,
 //     Migration 87) und lässt sich auch später ändern. Eine Rücklage, die weiterläuft,
 //     kann kein Wertverlust werden — die Sorte steht fest.
-//   • **Bei einem neuen Wertverlust folgen Ziel und Frist dem Kauf** (Kaufpreis und
-//     Nutzungsdauer), solange niemand sie selbst geändert hat: das ist die Rate, die den
-//     Wertverlust ausgleicht. Beim Bearbeiten wird nichts nachgezogen — ein geändertes
-//     Ziel ändert die Rate des laufenden Zyklus, und das soll niemandem nebenbei passieren.
+//   • **Ein Wertverlust fragt nur drei Dinge**: was die Sache wert war, an welchem Tag,
+//     und wie lange sie ab da hält (am Kauftag ist der Wert der Kaufpreis). Ziel, Frist,
+//     Rate und Beginn zeigt er nicht — sie folgen daraus (`wertverlustplan` im Kern),
+//     und darunter steht vorgerechnet, womit die Rücklage beginnt und was sie im Monat
+//     zurücklegt (`wertverlustVorschau`).
 //
 // Bis 2026-11-10 lag sein Zustand im `RuecklagenScreen`; als eigene Komponente mit eigenem
 // Zustand beginnt jeder Dialog frisch — der Screen sagt nur, für welche Rücklage.
@@ -42,6 +43,7 @@ import {
   hatZiel,
   minorZuMajor,
   monatsRuecklage,
+  wertverlustVorschau,
   waehlbareKonten,
   type Kategorie,
   type Kategoriebelegung,
@@ -124,29 +126,17 @@ export function RuecklageDialog({
   const [nutzungsdauer, setNutzungsdauer] = useState(r?.kauf ? String(r.kauf.nutzungsdauerMonate) : "");
   /** Die Art — die erste Frage des Dialogs, gespeichert an der Rücklage; ein Vorschlag ist eine Sparrate. */
   const [gruppe, setGruppe] = useState<Ruecklagengruppe>(r?.gruppe ?? "sparrate");
-  /** Hat jemand Ziel oder Frist selbst geändert? Dann folgen sie dem Kauf nicht mehr. */
-  const [zielEigen, setZielEigen] = useState(false);
   const istWertverlust = gruppe === "wertverlust";
+  /** Womit ein Wertverlust beginnt und was er im Monat zurücklegt — aus der Anwendung, nicht hier gerechnet. */
+  const vorschau = istWertverlust ? wertverlustVorschau(geld.parse(kaufPreis), kaufDatum, Number(nutzungsdauer), beginn) : null;
   /** Eine, die weiterläuft, steht für eine Art von Ausgaben, nicht für eine Sache. */
   const wertverlustGesperrt = r?.art === "fortlaufend";
 
   function gruppeWaehlen(g: Ruecklagengruppe) {
     setGruppe(g);
     setFehler(null);
-    // Ein Wertverlust wird abgeschlossen und hat ein Ziel: den Kaufpreis.
-    if (g === "wertverlust" && !r) {
-      setArt("abschliessend");
-      setForm("ziel");
-    }
-  }
-  /** Neu angelegt folgen Ziel und Frist dem Kauf, bis jemand sie selbst anfasst. */
-  function kaufpreisSetzen(v: string) {
-    setKaufPreis(v);
-    if (!r && !zielEigen) setZiel(v);
-  }
-  function nutzungsdauerSetzen(v: string) {
-    setNutzungsdauer(v);
-    if (!r && !zielEigen) setFristMonate(v);
+    // Ein Wertverlust steht für eine Sache und wird abgeschlossen.
+    if (g === "wertverlust" && !r) setArt("abschliessend");
   }
   const [fehler, setFehler] = useState<string | null>(null);
   const reihe = r?.raten ?? [];
@@ -182,10 +172,12 @@ export function RuecklageDialog({
     // ein Feld, das gerade gar nicht zu sehen ist.
     const eingabe = {
       bezeichnung,
-      ziel: form === "ziel" ? (geld.parse(ziel) ?? 0) : undefined,
-      fristMonate: form === "ziel" ? Number(fristMonate) || 0 : undefined,
-      rate: form === "rate" ? (geld.parse(rate) ?? 0) : undefined,
-      rateAb: r && form === "rate" ? rateAb : undefined,
+      // Ein Wertverlust schickt weder Ziel noch Rate: beides rechnet die Anwendung aus
+      // Wert, Stichtag und Haltbarkeit.
+      ziel: !istWertverlust && form === "ziel" ? (geld.parse(ziel) ?? 0) : undefined,
+      fristMonate: !istWertverlust && form === "ziel" ? Number(fristMonate) || 0 : undefined,
+      rate: !istWertverlust && form === "rate" ? (geld.parse(rate) ?? 0) : undefined,
+      rateAb: !istWertverlust && r && form === "rate" ? rateAb : undefined,
       beginn,
       kontoId: kontoId || undefined,
       kategorieId: kategorieId || undefined,
@@ -258,15 +250,26 @@ export function RuecklageDialog({
             Pflicht und offen: daran misst die Liste (Balken gegen den Kaufpreis). */}
         {istWertverlust && (
           <>
-            <FormField label={`${t("ruecklagen.wertverlust.feldKaufpreis")} ${geld.symbol}`} required>
-              <input className="field" inputMode="decimal" value={kaufPreis} onChange={(e) => kaufpreisSetzen(e.target.value)} placeholder={geld.format(0)} />
+            <FormField label={`${t("ruecklagen.wertverlust.feldKaufpreis")} ${geld.symbol}`} required hint={t("ruecklagen.wertverlust.feldKaufpreisHinweis")}>
+              <input className="field" inputMode="decimal" value={kaufPreis} onChange={(e) => setKaufPreis(e.target.value)} placeholder={geld.format(0)} />
             </FormField>
-            <FormField label={t("ruecklagen.wertverlust.feldKaufdatum")} required>
+            <FormField label={t("ruecklagen.wertverlust.feldKaufdatum")} required hint={t("ruecklagen.wertverlust.feldKaufdatumHinweis")}>
               <Datumsfeld ariaLabel={t("ruecklagen.wertverlust.feldKaufdatum")} wert={kaufDatum} aufAenderung={setKaufDatum} />
             </FormField>
             <FormField label={t("ruecklagen.wertverlust.feldNutzungsdauer")} required hint={t("ruecklagen.wertverlust.feldNutzungsdauerHinweis")}>
-              <input className="field" inputMode="numeric" value={nutzungsdauer} onChange={(e) => nutzungsdauerSetzen(e.target.value)} placeholder="60" />
+              <input className="field" inputMode="numeric" value={nutzungsdauer} onChange={(e) => setNutzungsdauer(e.target.value)} placeholder="60" />
             </FormField>
+            {/* Was daraus folgt — gerechnet von der Anwendung, mit der Rechnung, mit der
+                gespeichert wird. Steht erst da, wenn alle drei Angaben brauchbar sind. */}
+            {vorschau && (
+              <div className="hinweis" style={{ gridColumn: "1 / -1" }}>
+                {t("ruecklagen.wertverlust.vorschau", {
+                  rate: geld.formatMitSymbol(vorschau.rate),
+                  anfang: geld.formatMitSymbol(vorschau.anfangsbestand),
+                  monate: vorschau.fristMonate,
+                })}
+              </div>
+            )}
           </>
         )}
 
@@ -292,6 +295,11 @@ export function RuecklageDialog({
         </FormField>
         )}
 
+        {/* Form, Ziel, Frist, Rate und Beginn fragt nur die Sparrate. Ein Wertverlust
+            rechnet sie aus seinen drei Angaben (`ruecklagenPflege`) und beginnt am Tag,
+            an dem er angelegt wird. */}
+        {!istWertverlust && (
+        <>
         {/* Die Form ist eine Wahl mit zwei sichtbaren Möglichkeiten und kein
             Kästchen: „hat ein Ziel" beantwortet die Frage nur in einer Richtung,
             und die andere Form müsste man erraten. */}
@@ -309,11 +317,11 @@ export function RuecklageDialog({
 
         {form === "ziel" ? (
           <>
-            <FormField label={`${t("ruecklagen.feldZiel")} ${geld.symbol}`} required hint={t(istWertverlust && !r && !zielEigen ? "ruecklagen.art.zielAusKauf" : "ruecklagen.feldZielHinweis")}>
-              <input className="field" inputMode="decimal" value={ziel} onChange={(e) => { setZielEigen(true); setZiel(e.target.value); }} placeholder={geld.format(0)} />
+            <FormField label={`${t("ruecklagen.feldZiel")} ${geld.symbol}`} required hint={t("ruecklagen.feldZielHinweis")}>
+              <input className="field" inputMode="decimal" value={ziel} onChange={(e) => setZiel(e.target.value)} placeholder={geld.format(0)} />
             </FormField>
             <FormField label={t("ruecklagen.feldFrist")} required hint={t("ruecklagen.feldFristHinweis")}>
-              <input className="field" inputMode="numeric" value={fristMonate} onChange={(e) => { setZielEigen(true); setFristMonate(e.target.value); }} placeholder="96" />
+              <input className="field" inputMode="numeric" value={fristMonate} onChange={(e) => setFristMonate(e.target.value)} placeholder="96" />
             </FormField>
           </>
         ) : (
@@ -366,6 +374,8 @@ export function RuecklageDialog({
         <FormField label={t("ruecklagen.feldBeginn")}>
           <Datumsfeld ariaLabel={t("ruecklagen.feldBeginn")} wert={beginn} aufAenderung={setBeginn} />
         </FormField>
+        </>
+        )}
         <FormField label={t("ruecklagen.feldKonto")} hint={t("ruecklagen.feldKontoHinweis")}>
           <Auswahl
             ariaLabel={t("ruecklagen.feldKonto")}

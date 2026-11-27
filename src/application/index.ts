@@ -322,6 +322,8 @@ export {
   buchungswahlFuer,
   // Verlauf und Buchungen EINER Rücklage aus der schon geladenen Sicht — wie `budgetVerlauf`.
   ruecklagenVerlauf,
+  wertverlustVorschau,
+  type Wertverlustvorschau,
   ruecklagenzeilenImMonat,
   // Die zweite Linie im Verlauf: der Wertverlust seit dem Kauf, nur Anzeige.
   ruecklagenWertverlust,
