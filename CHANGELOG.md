@@ -5,6 +5,12 @@ Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 
 ## [Unveröffentlicht]
 
+**Neu:** Welche Konten deine Rücklagenkonten und welche deine Vorsorgekonten sind, wählst
+du jetzt im Bereich selbst: der Knopf „Rücklagenkonten" im Bereich Rücklagen, der Knopf
+„Vorsorgekonten" an der Vorsorge im Bereich Vermögen. Der Dialog setzt dasselbe Feld wie
+„Wofür" in der Kontenverwaltung — ein Konto gehört weiter zu genau einem Bereich, und an
+jeder Zeile steht, wozu es bisher gehört und wozu danach.
+
 **Geändert:** Der Bereich Budgets zeigt alle Ausgabenkategorien statt nur der Budgets, und
 an jeder steht, wer sie trägt: ein Budget, eine Rücklage oder niemand. Eine Linie am Rand
 zeigt, wie weit ein Budget reicht — und wo es eine Lücke hat, weil darunter ein eigenes

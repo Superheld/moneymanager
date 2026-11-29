@@ -219,6 +219,12 @@ import {
   type KontoEingabe,
 } from "../application/konten/kontoAnlegen";
 import {
+  bereichskontenLaden as bereichskontenLadenUseCase,
+  bereichskontenSetzen as bereichskontenSetzenUseCase,
+  type Bereichskonto,
+  type Kontenbereich,
+} from "../application/konten/kontenbereich";
+import {
   kategorieAnlegen as kategorieAnlegenUseCase,
   type KategorieEingabe,
 } from "../application/kategorien/kategorieAnlegen";
@@ -460,6 +466,16 @@ export function personAnlegen(eingabe: PersonEingabe, id?: string) {
 
 export function kontoAnlegen(eingabe: KontoEingabe, id?: string) {
   return kontoAnlegenUseCase(sqliteZahlungskontoRepository, eingabe, id);
+}
+
+/** Die geführten Konten und ob ein Bereich sie benutzt (`application/konten/kontenbereich.ts`). */
+export function bereichskontenLaden(bereich: Kontenbereich): Promise<Bereichskonto[]> {
+  return bereichskontenLadenUseCase(sqliteZahlungskontoRepository, bereich);
+}
+
+/** Setzt die Konten eines Bereichs — schreibt die Kontoklasse, kein zweites Feld. */
+export function bereichskontenSetzen(bereich: Kontenbereich, kontoIds: readonly string[]): Promise<void> {
+  return bereichskontenSetzenUseCase(sqliteZahlungskontoRepository, bereich, kontoIds);
 }
 
 export function kategorieAnlegen(eingabe: KategorieEingabe, id?: string) {

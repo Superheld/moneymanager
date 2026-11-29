@@ -224,3 +224,17 @@ benannt); die beiden Befunde sind der niedrigste Punkt genau dieser Reihe.
 `liquiditaetskurve` summiert über die Konten und lässt eine geplante Umbuchung zwischen
 zwei von ihnen heraus — sie steht auf beiden mit derselben Regel und hebt sich auf; eine
 auf ein Konto ausserhalb der Auswahl bleibt ein Abfluss.
+
+## Die Konten eines Bereichs wählt man im Bereich (seit 2026-11-29)
+
+Der Knopf „Rücklagenkonten" im Bereich Rücklagen und „Vorsorgekonten" an der Vorsorge
+öffnen dieselbe Auswahl (`ui/bausteine/KontenAuswahl.tsx`,
+`application/konten/kontenbereich.ts`). Sie ist **kein zweites Feld** neben der
+Kontoklasse, sondern ein zweiter Ort, sie zu setzen: ein Haken schreibt die Klasse des
+Bereichs, und ein Konto gehört weiter zu genau einem. Ein weggenommenes Konto fällt auf
+`liquide` — die eine Klasse, die sicher in keinem der beiden Bereiche zählt.
+
+Bereiche gibt es nur dort, wo an der Klasse eine Grenze hängt (`istRuecklagenkonto`,
+`istVorsorgekonto`). Budgets haben keine Auswahl: ein Budget zählt jede Ausgabe seiner
+Kategorie, gleich von welchem Konto. Wer eine Auswahl baut, die nichts an der Klasse
+ändert, hat wieder zwei Antworten auf dieselbe Frage.

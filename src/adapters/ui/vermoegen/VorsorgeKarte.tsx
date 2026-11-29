@@ -32,6 +32,7 @@ import { useTranslation } from "react-i18next";
 import type { Vorsorgesicht } from "../../../application";
 import { Button, Card, CoverageTrack, DataTable, KPIStat } from "../bausteine";
 import { IconButton, IconLeiste } from "../bausteine/IconButton";
+import { KontenAuswahl } from "../bausteine/KontenAuswahl";
 import { useDatum, useGeld, useProzent } from "../bausteine/einstellungenKontext";
 import { warnTon } from "../bausteine/geldFarbe";
 
@@ -39,11 +40,14 @@ export function VorsorgeKarte({
   sicht,
   onBearbeiten,
   onLoeschen,
+  onKontenGeaendert,
 }: {
   /** `null`, solange kein Ziel angelegt ist. */
   sicht: Vorsorgesicht | null;
   onBearbeiten: () => void;
   onLoeschen: () => void;
+  /** Nach der Wahl der Vorsorgekonten: der Bereich rechnet neu. */
+  onKontenGeaendert: () => Promise<void> | void;
 }) {
   const { t } = useTranslation();
   const geld = useGeld();
@@ -52,7 +56,12 @@ export function VorsorgeKarte({
 
   if (!sicht) {
     return (
-      <Card title={t("vermoegen.vorsorge.titel")} action={<Button plus onClick={onBearbeiten}>{t("vermoegen.vorsorge.neu")}</Button>}>
+      <Card title={t("vermoegen.vorsorge.titel")} action={
+        <span style={{ display: "inline-flex", gap: "var(--sp-2)", flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <KontenAuswahl bereich="vorsorge" onGeaendert={onKontenGeaendert} />
+          <Button plus onClick={onBearbeiten}>{t("vermoegen.vorsorge.neu")}</Button>
+        </span>
+      }>
         <p style={{ margin: 0 }}>{t("vermoegen.vorsorge.leer")}</p>
       </Card>
     );
@@ -93,6 +102,7 @@ export function VorsorgeKarte({
       })}
       action={
         <IconLeiste>
+          <KontenAuswahl bereich="vorsorge" onGeaendert={onKontenGeaendert} />
           <IconButton icon="bearbeiten" label={t("vermoegen.vorsorge.bearbeiten")} onClick={onBearbeiten} />
           <IconButton icon="loeschen" ton="gefahr" label={t("vermoegen.vorsorge.loeschen")} onClick={onLoeschen} />
         </IconLeiste>

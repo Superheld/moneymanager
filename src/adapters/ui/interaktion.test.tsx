@@ -190,9 +190,12 @@ describe("Rücklage anlegen", () => {
     const nutzer = userEvent.setup();
     rendere(<RuecklagenScreen />);
 
+    // Beim Namen genommen: neben „Rücklage" steht seit 2026-11-29 der Knopf
+    // „Rücklagenkonten", und eine Suche nach dem Wortanfang träfe ihn zuerst.
     const knoepfe = await screen.findAllByRole("button");
-    const neu = knoepfe.find((b) => /anlegen|neu|rücklage|erfassen/i.test(b.textContent ?? ""));
-    if (neu) await nutzer.click(neu);
+    const neu = knoepfe.find((b) => (b.textContent ?? "").trim().endsWith(i18n.t("ruecklagen.ruecklage")));
+    expect(neu, "der Knopf zum Anlegen").toBeDefined();
+    await nutzer.click(neu!);
 
     await nutzer.type(await screen.findByLabelText(/^Wofür/), "Testgerät");
     await nutzer.type(await screen.findByLabelText(/^Ziel/), "120");
