@@ -465,6 +465,7 @@ export function VermoegenScreen() {
       <VorsorgeKarte
         sicht={vorsorge}
         onBearbeiten={() => setVorsorgeDialog(true)}
+        onKontenGeaendert={laden}
         onLoeschen={() =>
           loeschfrage.stellen({
             name: vorsorge?.ziel.bezeichnung ?? "",

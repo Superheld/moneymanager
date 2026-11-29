@@ -174,6 +174,26 @@ const de = {
       renditeUngueltig: "Bitte die Rendite in Prozent angeben — zwischen 0 und 15.",
     },
   },
+  kontenauswahl: {
+    knopf: {
+      ruecklage: "Rücklagenkonten",
+      vorsorge: "Vorsorgekonten",
+    },
+    titel: {
+      ruecklage: "Deine Rücklagenkonten",
+      vorsorge: "Deine Vorsorgekonten",
+    },
+    untertitel: {
+      ruecklage: "Auf diesen Konten liegt, was du zurücklegst. Der Bereich Rücklagen zählt ihre Eingänge und ihren Stand.",
+      vorsorge: "Diese Konten zählen zu deiner Vorsorge.",
+    },
+    hinweis: "Ein Konto gehört zu genau einem Bereich. Was du hier dazunimmst, zählt dort nicht mehr, wo es bisher stand; was du wegnimmst, zählt wieder zur Liquidität.",
+    bisher: "bisher: {{klasse}}",
+    danach: "danach: {{klasse}}",
+    leer: "Es gibt noch kein Konto.",
+    speichern: "Speichern",
+    abbrechen: "Abbrechen",
+  },
   shell: {
     gruppeUeberblick: "Überblick",
     gruppeVerwaltung: "Verwaltung",
@@ -3009,6 +3029,26 @@ const en: typeof de = {
       entnahmeUngueltig: "Please enter how many years it should last — between 1 and 60.",
       renditeUngueltig: "Please enter the return in percent — between 0 and 15.",
     },
+  },
+  kontenauswahl: {
+    knopf: {
+      ruecklage: "Reserve accounts",
+      vorsorge: "Long-term accounts",
+    },
+    titel: {
+      ruecklage: "Your reserve accounts",
+      vorsorge: "Your long-term accounts",
+    },
+    untertitel: {
+      ruecklage: "These accounts hold what you set aside. The reserves area counts their deposits and balance.",
+      vorsorge: "These accounts count towards your long-term provision.",
+    },
+    hinweis: "An account belongs to exactly one area. What you add here no longer counts where it was; what you remove counts as liquidity again.",
+    bisher: "so far: {{klasse}}",
+    danach: "afterwards: {{klasse}}",
+    leer: "There is no account yet.",
+    speichern: "Save",
+    abbrechen: "Cancel",
   },
   shell: {
     gruppeUeberblick: "Overview",

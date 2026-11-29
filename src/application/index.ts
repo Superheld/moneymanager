@@ -379,6 +379,7 @@ export {
 } from "./stammdatensichten";
 export { personAnlegen, type PersonEingabe } from "./stammdaten/stammdatenAnlegen";
 export { kontoAnlegen, type KontoEingabe } from "./konten/kontoAnlegen";
+export { bereichskonten, type Bereichskonto, type Kontenbereich } from "./konten/kontenbereich";
 export { kategorieAnlegen, type KategorieEingabe } from "./kategorien/kategorieAnlegen";
 export { standardkategorienAnlegen } from "./kategorien/standardkategorien";
 export type {

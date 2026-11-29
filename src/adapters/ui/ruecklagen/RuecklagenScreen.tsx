@@ -60,6 +60,7 @@ import { WartetKarte } from "./WartetKarte";
 import { AusbuchungenKarte } from "./AusbuchungenKarte";
 import { GeldJeKontoKarte } from "./GeldJeKontoKarte";
 import { PageHead } from "../bausteine/PageHead";
+import { KontenAuswahl } from "../bausteine/KontenAuswahl";
 import { IconButton, IconLeiste } from "../bausteine/IconButton";
 import { Zeilenlink } from "../bausteine/Zeilenlink";
 import { betont } from "../bausteine/betonung";
@@ -566,7 +567,13 @@ export function RuecklagenScreen() {
       <PageHead
         title={t("ruecklagen.titel")}
         subtitle={t("ruecklagen.untertitel")}
-        action={anlegenKnopf(true)}
+        action={
+          <span style={{ display: "inline-flex", gap: "var(--sp-2)", flexWrap: "wrap", justifyContent: "flex-end" }}>
+            {/* Welche Konten Rücklagenkonten sind, fragt man sich hier — nicht in der Kontenverwaltung. */}
+            <KontenAuswahl bereich="ruecklage" onGeaendert={laden} />
+            {anlegenKnopf(true)}
+          </span>
+        }
       />
 
       {/* Der Erklärtext ist Erklärung („Drei Ränge", `ui/CLAUDE.md`) und steht seit
