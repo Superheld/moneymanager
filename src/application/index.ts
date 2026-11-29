@@ -128,6 +128,8 @@ export {
   budgetzeilenImMonat,
   budgetVerlauf,
   type Budgetstand,
+  type Kategoriezeile,
+  type Zeilentraeger,
   type Budgetuebersicht,
   type BudgetsichtDeps,
   budgetbereichLaden,

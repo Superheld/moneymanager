@@ -72,8 +72,9 @@ export async function klickbareZeile(name: RegExp | string): Promise<HTMLElement
   return waitFor(() => {
     const zeile = screen
       .getAllByText(name)
-      .map((e) => e.closest("tr.datentabelle-zeile--klickbar"))
-      .find((z): z is HTMLTableRowElement => z != null);
+      // Auch die Kategorienliste der Budgets: ein Raster statt einer Tabelle, dieselbe Geste.
+      .map((e) => e.closest<HTMLElement>("tr.datentabelle-zeile--klickbar, .kliste-klickbar"))
+      .find((z): z is HTMLElement => z != null);
     if (!zeile) throw new Error(`keine klickbare Zeile mit ${String(name)}`);
     return zeile;
   });

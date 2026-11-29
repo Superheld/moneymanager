@@ -37,10 +37,35 @@ Drei Folgen, die man kennen muss:
 - **Die Verschachtelung gilt weiter** (unten) — auch gegen eine Rücklage: hängt eine
   unter einem Budget, nimmt sie ihm ihre Buchungen ab (`zustaendigkeit`). Sie steht nicht
   in derselben Liste wie das Budget, und dessen Verbrauch wäre kleiner als die Ausgaben
-  seiner Kategorie, ohne dass man sähe warum; die Zeile des Budgets nennt sie deshalb
-  („ohne Rücklage Urlaub", `abgezogen` am `Budgetstand`, aus `herausgerechnet`).
+  seiner Kategorie, ohne dass man sähe warum; die Übersicht nennt sie deshalb an der Zeile
+  des Budgets („ohne Rücklage Urlaub", `abgezogen` am `Budgetstand`, aus
+  `herausgerechnet`), der Bereich Budgets zeigt sie als eigene Zeile (unten).
 - **Der Einrichtungsschritt „Budgets" zählt die Budgets**, der Schritt „Rücklagen" die
   Rücklagen — die früheren aufbauenden eingeschlossen (`core/einrichtung.ts`).
+
+## Die Liste zeigt Kategorien, nicht Budgets (seit 2026-11-29)
+
+Die Zeilen des Bereichs sind ALLE Ausgabenkategorien in Baumordnung, und an jeder steht,
+wer sie trägt: ein Budget, eine Rücklage oder niemand (`kategoriezeilen` in
+`application/budgets/budgetsichten.ts`, gezeichnet von `ui/budgets/KategorienListe.tsx`).
+Vorher waren die Budgets die Zeilen, und was ein Dach nicht trägt, stand als Halbsatz
+daran — welche Kategorie wohin gehört und wofür gar nichts gilt, war nicht abzulesen.
+
+Drei Dinge daran sind Entscheidung:
+
+- **Der Träger kommt aus der einen `zustaendigkeit`**, nicht aus einer zweiten Regel:
+  `kategorientraeger` (`core/zustaendigkeit.ts`) fragt sie mit einer Buchung, die es nicht
+  gibt, damit keine Zuordnung und kein Kauf greift. So sagt die Liste dasselbe wie die
+  Rechnung — auch beim Fundfenster einer Rücklage.
+- **„Ausgegeben" und „getragen" sind zwei Zahlen.** Ausgegeben ist der Aufwand der
+  Kategorie samt allem darunter; getragen ist der Teil, den der Träger DIESER Zeile nimmt.
+  Der Unterschied ist die Auskunft: ein Unterbudget, eine Rücklage darunter, eine
+  ausdrückliche Zuordnung — und die Vertragsraten, die kein Budget misst und die deshalb
+  eigens dastehen (`vertraglich`).
+- **Die Linie am Rand ist Zeichnung**, sie folgt aus der Reihenfolge der sichtbaren
+  Zeilen und liegt deshalb in der Oberfläche. Was eine Zeile trägt, entscheidet sie nicht.
+
+Der leere Bereich (kein einziges Budget) zeigt weiter den Einstieg und nicht die Liste.
 
 ## `budgetrelevant` — die eine Ausgabe, die kein Budget messen soll
 
