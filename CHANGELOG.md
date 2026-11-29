@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 
 ## [Unveröffentlicht]
 
+**Behoben:** Eine Rücklage mit Ziel zeigt nach Ablauf ihrer Frist keine Rate mehr. Liste
+und „Bedarf" nannten sie weiter, obwohl der Monat längst nichts mehr dafür kostete. Das
+gilt auch für einen Wertverlust, dessen Sache ihre Haltbarkeit erreicht hat. Eine Rücklage
+ohne Ziel läuft weiter wie bisher.
+
 **Neu:** Welche Konten deine Rücklagenkonten und welche deine Vorsorgekonten sind, wählst
 du jetzt im Bereich selbst: der Knopf „Rücklagenkonten" im Bereich Rücklagen, der Knopf
 „Vorsorgekonten" an der Vorsorge im Bereich Vermögen. Der Dialog setzt dasselbe Feld wie

@@ -20,7 +20,7 @@ import {
   hatGeschichte,
   getrageneBuchungen,
   ruecklagenEntnahmenAus,
-  monatsRuecklage,
+  monatsRuecklageIm,
   planrateIm,
   ruecklagenart,
   ruecklagengruppe,
@@ -566,7 +566,7 @@ export async function ruecklagenLaden(
       art,
       gruppe: ruecklagengruppe(r),
       kategorieName: r.kategorieId ? kategorieNamen.get(r.kategorieId) : undefined,
-      rate: art === "fortlaufend" ? planrateIm(r, heute.slice(0, 7)) : monatsRuecklage(r),
+      rate: art === "fortlaufend" ? planrateIm(r, heute.slice(0, 7)) : monatsRuecklageIm(r, heute.slice(0, 7)),
       stand,
       // Nur an einem Wertverlust: an einer Sparrate ruhen die Kaufangaben, falls welche da sind.
       ...(r.kauf && ruecklagengruppe(r) === "wertverlust" ? { wertverlust: wertverlustNeben(r.kauf, stand, heute) } : {}),

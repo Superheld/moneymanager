@@ -6,6 +6,7 @@ import { euroZuCent } from "../basis/geld";
 import {
   monatsRuecklage,
   monatsRuecklageGesamt,
+  monatsRuecklageIm,
   ruecklagenBedarf,
   ruecklagenDeckung,
   ruecklagenKonten,
@@ -296,5 +297,29 @@ describe("ruecklagenKonten und ruecklagenBedarf mit Rücklagen, die weiterlaufen
     expect(ruecklagenBedarf([auto, weiter()], "2026-05")).toBe(euroZuCent(150));
     // Vor dem Beginn legt sie noch nichts zurück.
     expect(ruecklagenBedarf([weiter({ beginn: "2026-08-01" })], "2026-07")).toBe(0);
+  });
+});
+
+describe("monatsRuecklageIm", () => {
+  const rad: Ruecklage = { id: "rad", bezeichnung: "Rad", ziel: euroZuCent(1200), fristMonate: 12, beginn: "2026-01-15" };
+
+  it("zeigt die Rate, solange die Frist läuft — auch im zwölften Monat", () => {
+    expect(monatsRuecklageIm(rad, "2026-01")).toBe(euroZuCent(100));
+    expect(monatsRuecklageIm(rad, "2026-12")).toBe(euroZuCent(100));
+  });
+
+  it("ist null, sobald das Ziel zu Monatsbeginn beisammen war", () => {
+    expect(monatsRuecklageIm(rad, "2027-01")).toBe(0);
+    expect(monatsRuecklageIm(rad, "2028-05")).toBe(0);
+  });
+
+  it("läuft ohne Ziel weiter", () => {
+    const frei: Ruecklage = { id: "frei", bezeichnung: "Frei", rate: euroZuCent(40), beginn: "2020-01-01" };
+    expect(monatsRuecklageIm(frei, "2030-01")).toBe(euroZuCent(40));
+  });
+
+  it("der Bedarf verlangt nach der Frist nichts mehr", () => {
+    expect(ruecklagenBedarf([rad], "2026-12")).toBe(euroZuCent(100));
+    expect(ruecklagenBedarf([rad], "2027-01")).toBe(0);
   });
 });

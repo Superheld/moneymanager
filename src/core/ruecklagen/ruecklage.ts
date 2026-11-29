@@ -190,6 +190,25 @@ export function monatsRuecklage(r: Ruecklage): Cent {
 }
 
 /**
+ * Die Rate einer Rücklage in `monat` (`YYYY-MM`): mit Ziel null, sobald die Frist um ist.
+ *
+ * Beispiel: 1200 in 12 Monaten ab Januar — zwölf Monate lang 100, Januar bis Dezember;
+ * im Januar darauf 0. Das sind dieselben zwölf Monate, die die Ergebnisrechnung mit der
+ * Rate belastet (`rateIm` in `topf.ts`). Gezählt wird in Kalendermonaten, der Tag des
+ * Beginns spielt keine Rolle (`monateZwischen`).
+ *
+ * Bis 2026-11-29 stand in Liste und Bedarf `monatsRuecklage` — Ziel ÷ Frist auch am Ziel,
+ * so wie die Rücklage von Hand vor Migration 81 rechnete. Die Ergebnisrechnung belastete
+ * den Monat da längst nicht mehr (`rateIm` ist am Ziel null); die Liste verlangte also
+ * eine Rate, die nichts mehr kostete. Ohne Ziel läuft die Rate weiter, solange niemand
+ * abschliesst — dort gibt es kein Ende, das man erreichen könnte.
+ */
+export function monatsRuecklageIm(r: Ruecklage, monat: string): Cent {
+  if (hatZiel(r) && sollRuecklage(r, `${monat}-01`) >= (r.ziel as Cent)) return 0;
+  return monatsRuecklage(r);
+}
+
+/**
  * Die freie Rate, die zuletzt gilt: der jüngste Eintrag der Reihe, ohne Reihe `rate`.
  * Seit Migration 80 steht die freie Rate in der Reihe und `rate` ist leer — vorher
  * stand sie nur in `rate`. Beide Bestände sagen hier dasselbe.
@@ -274,14 +293,14 @@ export function ruecklagenKonten(
 /**
  * Was alle laufenden Rücklagen zusammen in `monat` (`YYYY-MM`) verlangen.
  *
- * Je Sorte wie vor Migration 81: eine abschliessende ihre Monatsrate (`monatsRuecklage`,
- * Ziel ÷ Frist auch am Ziel), eine fortlaufende die Rate ihres laufenden Zyklus in DIESEM
+ * Je Sorte: eine abschliessende ihre Monatsrate (`monatsRuecklageIm` — mit Ziel null,
+ * sobald die Frist um ist), eine fortlaufende die Rate ihres laufenden Zyklus in DIESEM
  * Monat — 0 vor ihrem Beginn, wie damals `zufuehrungIm` beim aufbauenden Budget.
  */
 export function ruecklagenBedarf(items: readonly Ruecklage[], monat: string): Cent {
   let summe = 0;
   for (const r of items) {
-    if (ruecklagenart(r) !== "fortlaufend") summe += monatsRuecklage(r);
+    if (ruecklagenart(r) !== "fortlaufend") summe += monatsRuecklageIm(r, monat);
     else {
       const z = zyklen(r, []).find((x) => !x.ende);
       summe += z ? rateIm(z, monat) : 0;
