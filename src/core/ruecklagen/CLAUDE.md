@@ -381,7 +381,7 @@ rechneten, rechnet die Sorte, die aus ihnen wurde, weiter wie ihr Vorgänger.
 | | `fortlaufend` (wie das aufbauende Budget) | `abschliessend` (wie die Rücklage von Hand) |
 |---|---|---|
 | Stand am Tag X (`ruecklagenstand`, Soll und Anspruch) | die Rate des laufenden Monats zählt mit, Entnahmen bis Monatsende | Raten erst ab dem Folgemonat, Entnahmen bis X |
-| Bedarf im Fluss (`ruecklagenBedarf`) | die Rate des laufenden Zyklus in diesem Monat, 0 vor dem Beginn | Ziel ÷ Frist bzw. die Rate — auch am Ziel |
+| Bedarf im Fluss (`ruecklagenBedarf`) | die Rate des laufenden Zyklus in diesem Monat, 0 vor dem Beginn | Ziel ÷ Frist bzw. die Rate; mit Ziel null, sobald die Frist um ist (`monatsRuecklageIm`, seit 2026-11-29 — die Liste zeigt dieselbe Zahl) |
 | Rücklagenkonto (`ruecklagenKonten`, Tacho, Eingänge) | ihr Konto nur, wenn es NICHT liquide ist | ihr Konto, gleich welcher Klasse |
 | Monatsausblick (`monatsausblick.ts`) | in der Zeile `budgetsAufbauend`, mit der Rate der Reihe | nicht darin |
 | Posten der Ergebnisrechnung | die Entnahme ist alles, was sie im Monat trug | die Entnahme im Fenster des Zyklus |
