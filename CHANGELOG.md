@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 
 ## [Unveröffentlicht]
 
+**Geändert:** Der Bereich Budgets zeigt alle Ausgabenkategorien statt nur der Budgets, und
+an jeder steht, wer sie trägt: ein Budget, eine Rücklage oder niemand. Eine Linie am Rand
+zeigt, wie weit ein Budget reicht — und wo es eine Lücke hat, weil darunter ein eigenes
+Budget oder eine Rücklage hängt. Fährst du über eine Zeile, bleibt stehen, was derselbe
+trägt. Ein Filter zeigt nur die Kategorien mit Budget, mit Rücklage oder ohne beides; an
+einer Kategorie ohne Budget legt ein Plus eines an. Vertragsraten stehen als „davon
+Vertrag" an der Zeile, weil kein Budget sie zählt.
+
 **Geändert:** Der Bereich Rücklagen steht in Reitern. Im ersten stehen die Rücklagen
 selbst, in zwei Gruppen nebeneinander und je in einer kurzen Zeile: **Wertverluste** (mit
 Kaufpreis und Nutzungsdauer; ein Balken gegen den Kaufpreis mit einem Strich für den

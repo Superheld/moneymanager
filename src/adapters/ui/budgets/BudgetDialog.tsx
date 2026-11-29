@@ -23,7 +23,8 @@ import { useLoeschfrage } from "../bausteine/Loeschfrage";
 /** Was ein Vorschlag beim Anlegen vorbelegt. */
 export interface BudgetVorbelegung {
   readonly kategorieId: string;
-  readonly betrag: number;
+  /** Fehlt, wenn nur die Kategorie feststeht (Anlegen aus der Liste). */
+  readonly betrag?: number;
 }
 
 export function BudgetDialog({
@@ -61,7 +62,7 @@ export function BudgetDialog({
   // davon, und was im Feld steht, ist der Ausgangspunkt für die nächste Version.
   const [betragText, setBetragText] = useState(
     stand ? String(minorZuMajor(stand.proMonat, geld.waehrung))
-      : vorbelegung ? String(minorZuMajor(vorbelegung.betrag, geld.waehrung)) : "",
+      : vorbelegung?.betrag != null ? String(minorZuMajor(vorbelegung.betrag, geld.waehrung)) : "",
   );
   const [start, setStart] = useState(budget?.start ?? heute);
   /**

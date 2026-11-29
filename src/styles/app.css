@@ -2364,3 +2364,223 @@ select.field.tabellenfilter {
     content: none;
   }
 }
+
+/* --- Kategorienliste im Bereich Budgets (ui/budgets/KategorienListe.tsx) ---
+   Ein Raster statt einer Tabelle, weil die Schiene am linken Rand über die Zeilen hinweg
+   durchlaufen muss: sie zeigt, wie weit ein Budget reicht. Punkt = hier hängt es,
+   Strich = gehört dazu, blasser Strich = diese Zeile trägt jemand anders. */
+.kliste-kopf,
+.kliste-zeile {
+  display: grid;
+  grid-template-columns: var(--kliste-schiene, 18px) minmax(0, 1.25fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(96px, auto) 60px;
+  column-gap: var(--sp-3);
+  align-items: center;
+}
+.kliste-kopf {
+  font-size: var(--fs-2xs);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: var(--fw-bold);
+  color: var(--ink-3);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--line);
+}
+.kliste-rechts {
+  text-align: right;
+}
+.kliste-zeile {
+  min-height: 40px;
+  border-bottom: 1px solid var(--line-soft);
+  transition: opacity 0.12s;
+}
+.kliste-haupt {
+  border-top: 1px solid var(--line);
+  margin-top: -1px;
+}
+.kliste-klickbar {
+  cursor: pointer;
+}
+.kliste-zeile:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.kliste-an,
+.kliste-offen {
+  background: var(--accent-wash);
+}
+.kliste-aus {
+  opacity: 0.4;
+}
+.kliste-name {
+  overflow-wrap: anywhere;
+  color: var(--ink-2);
+}
+.kliste-haupt .kliste-name {
+  font-weight: var(--fw-bold);
+  color: var(--ink);
+}
+.kliste-klickbar .kliste-name {
+  color: var(--accent-deep);
+  font-weight: var(--fw-semi);
+}
+.kliste-wer {
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+  min-width: 0;
+}
+.kliste-wer b {
+  color: var(--ink);
+  font-weight: var(--fw-semi);
+}
+.kliste-wer-niemand {
+  color: var(--ink-3);
+}
+.kliste-mess {
+  min-width: 0;
+}
+.kliste-messtext {
+  display: block;
+  font-size: var(--fs-2xs);
+  color: var(--ink-3);
+  margin-top: 3px;
+}
+.kliste-drueber {
+  color: var(--warn-deep);
+  font-weight: var(--fw-semi);
+}
+.kliste-teil {
+  display: block;
+  height: 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.kliste-teil i {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  opacity: 0.45;
+}
+.kliste-betrag {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: var(--fw-semi);
+}
+.kliste-betrag small {
+  display: block;
+  font-weight: var(--fw-regular);
+  font-size: var(--fs-2xs);
+  color: var(--ink-3);
+}
+.kliste-tun {
+  display: flex;
+  justify-content: flex-end;
+}
+.kliste-schiene {
+  position: relative;
+  align-self: stretch;
+}
+.kliste-strich {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+}
+.kliste-strich-kopf {
+  top: 50%;
+}
+.kliste-strich-ende {
+  bottom: 50%;
+}
+.kliste-strich-fremd {
+  opacity: 0.25;
+}
+.kliste-marke {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  box-sizing: border-box;
+}
+.kliste-marke-budget {
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.kliste-marke-ruecklage {
+  border-radius: 3px;
+  border: 2px solid var(--ink-2);
+  background: var(--surface);
+}
+.kliste-marke-niemand {
+  border-radius: 50%;
+  border: 1.5px dashed var(--ink-3);
+  background: var(--surface);
+}
+.kliste-legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  padding-top: var(--sp-3);
+  font-size: var(--fs-2xs);
+  color: var(--ink-2);
+}
+.kliste-legende span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.kliste-legende .kliste-marke,
+.kliste-legende .kliste-strich {
+  position: static;
+  margin: 0;
+  box-shadow: none;
+}
+.kliste-strich-legende {
+  height: 12px;
+}
+.kliste-null {
+  color: var(--ink-3);
+  font-weight: var(--fw-regular);
+}
+@media (max-width: 699.98px) {
+  .kliste-kopf {
+    display: none;
+  }
+  /* Schmal: Name, Betrag und Knöpfe in einer Zeile, Träger und Balken darunter. */
+  .kliste-zeile {
+    grid-template-columns: var(--kliste-schiene, 18px) minmax(0, 1fr) auto auto;
+    row-gap: 2px;
+    padding-block: var(--sp-2);
+  }
+  .kliste-schiene {
+    grid-row: 1 / span 3;
+    margin-block: calc(-1 * var(--sp-2));
+  }
+  .kliste-name {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .kliste-betrag {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .kliste-tun {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .kliste-wer {
+    grid-column: 2 / 5;
+    grid-row: 2;
+  }
+  .kliste-mess {
+    grid-column: 2 / 5;
+    grid-row: 3;
+  }
+  .kliste-mess:empty {
+    display: none;
+  }
+}

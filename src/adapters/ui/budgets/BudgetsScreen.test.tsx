@@ -70,7 +70,7 @@ describe("BudgetsScreen", () => {
   });
 
   /** Seit Migration 81 gibt es nur monatliche; was weiterläuft, ist eine Rücklage. */
-  it("zeigt nur die monatlichen Budgets — eine Rücklage steht nicht hier", async () => {
+  it("führt als Budget nur die monatlichen — eine Rücklage steht als Träger ihrer Kategorie da", async () => {
     await stammdatenBasis();
     await sqliteKategorieRepository.speichern({ id: "kat1", name: "Lebensmittel", defaultCharakter: "Aufwand" });
     await sqliteKategorieRepository.speichern({ id: "kat2", name: "Urlaubskasse", defaultCharakter: "Aufwand" });
@@ -83,7 +83,10 @@ describe("BudgetsScreen", () => {
     rendere(<BudgetsScreen />);
     expect(await screen.findByText(/Lebensmittel/)).toBeInTheDocument();
     await waitFor(() => expect(document.body.textContent).toMatch(/400,00/));
-    expect(screen.queryByText("Urlaubskasse")).toBeNull();
+    // Die Kategorie steht da, weil ALLE dastehen — getragen von der Rücklage, ohne Rahmen.
+    const zeile = screen.getByText("Urlaubskasse").closest("[role=row]")!;
+    expect(zeile.textContent).toContain(i18n.t("budgets.liste.ruecklage", { count: 1, namen: "Urlaubskasse" }));
+    expect(zeile.textContent).not.toMatch(/Rahmen/);
     // Die Wahl der Art gibt es nicht mehr — und das Wort auch nicht.
     expect(document.body.textContent).not.toMatch(/aufbauend/i);
   });
@@ -104,11 +107,13 @@ describe("BudgetsScreen", () => {
     // Das Dach behält seine 200,00 — die 80,00 des Kindes sind ein eigener Topf.
     await waitFor(() => expect(document.body.textContent).toMatch(/200,00/));
     expect(document.body.textContent).not.toMatch(/120,00/);
-    // Die Rücklage steht hier nicht — also sagt das Dach, was aus ihm herausgerechnet
-    // ist (über die Zuständigkeit). Ohne den Satz wäre sein Verbrauch kleiner als die
-    // Ausgaben der Kategorie.
-    expect(screen.queryByText("Urlaub")).toBeNull();
-    expect(screen.getByText(new RegExp(i18n.t("budgets.ruecklageAbgezogen", { count: 1, namen: "Urlaub" })))).toBeInTheDocument();
+    // Das Dach sagt, was es NICHT trägt, und die Kategorie darunter, wer sie stattdessen
+    // trägt. Ohne beides wäre der Verbrauch des Dachs kleiner als die Ausgaben seiner
+    // Kategorie, und nichts sagte warum.
+    const dach = screen.getByText("Freizeit").closest("[role=row]")!;
+    expect(dach.textContent).toContain(i18n.t("budgets.liste.ohne", { namen: "Urlaub" }));
+    const kind = screen.getByText("Urlaub").closest("[role=row]")!;
+    expect(kind.textContent).toContain(i18n.t("budgets.liste.ruecklage", { count: 1, namen: "Urlaub" }));
   });
 
   it("zählt gebuchte Ausgaben als Verbrauch gegen das Budget", async () => {
@@ -299,10 +304,10 @@ describe("BudgetsScreen — Vorschläge", () => {
     });
 
     rendere(<BudgetsScreen />);
-    await screen.findByText("Lebenshaltung");
+    await screen.findAllByText("Lebenshaltung");
 
     const text = document.body.textContent ?? "";
-    const liste = text.indexOf(i18n.t("budgets.abschnittListe"));
+    const liste = text.indexOf(i18n.t("budgets.liste.titel"));
     const vorschlaege = text.indexOf("Aus deinen Ausgaben abgeleitet");
     expect(liste, "Überschrift der Budgetliste steht im Text").toBeGreaterThanOrEqual(0);
     expect(vorschlaege, "Überschrift der Vorschläge steht im Text").toBeGreaterThanOrEqual(0);

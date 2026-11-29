@@ -18,6 +18,9 @@ import { Button as BaseButton } from "@base-ui/react/button";
 
 export type IconName =
   | "bearbeiten"
+  // Etwas an DIESER Zeile anlegen — ein Plus. Der Knopf „anlegen" im Seitenkopf trägt sein
+  // Wort; in einer Zeile steht dafür kein Platz.
+  | "neu"
   | "loeschen"
   | "details"
   | "regel"
@@ -56,6 +59,7 @@ export type IconName =
 
 /** Die Pfade je Icon — 24×24, nur Striche, kein Fill. */
 const PFADE: Record<IconName, ReactElement> = {
+  neu: <path d="M12 5v14M5 12h14" />,
   // Stift
   bearbeiten: <><path d="M4 20h4l10-10a2.8 2.8 0 0 0-4-4L4 16v4Z" /><path d="M13.5 6.5l4 4" /></>,
   // Papierkorb

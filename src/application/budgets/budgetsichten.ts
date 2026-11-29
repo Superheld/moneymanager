@@ -27,8 +27,10 @@ import {
   budgetStand,
   elternBudget,
   herausgerechnet,
+  kategorientraeger,
   verbrauchsFenster,
   verlaufsfenster,
+  monatsFenster,
   type Budget,
   type Fortschreibungsmonat,
   type Zustaendigkeitssicht,
@@ -102,6 +104,8 @@ export interface Budgetstand {
 
 export interface Budgetuebersicht {
   readonly staende: readonly Budgetstand[];
+  /** ALLE Ausgabenkategorien in Baumordnung, jede mit ihrem Träger (`kategoriezeilen`). */
+  readonly kategoriezeilen: readonly Kategoriezeile[];
   /**
    * Die geladene Sicht — nur für Nachfragen wie `budgetBuchungenZu`. Sie mit
    * herauszugeben ist bewusst: der Screen soll die Einzelposten eines aufgeklappten
@@ -127,7 +131,8 @@ export async function budgetuebersichtLaden(
     ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
   ]);
   const sicht = zustaendigkeitssichtMit({ buchungen, kategorien, budgets, vertragsBuchungen }, rb);
-  return { staende: budgetstaende(sicht, am), sicht };
+  const staende = budgetstaende(sicht, am);
+  return { staende, kategoriezeilen: kategoriezeilen(sicht, staende, am), sicht };
 }
 
 /** Reine Baumordnung + Stände über eine fertige Sicht — getrennt, damit sie testbar ist. */
@@ -165,6 +170,145 @@ export function budgetstaende(sicht: Zustaendigkeitssicht, am: string): Budgetst
   };
   gehe(null, 0);
   return raus;
+}
+
+/** Wer eine Kategorie trägt, so wie die Liste es sagt. */
+export type Zeilentraeger =
+  /** Ein Budget. `eigen`: es hängt an DIESER Kategorie; sonst an einer darüber. */
+  | { readonly art: "budget"; readonly budgetId: string; readonly name: string; readonly eigen: boolean }
+  /** Eine Rücklage — oder mehrere, dann wartet eine Ausgabe hier auf eine Zuordnung. */
+  | { readonly art: "ruecklage"; readonly ruecklageIds: readonly string[]; readonly namen: readonly string[]; readonly eigen: boolean }
+  | { readonly art: "niemand" };
+
+/**
+ * Eine Zeile der Liste „alle Kategorien, und wer sie trägt" im Bereich Budgets.
+ *
+ * Bis 2026-11-29 waren die BUDGETS die Zeilen, und was ein Dach nicht trägt, stand als
+ * Halbsatz daran. Welche Kategorie zu welchem Budget gehört, welche eine Rücklage hat und
+ * für welche gar nichts gilt, war so nicht abzulesen. Jetzt ist die Kategorie die Zeile
+ * und der Träger eine Angabe daran.
+ */
+export interface Kategoriezeile {
+  readonly kategorieId: string;
+  readonly name: string;
+  /** Tiefe im KATEGORIENbaum, 0 für eine Hauptkategorie. */
+  readonly tiefe: number;
+  readonly traeger: Zeilentraeger;
+  /** Der Stand des Budgets, das an dieser Kategorie hängt — nur bei `eigen`. */
+  readonly stand?: Budgetstand;
+  /** Der Rahmen des tragenden Budgets in diesem Monat: die Skala für den Balken einer Zeile, die zu ihm gehört. */
+  readonly budgetRahmen?: Cent;
+  /** Kategorien darunter, an denen ein anderer Träger hängt — „ohne Tanken, Werkstatt". Nur bei einem eigenen Budget. */
+  readonly ohne?: readonly string[];
+  /** Aufwand des Monats, samt allem darunter. */
+  readonly ausgegeben: Cent;
+  /** Davon trägt der Träger der Zeile. */
+  readonly getragen: Cent;
+  /** Davon Vertragsraten. */
+  readonly vertraglich: Cent;
+}
+
+/**
+ * Die Liste in Baumordnung der Kategorien, Geschwister alphabetisch.
+ *
+ * Gezeigt wird jede Ausgabenkategorie — auch die ohne Ausgabe und ohne Träger: dass für
+ * sie nichts gilt, ist eine der Auskünfte der Liste. Eine Kategorie anderer Art steht
+ * nur da, wenn in diesem Monat Aufwand auf ihr liegt oder etwas an ihr hängt; und was
+ * über einer gezeigten liegt, steht immer da, sonst hinge sie in der Luft.
+ */
+export function kategoriezeilen(
+  sicht: Zustaendigkeitssicht,
+  staende: readonly Budgetstand[],
+  am: string,
+): Kategoriezeile[] {
+  const { kategorien } = sicht;
+  const { von, bis } = monatsFenster(am);
+  const traeger = kategorientraeger(sicht, am, von, bis);
+  const standZu = new Map(staende.map((s) => [s.budget.id, s]));
+  const katName = new Map(kategorien.map((k) => [k.id, k.name]));
+  const ruecklage = new Map((sicht.ruecklagen ?? []).map((r) => [r.id, r]));
+
+  const zeigen = new Set<string>();
+  const eltern = new Map(kategorien.map((k) => [k.id, k.elternId]));
+  for (const k of kategorien) {
+    const t = traeger.get(k.id);
+    if (k.defaultCharakter !== "Aufwand" && !(t && (t.ausgegeben !== 0 || t.traeger.art !== "ungeplant"))) continue;
+    for (let id: string | undefined = k.id; id && !zeigen.has(id); id = eltern.get(id)) zeigen.add(id);
+  }
+  const kinder = new Map<string | undefined, Kategorie[]>();
+  for (const k of kategorien) {
+    if (!zeigen.has(k.id)) continue;
+    // Eine Kategorie, deren Elternteil es nicht (mehr) gibt, steht oben statt gar nicht.
+    const e = k.elternId && zeigen.has(k.elternId) ? k.elternId : undefined;
+    const liste = kinder.get(e);
+    if (liste) liste.push(k);
+    else kinder.set(e, [k]);
+  }
+
+  const zeilentraeger = (k: Kategorie): Zeilentraeger => {
+    const t = traeger.get(k.id)?.traeger;
+    if (t?.art === "laufend") {
+      const b = standZu.get(t.budgetId);
+      return { art: "budget", budgetId: t.budgetId, name: b?.kategorieName ?? "?", eigen: b?.budget.kategorieId === k.id };
+    }
+    const ids = t?.art === "ruecklage" ? [t.ruecklageId] : t?.art === "wartet" ? t.kandidaten : [];
+    if (ids.length === 0) return { art: "niemand" };
+    return {
+      art: "ruecklage",
+      ruecklageIds: ids,
+      namen: ids.map((id) => ruecklage.get(id)?.bezeichnung ?? "?"),
+      eigen: ids.some((id) => ruecklage.get(id)?.kategorieId === k.id),
+    };
+  };
+
+  const raus: Kategoriezeile[] = [];
+  const gehe = (elternId: string | undefined, tiefe: number): void => {
+    const gruppe = [...(kinder.get(elternId) ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+    for (const k of gruppe) {
+      const t = traeger.get(k.id);
+      const zt = zeilentraeger(k);
+      const stand = zt.art === "budget" && zt.eigen ? standZu.get(zt.budgetId) : undefined;
+      const index = raus.length;
+      raus.push({
+        kategorieId: k.id,
+        name: katName.get(k.id) ?? "?",
+        tiefe,
+        traeger: zt,
+        ...(stand ? { stand } : {}),
+        ...(zt.art === "budget" ? { budgetRahmen: standZu.get(zt.budgetId)?.monat.verfuegbar ?? 0 } : {}),
+        ausgegeben: t?.ausgegeben ?? 0,
+        getragen: t?.getragen ?? 0,
+        vertraglich: t?.vertraglich ?? 0,
+      });
+      gehe(k.id, tiefe + 1);
+      if (stand) {
+        // Was darunter einen EIGENEN anderen Träger hat — nur die oberste solche Stelle,
+        // nicht noch einmal alles unter ihr.
+        const ohne = raus.slice(index + 1).filter((z) =>
+          z.traeger.art !== "niemand" && z.traeger.eigen && eigenerTraegerDirektUnter(raus, index, z),
+        ).map((z) => z.name);
+        if (ohne.length > 0) raus[index] = { ...raus[index]!, ohne };
+      }
+    }
+  };
+  gehe(undefined, 0);
+  return raus;
+}
+
+/**
+ * Liegt zwischen der Zeile `kopf` und `z` keine weitere Stelle mit eigenem Träger? Dann
+ * nimmt `z` dem Budget an `kopf` selbst etwas ab — und nicht einem Budget dazwischen.
+ */
+function eigenerTraegerDirektUnter(zeilen: readonly Kategoriezeile[], kopf: number, z: Kategoriezeile): boolean {
+  const i = zeilen.indexOf(z);
+  let tiefe = z.tiefe;
+  for (let j = i - 1; j > kopf; j--) {
+    const v = zeilen[j]!;
+    if (v.tiefe >= tiefe) continue;
+    tiefe = v.tiefe;
+    if (v.traeger.art !== "niemand" && v.traeger.eigen) return false;
+  }
+  return true;
 }
 
 /**

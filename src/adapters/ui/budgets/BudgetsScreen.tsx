@@ -7,9 +7,9 @@
 // Rücklage (Sorte `fortlaufend`); ein Budget ist nur noch monatlich.
 //
 // Die Verschachtelung gilt weiter: ein Budget auf einer Unterkategorie nimmt dem Dach
-// seinen Verbrauch weg (core/budget), eine Rücklage darunter ebenso. Die sieht man hier
-// nicht — die Zeile des Dachs sagt deshalb, was abgezogen ist (`abgezogen` am
-// `Budgetstand`, aus der Zuständigkeit).
+// seinen Verbrauch weg (core/budget), eine Rücklage darunter ebenso. Damit man das SIEHT,
+// ist die Liste seit 2026-11-29 keine Liste der Budgets mehr, sondern eine aller
+// Ausgabenkategorien, und an jeder steht, wer sie trägt (`KategorienListe`).
 //
 // Die Kennzahlen stehen als eigene Reihe ÜBER den Karten, nicht darin — wie auf der
 // Übersicht. In der Karte konkurrierten sie mit der Tabelle um dieselbe Fläche.
@@ -29,7 +29,7 @@ import { Button, Card, DataTable, KPIStat, Pill } from "../bausteine";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
 import { BudgetVerlauf } from "./BudgetVerlauf";
 import { BudgetDialog, type BudgetVorbelegung } from "./BudgetDialog";
-import { BudgetTabelle } from "./BudgetTabelle";
+import { KategorienListe } from "./KategorienListe";
 import { IconButton, IconLeiste } from "../bausteine/IconButton";
 import { betont } from "../bausteine/betonung";
 import { PageHead } from "../bausteine/PageHead";
@@ -38,9 +38,6 @@ import { useGeld } from "../bausteine/einstellungenKontext";
 import { useLoeschfrage } from "../bausteine/Loeschfrage";
 import { LeererZustand } from "../bausteine/LeererZustand";
 import type { ScreenId } from "../bausteine/AppShell";
-
-/** Stabile leere Karte — eine frisch erzeugte Map liesse jedes Memo neu rechnen. */
-const LEERE_NAMEN: ReadonlyMap<string, string> = new Map();
 
 function heuteIso(): string {
   const n = new Date();
@@ -120,7 +117,6 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
   const kategorien = bereich?.kategorien ?? [];
   const konten = bereich?.konten ?? [];
   const vorschlaege = bereich?.vorschlaege ?? [];
-  const kontoName = bereich?.kontoNamen ?? LEERE_NAMEN;
   /** Die Zeile, deren Verlauf offen ist — sie kann nach einem Löschen weg sein. */
   const offenesZeile = zeilen.find((z) => z.budget.id === offenesBudget);
   /** Das Budget, das der Dialog gerade bearbeitet, im aktuellen Stand. */
@@ -228,24 +224,19 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
           )}
         </Card>
       ) : (
-        <Card title={t("budgets.abschnittListe")} subtitle={t("budgets.verbrauchHinweis")}>
-          <BudgetTabelle
-            zeilen={zeilen}
-            kontoNamen={kontoName}
+        <Card title={t("budgets.liste.titel")} subtitle={t("budgets.liste.hinweis")}>
+          <KategorienListe
+            zeilen={bereich?.kategoriezeilen ?? []}
             offen={offenesBudget}
             onZeile={(z) => verlaufUmschalten(z.budget.id)}
             onBearbeiten={bearbeiten}
+            onAnlegen={(kategorieId) => setDialog({ neu: true, vorbelegung: { kategorieId } })}
             onLoeschen={(z) => loeschfrage.stellen({
               name: z.kategorieName,
               folgen: t("budgets.loeschenFolgen"),
               ausfuehren: async () => { await budgetLoeschen(z.budget.id); await laden(); },
             })}
           />
-          {zeilen.some((z) => z.tiefe > 0) && (
-            <div className="muted" style={{ fontSize: "var(--fs-2xs)", marginTop: "var(--sp-2)" }}>
-              <div>{t("budgets.abschnittListeHinweis")}</div>
-            </div>
-          )}
         </Card>
       )}
 

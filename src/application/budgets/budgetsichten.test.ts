@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Budget, Zustaendigkeitssicht, Kategorie, Ruecklage } from "../../core";
-import { budgetstaende } from "./budgetsichten";
+import { budgetstaende, kategoriezeilen } from "./budgetsichten";
 
 const kategorien: Kategorie[] = [
   { id: "freizeit", name: "Freizeit", defaultCharakter: "Aufwand" },
@@ -53,5 +53,39 @@ describe("budgetstaende — was eine Rücklage darunter dem Budget abnimmt", () 
     );
     expect(s.find((z) => z.budget.id === "b-freizeit")?.abgezogen).toEqual(["Tellwick"]);
     expect(s.find((z) => z.budget.id === "b-kino")?.abgezogen).toBeUndefined();
+  });
+});
+
+describe("kategoriezeilen — alle Kategorien, und wer sie trägt", () => {
+  const zeilen = (budgets: Budget[], ruecklagen: Ruecklage[]) => {
+    const s = sicht(budgets, ruecklagen);
+    return kategoriezeilen(s, budgetstaende(s, "2026-03-15"), "2026-03-15");
+  };
+
+  it("führt jede Ausgabenkategorie in Baumordnung, auch die ohne Träger", () => {
+    const z = zeilen([budget("b-freizeit", "freizeit")], []);
+    expect(z.map((x) => [x.name, x.tiefe])).toEqual([["Essen", 0], ["Freizeit", 0], ["Kino", 1], ["Urlaub", 1]]);
+    expect(z[0].traeger).toEqual({ art: "niemand" });
+  });
+
+  it("unterscheidet das Budget an der Kategorie von dem, zu dem sie nur gehört", () => {
+    const z = zeilen([budget("b-freizeit", "freizeit")], []);
+    expect(z.find((x) => x.name === "Freizeit")).toMatchObject({ traeger: { art: "budget", budgetId: "b-freizeit", eigen: true }, budgetRahmen: 10000 });
+    expect(z.find((x) => x.name === "Freizeit")?.stand?.budget.id).toBe("b-freizeit");
+    const kino = z.find((x) => x.name === "Kino");
+    expect(kino).toMatchObject({ traeger: { art: "budget", name: "Freizeit", eigen: false }, budgetRahmen: 10000 });
+    expect(kino?.stand).toBeUndefined();
+  });
+
+  it("nennt am Dach, was darunter jemand anders trägt — Unterbudget wie Rücklage", () => {
+    const z = zeilen([budget("b-freizeit", "freizeit"), budget("b-kino", "kino")], [ruecklage({ id: "Tellwick", kategorieId: "urlaub" })]);
+    expect(z.find((x) => x.name === "Freizeit")?.ohne).toEqual(["Kino", "Urlaub"]);
+    expect(z.find((x) => x.name === "Urlaub")?.traeger).toEqual({ art: "ruecklage", ruecklageIds: ["Tellwick"], namen: ["Tellwick"], eigen: true });
+    expect(z.find((x) => x.name === "Kino")?.ohne).toBeUndefined();
+  });
+
+  it("lässt eine Einnahmenkategorie weg, solange nichts an ihr hängt", () => {
+    const s: Zustaendigkeitssicht = { ...sicht([], []), kategorien: [...kategorien, { id: "lohn", name: "Lohn", defaultCharakter: "Ertrag" }] };
+    expect(kategoriezeilen(s, [], "2026-03-15").some((x) => x.name === "Lohn")).toBe(false);
   });
 });
