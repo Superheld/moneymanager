@@ -849,15 +849,20 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
     expect(s.zeilen.some((z) => z.ruecklage.id === "rue-fall-fest")).toBe(false);
   });
 
-  it("hat eine, die weiterlaeuft und im Minus steht, und eine gut gefuellte", async () => {
+  // Seit 2026-11-30 stehen die, die weiterlaufen, im Bereich Budgets (Budget mit
+  // Uebertrag) und nicht mehr in der Liste der Ruecklagen — gelesen wird deshalb dort.
+  it("hat eine, die weiterlaeuft und im Minus steht, und eine gut gefuellte — als Budgets mit Uebertrag", async () => {
     const s = await laden();
-    const minus = zeile(s, "rue-fall-instandhaltung");
-    expect(minus.art).toBe("fortlaufend");
-    expect(minus.stand).toBeLessThan(0);
-    expect(minus.soll).toBe(0);
-    const voll = zeile(s, "rue-fall-beitraege");
-    expect(voll.art).toBe("fortlaufend");
-    expect(voll.stand).toBeGreaterThan(voll.rate * 6);
+    expect(s.zeilen.some((z) => z.art === "fortlaufend")).toBe(false);
+    const { uebertrag } = await budgetuebersichtLaden(deps, HEUTE);
+    const stand = (id: string) => {
+      const u = uebertrag.find((x) => x.ruecklage.id === id);
+      expect(u, id).toBeDefined();
+      return u!;
+    };
+    expect(stand("rue-fall-instandhaltung").rest).toBeLessThan(0);
+    const voll = stand("rue-fall-beitraege");
+    expect(voll.rest).toBeGreaterThan(voll.proMonat * 6);
   });
 
   it("fuehrt den Altbestand ohne Kategorie mit Ausbuchung und verknuepfter Buchung", async () => {

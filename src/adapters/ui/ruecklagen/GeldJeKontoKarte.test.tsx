@@ -97,17 +97,17 @@ describe("Rücklagen — Kennzahlen über beide Formen", () => {
     expect(fluss.textContent).toMatch(/250,00/);
   });
 
-  it("steht auch da, wenn es nur Rücklagen über die Kategorie gibt", async () => {
+  // Seit 2026-11-30 steht eine, die weiterläuft, im Bereich Budgets. Gibt es NUR solche,
+  // ist die Liste der Rücklagen leer, und die Kennzahlen darüber stehen nicht da.
+  it("zeigt den leeren Bereich, wenn es nur Rücklagen gibt, die weiterlaufen", async () => {
     await sqliteZahlungskontoRepository.speichern({ id: "spar", bezeichnung: "Sparkonto", typ: "Tagesgeld", klasse: "sparen", inhaberIds: [], saldo: 50000 });
     await sqliteKategorieRepository.speichern({ id: "kat-z", name: "Rubrik Z", defaultCharakter: "Aufwand" });
     await sqliteRuecklagenRepository.speichern({ id: "b-z", bezeichnung: "Rubrik Z", kategorieId: "kat-z", kontoId: "spar", art: "fortlaufend", beginn: monatsanfang(0) });
     await sqliteRuecklagenRepository.rateSpeichern("b-z", { abMonat: monatsanfang(0).slice(0, 7), betrag: 12000 });
     rendere(<RuecklagenScreen />);
-    const stand = await karte(i18n.t("ruecklagen.standTitel"));
-    await waitFor(() => expect(stand.textContent).toMatch(/120,00/));
-    expect(stand.textContent).toMatch(/100/);
-    // Sie hat ein Konto — der Satz, alles sei nur Rechnung, wäre falsch.
-    expect(document.body.textContent).not.toContain(i18n.t("ruecklagen.hinweisOhneKonto"));
+    expect(await screen.findByText(i18n.t("ruecklagen.leerErklaerung"))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("ruecklagen.standTitel"))).not.toBeInTheDocument();
+    expect(screen.queryByText("Rubrik Z")).not.toBeInTheDocument();
   });
 });
 

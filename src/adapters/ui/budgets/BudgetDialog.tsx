@@ -1,7 +1,11 @@
-// Ein monatliches Budget anlegen oder bearbeiten. Seit Migration 81 gibt es keine andere
-// Art mehr: was sich ansammeln soll, ist eine Rücklage und hat ihren eigenen Dialog
-// (`ruecklagen/RuecklageDialog`). Bis dahin trug dieser Dialog beide Arten, die der
-// Bereich wählte, aus dem man anlegte.
+// Ein Budget anlegen oder bearbeiten — monatlich oder mit Übertrag.
+//
+// Von Migration 81 bis 2026-11-30 trug dieser Dialog nur das monatliche: was sich
+// ansammelt, war eine Rücklage und hatte ihren Dialog im Bereich Rücklagen. Seit
+// 2026-11-30 steht das Budget für Unregelmässiges wieder hier (`Uebertragstand`), und der
+// Dialog fragt beim Anlegen als Erstes, welches von beiden es wird. Gespeichert wird je
+// Sorte über ihren eigenen Use-Case; die Felder sind dieselben, weil es dieselben Fragen
+// sind: wofür, wie viel im Monat, ab wann.
 //
 // Der Dialog hält seinen eigenen Zustand (wie `RuecklageDialog`); der Screen merkt sich
 // nur, WAS bearbeitet wird, und reicht den aktuellen Stand herein — nach dem Entfernen
@@ -9,8 +13,9 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { minorZuMajor, waehlbareKonten, type Budgetstand, type Kategorie, type Zahlungskonto } from "../../../application";
-import { budgetAnlegen as budgetSpeichern, budgetBetragLoeschen } from "../../dienste";
+import { minorZuMajor, waehlbareKonten, type Kategorie, type Zahlungskonto } from "../../../application";
+import { budgetAnlegen as budgetSpeichern, budgetBetragLoeschen, uebertragsbudgetBetragLoeschen, uebertragsbudgetSpeichern } from "../../dienste";
+import type { Listenbudget } from "./KategorienListe";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { CategoryPicker } from "../bausteine/CategoryPicker";
@@ -25,10 +30,12 @@ export interface BudgetVorbelegung {
   readonly kategorieId: string;
   /** Fehlt, wenn nur die Kategorie feststeht (Anlegen aus der Liste). */
   readonly betrag?: number;
+  /** Die Sorte, wenn der Vorschlag sie mitbringt; sonst monatlich. */
+  readonly art?: Listenbudget["art"];
 }
 
 export function BudgetDialog({
-  stand,
+  bearbeitet,
   vorbelegung,
   heute,
   kategorien,
@@ -38,7 +45,7 @@ export function BudgetDialog({
   onGeaendert,
 }: {
   /** Das bearbeitete Budget im aktuellen Stand; `null` beim Anlegen. */
-  stand: Budgetstand | null;
+  bearbeitet: Listenbudget | null;
   vorbelegung?: BudgetVorbelegung;
   heute: string;
   kategorien: readonly Kategorie[];
@@ -51,20 +58,31 @@ export function BudgetDialog({
   const { t } = useTranslation();
   const geld = useGeld();
   const loeschfrage = useLoeschfrage();
-  const budget = stand?.budget;
-  const editId = budget?.id ?? null;
   const laufend = heute.slice(0, 7);
+  /**
+   * Die Sorte: beim Bearbeiten steht sie fest (ein Wechsel hiesse, den angesammelten Rest
+   * verfallen zu lassen oder einen zu erfinden), beim Anlegen ist sie die erste Frage.
+   */
+  const [art, setArt] = useState<Listenbudget["art"]>(bearbeitet?.art ?? vorbelegung?.art ?? "monatlich");
+  const uebertrag = art === "uebertrag";
+  // Was beide Sorten gleich tragen, auf EINEN Namen gebracht — darunter liest der Dialog nur das.
+  const vorhanden = !bearbeitet ? null
+    : bearbeitet.art === "monatlich"
+      ? { id: bearbeitet.stand.budget.id, kategorieId: bearbeitet.stand.budget.kategorieId, kontoId: bearbeitet.stand.budget.kontoId, start: bearbeitet.stand.budget.start, betraege: bearbeitet.stand.budget.betraege, proMonat: bearbeitet.stand.proMonat }
+      : { id: bearbeitet.stand.ruecklage.id, kategorieId: bearbeitet.stand.ruecklage.kategorieId ?? "", kontoId: bearbeitet.stand.ruecklage.kontoId ?? "", start: bearbeitet.stand.ruecklage.beginn, betraege: bearbeitet.stand.ruecklage.raten ?? [], proMonat: bearbeitet.stand.proMonat };
+  const editId = vorhanden?.id ?? null;
 
-  const [kategorieId, setKategorieId] = useState(budget?.kategorieId ?? vorbelegung?.kategorieId ?? "");
-  // Ein Konto ist Pflicht — der erste Eintrag ist eine Vorbelegung, keine Aussage.
-  const [kontoId, setKontoId] = useState(budget?.kontoId ?? konten[0]?.id ?? "");
+  const [kategorieId, setKategorieId] = useState(vorhanden?.kategorieId ?? vorbelegung?.kategorieId ?? "");
+  // Beim monatlichen ist ein Konto Pflicht — der erste Eintrag ist eine Vorbelegung, keine
+  // Aussage. Mit Übertrag darf es fehlen, wie bei jeder Rücklage.
+  const [kontoId, setKontoId] = useState(vorhanden ? vorhanden.kontoId : konten[0]?.id ?? "");
   // Beim Bearbeiten der Betrag DIESES Monats, nicht „der Betrag" — es gibt eine Reihe
   // davon, und was im Feld steht, ist der Ausgangspunkt für die nächste Version.
   const [betragText, setBetragText] = useState(
-    stand ? String(minorZuMajor(stand.proMonat, geld.waehrung))
+    vorhanden ? String(minorZuMajor(vorhanden.proMonat, geld.waehrung))
       : vorbelegung?.betrag != null ? String(minorZuMajor(vorbelegung.betrag, geld.waehrung)) : "",
   );
-  const [start, setStart] = useState(budget?.start ?? heute);
+  const [start, setStart] = useState(vorhanden?.start ?? heute);
   /**
    * Der Monat, für den der eingetippte Betrag gilt.
    *
@@ -87,7 +105,8 @@ export function BudgetDialog({
     if (!editId) return;
     setFehler(null);
     try {
-      await budgetBetragLoeschen(editId, abMonat);
+      if (uebertrag) await uebertragsbudgetBetragLoeschen(editId, abMonat);
+      else await budgetBetragLoeschen(editId, abMonat);
       await onGeaendert();
       // Stand der gelöschte Monat gerade im Feld, zeigt es sonst auf etwas, das es nicht
       // mehr gibt — zurück auf den laufenden Monat.
@@ -100,16 +119,15 @@ export function BudgetDialog({
   async function speichern() {
     setFehler(null);
     try {
-      await budgetSpeichern(
-        // `abMonat`: beim Anlegen der Monat aus „gilt ab", beim Bearbeiten der
-        // laufende (bzw. die angetippte Version). Ein geänderter Rahmen gilt ab jetzt —
-        // die Monate davor behalten ihre Planung.
-        {
-          kategorieId, kontoId, betragProMonat: geld.parse(betragText) ?? 0, start,
-          abMonat: editId ? zielMonat : start.slice(0, 7),
-        },
-        editId ?? undefined,
-      );
+      // `abMonat`: beim Anlegen der Monat aus „gilt ab", beim Bearbeiten der
+      // laufende (bzw. die angetippte Version). Ein geänderter Rahmen gilt ab jetzt —
+      // die Monate davor behalten ihre Planung.
+      const eingabe = {
+        kategorieId, kontoId, betragProMonat: geld.parse(betragText) ?? 0, start,
+        abMonat: editId ? zielMonat : start.slice(0, 7),
+      };
+      if (uebertrag) await uebertragsbudgetSpeichern(eingabe, heute, editId ?? undefined);
+      else await budgetSpeichern(eingabe, editId ?? undefined);
       await onGespeichert();
     } catch (e) {
       setFehler(fehlerNachricht(t, e));
@@ -118,7 +136,7 @@ export function BudgetDialog({
 
   return (
     <Modal
-      title={editId ? t("budgets.modalBearbeiten") : t("budgets.anlegen")}
+      title={!editId ? t("budgets.anlegen") : uebertrag ? t("budgets.modalBearbeitenUebertrag") : t("budgets.modalBearbeiten")}
       subtitle={t("budgets.modalUntertitel")}
       onClose={onClose}
       footer={
@@ -134,17 +152,31 @@ export function BudgetDialog({
       }
     >
       <div className="form-grid">
+        {/* Die erste Frage, und nur beim Anlegen: an ihr hängt, was mit dem Rest passiert. */}
+        {!editId && (
+          <FormField label={t("budgets.art.frage")} hint={t(`budgets.artHinweis.${art}`)}>
+            <Auswahl
+              ariaLabel={t("budgets.art.frage")}
+              wert={art}
+              aufAenderung={(v) => setArt(v as Listenbudget["art"])}
+              optionen={[
+                { wert: "monatlich", text: t("budgets.art.monatlich") },
+                { wert: "uebertrag", text: t("budgets.art.uebertrag") },
+              ]}
+            />
+          </FormField>
+        )}
         <FormField label={t("budgets.feldKategorie")} required hint={t("budgets.feldKategorieHinweis")}>
           <CategoryPicker kategorien={[...kategorien]} value={kategorieId} onChange={setKategorieId} />
         </FormField>
 
-        <FormField label={t("budgets.feldKonto")} required hint={t("budgets.feldKontoHinweis")}>
+        <FormField label={t("budgets.feldKonto")} required={!uebertrag} hint={t(uebertrag ? "budgets.feldKontoHinweisUebertrag" : "budgets.feldKontoHinweis")}>
           <Auswahl
             ariaLabel={t("budgets.feldKonto")}
             wert={kontoId}
             aufAenderung={setKontoId}
             platzhalter={t("budgets.kontoWaehlen")}
-            optionen={[{ wert: "", text: t("budgets.kontoWaehlen") }, ...waehlbareKonten(konten, kontoId).map((k) => ({ wert: k.id, text: k.bezeichnung }))]}
+            optionen={[{ wert: "", text: t(uebertrag ? "budgets.kontoOhne" : "budgets.kontoWaehlen") }, ...waehlbareKonten(konten, kontoId).map((k) => ({ wert: k.id, text: k.bezeichnung }))]}
           />
         </FormField>
 
@@ -160,12 +192,12 @@ export function BudgetDialog({
             es sie noch nicht. Sie steht hier und nicht auf dem Screen, weil sie die
             Frage beantwortet, die man genau hier hat: „was habe ich zuletzt geplant,
             und wo greift meine Eingabe hinein?" */}
-        {budget && (
+        {vorhanden && (
           <div style={{ gridColumn: "1 / -1" }}>
             <div style={{ fontSize: "var(--fs-2xs)", fontWeight: "var(--fw-bold)", textTransform: "uppercase", letterSpacing: ".04em", color: "var(--ink-3)", marginBottom: "var(--sp-2)" }}>
               {t("budgets.versionenTitel")}
             </div>
-            {budget.betraege.map((v) => {
+            {vorhanden.betraege.map((v) => {
               const aktiv = v.abMonat === zielMonat;
               return (
                 <div
@@ -183,7 +215,7 @@ export function BudgetDialog({
                     {/* Die letzte Version bleibt: ein Budget ohne Betrag wäre eine
                         Kategorie mit einem Etikett. Der Use-Case weist es ohnehin ab —
                         der Knopf verschwindet, damit man nicht erst dagegen läuft. */}
-                    {budget.betraege.length > 1 && (
+                    {vorhanden.betraege.length > 1 && (
                       <IconButton icon="loeschen" ton="gefahr" label={t("budgets.versionLoeschen", { monat: v.abMonat })} onClick={() => loeschfrage.stellen({
                           name: t("budgets.versionName", { monat: v.abMonat }),
                           folgen: t("budgets.versionLoeschenFolgen"),
@@ -195,7 +227,7 @@ export function BudgetDialog({
               );
             })}
             {/* Zurück auf „ab jetzt", wenn gerade eine alte Version im Feld steht. */}
-            {!budget.betraege.some((v) => v.abMonat === zielMonat) ? null : zielMonat !== laufend && (
+            {!vorhanden.betraege.some((v) => v.abMonat === zielMonat) ? null : zielMonat !== laufend && (
               <Button variant="link" type="button" onClick={() => setZielMonat(laufend)}>
                 {t("budgets.wiederAbLaufend", { monat: laufend })}
               </Button>
@@ -213,7 +245,7 @@ export function BudgetDialog({
         {!editId && (
           <FormField
             label={t("budgets.feldGiltAb")}
-            hint={t("budgets.feldGiltAbHinweis.monatlich")}
+            hint={t(`budgets.feldGiltAbHinweis.${art}`)}
           >
             <Datumsfeld
               ariaLabel={t("budgets.feldGiltAb")}

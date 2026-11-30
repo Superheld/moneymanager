@@ -43,8 +43,8 @@ ein Baustein; was einer benutzt, gehört in dessen Ordner** — auch wenn es all
 |---|---|
 | `uebersicht/` | „wie stehe ich gerade da": Monatskarten, Budgets, Was da ist, Depotstand (Regeln in `uebersicht/CLAUDE.md`) |
 | `analyse/` | „wie war es über einen Zeitraum": Register Verlauf, Kategorien, Ausblick, Planrechnung, Befunde, Depot, Bericht |
-| `budgets/` | die monatlichen Budgets: Tabelle, Dialog, Verlauf, Vorschläge |
-| `ruecklagen/` | Rücklagen in Reitern und zwei Gruppen (Wertverluste, Sparraten; `StandLinie`) und ihr Verlauf (`RuecklageVerlauf`), Abschliessen (`AbschlussDialog`), „Wartet auf Zuordnung" (`WartetKarte`), Vorschläge (`VorschlaegeKarte`), Fluss, Tacho, „Wo das Geld liegt" (je Konto, `GeldJeKontoKarte`) |
+| `budgets/` | Budgets, monatlich und mit Übertrag: die Liste aller Kategorien (`KategorienListe`), Dialog, Verlauf, Vorschläge für beide Sorten (`UebertragVorschlaege`) |
+| `ruecklagen/` | Rücklagen in Reitern und zwei Gruppen (Wertverluste, Sparraten; `StandLinie`) und ihr Verlauf (`RuecklageVerlauf`), Abschliessen (`AbschlussDialog`), „Wartet auf Zuordnung" (`WartetKarte`), Fluss, Tacho, „Wo das Geld liegt" (je Konto, `GeldJeKontoKarte`) |
 | `vermoegen/` | Nettovermögen mit Verlauf, die Vorsorge mit dem, was für sie zählt, die Depots mit Verrechnungskonto, Vermögenswerte und Schulden als Werte zum Stichtag |
 | `vertraege/` | Verträge und ihre Erkennung |
 | `kontoauszug/` | der Kontoauszug („Buchungen", `ScreenId` `konten`) samt Depotauszug, Vormerkungen, `SammelDialog` und `DublettenVergleich`; der Buchungsdialog selbst liegt in `bausteine/` (unten) |
@@ -129,6 +129,14 @@ Was nicht in der Tabelle steht und an zwei Stellen gebraucht wird, ist ein Kandi
 einen neuen Eintrag — und gehört dann auch hier hinein.
 
 ## Rücklagen und Budgets — eine Sache, ein Wort
+
+**Seit 2026-11-30 gilt der Abschnitt mit einer Verschiebung:** die Rücklage, die
+weiterläuft, steht im Bereich Budgets und heisst dort „Budget mit Übertrag"
+(`src/core/budgets/CLAUDE.md`). Der Bereich Rücklagen zeigt nur noch, was abgeschlossen
+wird, legt nur solche an und schlägt nichts mehr vor; was unten über „beide Sorten in
+einer Liste", die Sortenwahl im `RuecklageDialog` und die `VorschlaegeKarte` steht,
+beschreibt den Stand davor. Die Regel „eine Sache heisst wie ihr Bereich" ist dieselbe —
+verschoben hat sich, welcher Bereich es ist.
 
 Geld, das Monat für Monat für etwas Späteres zurückgelegt wird, heisst überall
 **Rücklage**; ein **Budget** ist ein Rahmen für einen Monat. Seit 2026-11-15 galt das in

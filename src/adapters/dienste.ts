@@ -30,6 +30,12 @@ import {
 } from "../application/budgets/budgetAnlegen";
 import { budgetvorschlagIgnorieren } from "../application/budgets/budgetvorschlaege";
 import {
+  uebertragsbudgetBetragLoeschen as uebertragsbudgetBetragLoeschenUseCase,
+  uebertragsbudgetLoeschen as uebertragsbudgetLoeschenUseCase,
+  uebertragsbudgetSpeichern as uebertragsbudgetSpeichernUseCase,
+  type UebertragsbudgetEingabe,
+} from "../application/budgets/uebertragsbudget";
+import {
   abrufAusfuehren,
   type Abrufergebnis,
 } from "../application/abrufAusfuehren";
@@ -327,6 +333,24 @@ export function budgetBetragLoeschen(budgetId: string, abMonat: string): Promise
 
 export function budgetAnlegen(eingabe: BudgetEingabe, id?: string) {
   return budgetAnlegenUseCase(sqliteBudgetRepository, eingabe, id, sqliteRuecklagenRepository);
+}
+
+/** Ein Budget mit Übertrag anlegen (ohne `id`) oder ändern — gespeichert als Rücklage, die weiterläuft. */
+export function uebertragsbudgetSpeichern(eingabe: UebertragsbudgetEingabe, heute: string, id?: string) {
+  return uebertragsbudgetSpeichernUseCase(
+    { ruecklagenRepo: sqliteRuecklagenRepository, budgetRepo: sqliteBudgetRepository, kategorieRepo: sqliteKategorieRepository },
+    eingabe,
+    heute,
+    id,
+  );
+}
+
+export function uebertragsbudgetBetragLoeschen(id: string, abMonat: string): Promise<void> {
+  return uebertragsbudgetBetragLoeschenUseCase(sqliteRuecklagenRepository, id, abMonat);
+}
+
+export function uebertragsbudgetLoeschen(id: string): Promise<void> {
+  return uebertragsbudgetLoeschenUseCase(sqliteRuecklagenRepository, id);
 }
 
 /** Einen Budgetvorschlag verwerfen — nur im Bereich Budgets. */

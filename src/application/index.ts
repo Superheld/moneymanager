@@ -128,6 +128,9 @@ export {
   budgetzeilenImMonat,
   budgetVerlauf,
   type Budgetstand,
+  type Uebertragstand,
+  uebertragVerlauf,
+  uebertragzeilenImMonat,
   type Kategoriezeile,
   type Zeilentraeger,
   type Budgetuebersicht,
@@ -142,6 +145,13 @@ export {
   budgetBetragLoeschen,
   type BudgetEingabe,
 } from "./budgets/budgetAnlegen";
+export {
+  uebertragsbudgetSpeichern,
+  uebertragsbudgetBetragLoeschen,
+  uebertragsbudgetLoeschen,
+  type UebertragsbudgetEingabe,
+  type UebertragsbudgetDeps,
+} from "./budgets/uebertragsbudget";
 export {
   budgetvorschlaegeLaden,
   budgetvorschlagIgnorieren,

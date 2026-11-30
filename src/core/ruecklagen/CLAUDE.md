@@ -470,12 +470,22 @@ im Verlauf sagt dazu „abgeschlossen, frei geworden …" bzw. „im Minus abges
 
 ## Vorschläge aus den Ausgaben
 
-Seit 2026-11-16 schlägt der Bereich Rücklagen selbst vor (`ui/ruecklagen/VorschlaegeKarte`,
-unter der Liste): für jede Hauptkategorie, in der nur selten etwas anfällt, dann viel,
-eine Rücklage, die weiterläuft — vorbelegt mit Kategorie, Name und Rate. Bis dahin stand
-dieser Vorschlag als Art „Rücklage" im Bereich Budgets. Eingestuft wird für beide Bereiche
-an einer Stelle; Regeln, Zahlen und der Merkzettel (der hier den alten Schlüssel der
-Budgets mitliest) stehen in `../budgets/CLAUDE.md` unter „Vorschläge".
+Der Bereich Rücklagen schlägt seit 2026-11-30 nichts mehr vor. Der Vorschlag „für jede
+Hauptkategorie, in der nur selten etwas anfällt, dann viel, eine Rücklage, die
+weiterläuft" stand vom 16. bis 30.11.2026 hier; was er anlegt, steht jetzt im Bereich
+Budgets (Budget mit Übertrag), und der Vorschlag mit ihm. Die Rechnung dahinter
+(`Ruecklagenvorschlag`, `ruecklagenvorschlaegeLaden`) ist dieselbe geblieben; Regeln,
+Zahlen und Merkzettel stehen in `../budgets/CLAUDE.md` unter „Vorschläge".
+
+## Was weiterläuft, steht bei den Budgets (seit 2026-11-30)
+
+Die Liste des Bereichs zeigt nur, was abgeschlossen wird — Sparziele und Wertverluste.
+Eine Rücklage der Sorte `fortlaufend` steht im Bereich Budgets als „Budget mit Übertrag"
+und wird dort angelegt und geändert (`../budgets/CLAUDE.md`). Hier heisst das: `zeilen`
+der Sicht lässt sie aus, der Dialog bietet die Sorte beim Anlegen nicht mehr an (eine
+bestehende öffnet er weiter, etwa aus „Wo das Geld liegt"), und die SUMMEN des Bereichs
+zählen sie unverändert mit — ihr Geld liegt auf denselben Konten. Sorte, Tabelle und
+Rechnung sind nicht angefasst.
 
 ## Wie der Umbau hierher kam (ADR-0006)
 

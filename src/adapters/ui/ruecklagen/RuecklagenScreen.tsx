@@ -33,7 +33,6 @@ import {
   type RuecklagenDeckung,
   type Ruecklagenfluss,
   type Ruecklagensicht,
-  type Ruecklagenvorschlag,
   type Ruecklagenzeile,
   buchungswahlFuer,
   kaufbuchungswahl,
@@ -43,16 +42,13 @@ import {
   geldJeKonto,
   ruecklageLoeschen,
   ruecklagen as ruecklagenLaden,
-  ruecklagenvorschlaege,
-  ruecklagenvorschlagVerwerfen,
 } from "../../dienste";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
 import { Button, Card, CoverageTrack, KPIStat, Pill } from "../bausteine";
 import { Registerleiste } from "../bausteine/Registerleiste";
 import { FaustformelTacho } from "./FaustformelTacho";
 import { StandLinie } from "./StandLinie";
-import { RuecklageDialog, type RuecklageVorbelegung } from "./RuecklageDialog";
-import { VorschlaegeKarte } from "./VorschlaegeKarte";
+import { RuecklageDialog } from "./RuecklageDialog";
 import { RuecklageVerlauf } from "./RuecklageVerlauf";
 import { AusbuchungDialog } from "./AusbuchungDialog";
 import { AbschlussDialog } from "./AbschlussDialog";
@@ -96,14 +92,10 @@ export function RuecklagenScreen() {
   const [sicht, setSicht] = useState<Ruecklagensicht | null>(null);
   /** Je Konto, welche Rücklagen dort Geld haben — für die Karte „Wo das Geld liegt". */
   const [jeKonto, setJeKonto] = useState<GeldJeKonto | null>(null);
-  /** Wofür sich nach den bisherigen Ausgaben eine Rücklage lohnt (`VorschlaegeKarte`). */
-  const [vorschlaege, setVorschlaege] = useState<readonly Ruecklagenvorschlag[]>(LEERE_LISTE);
 
   // Welcher Dialog offen ist — sein Zustand gehört ihm (`RuecklageDialog`,
   // `AusbuchungDialog`), der Screen merkt sich nur, für welche Rücklage.
   const [bearbeitet, setBearbeitet] = useState<Ruecklage | "neu" | null>(null);
-  /** Was ein übernommener Vorschlag beim Anlegen vorbelegt — nur zusammen mit `"neu"`. */
-  const [vorbelegung, setVorbelegung] = useState<RuecklageVorbelegung | undefined>(undefined);
   const [ausbuchen, setAusbuchen] = useState<Ruecklage | null>(null);
   /** Eine Rücklage mit Kategorie, deren Abschluss gerade im Dialog steht. */
   const [abschliessen, setAbschliessen] = useState<Ruecklage | null>(null);
@@ -118,10 +110,9 @@ export function RuecklagenScreen() {
   // Verwandte Repos in EINEM Zug laden und zusammen setzen: gestaffelte setState lassen
   // die Deckung kurz gegen eine leere Kontenliste rechnen (jeder Stand wäre dann 0).
   async function laden() {
-    const [r, k, v] = await Promise.all([ruecklagenLaden(heute), geldJeKonto(heute), ruecklagenvorschlaege(heute)]);
+    const [r, k] = await Promise.all([ruecklagenLaden(heute), geldJeKonto(heute)]);
     setSicht(r);
     setJeKonto(k);
-    setVorschlaege(v);
   }
   useEffect(() => {
     laden();
@@ -134,7 +125,8 @@ export function RuecklagenScreen() {
   const deckung = sicht?.deckung ?? LEERE_DECKUNG;
   const mindest = sicht?.mindest ?? 0;
   const fluss = sicht?.fluss ?? LEERER_FLUSS;
-  const nichtsDa = items.length === 0;
+  // Gemessen an der LISTE: was weiterläuft, steht bei den Budgets und zählt hier nicht als „da".
+  const nichtsDa = zeilen.length === 0;
   const wartend = sicht?.wartend ?? LEERE_LISTE;
   /** Die Zeile, deren Verlauf offen ist — sie kann nach einem Löschen weg sein. */
   const offeneZeile = zeilen.find((z) => z.ruecklage.id === offeneRuecklage);
@@ -151,21 +143,8 @@ export function RuecklagenScreen() {
     [sicht, zeilen, heute],
   );
 
-  const neu = () => { setVorbelegung(undefined); setBearbeitet("neu"); };
-  const bearbeiten = (r: Ruecklage) => { setVorbelegung(undefined); setBearbeitet(r); };
-  /**
-   * Ein Vorschlag öffnet den Dialog vorbelegt mit Kategorie, Name und Rate — als
-   * Rücklage, die weiterläuft: sie trägt Ausgaben, die immer wieder kommen, und beginnt
-   * nie neu. Bestätigt wird im Dialog.
-   */
-  const vorschlagUebernehmen = (v: Ruecklagenvorschlag) => {
-    setVorbelegung({ kategorieId: v.kategorieId, bezeichnung: v.name, rate: v.vorschlag, art: "fortlaufend" });
-    setBearbeitet("neu");
-  };
-  const vorschlagVerwerfen = async (v: Ruecklagenvorschlag) => {
-    await ruecklagenvorschlagVerwerfen(v.kategorieId);
-    await laden();
-  };
+  const neu = () => setBearbeitet("neu");
+  const bearbeiten = (r: Ruecklage) => setBearbeitet(r);
   const ausbuchenOeffnen = (r: Ruecklage) => setAusbuchen(r);
   /**
    * Schmal ändert sich nur die Zeile je Rücklage (eine kurze Zeile, die aufklappt) — der
@@ -295,13 +274,6 @@ export function RuecklagenScreen() {
         </div>
       )}
     </Card>
-  );
-  const vorschlaegeKarte = (
-    <VorschlaegeKarte
-      vorschlaege={vorschlaege}
-      onUebernehmen={vorschlagUebernehmen}
-      onVerwerfen={(v) => void vorschlagVerwerfen(v)}
-    />
   );
 
   /**
@@ -512,7 +484,7 @@ export function RuecklagenScreen() {
   // verlangt gegen das, was eingerichtet ist. „Ziele gesamt" ist dabei
   // weggefallen — es zählte nur die mit Ziel, und seit Wertverluste am
   // Kaufpreis messen, sagte die Summe nichts mehr.
-  const kennzahlen = items.length > 0 && (
+  const kennzahlen = !nichtsDa && (
       <Card title={t("ruecklagen.standTitel")}>
         <div className="kpis">
           <KPIStat size="chip" label={t("ruecklagen.kpiSoll")} value={geld.format(deckung.soll)} unit={geld.symbol} />
@@ -551,13 +523,11 @@ export function RuecklagenScreen() {
    */
   const geldDa = !!faustformelKarte || !!flussKarte || (!!jeKonto && (jeKonto.konten.length > 0 || jeKonto.ohneKonto.length > 0));
   const geschichteDa = (sicht?.geschichte.length ?? 0) > 0;
-  const vorschlaegeEigen = !nichtsDa && vorschlaege.length > 0;
   const register = [
     { id: "ruecklagen", label: t("ruecklagen.register.ruecklagen") },
     ...(wartend.length > 0 ? [{ id: "wartend", label: t("ruecklagen.register.wartend", { count: wartend.length }) }] : []),
     ...(geldDa ? [{ id: "geld", label: t("ruecklagen.register.geld") }] : []),
     ...(geschichteDa ? [{ id: "abgeschlossen", label: t("ruecklagen.register.abgeschlossen") }] : []),
-    ...(vorschlaegeEigen ? [{ id: "vorschlaege", label: t("ruecklagen.register.vorschlaege", { count: vorschlaege.length }) }] : []),
   ];
   // Ein Reiter kann unter einem weg sein (der letzte Vorschlag verworfen) — dann der erste.
   const aktiv = register.some((x) => x.id === reiter) ? reiter : "ruecklagen";
@@ -610,8 +580,6 @@ export function RuecklagenScreen() {
                   // Rücklagen brauchen keine Buchungen — wer eine anlegen will, kann es sofort.
                   <LeererZustand kopf={t("ruecklagen.leer")} aktionen={anlegenKnopf(true)}>
                     {t("ruecklagen.leerErklaerung")}
-                    {/* Gibt es Vorschläge, zeigt der Satz auf sie — wie bei den Budgets. */}
-                    {vorschlaege.length > 0 && ` ${t("ruecklagen.leerMitVorschlaegen")}`}
                   </LeererZustand>
                 )}
               </Card>
@@ -651,8 +619,6 @@ export function RuecklagenScreen() {
             {/* Schmal nach den Rücklagen: am Telefon nahmen die fünf Kacheln den ersten
                 Bildschirm, bevor eine einzige Rücklage kam. */}
             {schmal && kennzahlen}
-
-            {nichtsDa && vorschlaegeKarte}
           </>
         )}
 
@@ -677,13 +643,11 @@ export function RuecklagenScreen() {
         {/* Was schon gebraucht wurde — samt der beendeten Rücklagen (`AusbuchungenKarte`). */}
         {aktiv === "abgeschlossen" && <AusbuchungenKarte zeilen={sicht?.geschichte ?? LEERE_LISTE} onGeaendert={laden} />}
 
-        {aktiv === "vorschlaege" && vorschlaegeKarte}
       </Registerleiste>
 
       {bearbeitet && (
         <RuecklageDialog
           ruecklage={bearbeitet === "neu" ? null : bearbeitet}
-          vorbelegung={bearbeitet === "neu" ? vorbelegung : undefined}
           heute={heute}
           konten={konten}
           kategorien={sicht?.kategorien ?? []}

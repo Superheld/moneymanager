@@ -1,13 +1,14 @@
 /** @vitest-environment jsdom */
-// Die Rücklagenvorschläge — von der Oberfläche bis ins Schema.
+// Die Vorschläge für Budgets mit Übertrag — von der Oberfläche bis ins Schema.
 //
-// Bis 2026-11-16 standen sie im Bereich Budgets, mit einer Spalte „Art". Hier steht,
-// dass sie jetzt im Bereich Rücklagen stehen, dass Übernehmen den Dialog vorbelegt
-// öffnet, dass Verwerfen je Bereich wirkt und dass ein früher verworfener Vorschlag
-// verworfen bleibt.
+// Sie stehen seit 2026-11-30 wieder im Bereich Budgets, in einer eigenen Karte unter der
+// der monatlichen (dazwischen standen sie im Bereich Rücklagen). Hier steht, dass jede
+// Kategorie in genau einer der beiden Karten steht, dass Übernehmen den Budget-Dialog
+// mit der Sorte „mit Übertrag" öffnet, dass Verwerfen nur diese Karte trifft und dass
+// ein früher verworfener Vorschlag verworfen bleibt.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Database } from "sql.js";
 import i18n from "../../../i18n/i18n";
@@ -19,8 +20,8 @@ const halter = vi.hoisted(() => {
 vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
 import { frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
-import { RuecklagenScreen } from "./RuecklagenScreen";
-import { BudgetsScreen } from "../budgets/BudgetsScreen";
+import { RuecklagenScreen } from "../ruecklagen/RuecklagenScreen";
+import { BudgetsScreen } from "./BudgetsScreen";
 import { sqliteBudgetRepository } from "../../persistence/sqliteBudgetRepository";
 import { sqliteRuecklagenRepository } from "../../persistence/sqliteRuecklagenRepository";
 import { sqliteLedgerRepository } from "../../persistence/sqliteLedgerRepository";
@@ -86,96 +87,84 @@ function karteMit(titel: HTMLElement): HTMLElement {
   return titel.parentElement!.parentElement!.parentElement!;
 }
 
-describe("Rücklagen — Vorschläge", () => {
-  it("zeigt den Rücklagenvorschlag hier und den Budgetvorschlag nicht", async () => {
+describe("Budgets — Vorschläge für Unregelmäßiges", () => {
+  const TITEL = () => i18n.t("budgets.uebertragVorschlaege.titel");
+
+  it("zeigt jede Kategorie in genau einer der beiden Karten", async () => {
+    await bestand();
+    rendere(<BudgetsScreen />);
+    const uebertrag = karteMit(await screen.findByText(TITEL()));
+    const monatlich = karteMit(await screen.findByText(i18n.t("budgets.vorschlaegeTitel")));
+    expect(uebertrag.textContent).toMatch("Feldhaus");
+    expect(uebertrag.textContent).not.toMatch("Dorvik");
+    expect(monatlich.textContent).toMatch("Dorvik");
+    expect(monatlich.textContent).not.toMatch("Feldhaus");
+    // 2 × 600 über zwölf Monate.
+    expect(uebertrag.textContent).toMatch("100,00");
+    // Keine Schwankung: hier ist der teure Monat der Zweck.
+    expect(uebertrag.textContent).not.toMatch(i18n.t("budgets.spalteSchwankung"));
+  });
+
+  it("steht nicht mehr im Bereich Rücklagen", async () => {
     await bestand();
     rendere(<RuecklagenScreen />);
-    const karte = karteMit(await screen.findByText(i18n.t("ruecklagen.vorschlaege.titel")));
-    expect(karte.textContent).toMatch("Feldhaus");
-    expect(karte.textContent).not.toMatch("Dorvik");
-    // Derselbe Betrag wie vor der Trennung, als er noch unter Budgets stand.
-    expect(karte.textContent).toMatch("100,00");
-    // Keine Schwankung: bei einer Rücklage ist der teure Monat der Zweck.
-    expect(karte.textContent).not.toMatch(i18n.t("budgets.spalteSchwankung"));
-    // Der leere Bereich zeigt auf die Vorschläge, wie bei den Budgets.
-    expect(document.body.textContent).toMatch(i18n.t("ruecklagen.leerMitVorschlaegen"));
+    await waitFor(() => expect(document.body.textContent).toMatch(i18n.t("ruecklagen.leerErklaerung")));
+    expect(screen.queryByText("Feldhaus")).not.toBeInTheDocument();
   });
 
-  it("und umgekehrt: jede Kategorie steht in genau einer der beiden Karten", async () => {
-    await bestand();
-    const r = rendere(<RuecklagenScreen />);
-    const rk = karteMit(await screen.findByText(i18n.t("ruecklagen.vorschlaege.titel")));
-    const inRuecklagen = rk.textContent ?? "";
-    r.unmount();
-    rendere(<BudgetsScreen />);
-    const bk = karteMit(await screen.findByText(i18n.t("budgets.vorschlaegeTitel")));
-    const inBudgets = bk.textContent ?? "";
-    for (const name of ["Dorvik", "Feldhaus"]) {
-      expect([inRuecklagen.includes(name), inBudgets.includes(name)].filter(Boolean), name).toHaveLength(1);
-    }
-  });
-
-  it("öffnet beim Übernehmen den Dialog vorbelegt und legt eine Rücklage an, die weiterläuft", async () => {
+  it("öffnet beim Übernehmen den Dialog mit der Sorte und legt ein Budget mit Übertrag an", async () => {
     await bestand();
     const nutzer = userEvent.setup();
-    rendere(<RuecklagenScreen />);
-    await screen.findByText(i18n.t("ruecklagen.vorschlaege.titel"));
+    rendere(<BudgetsScreen />);
+    const karte = karteMit(await screen.findByText(TITEL()));
 
-    await nutzer.click(screen.getByRole("button", { name: i18n.t("ruecklagen.vorschlaege.uebernehmen") }));
-    await screen.findByText(i18n.t("ruecklagen.modalAnlegen"));
-    // Vorbelegt: Name und Rate aus dem Vorschlag, Sorte „läuft weiter".
-    expect(screen.getByDisplayValue("Feldhaus")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("100")).toBeInTheDocument();
-    expect(document.body.textContent).toMatch(i18n.t("ruecklagen.sorte.fortlaufend"));
+    await nutzer.click(within(karte).getByRole("button", { name: i18n.t("budgets.uebertragVorschlaege.uebernehmen") }));
+    // Vorbelegt: der Betrag aus dem Vorschlag, die Sorte „mit Übertrag".
+    await waitFor(() => expect(screen.getByDisplayValue("100")).toBeInTheDocument());
+    expect(screen.getByRole("combobox", { name: i18n.t("budgets.art.frage") }).textContent).toContain(i18n.t("budgets.art.uebertrag"));
 
-    const alle = screen.getAllByRole("button", { name: /speichern/i });
-    await nutzer.click(alle[alle.length - 1]);
+    await nutzer.click(screen.getByRole("button", { name: i18n.t("budgets.speichern") }));
     await waitFor(async () => {
       const [r] = await sqliteRuecklagenRepository.alle();
+      // Gespeichert als Rücklage, die weiterläuft, benannt nach ihrer Kategorie.
       expect(r).toMatchObject({ bezeichnung: "Feldhaus", kategorieId: "feldhaus", art: "fortlaufend" });
       expect(r?.raten?.map((x) => x.betrag)).toEqual([10000]);
     });
-    // Ein Budget entsteht dabei nicht, und der Vorschlag ist weg.
+    // Ein monatliches Budget entsteht dabei nicht, der Vorschlag ist weg, und die Zeile steht in der Liste.
     expect(await sqliteBudgetRepository.alle()).toEqual([]);
-    await waitFor(() => expect(screen.queryByText(i18n.t("ruecklagen.vorschlaege.titel"))).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(TITEL())).not.toBeInTheDocument());
+    const zeile = (await screen.findAllByText("Feldhaus"))[0].closest("[role=row]")!;
+    expect(zeile.textContent).toContain(i18n.t("budgets.liste.uebertragMarke"));
   });
 
-  it("merkt sich ein Verwerfen nur für diesen Bereich", async () => {
+  it("merkt sich ein Verwerfen nur für diese Karte", async () => {
     await bestand();
     const nutzer = userEvent.setup();
-    const erste = rendere(<RuecklagenScreen />);
-    await screen.findByText(i18n.t("ruecklagen.vorschlaege.titel"));
-    await nutzer.click(screen.getByRole("button", { name: i18n.t("ruecklagen.vorschlaege.verwerfen") }));
-    await waitFor(() => expect(screen.queryByText(i18n.t("ruecklagen.vorschlaege.titel"))).not.toBeInTheDocument());
-    // Geschrieben wurde der eigene Schlüssel, nicht der der Budgets.
+    const erste = rendere(<BudgetsScreen />);
+    const karte = karteMit(await screen.findByText(TITEL()));
+    await nutzer.click(within(karte).getByRole("button", { name: i18n.t("budgets.uebertragVorschlaege.verwerfen") }));
+    await waitFor(() => expect(screen.queryByText(TITEL())).not.toBeInTheDocument());
+    // Geschrieben wurde der eigene Schlüssel, nicht der der monatlichen Vorschläge.
     const kv = await sqliteEinstellungenRepository.lesen();
     expect(JSON.parse(kv["ruecklagenvorschlag.ignoriert"])).toEqual(["feldhaus"]);
     expect(kv["budgetvorschlag.ignoriert"]).toBeUndefined();
 
-    // Nach einem Neustart bleibt er weg …
+    // Nach einem Neustart bleibt er weg, und der monatliche Vorschlag steht unverändert da.
     erste.unmount();
-    const zweite = rendere(<RuecklagenScreen />);
-    // Die Erklärung des leeren Bereichs steht erst nach dem Laden — im selben Zug wie
-    // die Vorschläge (`laden` setzt beides zusammen).
-    await waitFor(() => expect(document.body.textContent).toMatch(i18n.t("ruecklagen.leerErklaerung")));
-    expect(screen.queryByText(i18n.t("ruecklagen.vorschlaege.titel"))).not.toBeInTheDocument();
-    zweite.unmount();
-
-    // … und der Bereich Budgets schlägt seinen Vorschlag unverändert vor.
     rendere(<BudgetsScreen />);
     expect(await screen.findByText("Dorvik")).toBeInTheDocument();
+    expect(screen.queryByText(TITEL())).not.toBeInTheDocument();
   });
 
   /**
-   * Vor der Trennung verwarf man eine Rücklage über „kein Budget", und das stand im
-   * Schlüssel der Budgets. Ohne Migration: der Bereich Rücklagen liest ihn mit.
+   * Vor der ersten Trennung verwarf man auch diesen Vorschlag über „kein Budget", und das
+   * stand im Schlüssel der Budgets. Ohne Migration: er wird mitgelesen.
    */
-  it("lässt einen schon früher im Bereich Budgets verworfenen Vorschlag weg", async () => {
+  it("lässt einen schon früher über „kein Budget“ verworfenen Vorschlag weg", async () => {
     await bestand();
     await sqliteEinstellungenRepository.schreiben("budgetvorschlag.ignoriert", JSON.stringify(["feldhaus"]));
-    rendere(<RuecklagenScreen />);
-    // Nach dem Laden (siehe oben) — und dann steht die Karte gar nicht da.
-    await waitFor(() => expect(document.body.textContent).toMatch(i18n.t("ruecklagen.leerErklaerung")));
-    expect(screen.queryByText(i18n.t("ruecklagen.vorschlaege.titel"))).not.toBeInTheDocument();
+    rendere(<BudgetsScreen />);
+    expect(await screen.findByText("Dorvik")).toBeInTheDocument();
+    expect(screen.queryByText(TITEL())).not.toBeInTheDocument();
   });
 });

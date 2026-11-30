@@ -39,7 +39,11 @@ Monat für etwas Späteres zurückgelegt wird, ist eine **Rücklage** — eine, 
 Ausgaben über ihre Kategorie — ausser dem Wertverlust, der für eine Sache steht und dem
 die Buchung ihres Kaufs gehört. Ein **Budget** ist ein Rahmen für einen Monat. Seit
 Migration 81 (ADR-0006) gilt das auch im Datenmodell: das frühere aufbauende Budget ist
-eine Rücklage in der Tabelle `ruecklage`, und `budget` heisst nur noch „monatlich". Die
+eine Rücklage in der Tabelle `ruecklage`, und `budget` heisst nur noch „monatlich".
+**In der Oberfläche steht die Rücklage, die weiterläuft, seit 2026-11-30 wieder im
+Bereich Budgets** und heisst dort „Budget mit Übertrag": für den Nutzer ist sie ein
+Budget für Unregelmässiges. Die Rücklagenseite zeigt Sparziele und Wertverluste.
+Gespeichert und gerechnet ist sie unverändert eine Rücklage. Die
 Regeln stehen in `src/core/ruecklagen/CLAUDE.md` und `src/core/budgets/CLAUDE.md`.
 
 ### Die Schichten

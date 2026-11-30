@@ -70,18 +70,8 @@ import { useLoeschfrage } from "../bausteine/Loeschfrage";
 /** Die beiden Formen einer Rücklage — die Wahl im Dialog, nicht im Datenmodell. */
 type Form = "ziel" | "rate";
 
-/** Was ein übernommener Rücklagenvorschlag beim Anlegen vorbelegt. */
-export interface RuecklageVorbelegung {
-  readonly kategorieId: string;
-  readonly bezeichnung: string;
-  /** Die Rate im Monat, Minor Units. */
-  readonly rate: number;
-  readonly art: Ruecklagenart;
-}
-
 export function RuecklageDialog({
   ruecklage,
-  vorbelegung,
   heute,
   konten,
   kategorien,
@@ -93,7 +83,6 @@ export function RuecklageDialog({
 }: {
   /** `null` legt eine neue an. */
   ruecklage: Ruecklage | null;
-  vorbelegung?: RuecklageVorbelegung;
   heute: string;
   konten: readonly Zahlungskonto[];
   kategorien: readonly Kategorie[];
@@ -114,19 +103,21 @@ export function RuecklageDialog({
   const loeschfrage = useLoeschfrage();
   const r = ruecklage;
   const laufend = heute.slice(0, 7);
-  const [art, setArt] = useState<Ruecklagenart>(r?.art ?? vorbelegung?.art ?? "abschliessend");
-  const [form, setForm] = useState<Form>(r ? (hatZiel(r) ? "ziel" : "rate") : vorbelegung ? "rate" : "ziel");
-  const [bezeichnung, setBezeichnung] = useState(r?.bezeichnung ?? vorbelegung?.bezeichnung ?? "");
+  // Neu angelegt wird hier nur, was abgeschlossen wird. Was weiterläuft, legt seit
+  // 2026-11-30 der Bereich Budgets an (dort ein Budget mit Übertrag); eine bestehende
+  // solche öffnet dieser Dialog weiter, etwa aus „Wo das Geld liegt".
+  const art: Ruecklagenart = r?.art ?? "abschliessend";
+  const [form, setForm] = useState<Form>(r ? (hatZiel(r) ? "ziel" : "rate") : "ziel");
+  const [bezeichnung, setBezeichnung] = useState(r?.bezeichnung ?? "");
   const [ziel, setZiel] = useState(r?.ziel == null ? "" : String(minorZuMajor(r.ziel, geld.waehrung)));
   const [fristMonate, setFristMonate] = useState(r?.fristMonate == null ? "" : String(r.fristMonate));
   // Die freie Rate steht seit Migration 80 in der Reihe; `monatsRuecklage` nimmt die, die zuletzt gilt.
   const [rate, setRate] = useState(
-    r && !hatZiel(r) ? String(minorZuMajor(monatsRuecklage(r), geld.waehrung))
-      : vorbelegung ? String(minorZuMajor(vorbelegung.rate, geld.waehrung)) : "",
+    r && !hatZiel(r) ? String(minorZuMajor(monatsRuecklage(r), geld.waehrung)) : "",
   );
   const [beginn, setBeginn] = useState(r?.beginn ?? heute);
   const [kontoId, setKontoId] = useState(r?.kontoId ?? "");
-  const [kategorieId, setKategorieId] = useState(r?.kategorieId ?? vorbelegung?.kategorieId ?? "");
+  const [kategorieId, setKategorieId] = useState(r?.kategorieId ?? "");
   /** Ab welchem Monat die eingetippte Rate gilt — beim Bearbeiten der laufende. */
   const [rateAb, setRateAb] = useState(laufend);
   // Kauf und Nutzungsdauer (Migration 82) — nur für die Anzeige des Wertverlusts, nur bei
@@ -162,8 +153,6 @@ export function RuecklageDialog({
   function gruppeWaehlen(g: Ruecklagengruppe) {
     setGruppe(g);
     setFehler(null);
-    // Ein Wertverlust steht für eine Sache und wird abgeschlossen.
-    if (g === "wertverlust" && !r) setArt("abschliessend");
   }
   const [fehler, setFehler] = useState<string | null>(null);
   const reihe = r?.raten ?? [];
@@ -355,25 +344,13 @@ export function RuecklageDialog({
           </>
         )}
 
-        {/* Die Sorte: beim Anlegen eine Wahl, beim Bearbeiten nur noch Auskunft. Nur bei
-            einer Sparrate — ein Wertverlust wird immer abgeschlossen. */}
-        {!istWertverlust && (
+        {/* Die Sorte: nur Auskunft, und nur beim Bearbeiten. Zu wählen gibt es seit
+            2026-11-30 nichts mehr — neu angelegt wird hier nur, was abgeschlossen wird. */}
+        {!istWertverlust && r && (
         <FormField label={t("ruecklagen.feldSorte")} hint={t(`ruecklagen.sorteHinweis.${art}`)}>
-          {r ? (
-            <div className="field" aria-label={t("ruecklagen.feldSorte")} style={{ border: "none", paddingLeft: 0 }}>
-              {t(`ruecklagen.sorte.${art}`)}
-            </div>
-          ) : (
-            <Auswahl
-              ariaLabel={t("ruecklagen.feldSorte")}
-              wert={art}
-              aufAenderung={(v) => setArt(v as Ruecklagenart)}
-              optionen={[
-                { wert: "abschliessend", text: t("ruecklagen.sorte.abschliessend") },
-                { wert: "fortlaufend", text: t("ruecklagen.sorte.fortlaufend") },
-              ]}
-            />
-          )}
+          <div className="field" aria-label={t("ruecklagen.feldSorte")} style={{ border: "none", paddingLeft: 0 }}>
+            {t(`ruecklagen.sorte.${art}`)}
+          </div>
         </FormField>
         )}
 
