@@ -392,7 +392,7 @@ export interface Ruecklagenzeile {
 
 export interface Ruecklagensicht {
   readonly ruecklagen: readonly Ruecklage[];
-  /** Die eine Liste des Bereichs, in der Reihenfolge der Rücklagen (nach Name). */
+  /** Die eine Liste des Bereichs, nach Name — ohne die, die weiterlaufen (sie stehen bei den Budgets). */
   readonly zeilen: readonly Ruecklagenzeile[];
   /** Die Sicht hinter Stand und Entnahmen — für den Verlauf einer Rücklage. */
   readonly verlaufsicht: Zustaendigkeitssicht;
@@ -557,7 +557,12 @@ export async function ruecklagenLaden(
   const deckung = ruecklagenDeckung(ruecklagen, heute, kontostaende, budget.bestand);
   const kontoNamen = new Map(konten.map((k) => [k.id, k.bezeichnung]));
   const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
-  const zeilen = deckung.posten.map((p): Ruecklagenzeile => {
+  // Die Liste zeigt nur, was abgeschlossen wird — Sparziele und Wertverluste. Eine, die
+  // weiterläuft, steht seit 2026-11-30 im Bereich Budgets (dort „Budget mit Übertrag",
+  // `Uebertragstand`): für den Nutzer ist sie ein Budget für Unregelmässiges. Die SUMMEN
+  // dieses Bereichs (Deckung, Bedarf, Geld je Konto) zählen sie weiter mit — ihr Geld
+  // liegt auf denselben Konten, und ohne sie ginge „Wo das Geld liegt" nicht auf.
+  const zeilen = deckung.posten.filter((p) => ruecklagenart(p.ruecklage) !== "fortlaufend").map((p): Ruecklagenzeile => {
     const r = p.ruecklage;
     const art = ruecklagenart(r);
     const stand = ruecklagenstand(r, ausbuchungen, budget.bestand.entnahmen?.get(r.id) ?? [], heute).stand;

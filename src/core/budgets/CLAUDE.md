@@ -28,8 +28,9 @@ mitzurechnen.
 
 Drei Folgen, die man kennen muss:
 
-- **`budgetAnlegen` legt nur noch monatliche an**, der Dialog hat kein Feld „Art", und
-  der Bereich schlägt nur Budgets vor (unten, „Vorschläge"). An einer Kategorie, an der
+- **`budgetAnlegen` legt nur monatliche an.** Der Dialog fragt seit 2026-11-30 wieder
+  nach der Sorte; „mit Übertrag" speichert er über `uebertragsbudgetSpeichern` als
+  Rücklage (unten, „Das Budget mit Übertrag"). An einer Kategorie, an der
   schon ein Budget oder eine Rücklage hängt, schlägt er nichts vor — und `budgetAnlegen` weist ein NEUES Budget an der Kategorie einer
   Rücklage ab (`budget.kategorieHatRuecklage`, seit Paket 5 des Umbaus), wie umgekehrt
   `ruecklage.kategorieHatBudget`. Dort gewönne das Budget, und die Rücklage fände still
@@ -42,6 +43,51 @@ Drei Folgen, die man kennen muss:
   `herausgerechnet`), der Bereich Budgets zeigt sie als eigene Zeile (unten).
 - **Der Einrichtungsschritt „Budgets" zählt die Budgets**, der Schritt „Rücklagen" die
   Rücklagen — die früheren aufbauenden eingeschlossen (`core/einrichtung.ts`).
+
+## Das Budget mit Übertrag (seit 2026-11-30)
+
+Ein Budget für Unregelmässiges — Reparaturen, 50 im Monat: was im März nicht gebraucht
+wird, steht im April noch da. Für den Nutzer ist das ein Budget, nur eben nicht monatlich;
+es steht deshalb im Bereich Budgets und heisst dort **„Budget mit Übertrag"**. Das Wort
+kommt aus dem Haushaltsrecht (ein nicht verbrauchter Rest wird übertragen statt zu
+verfallen); „aufbauend", wie es bis Migration 81 hiess, kommt nicht zurück.
+
+**Umgezogen ist, wo es steht und wie es heisst — nicht, wie es gespeichert und gerechnet
+wird.** Es bleibt die Rücklage, die weiterläuft (Sorte `fortlaufend`, Tabelle
+`ruecklage`), mit derselben Regel für Stand, Kosten und Überziehen
+(`../ruecklagen/CLAUDE.md`). Keine Migration, und kein vergangener Monat trägt eine
+andere Zahl. Der Weg zurück ins alte Modell wäre die Umkehr von Migration 81 gewesen und
+hätte in der Oberfläche nichts gebracht.
+
+| | wo |
+|---|---|
+| Stand je Budget (`Uebertragstand`: Übertrag + Betrag − Ausgaben = Rest) | `uebertragstaende` in `application/budgets/budgetsichten.ts`, aus `ruecklagenFortschreibung` |
+| Träger in der Liste (`Zeilentraeger`, Art `uebertrag`) | `kategoriezeilen`, ebenda |
+| Anlegen, Ändern, Löschen | `application/budgets/uebertragsbudget.ts` — übersetzt nur in die Eingabe einer Rücklage und ruft deren Use-Cases |
+| Zeile, Dialog, Verlauf | `ui/budgets/` (`Listenbudget` fasst beide Sorten) |
+
+Was daran Entscheidung ist:
+
+- **Budgets rufen Rücklagen, nie umgekehrt** (Rangfolge 8 über 7). Die Rücklagenseite
+  kennt das Wort „Budget" weiter nicht; sie lässt die, die weiterlaufen, nur aus ihrer
+  Liste weg (`ruecklagenLaden`).
+- **Die Sorte wird beim Anlegen gewählt und steht danach fest.** Ein Wechsel hiesse, den
+  Übertrag verfallen zu lassen oder einen zu erfinden.
+- **Es heisst wie seine Kategorie**, wenn es hier angelegt wird: ein Budget hat keinen
+  Namen, die Rücklage dahinter braucht einen. Ein Bestand aus der Zeit als Rücklage
+  behält seinen („Reparaturen Auto") und zeigt ihn in der Liste.
+- **Ein Konto darf fehlen**, anders als beim monatlichen — wie bei jeder Rücklage.
+- **Der Balken liest sich bei beiden Sorten gleich**: ganze Länge ist, was diesen Monat
+  zur Verfügung steht, gefüllt das Ausgegebene. Mit Übertrag trennt ein Strich den
+  Übertrag vom Betrag dieses Monats.
+- **Die Kennzahl „Auslastung" bleibt bei den monatlichen**: ein Übertrag ist kein Rahmen
+  dieses Monats, und mit ihm im Nenner sähe jeder Monat entspannter aus.
+
+**Was NICHT mitgezogen ist** und weiter „Rücklage" sagt oder zählt: die Summen der
+Rücklagenseite (Soll, Deckung, Bedarf, „Wo das Geld liegt" — ihr Geld liegt auf denselben
+Konten), die Zeile „Rücklagen" der Ergebnisrechnung, die Pille „aus Rücklage …" im
+Kontoauszug, der Einrichtungsschritt. Wer eines davon umstellt, stellt Wörter um, keine
+Rechnung.
 
 ## Die Liste zeigt Kategorien, nicht Budgets (seit 2026-11-29)
 
@@ -88,13 +134,16 @@ Wer sie auswertet, muss sie an **beiden** Stellen auswerten: im Verbrauch
 (`budgetBuchungen`) und im Vorschlag (`ausgabenvorschlaege`). Nur im Verbrauch hiesse, einen
 Rahmen vorzuschlagen, gegen den die Buchung anschliessend nicht zählt.
 
-## Vorschläge: Budgets hier, Rücklagen dort, EINE Einstufung
+## Vorschläge: zwei Karten, EINE Einstufung
 
 Aus den bisherigen Ausgaben stuft `core/ausgabenvorschlaege.ts` jede Hauptkategorie ein:
 Ausgaben in genug Monaten → ein **Budget** (Median), nur selten, dann viel → eine
 **Rücklage**, die weiterläuft (Durchschnitt über alle beobachteten Monate). Heraus kommen
-zwei Listen mit eigenen Typen (`Budgetvorschlag`, `Ruecklagenvorschlag`); der Bereich
-Budgets zeigt nur die erste, der Bereich Rücklagen nur die zweite.
+zwei Listen mit eigenen Typen (`Budgetvorschlag`, `Ruecklagenvorschlag`). Seit 2026-11-30
+zeigt der Bereich Budgets beide, in ZWEI Karten untereinander: die zweite legt ein Budget
+mit Übertrag an (`ui/budgets/UebertragVorschlaege`). Vom 16. bis 30.11.2026 stand sie im
+Bereich Rücklagen — dort, wo ihr Ergebnis damals landete; die Regel dahinter gilt
+unverändert: ein Vorschlag steht in dem Bereich, in dem sein Ergebnis steht.
 
 Bis 2026-11-16 war es EINE Liste mit einem Feld `art`, und sie stand ganz im Bereich
 Budgets: ein Vorschlag „Rücklage" öffnete dort den Dialog einer Rücklage, und wer ein
@@ -107,8 +156,8 @@ Entscheidung:
   Kategorie stünde in beiden Karten oder in keiner.
 - **Die Zahlen sind dieselben wie vorher**: dieselbe Kategorie bekommt denselben Betrag,
   nur im richtigen Bereich (`ausgabenvorschlaege.test.ts`).
-- **Der Merkzettel ist je Bereich getrennt** — mit einer Ausnahme: der Bereich Rücklagen
-  liest den alten Schlüssel `budgetvorschlag.ignoriert` mit, weil darin auch Rücklagen
+- **Der Merkzettel ist je Karte getrennt** — mit einer Ausnahme: die Karte für
+  Unregelmässiges liest den alten Schlüssel `budgetvorschlag.ignoriert` mit, weil darin auch Rücklagen
   stehen können, die vor der Trennung über „kein Budget" verworfen wurden. Geschrieben
   wird dort nur `ruecklagenvorschlag.ignoriert`. Eine Migration braucht es nicht.
 

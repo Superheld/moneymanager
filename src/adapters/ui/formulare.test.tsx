@@ -155,28 +155,6 @@ describe("Rücklagen — Formularpfade", () => {
     });
   });
 
-  it("legt eine Rücklage an, die weiterläuft", async () => {
-    const nutzer = userEvent.setup();
-    rendere(<RuecklagenScreen />);
-    await screen.findAllByRole("button", { name: /^\+?Rücklage$/i });
-    await klicke(nutzer, /^\+?Rücklage$/i);
-
-    await nutzer.type(await screen.findByLabelText(/^Wofür/), "Werkstatt");
-    await auswahlWaehlen(nutzer, /^Sorte/, /läuft weiter/);
-    await auswahlWaehlen(nutzer, /^Form/, /freie Rate/);
-    await nutzer.type(await screen.findByLabelText(/^Rate im Monat/), "40");
-    await kategorieWaehlen(nutzer, /Quelvin/);
-    await klicke(nutzer, /speichern|anlegen/i);
-
-    await waitFor(async () => {
-      const [r] = await sqliteRuecklagenRepository.alle();
-      expect(r).toMatchObject({ bezeichnung: "Werkstatt", art: "fortlaufend", kategorieId: "kat-quelvin" });
-      expect(r?.raten?.map((x) => x.betrag)).toEqual([4000]);
-      // Eine neue findet ab ihrem Beginn — „ohne Anfang" haben nur die früheren Budgets.
-      expect(r?.findetAb).toBe(r?.beginn);
-    });
-  });
-
   it("verlangt die Kategorie, bevor sie speichert", async () => {
     const nutzer = userEvent.setup();
     rendere(<RuecklagenScreen />);

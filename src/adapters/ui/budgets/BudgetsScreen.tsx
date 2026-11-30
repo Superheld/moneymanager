@@ -1,4 +1,10 @@
-// Budgets — die MONATLICHEN, und nur die.
+// Budgets — monatliche und, seit 2026-11-30 wieder, die mit Übertrag.
+//
+// Ein Budget mit Übertrag ist das Budget für Unregelmässiges (Reparaturen): sein Rest
+// verfällt nicht. Gespeichert und gerechnet ist es weiter die Rücklage, die weiterläuft —
+// der Absatz darunter erzählt, wie es dorthin kam. Zurückgekommen ist es, weil der Nutzer
+// es als Budget denkt: auf der Rücklagenseite stehen Sparziele und Wertverluste, hier
+// alles, was einen Betrag im Monat für eine Kategorie einplant.
 //
 // Bis 2026-11-15 standen hier zwei Arten nebeneinander: monatlich (der Rest verfällt) und
 // aufbauend (der Rest bleibt). Ein aufbauendes Budget ist für den Nutzer aber dasselbe wie
@@ -20,16 +26,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import {
   type Budgetbereich,
-  type Budgetstand,
   type Budgetvorschlag,
+  type Ruecklagenvorschlag,
   type IstBuchung,
 } from "../../../application";
-import { budgetbereich, budgetLoeschen, budgetvorschlagVerwerfen } from "../../dienste";
+import {
+  budgetbereich, budgetLoeschen, budgetvorschlagVerwerfen, ruecklagenvorschlaege, ruecklagenvorschlagVerwerfen, uebertragsbudgetLoeschen,
+} from "../../dienste";
+import { UebertragVorschlaege } from "./UebertragVorschlaege";
 import { Button, Card, DataTable, KPIStat, Pill } from "../bausteine";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
 import { BudgetVerlauf } from "./BudgetVerlauf";
 import { BudgetDialog, type BudgetVorbelegung } from "./BudgetDialog";
-import { KategorienListe } from "./KategorienListe";
+import { KategorienListe, listenbudgetId, type Listenbudget } from "./KategorienListe";
 import { IconButton, IconLeiste } from "../bausteine/IconButton";
 import { betont } from "../bausteine/betonung";
 import { PageHead } from "../bausteine/PageHead";
@@ -55,6 +64,8 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
   const heute = useMemo(heuteIso, []);
 
   const [bereich, setBereich] = useState<Budgetbereich | null>(null);
+  /** Wofür sich ein Budget mit Übertrag lohnt (`UebertragVorschlaege`) — dieselbe Einstufung wie die Vorschläge darüber. */
+  const [uebertragVorschlaege, setUebertragVorschlaege] = useState<readonly Ruecklagenvorschlag[]>([]);
   /**
    * Welches Budget seinen Verlauf zeigt — höchstens eines. Zwei aufgeklappte Charts
    * untereinander schöben die Liste aus dem Bild, von der man ausgegangen ist.
@@ -100,7 +111,9 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
   // Werte kurz gegen leere Listen rechnen (ein Kategorie-Lookup meldet dann für einen
   // Render „ohne Kategorie").
   async function laden() {
-    setBereich(await budgetbereich(heute));
+    const [b, v] = await Promise.all([budgetbereich(heute), ruecklagenvorschlaege(heute)]);
+    setBereich(b);
+    setUebertragVorschlaege(v);
   }
   useEffect(() => {
     laden();
@@ -112,37 +125,53 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
    * Geordnet und gerechnet wird das in
    * `budgetstaende` (Anwendungsschicht), nicht hier.
    */
-  const alle = bereich?.staende ?? [];
-  const zeilen = alle;
+  const zeilen = bereich?.staende ?? [];
+  const mitUebertrag = bereich?.uebertrag ?? [];
+  /** Beide Sorten in einer Liste — für alles, was nur „ein Budget" braucht. */
+  const alle = useMemo<Listenbudget[]>(
+    () => [
+      ...zeilen.map((stand): Listenbudget => ({ art: "monatlich", stand })),
+      ...mitUebertrag.map((stand): Listenbudget => ({ art: "uebertrag", stand })),
+    ],
+    [zeilen, mitUebertrag],
+  );
   const kategorien = bereich?.kategorien ?? [];
   const konten = bereich?.konten ?? [];
   const vorschlaege = bereich?.vorschlaege ?? [];
   /** Die Zeile, deren Verlauf offen ist — sie kann nach einem Löschen weg sein. */
-  const offenesZeile = zeilen.find((z) => z.budget.id === offenesBudget);
+  const offenesZeile = alle.find((b) => listenbudgetId(b) === offenesBudget);
   /** Das Budget, das der Dialog gerade bearbeitet, im aktuellen Stand. */
-  const bearbeitet = dialog && !dialog.neu ? alle.find((z) => z.budget.id === dialog.id) ?? null : null;
+  const bearbeitet = dialog && !dialog.neu ? alle.find((b) => listenbudgetId(b) === dialog.id) ?? null : null;
 
   /**
-   * Die Kennzahlen summieren über die monatlichen Budgets. Doppelt zählt dabei nichts: ein
-   * Dach gilt für alles ausser seinen Unterbudgets, Betrag wie Verbrauch sind getrennt.
+   * Die Kennzahlen summieren über beide Sorten. Doppelt zählt dabei nichts: ein Dach gilt
+   * für alles ausser dem, was darunter ein eigenes Budget hat, Betrag wie Verbrauch sind
+   * getrennt.
+   *
+   * **Nur die Auslastung bleibt bei den monatlichen.** Sie fragt „wie viel vom Rahmen
+   * dieses Monats ist weg"; der Übertrag eines Budgets für Reparaturen ist kein Rahmen
+   * dieses Monats, und mit ihm im Nenner sähe jeder Monat entspannter aus, als er ist.
    */
   const summe = useMemo(() => {
-    let proMonat = 0, rahmen = 0, verbraucht = 0;
+    let proMonat = 0, rahmen = 0, verbraucht = 0, monatlichVerbraucht = 0;
     for (const z of zeilen) {
-      proMonat += z.proMonat;
       rahmen += z.monat.verfuegbar;
-      verbraucht += z.monat.verbraucht;
+      monatlichVerbraucht += z.monat.verbraucht;
+    }
+    for (const b of alle) {
+      proMonat += b.stand.proMonat;
+      verbraucht += b.stand.monat.verbraucht;
     }
     return {
       proMonat,
       verbraucht,
-      auslastung: rahmen > 0 ? Math.round((verbraucht / rahmen) * 100) : 0,
-      ueberzogen: zeilen.filter((z) => z.rest < 0).length,
+      auslastung: rahmen > 0 ? Math.round((monatlichVerbraucht / rahmen) * 100) : 0,
+      ueberzogen: alle.filter((b) => b.stand.rest < 0).length,
     };
-  }, [zeilen]);
+  }, [zeilen, alle]);
 
   const neu = () => setDialog({ neu: true });
-  const bearbeiten = (z: Budgetstand) => setDialog({ neu: false, id: z.budget.id });
+  const bearbeiten = (b: Listenbudget) => setDialog({ neu: false, id: listenbudgetId(b) });
 
   /**
    * Übernimmt einen Vorschlag in die Anlege-Maske — bestätigt wird dort.
@@ -179,9 +208,9 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
 
       {/* Kennzahlen als eigene Reihe, nicht in der Karte — dieselbe Ordnung wie auf der
           Übersicht: erst die Zahlen, dann das, worüber sie sprechen. */}
-      {zeilen.length > 0 && (
+      {alle.length > 0 && (
         <div className="kpis">
-          <KPIStat size="chip" label={t("budgets.kpiAnzahl")} value={String(zeilen.length)} />
+          <KPIStat size="chip" label={t("budgets.kpiAnzahl")} value={String(alle.length)} />
           <KPIStat size="chip" label={t("budgets.kpiProMonat")} value={geld.format(summe.proMonat)} unit={geld.symbol} />
           <KPIStat size="chip" label={t("budgets.kpiVerbraucht")} value={geld.format(summe.verbraucht)} unit={geld.symbol} />
           <KPIStat size="chip" label={t("budgets.kpiAuslastung")} value={String(summe.auslastung)} unit="%" tone={warnTon(summe.auslastung > 100)} />
@@ -191,7 +220,7 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
         </div>
       )}
 
-      {zeilen.length === 0 ? (
+      {alle.length === 0 ? (
         <Card title={t("budgets.abschnittListe")}>
           {/* Vor dem Laden nur der alte Satz: ob es Buchungen gibt, weiss erst die Sicht,
               und daran hängt der nächste Schritt — ohne Buchungen gibt es nichts, woraus
@@ -217,7 +246,7 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
               {t("budgets.leerErklaerung")}
               {!bereich.hatBuchungen
                 ? ` ${t("budgets.leerOhneBuchungen")}`
-                : vorschlaege.length > 0
+                : vorschlaege.length + uebertragVorschlaege.length > 0
                   ? ` ${t("budgets.leerMitVorschlaegen")}`
                   : ""}
             </LeererZustand>
@@ -228,13 +257,17 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
           <KategorienListe
             zeilen={bereich?.kategoriezeilen ?? []}
             offen={offenesBudget}
-            onZeile={(z) => verlaufUmschalten(z.budget.id)}
+            onZeile={(b) => verlaufUmschalten(listenbudgetId(b))}
             onBearbeiten={bearbeiten}
             onAnlegen={(kategorieId) => setDialog({ neu: true, vorbelegung: { kategorieId } })}
-            onLoeschen={(z) => loeschfrage.stellen({
-              name: z.kategorieName,
-              folgen: t("budgets.loeschenFolgen"),
-              ausfuehren: async () => { await budgetLoeschen(z.budget.id); await laden(); },
+            onLoeschen={(b) => loeschfrage.stellen({
+              name: b.art === "monatlich" ? b.stand.kategorieName : b.stand.ruecklage.bezeichnung,
+              folgen: t(b.art === "monatlich" ? "budgets.loeschenFolgen" : "budgets.loeschenFolgenUebertrag"),
+              ausfuehren: async () => {
+                if (b.art === "monatlich") await budgetLoeschen(b.stand.budget.id);
+                else await uebertragsbudgetLoeschen(b.stand.ruecklage.id);
+                await laden();
+              },
             })}
           />
         </Card>
@@ -247,9 +280,9 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
       {bereich && offenesZeile && (
         <div ref={verlaufRef}>
         <BudgetVerlauf
-          key={offenesZeile.budget.id}
+          key={listenbudgetId(offenesZeile)}
           sicht={bereich.sicht}
-          stand={offenesZeile}
+          budget={offenesZeile}
           heute={heute}
           zeilenkontext={bereich.zeilenkontext}
           onSchliessen={() => setOffenesBudget(null)}
@@ -339,9 +372,15 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
         </Card>
       )}
 
+      <UebertragVorschlaege
+        vorschlaege={uebertragVorschlaege}
+        onUebernehmen={(v) => setDialog({ neu: true, vorbelegung: { kategorieId: v.kategorieId, betrag: v.vorschlag, art: "uebertrag" } })}
+        onVerwerfen={(v) => void ruecklagenvorschlagVerwerfen(v.kategorieId).then(laden)}
+      />
+
       {dialog && (dialog.neu || bearbeitet) && (
         <BudgetDialog
-          stand={bearbeitet}
+          bearbeitet={bearbeitet}
           vorbelegung={dialog.neu ? dialog.vorbelegung : undefined}
           heute={heute}
           kategorien={kategorien}

@@ -15,8 +15,9 @@ import { useTranslation } from "react-i18next";
 import {
   budgetzeilenImMonat,
   budgetVerlauf,
+  uebertragVerlauf,
+  uebertragzeilenImMonat,
   type Zustaendigkeitssicht,
-  type Budgetstand,
   type IstBuchung,
   type Zeilenkontext,
 } from "../../../application";
@@ -27,10 +28,12 @@ import { geldFarbe } from "../bausteine/geldFarbe";
 import { useGeld } from "../bausteine/einstellungenKontext";
 import { VerlaufChart } from "../bausteine/VerlaufChart";
 import { Collapsible } from "@base-ui/react/collapsible";
+import type { Listenbudget } from "./KategorienListe";
 
 interface Props {
   sicht: Zustaendigkeitssicht;
-  stand: Budgetstand;
+  /** Das Budget, monatlich oder mit Übertrag — der Verlauf ist dieselbe Karte, die Reihe kommt je Sorte. */
+  budget: Listenbudget;
   /** Heute als ISO — der Verlauf endet im Monat dieses Datums. */
   heute: string;
   /** Was die Buchungszeilen des gewählten Monats brauchen. */
@@ -45,11 +48,15 @@ interface Props {
   onBuchung?: (buchung: IstBuchung) => void;
 }
 
-export function BudgetVerlauf({ sicht, stand, heute, zeilenkontext, onSchliessen, onBuchung }: Props) {
+export function BudgetVerlauf({ sicht, budget, heute, zeilenkontext, onSchliessen, onBuchung }: Props) {
   const { t } = useTranslation();
   const geld = useGeld();
 
-  const monate = useMemo(() => budgetVerlauf(sicht, stand.budget, heute, 12), [sicht, stand.budget, heute]);
+  const name = budget.art === "monatlich" ? budget.stand.kategorieName : budget.stand.ruecklage.bezeichnung;
+  const monate = useMemo(
+    () => budget.art === "monatlich" ? budgetVerlauf(sicht, budget.stand.budget, heute, 12) : uebertragVerlauf(sicht, budget.stand.ruecklage, heute, 12),
+    [sicht, budget, heute],
+  );
   /**
    * Vorbelegt ist der letzte Monat — derselbe, den die Zeile darüber zeigt. Ohne Auswahl
    * stünde unter dem Chart eine leere Fläche, und der erste Klick ginge dafür drauf,
@@ -69,13 +76,15 @@ export function BudgetVerlauf({ sicht, stand, heute, zeilenkontext, onSchliessen
   const monat = monate[Math.min(gewaehlt, monate.length - 1)];
 
   const zeilen = useMemo(
-    () => (monat ? budgetzeilenImMonat(sicht, stand.budget, monat, zeilenkontext) : []),
-    [sicht, stand.budget, monat, zeilenkontext],
+    () => !monat ? []
+      : budget.art === "monatlich" ? budgetzeilenImMonat(sicht, budget.stand.budget, monat, zeilenkontext)
+      : uebertragzeilenImMonat(sicht, budget.stand.ruecklage, monat, zeilenkontext),
+    [sicht, budget, monat, zeilenkontext],
   );
 
   if (monate.length === 0) {
     return (
-      <Card title={t("budgets.verlaufTitel", { name: stand.kategorieName })} action={<Button variant="ghost" onClick={onSchliessen}>{t("budgets.verlaufSchliessen")}</Button>}>
+      <Card title={t("budgets.verlaufTitel", { name })} action={<Button variant="ghost" onClick={onSchliessen}>{t("budgets.verlaufSchliessen")}</Button>}>
         <div className="muted">{t("budgets.verlaufVorStart")}</div>
       </Card>
     );
@@ -83,7 +92,7 @@ export function BudgetVerlauf({ sicht, stand, heute, zeilenkontext, onSchliessen
 
   return (
     <Card
-      title={t("budgets.verlaufTitel", { name: stand.kategorieName })}
+      title={t("budgets.verlaufTitel", { name })}
       subtitle={t("budgets.verlaufUntertitel", { monate: monate.length })}
       action={
         <span className="tabellenfilter" style={{ display: "inline-flex", gap: "var(--sp-2)", alignItems: "center", flexWrap: "wrap" }}>
@@ -99,7 +108,8 @@ export function BudgetVerlauf({ sicht, stand, heute, zeilenkontext, onSchliessen
     >
       <VerlaufChart
         monate={monate}
-        art="monatlich"
+        // Mit Übertrag die Form der Rücklage: Balken je Monat und der Stand als Linie darüber.
+        art={budget.art === "monatlich" ? "monatlich" : "ruecklage"}
         aktivIndex={gewaehlt}
         onMonatClick={waehle}
       />

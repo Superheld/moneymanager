@@ -5,6 +5,20 @@ Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 
 ## [Unveröffentlicht]
 
+**Neu:** Budgets für Unregelmäßiges stehen wieder im Bereich Budgets, als **Budget mit
+Übertrag**: ein Betrag im Monat, dessen Rest nicht verfällt, sondern in den nächsten Monat
+mitgeht (Reparaturen). Beim Anlegen wählst du „monatlich" oder „mit Übertrag". In der
+Liste trägt es einen Punkt mit Ring und die Marke „mit Übertrag"; der Balken zeigt, was
+diesen Monat zur Verfügung steht, und ein Strich trennt den Übertrag vom Betrag dieses
+Monats. Ein eigener Filter zeigt nur diese Budgets, ein Klick auf die Zeile den Verlauf.
+Was bisher als Rücklage „läuft weiter" geführt wurde, steht jetzt dort — mit demselben
+Stand; gerechnet wird nichts anders.
+
+**Geändert:** Der Bereich Rücklagen zeigt nur noch, was abgeschlossen wird: Sparziele und
+Wertverluste. Die Vorschläge für Unregelmäßiges stehen jetzt im Bereich Budgets, in einer
+eigenen Karte. Die Kennzahlen des Bereichs Rücklagen zählen die Budgets mit Übertrag
+weiter mit, weil ihr Geld auf denselben Konten liegt.
+
 **Behoben:** Eine Rücklage mit Ziel zeigt nach Ablauf ihrer Frist keine Rate mehr. Liste
 und „Bedarf" nannten sie weiter, obwohl der Monat längst nichts mehr dafür kostete. Das
 gilt auch für einen Wertverlust, dessen Sache ihre Haltbarkeit erreicht hat. Eine Rücklage

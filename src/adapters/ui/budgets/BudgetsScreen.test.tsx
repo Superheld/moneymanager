@@ -9,7 +9,7 @@
 // Rücklage, die weiterläuft, und ihre Tests stehen bei den Rücklagen.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Database } from "sql.js";
 import i18n from "../../../i18n/i18n";
@@ -69,8 +69,11 @@ describe("BudgetsScreen", () => {
     expect(document.body.textContent).not.toMatch(/Auslastung/);
   });
 
-  /** Seit Migration 81 gibt es nur monatliche; was weiterläuft, ist eine Rücklage. */
-  it("führt als Budget nur die monatlichen — eine Rücklage steht als Träger ihrer Kategorie da", async () => {
+  /**
+   * Seit 2026-11-30 steht, was weiterläuft, wieder hier — als Budget mit Übertrag.
+   * Gespeichert bleibt es eine Rücklage (Sorte `fortlaufend`, Migration 81).
+   */
+  it("führt eine Rücklage, die weiterläuft, als Budget mit Übertrag", async () => {
     await stammdatenBasis();
     await sqliteKategorieRepository.speichern({ id: "kat1", name: "Lebensmittel", defaultCharakter: "Aufwand" });
     await sqliteKategorieRepository.speichern({ id: "kat2", name: "Urlaubskasse", defaultCharakter: "Aufwand" });
@@ -83,11 +86,15 @@ describe("BudgetsScreen", () => {
     rendere(<BudgetsScreen />);
     expect(await screen.findByText(/Lebensmittel/)).toBeInTheDocument();
     await waitFor(() => expect(document.body.textContent).toMatch(/400,00/));
-    // Die Kategorie steht da, weil ALLE dastehen — getragen von der Rücklage, ohne Rahmen.
+    // Die Zeile heisst Budget, trägt die Marke und rechnet mit Übertrag statt Rahmen.
     const zeile = screen.getByText("Urlaubskasse").closest("[role=row]")!;
-    expect(zeile.textContent).toContain(i18n.t("budgets.liste.ruecklage", { count: 1, namen: "Urlaubskasse" }));
+    expect(zeile.textContent).toContain(i18n.t("budgets.liste.uebertragMarke"));
+    expect(zeile.textContent).not.toContain(i18n.t("ruecklagen.ruecklage"));
     expect(zeile.textContent).not.toMatch(/Rahmen/);
-    // Die Wahl der Art gibt es nicht mehr — und das Wort auch nicht.
+    expect(zeile.textContent).toMatch(/100,00/);
+    // Bearbeiten und Löschen gibt es an beiden Zeilen — es sind zwei Budgets.
+    expect(screen.getAllByRole("button", { name: i18n.t("budgets.bearbeiten") })).toHaveLength(2);
+    // Das alte Wort kommt nicht zurück.
     expect(document.body.textContent).not.toMatch(/aufbauend/i);
   });
 
@@ -98,7 +105,7 @@ describe("BudgetsScreen", () => {
     await sqliteBudgetRepository.speichern({
       id: "dach", kategorieId: "frei", kontoId: "k1", betraege: [{ abMonat: "2026-01", betrag: 20000 }], art: "monatlich", start: "2026-01-01",
     });
-    // Eine Rücklage darunter, die weiterläuft — bis Migration 81 ein aufbauendes Budget.
+    // Ein Budget mit Übertrag darunter — gespeichert als Rücklage, die weiterläuft.
     await sqliteRuecklagenRepository.speichern({ id: "kind", bezeichnung: "Urlaub", kategorieId: "urlaub", kontoId: "k2", art: "fortlaufend", beginn: "2026-01-01" });
     await sqliteRuecklagenRepository.rateSpeichern("kind", { abMonat: "2026-01", betrag: 8000 });
 
@@ -113,7 +120,7 @@ describe("BudgetsScreen", () => {
     const dach = screen.getByText("Freizeit").closest("[role=row]")!;
     expect(dach.textContent).toContain(i18n.t("budgets.liste.ohne", { namen: "Urlaub" }));
     const kind = screen.getByText("Urlaub").closest("[role=row]")!;
-    expect(kind.textContent).toContain(i18n.t("budgets.liste.ruecklage", { count: 1, namen: "Urlaub" }));
+    expect(kind.textContent).toContain(i18n.t("budgets.liste.uebertragMarke"));
   });
 
   it("zählt gebuchte Ausgaben als Verbrauch gegen das Budget", async () => {
@@ -253,13 +260,11 @@ describe("BudgetsScreen — Vorschläge", () => {
   }
 
   /**
-   * Zweimal im Jahr etwas Großes ist kein Fall für ein Budget, sondern für eine Rücklage
-   * — und deren Vorschlag steht seit 2026-11-16 im Bereich Rücklagen. Bis dahin stand er
-   * hier mit der Art „Rücklage" und öffnete den Dialog einer Rücklage; wer hier ein
-   * Budget erwartete, fand danach keins. Das Gegenstück steht in
-   * `ruecklagen/VorschlaegeKarte.test.tsx`.
+   * Zweimal im Jahr etwas Großes ist kein Fall für ein monatliches Budget, sondern für
+   * eines mit Übertrag — und dessen Vorschlag steht in der eigenen Karte darunter, nie in
+   * dieser. Das Gegenstück steht in `UebertragVorschlaege.test.tsx`.
    */
-  it("schlägt für seltene große Ausgaben nichts vor — das ist eine Rücklage", async () => {
+  it("schlägt für seltene große Ausgaben kein monatliches Budget vor", async () => {
     await stammdaten();
     await einkaufsreihe("e", "essen", 43700, "Nordhoff");
     await erfassen("r-1", `${monat(10)}-08`, 60000, "miete", "Bergblick");
@@ -267,15 +272,15 @@ describe("BudgetsScreen — Vorschläge", () => {
 
     rendere(<BudgetsScreen />);
     await screen.findByText("Lebenshaltung");
-    expect(screen.queryByText("Wohnen")).not.toBeInTheDocument();
     // Kein Wort über Rücklagen in der Karte: keine Spalte „Art", kein Hinweis darauf.
     // (Die Erklärung oben auf der Seite nennt Rücklagen zu Recht — geprüft wird die Karte.)
     const titel = await screen.findByText(i18n.t("budgets.vorschlaegeTitel"));
     const karte = titel.parentElement!.parentElement!.parentElement!;
+    expect(karte.textContent).not.toMatch("Wohnen");
     expect(karte.textContent).not.toMatch(i18n.t("ruecklagen.ruecklage"));
     // Und der eine Vorschlag führt in den Dialog eines Budgets, nicht einer Rücklage.
     const nutzer = userEvent.setup();
-    await nutzer.click(screen.getByRole("button", { name: i18n.t("budgets.vorschlagUebernehmen") }));
+    await nutzer.click(within(karte).getByRole("button", { name: i18n.t("budgets.vorschlagUebernehmen") }));
     await waitFor(() => expect(screen.getByDisplayValue("440")).toBeInTheDocument());
     expect(screen.queryByText(i18n.t("ruecklagen.modalAnlegen"))).not.toBeInTheDocument();
   });

@@ -2510,6 +2510,14 @@ select.field.tabellenfilter {
   background: var(--accent);
   box-shadow: 0 0 0 2px var(--surface);
 }
+/* Budget mit Übertrag: derselbe Punkt wie ein Budget, mit Ring — es IST ein Budget, nur
+   sammelt es. Der Ring als `outline`, weil die Legende den Schatten abräumt. */
+.kliste-marke-uebertrag {
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface);
+  outline: 1.5px solid var(--accent);
+}
 .kliste-marke-ruecklage {
   border-radius: 3px;
   border: 2px solid var(--ink-2);

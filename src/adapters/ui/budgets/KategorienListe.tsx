@@ -12,13 +12,28 @@
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Budgetstand, Kategoriezeile } from "../../../application";
+import type { Budgetstand, Kategoriezeile, Uebertragstand } from "../../../application";
+import { Pill } from "../bausteine";
 import { CoverageTrack } from "../bausteine";
 import { IconButton, IconLeiste } from "../bausteine/IconButton";
 import { Umschalter } from "../bausteine/Umschalter";
 import { useGeld } from "../bausteine/einstellungenKontext";
 
-type Filter = "alle" | "budget" | "ruecklage" | "niemand";
+type Filter = "alle" | "budget" | "uebertrag" | "ruecklage" | "niemand";
+
+/**
+ * Was an einer Zeile hängt und sich öffnen, ändern und löschen lässt: ein monatliches
+ * Budget oder eines mit Übertrag. Beide sind für den Nutzer Budgets und teilen Zeile,
+ * Balken und Knöpfe; verschieden ist, woher ihr Stand kommt (`Uebertragstand`).
+ */
+export type Listenbudget =
+  | { readonly art: "monatlich"; readonly stand: Budgetstand }
+  | { readonly art: "uebertrag"; readonly stand: Uebertragstand };
+
+/** Ein Schlüssel je Budget über beide Sorten — für „welcher Verlauf ist offen". */
+export function listenbudgetId(b: Listenbudget): string {
+  return b.art === "monatlich" ? `b:${b.stand.budget.id}` : `u:${b.stand.ruecklage.id}`;
+}
 
 /** Ein Stück Schiene in einer Zeile: in welcher Spalte (Tiefe des Budgets) und welche Form. */
 interface Schienenstueck {
@@ -30,6 +45,7 @@ interface Schienenstueck {
 /** Woran zwei Zeilen als „derselbe Träger" erkannt werden — für das Hervorheben. */
 function traegerSchluessel(z: Kategoriezeile): string | null {
   if (z.traeger.art === "budget") return `b:${z.traeger.budgetId}`;
+  if (z.traeger.art === "uebertrag") return `u:${z.traeger.ruecklageId}`;
   if (z.traeger.art === "ruecklage") return `r:${z.traeger.ruecklageIds.join(",")}`;
   return null;
 }
@@ -42,19 +58,17 @@ function traegerSchluessel(z: Kategoriezeile): string | null {
 function schienen(zeilen: readonly Kategoriezeile[]): Schienenstueck[][] {
   const raus: Schienenstueck[][] = zeilen.map(() => []);
   zeilen.forEach((kopf, i) => {
-    if (kopf.traeger.art !== "budget" || !kopf.traeger.eigen) return;
-    const id = kopf.traeger.budgetId;
+    if ((kopf.traeger.art !== "budget" && kopf.traeger.art !== "uebertrag") || !kopf.traeger.eigen) return;
+    const id = traegerSchluessel(kopf);
     let letzte = -1;
     let ende = i + 1;
     for (; ende < zeilen.length && zeilen[ende]!.tiefe > kopf.tiefe; ende++) {
-      const t = zeilen[ende]!.traeger;
-      if (t.art === "budget" && t.budgetId === id) letzte = ende;
+      if (traegerSchluessel(zeilen[ende]!) === id) letzte = ende;
     }
     if (letzte < 0) return;
     raus[i]!.push({ spalte: kopf.tiefe, form: "kopf" });
     for (let k = i + 1; k <= letzte; k++) {
-      const t = zeilen[k]!.traeger;
-      const traegt = t.art === "budget" && t.budgetId === id;
+      const traegt = traegerSchluessel(zeilen[k]!) === id;
       raus[k]!.push({ spalte: kopf.tiefe, form: !traegt ? "fremd" : k === letzte ? "ende" : "mit" });
     }
   });
@@ -88,17 +102,18 @@ export function KategorienListe({
   onAnlegen,
 }: {
   zeilen: readonly Kategoriezeile[];
-  /** Das Budget, dessen Verlauf gerade offen ist. */
+  /** Das Budget, dessen Verlauf gerade offen ist (`listenbudgetId`). */
   offen: string | null;
-  onZeile: (z: Budgetstand) => void;
-  onBearbeiten: (z: Budgetstand) => void;
-  onLoeschen: (z: Budgetstand) => void;
+  onZeile: (b: Listenbudget) => void;
+  onBearbeiten: (b: Listenbudget) => void;
+  onLoeschen: (b: Listenbudget) => void;
   /** Ein Budget an dieser Kategorie anlegen. */
   onAnlegen: (kategorieId: string) => void;
 }) {
   const { t } = useTranslation();
   const geld = useGeld();
-  const betrag = (c: number) => `${geld.format(c)} ${geld.symbol}`;
+  // Geschütztes Leerzeichen: in der schmalen Spalte bräche sonst das Währungszeichen allein um.
+  const betrag = (c: number) => `${geld.format(c)}\u00a0${geld.symbol}`;
   const [filter, setFilter] = useState<Filter>("alle");
   /** Der Träger unter dem Zeiger: was er trägt, bleibt stehen, der Rest tritt zurück. */
   const [hervor, setHervor] = useState<string | null>(null);
@@ -117,6 +132,7 @@ export function KategorienListe({
         optionen={[
           { wert: "alle", text: t("budgets.liste.filterAlle") },
           { wert: "budget", text: t("budgets.liste.filterBudget") },
+          { wert: "uebertrag", text: t("budgets.liste.filterUebertrag") },
           { wert: "ruecklage", text: t("budgets.liste.filterRuecklage") },
           { wert: "niemand", text: t("budgets.liste.filterNiemand") },
         ]}
@@ -135,7 +151,11 @@ export function KategorienListe({
         {sichtbar.map((z, i) => {
           const tr = z.traeger;
           const schluessel = traegerSchluessel(z);
-          const stand = z.stand;
+          // Das Budget an dieser Zeile, gleich welcher Sorte — Balken und Knöpfe lesen nur `monat` und `rest`.
+          const budget: Listenbudget | undefined = z.stand
+            ? { art: "monatlich", stand: z.stand }
+            : z.uebertrag ? { art: "uebertrag", stand: z.uebertrag } : undefined;
+          const stand = budget?.stand;
           const drueber = stand ? stand.rest < 0 : false;
           const klassen = [
             "kliste-zeile",
@@ -143,17 +163,17 @@ export function KategorienListe({
             stand ? "kliste-klickbar" : "",
             hervor && schluessel === hervor ? "kliste-an" : "",
             hervor && schluessel !== hervor ? "kliste-aus" : "",
-            stand && stand.budget.id === offen ? "kliste-offen" : "",
+            budget && listenbudgetId(budget) === offen ? "kliste-offen" : "",
           ].filter(Boolean).join(" ");
-          const marke = tr.art === "budget" ? (tr.eigen ? "budget" : null) : tr.art;
+          const marke = tr.art === "budget" || tr.art === "uebertrag" ? (tr.eigen ? tr.art : null) : tr.art;
           return (
             <div
               key={z.kategorieId}
               role="row"
               className={klassen}
-              tabIndex={stand ? 0 : undefined}
-              onClick={stand ? () => onZeile(stand) : undefined}
-              onKeyDown={stand ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) onZeile(stand); } : undefined}
+              tabIndex={budget ? 0 : undefined}
+              onClick={budget ? () => onZeile(budget) : undefined}
+              onKeyDown={budget ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) onZeile(budget); } : undefined}
               onMouseEnter={() => setHervor(schluessel)}
               onMouseLeave={() => setHervor(null)}
               onFocus={() => setHervor(schluessel)}
@@ -173,30 +193,45 @@ export function KategorienListe({
                     {z.ohne && ` · ${t("budgets.liste.ohne", { namen: z.ohne.join(", ") })}`}
                   </>
                 )}
-                {tr.art === "budget" && !tr.eigen && t("budgets.liste.gehoertZu", { name: tr.name })}
+                {tr.art === "uebertrag" && tr.eigen && (
+                  <>
+                    {/* Der Name nur, wenn er nicht der der Kategorie ist — sonst stünde er zweimal in der Zeile. */}
+                    <b>{tr.name === z.name ? t("budgets.liste.budget") : t("budgets.liste.budgetNamens", { name: tr.name })}</b>
+                    {" "}<Pill variant="um">{t("budgets.liste.uebertragMarke")}</Pill>
+                  </>
+                )}
+                {(tr.art === "budget" || tr.art === "uebertrag") && !tr.eigen && t("budgets.liste.gehoertZu", { name: tr.name })}
                 {tr.art === "ruecklage" && tr.eigen && <b>{t("budgets.liste.ruecklage", { count: tr.namen.length, namen: tr.namen.join(", ") })}</b>}
                 {tr.art === "ruecklage" && !tr.eigen && t("budgets.liste.gehoertZuRuecklage", { count: tr.namen.length, namen: tr.namen.join(", ") })}
                 {tr.art === "niemand" && t("budgets.liste.niemand")}
               </span>
               <span role="cell" className="kliste-mess">
-                {stand && (
+                {budget && stand && (
                   <>
                     <CoverageTrack
                       name={z.name}
                       value={Math.max(0, stand.monat.verbraucht)}
                       max={Math.max(1, stand.monat.verfuegbar)}
                       over={drueber}
+                      // Mit Übertrag trennt der Strich, was aus dem Vormonat mitkam (links),
+                      // von dem, was diesen Monat dazukommt (rechts). Ohne Übertrag — oder
+                      // mit einem im Minus — gäbe es nichts zu trennen.
+                      marke={budget.art === "uebertrag" && stand.monat.uebertrag > 0 && stand.monat.zufuehrung > 0 ? stand.monat.uebertrag : undefined}
                       label=""
                       right=""
                     />
                     <span className={drueber ? "kliste-messtext kliste-drueber num" : "kliste-messtext num"}>
-                      {drueber
-                        ? t("budgets.liste.drueber", { betrag: betrag(-stand.rest), rahmen: betrag(stand.monat.verfuegbar) })
-                        : t("budgets.liste.noch", { betrag: betrag(stand.rest), rahmen: betrag(stand.monat.verfuegbar) })}
+                      {budget.art === "uebertrag"
+                        ? t(drueber ? "budgets.liste.drueberUebertrag" : "budgets.liste.nochUebertrag", {
+                            betrag: betrag(Math.abs(stand.rest)), uebertrag: betrag(stand.monat.uebertrag), rate: betrag(stand.monat.zufuehrung),
+                          })
+                        : drueber
+                          ? t("budgets.liste.drueber", { betrag: betrag(-stand.rest), rahmen: betrag(stand.monat.verfuegbar) })
+                          : t("budgets.liste.noch", { betrag: betrag(stand.rest), rahmen: betrag(stand.monat.verfuegbar) })}
                     </span>
                   </>
                 )}
-                {tr.art === "budget" && !tr.eigen && (z.budgetRahmen ?? 0) > 0 && (
+                {(tr.art === "budget" || tr.art === "uebertrag") && !tr.eigen && (z.budgetRahmen ?? 0) > 0 && (
                   // Der Anteil dieser Zeile am Rahmen ihres Budgets — heller, weil er ein
                   // Teil des Balkens darüber ist und kein eigener Rahmen. Nur Zeichnung:
                   // die Zahl steht rechts.
@@ -215,10 +250,10 @@ export function KategorienListe({
               {/* Ein Klick auf ein Zeilen-Icon darf nicht zusätzlich den Verlauf umschalten. */}
               <span role="cell" className="kliste-tun" onClick={(e) => e.stopPropagation()}>
                 <IconLeiste>
-                  {stand ? (
+                  {budget ? (
                     <>
-                      <IconButton icon="bearbeiten" label={t("budgets.bearbeiten")} onClick={() => onBearbeiten(stand)} />
-                      <IconButton icon="loeschen" ton="gefahr" label={t("budgets.loeschen")} onClick={() => onLoeschen(stand)} />
+                      <IconButton icon="bearbeiten" label={t("budgets.bearbeiten")} onClick={() => onBearbeiten(budget)} />
+                      <IconButton icon="loeschen" ton="gefahr" label={t("budgets.loeschen")} onClick={() => onLoeschen(budget)} />
                     </>
                   ) : !(tr.art === "ruecklage" && tr.eigen) ? (
                     // An der Kategorie einer Rücklage selbst gibt es kein Budget
@@ -233,6 +268,7 @@ export function KategorienListe({
       </div>
       <div className="kliste-legende">
         <span><i className="kliste-marke kliste-marke-budget" />{t("budgets.liste.legendeBudget")}</span>
+        <span><i className="kliste-marke kliste-marke-uebertrag" />{t("budgets.liste.legendeUebertrag")}</span>
         <span><i className="kliste-strich kliste-strich-legende" />{t("budgets.liste.legendeMit")}</span>
         <span><i className="kliste-marke kliste-marke-ruecklage" />{t("budgets.liste.legendeRuecklage")}</span>
         <span><i className="kliste-marke kliste-marke-niemand" />{t("budgets.liste.legendeNiemand")}</span>
