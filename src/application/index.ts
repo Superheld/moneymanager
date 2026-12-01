@@ -399,7 +399,8 @@ export type {
 export type { Formatwahl, Kontozuordnung } from "./fints/bankzugangPort";
 export type { AbrufBefund, Abrufergebnis, DepotBefund } from "./abrufAusfuehren";
 export type { Abrufstand, Zugangsstand } from "./fints/abrufstand";
-export type { Belegungssicht } from "./kontobelegung";
+export type { Anspruchsart, Belegungshinweis, Belegungssicht } from "./kontobelegung";
+export type { BudgetAufKonto, Budgetbelegung } from "./budgets/budgetbelegung";
 export type { GeldAufKonto, GeldJeKonto, RuecklageOhneKonto } from "./ruecklagen/geldJeKonto";
 export type { Anspruch, Belegungsposten, Kaufangabe, Kontobelegung, Ruecklagengruppe, Wertverlust, Wertverlustpunkt } from "../core";
 // Was das Bankprofil hergibt, wird GERECHNET — also nicht in der Oberfläche: welcher

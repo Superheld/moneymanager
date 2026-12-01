@@ -409,6 +409,12 @@ export interface Ruecklagensicht {
    * nicht danach, was davon schon einzelnen Zwecken oder Budgets gehört.
    */
   readonly ruecklagenStand: Cent;
+  /**
+   * Der Teil von `ruecklagenStand`, den weitere Ansprüche binden (`RuecklagenDeckung.weitere`,
+   * ihr gedeckter Teil auf den Rücklagenkonten). Der Tacho zählt ihn MIT — er misst den
+   * Kontostand — und nennt ihn deshalb daneben: dieses Geld ist da, aber schon verplant.
+   */
+  readonly ruecklagenStandWeitere: Cent;
   /** Die monatlichen Vertragseinnahmen, aus denen `mindest` folgt. */
   readonly vertragseinnahmen: Cent;
   /**
@@ -551,6 +557,7 @@ export async function ruecklagenLaden(
   const deckung = ruecklagenDeckung(ruecklagen, heute, kontostaende, budget.bestand, uebertragAnspruecheAus(budget.sicht, heute));
   const kontoNamen = new Map(konten.map((k) => [k.id, k.bezeichnung]));
   const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
+  const aufRuecklagenkonten = ruecklagenKonten(konten, ruecklagen);
   const zeilen = deckung.posten.map((p): Ruecklagenzeile => {
     const r = p.ruecklage;
     const stand = ruecklagenstand(r, ausbuchungen, budget.bestand.entnahmen?.get(r.id) ?? [], heute).stand;
@@ -581,10 +588,13 @@ export async function ruecklagenLaden(
     proMonat: fluss.bedarf,
     zielwert: zielwertGesamt(ruecklagen),
     mindest: mindestRuecklage(einnahmen),
-    ruecklagenStand: [...ruecklagenKonten(konten, ruecklagen)].reduce(
+    ruecklagenStand: [...aufRuecklagenkonten].reduce(
       (s, id) => s + (kontostaende.get(id) ?? 0),
       0,
     ),
+    ruecklagenStandWeitere: deckung.weitere
+      .filter((p) => aufRuecklagenkonten.has(p.kontoId))
+      .reduce((s, p) => s + p.gedeckt, 0),
     vertragseinnahmen: einnahmen,
     geschichte: ruecklagenGeschichte(ausbuchungen, beendete, buchungen, umsaetze, {
       ruecklagen: [...ruecklagen, ...beendete],

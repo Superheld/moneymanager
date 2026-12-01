@@ -147,6 +147,21 @@ describe("ruecklagenDeckung", () => {
     expect(d.posten).toHaveLength(1);
     expect(d.posten[0].tatsaechlich).toBe(euroZuCent(360));
     expect(d).toMatchObject({ soll: euroZuCent(720), sollMitKonto: euroZuCent(720), tatsaechlich: euroZuCent(360), grad: 50 });
+    // Und sie nennt ihn: mit wem geteilt wird, und was von dessen Anspruch dort liegt.
+    expect(d.weitere).toEqual([{ id: "b-fremd", kontoId: "k1", betrag: euroZuCent(720), gedeckt: euroZuCent(360) }]);
+    expect(d.teiltMit).toBe(euroZuCent(720));
+  });
+
+  it("nennt einen fremden Anspruch nicht als Grund, wo nichts fehlt oder keine Rücklage liegt", () => {
+    const d = ruecklagenDeckung([{ ...auto, kontoId: "k1" }], "2026-07-01", stand({ k1: euroZuCent(5000), k2: 0 }), {}, [
+      // Auf dem Konto der Rücklage, aber es reicht für beide.
+      { id: "b-satt", kontoId: "k1", betrag: euroZuCent(100) },
+      // Ungedeckt, aber auf einem Konto ohne Rücklage: dort fehlt keiner Rücklage etwas.
+      { id: "b-allein", kontoId: "k2", betrag: euroZuCent(300) },
+    ]);
+    expect(d.grad).toBe(100);
+    expect(d.weitere.map((p) => [p.id, p.gedeckt])).toEqual([["b-satt", euroZuCent(100)], ["b-allein", 0]]);
+    expect(d.teiltMit).toBe(0);
   });
 });
 

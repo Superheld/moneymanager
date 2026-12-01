@@ -211,7 +211,7 @@ export interface IstBuchung {
 }
 
 /** Summe der Ist-Buchungen eines Kontos (vorzeichenbehaftet). */
-export function istSummeKonto(buchungen: IstBuchung[], kontoId: string): Cent {
+export function istSummeKonto(buchungen: readonly IstBuchung[], kontoId: string): Cent {
   return buchungen.reduce((s, b) => (b.kontoId === kontoId ? s + b.betrag : s), 0);
 }
 
@@ -220,7 +220,7 @@ export function istSummeKonto(buchungen: IstBuchung[], kontoId: string): Cent {
  * `saldo` ist der ANFANGSBESTAND; die seither bestätigten Ist-Buchungen bewegen ihn.
  * realerStand = Anfangsbestand + Σ Ist (Ist trägt das Vorzeichen, Abflüsse senken).
  */
-export function realerKontostand(konto: Zahlungskonto, buchungen: IstBuchung[]): Cent {
+export function realerKontostand(konto: Zahlungskonto, buchungen: readonly IstBuchung[]): Cent {
   return konto.saldo + istSummeKonto(buchungen, konto.id);
 }
 

@@ -154,7 +154,10 @@ nicht, und ebenso wenig in den Bausteinen, die sie benutzen (`MODULGRENZEN`). Da
 Regel, die für jedes so geführte Paar gilt: **ein Baustein trägt keinen Bereich in einen
 anderen** — was ein Bereich nicht kennen darf, darf ein Baustein, den er benutzt, auch
 nicht, weder einen Use-Case noch einen i18n-Schlüssel aus dessen Namensraum. Ein geteilter
-Baustein hat seinen eigenen Namensraum (`verlaufChart.*`). Für die übrigen Paare prüft
+Baustein hat seinen eigenen Namensraum (`verlaufChart.*`). Ebenso, was beide abwägt:
+dass sich Rücklagen und Budgets einen Kontostand teilen, sagt die Kontobelegung mit
+Texten unter `konten.belegung.*` — der Bereich Rücklagen zeigt den Satz, ohne ein Budget
+zu kennen (`src/core/konten/CLAUDE.md`). Für die übrigen Paare prüft
 das niemand, weil die i18n-Namensräume heute nicht den Ordnern folgen.
 
 Ausführbar in `src/architektur.test.ts` („Modulgrenzen", „Rangfolge der Bereiche"): `RANG`

@@ -1,4 +1,4 @@
-// Was auf einem Konto gebunden ist — Rücklagen (samt aufbauender Budgets), und was frei bleibt.
+// Was auf einem Konto gebunden ist — Rücklagen und Budgets mit Übertrag —, und was frei bleibt.
 //
 // Die Karte zeigt die Kontobelegung (`core/konten/kontobelegung`) und rechnet nichts
 // selbst. Sie steht NEBEN der Kontenliste und nicht darin, und sie fehlt, wenn auf dem
@@ -7,17 +7,21 @@
 // liegt" im Bereich Rücklagen (`bausteine/BelegungTabelle`).
 
 import { useTranslation } from "react-i18next";
-import type { Kontobelegung } from "../../../application";
+import type { Anspruchsart, Belegungshinweis, Kontobelegung } from "../../../application";
 import { Card } from "../bausteine";
 import { BelegungTabelle } from "../bausteine/BelegungTabelle";
 
 export function BelegungKarte({
   belegung,
   namen,
+  arten,
+  hinweis,
   konto,
 }: {
   belegung: Kontobelegung;
   namen: ReadonlyMap<string, string>;
+  arten?: ReadonlyMap<string, Anspruchsart>;
+  hinweis?: Belegungshinweis;
   konto: string;
 }) {
   const { t } = useTranslation();
@@ -29,7 +33,7 @@ export function BelegungKarte({
       title={t("konten.belegung.titel", { konto })}
       subtitle={t("konten.belegung.untertitel")}
     >
-      <BelegungTabelle belegung={belegung} namen={namen} />
+      <BelegungTabelle belegung={belegung} namen={namen} arten={arten} hinweis={hinweis} />
     </Card>
   );
 }

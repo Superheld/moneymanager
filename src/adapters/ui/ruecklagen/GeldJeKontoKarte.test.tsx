@@ -141,6 +141,51 @@ describe("Rücklagen — Wo das Geld liegt", () => {
     expect(spar.textContent).toMatch(/25 %/);
   });
 
+  // Derselbe Bestand wie in `budgets/BudgetbelegungKarte.test.tsx`: auf dem Sparkonto
+  // liegen 100,00, beansprucht sind 100,00 (Rücklage) und 300,00 (Budget) — beide
+  // Bereiche müssen dort 25,00 und 75,00 als gedeckt zeigen und den anderen nennen.
+  it("sagt am geteilten Konto, dass dort auch Geld für Budgets gebunden ist und wie viel", async () => {
+    await bestand();
+    rendere(<RuecklagenScreen />);
+    await reiter("geld");
+
+    const spar = await screen.findByRole("region", { name: "Sparkonto" });
+    const zeile = (name: string) => within(spar).getByText(name).closest("[role=row], tr") as HTMLElement;
+    expect(zeile("Ostend").textContent).toContain(i18n.t("konten.belegung.art.ruecklage"));
+    expect(zeile("Ostend").textContent).toMatch(/100,00.*25,00/);
+    expect(zeile("Rubrik Q").textContent).toContain(i18n.t("konten.belegung.art.budget"));
+    expect(zeile("Rubrik Q").textContent).toMatch(/300,00.*75,00/);
+    const geteilt = spar.querySelectorAll("p")[1];
+    expect(geteilt.textContent).toMatch(/100,00/);
+    expect(geteilt.textContent).toMatch(/300,00/);
+    // Ein Sparkonto ist kein Konto für den Alltag: der Satz zum Tagesstand fehlt.
+    expect(spar.textContent).not.toContain(i18n.t("konten.belegung.tagesstand"));
+
+    // Auf dem Tagesgeld liegt nur eine Rücklage: keine Art an der Zeile, kein Satz.
+    const tg = screen.getByRole("region", { name: "Tagesgeld" });
+    expect(tg.textContent).not.toContain(i18n.t("konten.belegung.art.ruecklage"));
+    expect(tg.querySelectorAll("p")).toHaveLength(0);
+  });
+
+  it("nennt am Tacho, was vom Stand der Rücklagenkonten für Budgets gebunden ist", async () => {
+    await bestand();
+    rendere(<RuecklagenScreen />);
+    await reiter("geld");
+    const tacho = await karte(i18n.t("ruecklagen.mindestTitel"));
+    // Der Tacho zählt den ganzen Stand (1.000,00 + 100,00); 75,00 davon gehören dem Budget.
+    await waitFor(() => expect(tacho.textContent).toMatch(/1\.100,00/));
+    expect(tacho.textContent).toMatch(/75,00/);
+  });
+
+  it("sagt an den Kennzahlen, warum die Deckung unter dem Kontostand liegt", async () => {
+    await bestand();
+    rendere(<RuecklagenScreen />);
+    const stand = await karte(i18n.t("ruecklagen.standTitel"));
+    await waitFor(() => expect(stand.textContent).toMatch(/325,00/));
+    const hinweise = [...stand.querySelectorAll(".hinweis")].map((h) => h.textContent ?? "");
+    expect(hinweise.some((h) => /300,00/.test(h))).toBe(true);
+  });
+
   it("nennt eine Rücklage ohne Konto und öffnet sie zum Bearbeiten", async () => {
     const nutzer = userEvent.setup();
     await bestand();
@@ -166,5 +211,18 @@ describe("Rücklagen — Wo das Geld liegt", () => {
     await reiter("geld");
     await screen.findByText(i18n.t("ruecklagen.mindestTitel"));
     expect(screen.queryByText(i18n.t("ruecklagen.geldJeKonto.titel"))).toBeNull();
+  });
+
+  it("sagt ohne ein Budget auf den Konten nichts über Budgets", async () => {
+    await sqliteZahlungskontoRepository.speichern({ id: "tg", bezeichnung: "Tagesgeld", typ: "Tagesgeld", klasse: "ruecklage", inhaberIds: [], saldo: 5000 });
+    // 100,00 seit drei Monaten gegen 50,00 auf dem Konto: unterdeckt, aber allein.
+    await sqliteRuecklagenRepository.speichern({ id: "r-brakel", bezeichnung: "Brakel", rate: 10000, beginn: monatsanfang(3), kontoId: "tg" });
+    rendere(<RuecklagenScreen />);
+    const stand = await karte(i18n.t("ruecklagen.standTitel"));
+    await waitFor(() => expect(stand.textContent).toMatch(/300,00/));
+    expect(stand.querySelectorAll(".hinweis")).toHaveLength(0);
+    await reiter("geld");
+    const tacho = await karte(i18n.t("ruecklagen.mindestTitel"));
+    expect(tacho.textContent).not.toMatch(/Budget/);
   });
 });

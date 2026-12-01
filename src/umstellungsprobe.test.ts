@@ -326,8 +326,10 @@ function deckungInAlterForm(
   const sollMitKonto = d.sollMitKonto + summe(weitere.map((a) => a.betrag));
   const tatsaechlich = d.tatsaechlich + summe(ueberKategorie.map((p) => p.gedeckt));
   const alle = [...b.ruecklagen, ...uebertrag];
+  // Ohne `weitere` und `teiltMit` (seit 2026-12-01): sie sagen, mit wem die Rücklagen ein
+  // Konto teilen, und die alte Form kannte sie nicht — dort zählten die Budgets mit.
   return {
-    ...d,
+    posten: d.posten,
     soll,
     sollMitKonto,
     tatsaechlich,

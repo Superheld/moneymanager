@@ -90,7 +90,9 @@ describe("BudgetsScreen", () => {
     expect(await screen.findByText(/Lebensmittel/)).toBeInTheDocument();
     await waitFor(() => expect(document.body.textContent).toMatch(/400,00/));
     // Die Zeile heisst Budget, trägt die Marke und rechnet mit Übertrag statt Rahmen.
-    const zeile = screen.getByText("Urlaubskasse").closest("[role=row]")!;
+    // Der Name steht zweimal da: in der Liste und darunter in „Wo das Geld der Budgets
+    // liegt". Die Liste kommt zuerst.
+    const zeile = screen.getAllByText("Urlaubskasse")[0].closest("[role=row]")!;
     expect(zeile.textContent).toContain(i18n.t("budgets.liste.uebertragMarke"));
     expect(zeile.textContent).not.toContain(i18n.t("ruecklagen.ruecklage"));
     expect(zeile.textContent).not.toMatch(/Rahmen/);
@@ -123,7 +125,8 @@ describe("BudgetsScreen", () => {
     // Kategorie, und nichts sagte warum.
     const dach = screen.getByText("Freizeit").closest("[role=row]")!;
     expect(dach.textContent).toContain(i18n.t("budgets.liste.ohne", { namen: "Urlaub" }));
-    const kind = screen.getByText("Urlaub").closest("[role=row]")!;
+    // Die Liste zuerst — der Name steht auch in der Karte darunter, wo sein Geld liegt.
+    const kind = screen.getAllByText("Urlaub")[0].closest("[role=row]")!;
     expect(kind.textContent).toContain(i18n.t("budgets.liste.uebertragMarke"));
   });
 

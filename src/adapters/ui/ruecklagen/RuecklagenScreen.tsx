@@ -72,7 +72,7 @@ import { Collapsible } from "@base-ui/react/collapsible";
 /** Stabil leer, damit die abgeleiteten Werte nicht bei jedem Render neu entstehen. */
 const LEERE_NAMEN: ReadonlyMap<string, string> = new Map();
 const LEERE_DECKUNG: RuecklagenDeckung = {
-  posten: [], soll: 0, sollMitKonto: 0, tatsaechlich: 0, grad: 100, nurRechnung: false,
+  posten: [], soll: 0, sollMitKonto: 0, tatsaechlich: 0, grad: 100, nurRechnung: false, weitere: [], teiltMit: 0,
 };
 const LEERE_LISTE: readonly never[] = [];
 const LEERER_FLUSS: Ruecklagenfluss = { bedarf: 0, plan: 0, planposten: [], ist: 0, posten: [] };
@@ -169,6 +169,16 @@ export function RuecklagenScreen() {
       subtitle={mindest > 0 ? t("ruecklagen.mindestHerleitung", { einnahmen: geld.formatMitSymbol(sicht.vertragseinnahmen) }) : undefined}
     >
       <FaustformelTacho stand={sicht.ruecklagenStand} mindest={mindest} />
+      {/* Der Tacho misst den ganzen Stand der Rücklagenkonten. Liegt dort auch Geld,
+          das etwas anderem gehört, steht es daneben — sonst sähe der Notgroschen
+          grösser aus, als er verfügbar ist. Eine Einschränkung, deshalb offen. Der Text
+          kommt aus dem Namensraum der Belegung: was dieser weitere Anspruch ist, sagt
+          sie, nicht dieser Bereich. */}
+      {sicht.ruecklagenStandWeitere > 0 && (
+        <div className="hinweis" style={{ textAlign: "center", marginTop: "var(--sp-2)" }}>
+          {t("konten.belegung.davonWeitere", { betrag: geld.formatMitSymbol(sicht.ruecklagenStandWeitere) })}
+        </div>
+      )}
     </Card>
   );
 
@@ -500,6 +510,14 @@ export function RuecklagenScreen() {
           // Ohne Kontozuordnung gibt es nur die Rechnung. Das einmal sagen, statt
           // überall ein „—" zu zeigen, hinter dem man einen Fehler vermutet.
           <div className="hinweis" style={{ marginTop: "var(--sp-2)" }}>{t("ruecklagen.hinweisOhneKonto")}</div>
+        )}
+        {deckung.teiltMit > 0 && (
+          // Warum „Tatsächlich da" unter dem Soll liegt, obwohl auf dem Konto mehr steht:
+          // dort beansprucht noch jemand denselben Stand. Je Konto steht es unter „Geld
+          // und Konten"; hier nur, dass es so ist.
+          <div className="hinweis" style={{ marginTop: "var(--sp-2)" }}>
+            {t("konten.belegung.deckungGeteilt", { betrag: geld.formatMitSymbol(deckung.teiltMit) })}
+          </div>
         )}
       </Card>
   );

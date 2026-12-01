@@ -49,8 +49,16 @@ export interface RuecklageOhneKonto {
 export interface GeldJeKonto {
   /** In der Reihenfolge der Kontenliste; nur Konten mit mindestens einem Anspruch. */
   readonly konten: readonly GeldAufKonto[];
-  /** Wie ein Anspruch heisst: die Bezeichnung der Rücklage. */
+  /** Wie ein Anspruch heisst — auch einer, der keine Rücklage ist und sich das Konto mit ihr teilt. */
   readonly namen: ReadonlyMap<string, string>;
+  /**
+   * Was jeder Anspruch ist und was zu einem Konto dazugesagt werden muss — durchgereicht
+   * aus der Belegung, für die Tabelle (`ui/bausteine/BelegungTabelle`). Ausgewertet wird
+   * hier keines von beiden: welche Ansprüche es ausser Rücklagen gibt, weiss nur, wer sie
+   * zusammenträgt (`application/kontobelegung.ts`).
+   */
+  readonly arten: Belegungssicht["arten"];
+  readonly hinweise: Belegungssicht["hinweise"];
   /** Rücklagen, die auf keinem Konto liegen, grösster Anspruch zuerst. */
   readonly ohneKonto: readonly RuecklageOhneKonto[];
 }
@@ -95,7 +103,7 @@ export function geldJeKonto(
     }))
     .sort((a, b) => b.anspruch - a.anspruch);
 
-  return { konten: aufKonten, namen: belegung.namen, ohneKonto };
+  return { konten: aufKonten, namen: belegung.namen, arten: belegung.arten, hinweise: belegung.hinweise, ohneKonto };
 }
 
 export async function geldJeKontoLaden(deps: KontobelegungDeps, heute: string): Promise<GeldJeKonto> {

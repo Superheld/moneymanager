@@ -36,7 +36,9 @@ export function GeldJeKontoKarte({
       {sicht.konten.map((k, i) => (
         <section key={k.kontoId} className={i > 0 ? "abschnitt" : undefined} aria-label={k.konto}>
           <h3 style={KONTOTITEL}>{k.konto}</h3>
-          <BelegungTabelle belegung={k.belegung} namen={sicht.namen} />
+          {/* `arten` und der Hinweis gehen ungelesen an die Tabelle weiter: sie sagt, mit
+              wem sich die Rücklagen das Konto teilen. Dieser Bereich weiss es nicht. */}
+          <BelegungTabelle belegung={k.belegung} namen={sicht.namen} arten={sicht.arten} hinweis={sicht.hinweise.get(k.kontoId)} />
         </section>
       ))}
 

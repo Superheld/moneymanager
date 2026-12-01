@@ -45,6 +45,45 @@ die Kennzahlen des Bereichs (Soll, Tatsächlich da, Deckung) zählen über
 `ruecklagenDeckung` alle Rücklagen in EINER Liste. Die Budgets mit Übertrag zählen dort
 nicht; ihr Anspruch geht nur in die Verteilung des Kontostands ein.
 
+Seit 2026-12-01 liest sie eine sechste: die Karte „Wo das Geld der Budgets liegt" im
+Bereich Budgets (`application/budgets/budgetbelegung.ts`) — jedes Konto, auf dem ein
+Budget mit Übertrag etwas beansprucht, mit seiner ganzen Belegung. Bis dahin sah man im
+Bereich Rücklagen, dass ein Budget mit auf dem Konto liegt, und im Bereich Budgets gar
+nichts.
+
+### Was die Belegung dazusagt: Art und Hinweis
+
+Drei Karten zeigen dieselbe Belegung (Kontoauszug, Rücklagen, Budgets), und an allen
+dreien soll dasselbe dabeistehen. Die `Belegungssicht` trägt es deshalb selbst
+(`application/kontobelegung.ts`), neben den Namen:
+
+| Feld | sagt | gezeigt als |
+|---|---|---|
+| `arten` | was ein Anspruch ist (`ruecklage`, `budget`) | „· Rücklage" / „· Budget" an der Zeile — nur auf einem Konto, das sich beide teilen |
+| `hinweise[konto].geteilt` | Rücklagen UND Budgets beanspruchen das Konto, mit der Summe je Art | ein Satz unter der Tabelle: wie viel für wen gebunden ist |
+| `hinweise[konto].tagesstand` | ein Budget liegt auf einem LIQUIDEN Konto | ein Satz: „gedeckt" und „frei" gelten nur für heute |
+
+**Die anteilige Rechnung bleibt, wie sie ist** (entschieden 2026-12-01): reicht der Stand
+nicht, ist jeder Anspruch zum selben Teil gedeckt, gleich ob Rücklage oder Budget. Was
+dazukam, ist nur die Auskunft, MIT WEM geteilt wird — vorher stand im Bereich Rücklagen
+ein fremder Name in der Tabelle, und nichts sagte, dass das ein Budget ist.
+
+**Der Tagesstand ist eine Einschränkung, keine Erklärung**, und steht deshalb offen. Der
+Stand eines Budgets mit Übertrag ist reine Rechnung (Beträge minus Ausgaben); gehalten
+wird er gegen den Kontostand von HEUTE. Auf einem Tagesgeld bewegt der sich selten, auf
+einem Girokonto mit jeder Zahlung: am Tag nach dem Gehalt ist alles gedeckt, vor dem
+Monatsende vielleicht nichts mehr, ohne dass sich am Budget etwas geändert hätte.
+Gemessen wird trotzdem — die Alternative wäre, ein Budget auf einem Giro gar nicht
+gegen einen Stand zu halten, und dann fehlte es in „frei". Der Satz steht nur, wo ein
+Budget auf einem Konto der Klasse `liquide` etwas beansprucht.
+
+**Die Texte dazu liegen im Namensraum der Belegung (`konten.belegung.*`)** und werden
+von der Tabelle gesetzt (`ui/bausteine/BelegungTabelle`), nicht von den Bereichen. Der
+Bereich Rücklagen reicht `arten` und `hinweise` ungelesen durch und nennt selbst kein
+Budget; dasselbe gilt für die beiden Sätze an seinen Kennzahlen und am Tacho
+(`../ruecklagen/CLAUDE.md`). So bleibt die Grenze „Rücklagen kennen keine Budgets"
+stehen: was beide abwägt, gehört keinem — auch der Satz darüber nicht.
+
 **Seit Paket 3 des Umbaus (ADR-0006) sinkt der Anspruch einer Rücklage um ihre gefundenen
 Entnahmen** (`anspruchAm`, `ruecklagenEntnahmenAus`). Vorher fand eine Rücklage von Hand
 nichts über ihre Kategorie, und der Anspruch war schlicht das Soll; vor ihrem Fundfenster
