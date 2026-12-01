@@ -153,6 +153,12 @@ export interface Vertragszeile {
  * bildet, über die Verträge als Plan gerechnet.
  */
 export interface Vertragskennzahlen {
+  /**
+   * Wie viele Verträge noch laufen — ein gekündigter zählt bis zu seinem Ende mit, ein
+   * beendeter nicht. Die Anzahl über der Liste meint dieselbe Menge wie die Summen
+   * daneben; mit den beendeten stünde dort eine Zahl, zu der die Fixkosten nicht gehören.
+   */
+  readonly laufend: number;
   /** Σ Kosten je Monat der laufenden Aufwands-Verträge, negativ. */
   readonly fixkostenJeMonat: Cent;
   /** Σ je Monat der laufenden Ertrags-Verträge. */
@@ -264,8 +270,10 @@ export async function vertraegeLaden(
 
 function kennzahlenAus(zeilen: readonly Vertragszeile[], heute: string): Vertragskennzahlen {
   let baldKuendbar = 0;
+  let laufend = 0;
   const eigeneRegeln: Zahlungsregel[] = [];
   for (const z of zeilen) {
+    if (z.status !== "beendet") laufend++;
     // Ein beendeter Vertrag kostet nichts mehr und braucht keine Rücklage. Ein gekündigter
     // schon: er zahlt bis zu seinem Ende.
     if (z.regel && z.status !== "beendet") eigeneRegeln.push(z.regel);
@@ -273,6 +281,7 @@ function kennzahlenAus(zeilen: readonly Vertragszeile[], heute: string): Vertrag
   }
   const pflichten = pflichtenJeMonat(zeilen, heute);
   return {
+    laufend,
     fixkostenJeMonat: pflichten.fixkosten,
     einnahmenJeMonat: pflichten.einnahmen,
     nachPflichten: pflichten.nachPflichten,

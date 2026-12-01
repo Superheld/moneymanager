@@ -43,7 +43,7 @@ import type { ScreenId } from "../bausteine/AppShell";
 
 /** Stabil leer, damit die abgeleiteten Werte nicht bei jedem Render neu entstehen. */
 const LEERE_NAMEN: ReadonlyMap<string, string> = new Map();
-const LEERE_KENNZAHLEN = { fixkostenJeMonat: 0, einnahmenJeMonat: 0, nachPflichten: 0, baldKuendbar: 0, ruecklage: 0 } as const;
+const LEERE_KENNZAHLEN = { laufend: 0, fixkostenJeMonat: 0, einnahmenJeMonat: 0, nachPflichten: 0, baldKuendbar: 0, ruecklage: 0 } as const;
 
 /** Die Turnus-Ansicht zeigt je Rhythmus eine Gruppe — in dieser Reihenfolge. */
 const RHYTHMEN: Rhythmus[] = ["monatlich", "quartalsweise", "halbjaehrlich", "jaehrlich"];
@@ -129,6 +129,8 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
    * rechnen über das, was der Filter übrig lässt.
    */
   const [artFilter, setArtFilter] = useState<ArtFilter>("alle");
+  const summe = sicht?.kennzahlen ?? LEERE_KENNZAHLEN;
+  const zeileZu = useMemo(() => new Map(zeilen.map((z) => [z.vertrag.id, z])), [zeilen]);
   /** Nur die Arten, die im Bestand vorkommen — ein Filter auf Leeres ist eine Sackgasse. */
   const vorhandeneArten = useMemo(() => ARTEN.filter((a) => alleVertraege.some((v) => artVon(v) === a)), [alleVertraege]);
   /**
@@ -138,15 +140,30 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
    * die man herauskäme.
    */
   const wirksamerFilter: ArtFilter = artFilter !== "alle" && vorhandeneArten.includes(artFilter) ? artFilter : "alle";
-  const vertraege = useMemo(
+  const gefiltert = useMemo(
     () => (wirksamerFilter === "alle" ? alleVertraege : alleVertraege.filter((v) => artVon(v) === wirksamerFilter)),
     [alleVertraege, wirksamerFilter],
+  );
+  /**
+   * Laufende und beendete stehen getrennt (seit 2026-12-01). Bis dahin stand ein beendeter
+   * Vertrag mit einer Pille zwischen den laufenden: er zählte in keiner Summe mehr, nahm
+   * aber in jeder Ansicht seinen Platz nach Betrag ein — wer wissen wollte, was er gerade
+   * zahlt, las über erledigte Zeilen hinweg. Entschieden wird am `status` der Sicht
+   * (`vertragsstatus` im Kern): ein gekündigter Vertrag, dessen Ende noch aussteht, läuft
+   * bis dahin und bleibt oben. Der Filter nach Art gilt für beide Teile.
+   */
+  const vertraege = useMemo(() => gefiltert.filter((v) => zeileZu.get(v.id)?.status !== "beendet"), [gefiltert, zeileZu]);
+  /** Zuletzt beendet zuerst: was gerade erst ausgelaufen ist, sucht man am ehesten. */
+  const beendete = useMemo(
+    () =>
+      gefiltert
+        .filter((v) => zeileZu.get(v.id)?.status === "beendet")
+        .sort((a, b) => (b.ende ?? "").localeCompare(a.ende ?? "")),
+    [gefiltert, zeileZu],
   );
   const kategorien = sicht?.kategorien ?? [];
   const vorschlaege = sicht?.vorschlaege ?? [];
   const personName = sicht?.personNamen ?? LEERE_NAMEN;
-  const summe = sicht?.kennzahlen ?? LEERE_KENNZAHLEN;
-  const zeileZu = useMemo(() => new Map(zeilen.map((z) => [z.vertrag.id, z])), [zeilen]);
   const zahlungsdetail = zahlungenVon ? zeileZu.get(zahlungenVon) : undefined;
 
   /** Übernimmt einen Vorschlag in die Anlege-Maske — bestätigt wird dort. */
@@ -214,7 +231,11 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
             {v.ende && zeileZu.get(v.id)?.status === "gekuendigt" && (
               <Pill variant="neutral">{t("vertraege.gekuendigtZum", { datum: datum.mitJahr(v.ende) })}</Pill>
             )}
-            {zeileZu.get(v.id)?.status === "beendet" && <Pill variant="neutral">{t("vertraege.beendet")}</Pill>}
+            {/* Unter „Beendet" sagt die Karte schon, DASS er beendet ist — die Pille nennt,
+                seit wann. */}
+            {v.ende && zeileZu.get(v.id)?.status === "beendet" && (
+              <Pill variant="neutral">{t("vertraege.beendetZum", { datum: datum.mitJahr(v.ende) })}</Pill>
+            )}
           </span>
         ),
       },
@@ -370,13 +391,10 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
   }
   /** Die Regeln der Verträge einer Gruppe (Verträge ohne Regel fallen raus). */
   function regelnVon(vs: Vertrag[]): Zahlungsregel[] {
-    // Ohne die beendeten — dieselbe Grenze wie bei den Kennzahlen oben (`vertraegeLaden`):
-    // eine Gruppensumme, die einen beendeten Vertrag mitzählt, widerspräche der Zahl
-    // darüber.
-    return vs
-      .filter((v) => zeileZu.get(v.id)?.status !== "beendet")
-      .map((v) => regelZuVertrag.get(v.id))
-      .filter((r): r is Zahlungsregel => !!r);
+    // Die Gruppen bekommen nur laufende Verträge (`vertraege`) — dieselbe Grenze wie bei
+    // den Kennzahlen oben (`vertraegeLaden`): eine Gruppensumme, die einen beendeten
+    // Vertrag mitzählt, widerspräche der Zahl darüber.
+    return vs.map((v) => regelZuVertrag.get(v.id)).filter((r): r is Zahlungsregel => !!r);
   }
 
   /**
@@ -502,7 +520,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
 
       {alleVertraege.length > 0 && (
         <div className="kpis">
-          <KPIStat size="chip" label={t("vertraege.kpiAnzahl")} value={String(alleVertraege.length)} />
+          <KPIStat size="chip" label={t("vertraege.kpiAnzahl")} value={String(summe.laufend)} />
           {/* Die erste Stufe der Ergebnisrechnung, über die Verträge als Plan: was sie
               kosten, was sie einbringen, was danach bleibt. Alle drei sind gerichtetes
               Geld, die Farbe kommt deshalb aus dem Vorzeichen (`geldTon`) — und das Wort
@@ -635,8 +653,12 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
           </LeererZustand>
         </Card>
         )
-      ) : (
+      ) : summe.laufend === 0 ? null : (
         /*
+         * Nur mit laufenden Verträgen — gefragt wird der Bestand VOR dem Filter nach Art,
+         * sonst nähme der Filter die Karte weg, in der er steht. Sind alle beendet, bleibt
+         * die Karte „Beendet" darunter, und der Knopf zum Anlegen steht im Seitenkopf.
+         *
          * EINE Card für alle vier Ansichten. Der Umschalter sitzt darin wie eine
          * Filterleiste (dieselbe Bauform wie im Kontenregister) — vorher stand er
          * außerhalb und die gruppierenden Ansichten sprengten die Fläche in eine Card je
@@ -700,6 +722,24 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
               {...zeileWaehlen}
             />
           )}
+        </Card>
+      )}
+
+      {/* Die beendeten Verträge: eigene Karte unter den laufenden, nur wenn es welche gibt.
+          Eine Karte und kein Reiter, weil der Bereich keine Reiter hat und die Liste
+          darüber ihre Ansicht schon über einen Umschalter wählt — ein zweites Bedienteil
+          zum Umschalten daneben liesse offen, welches von beiden gerade gilt. Ohne
+          Ansichten: nach Fälligkeit oder Turnus zu ordnen, was nicht mehr fällig wird,
+          sagte nichts. Die Zeilen bleiben dieselben, samt Klick auf die Zahlungen —
+          die Zuordnungen eines beendeten Vertrags sind der Grund, ihn zu behalten. */}
+      {beendete.length > 0 && (
+        <Card
+          title={t("vertraege.beendeteTitel", { count: beendete.length })}
+          subtitle={t("vertraege.beendeteUntertitel")}
+        >
+          <div data-testid="beendete-vertraege">
+            <DataTable key={wirksamerFilter} pageSize={10} columns={spalten(false)} rows={beendete} {...zeileWaehlen} />
+          </div>
         </Card>
       )}
 
