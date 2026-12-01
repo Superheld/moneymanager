@@ -8,15 +8,25 @@
 // leeres Enter, das wie ein Versehen aussieht: der Dialog verschwände, und niemand wüsste,
 // ob abgebrochen oder abgeschickt wurde. Deshalb `aktiv`, und deshalb ist die Vorgabe
 // `true` nur für Fälle ohne Eingabefeld gedacht.
+//
+// **Die Taste ist in JEDEM Fall verbraucht, auch wenn `aktiv` nein sagt.** Ein Feld mit
+// `beiEnter` hat für Enter eine eigene Antwort, und „jetzt nicht" ist eine. Seit `Modal`
+// Enter in einem Feld als Hauptaktion liest, hiesse ein unverbrauchtes Enter sonst: das
+// Feld lehnt ab (leere TAN), und der Dialog schickt trotzdem ab — genau der Fall, gegen
+// den `aktiv` steht. Und mit Bedingung erfüllt liefe die Handlung zweimal.
+//
+// **Wann man es noch braucht.** In einem `Modal` speichert Enter von selbst (dort
+// nachlesen). `beiEnter` ist für ein Feld AUSSERHALB eines Dialogs (der Sperrbildschirm,
+// eine Karte) und für eines, das Enter nur unter einer Bedingung gelten lässt.
 
 import type { KeyboardEvent } from "react";
 
 export function beiEnter(handler: () => void, aktiv = true) {
   return (e: KeyboardEvent) => {
-    if (e.key !== "Enter" || !aktiv) return;
-    // Sonst schickt der Browser ein umgebendes Formular ab — und in einem Modal ist das
-    // ein Neuladen der ganzen Seite.
+    if (e.key !== "Enter") return;
+    // Verbraucht: weder ein umgebendes Formular (ein Neuladen der ganzen Seite) noch der
+    // Dialog darum herum sollen dieselbe Taste noch einmal deuten.
     e.preventDefault();
-    handler();
+    if (aktiv) handler();
   };
 }

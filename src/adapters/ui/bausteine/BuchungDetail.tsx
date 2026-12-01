@@ -591,7 +591,10 @@ function BuchungFormular({
           required
           hint={istEntwurf || kontoIstOnline ? t("konten.entwurf.vonDerBank") : undefined}
         >
-          <input className="field" inputMode="decimal" aria-label={t("konten.feldBetrag")} value={betrag} disabled={gepaart || istEntwurf || kontoIstOnline} onChange={(e) => betragTippen(e.target.value)} placeholder={geld.format(0)} />
+          {/* `autoFocus`: das Datum davor ist vorbelegt, getippt wird der Betrag. Ist er
+              gesperrt (Bankzeile, Paarung), greift die Angabe nicht, und `Modal` nimmt
+              das erste Feld, in das man schreiben kann. */}
+          <input className="field" autoFocus inputMode="decimal" aria-label={t("konten.feldBetrag")} value={betrag} disabled={gepaart || istEntwurf || kontoIstOnline} onChange={(e) => betragTippen(e.target.value)} placeholder={geld.format(0)} />
         </FormField>
         {/* Die Richtung — zwei Möglichkeiten nebeneinander, immer beide sichtbar.
             Sie steht auch da, wo sie gesperrt ist: was die Bank gebucht hat, soll man

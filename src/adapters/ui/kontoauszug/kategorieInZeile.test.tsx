@@ -14,6 +14,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Database } from "sql.js";
+import i18n from "../../../i18n/i18n";
 
 const halter = vi.hoisted(() => {
   let aktuell: unknown = null;
@@ -73,6 +74,60 @@ describe("Kategorie in der Zeile", () => {
       expect(alle[0].betrag).toBe(-4200);
       expect(alle[0].datum).toBe("2026-08-14");
     });
+  });
+
+  // Der Wähler geht als Dialog im Portal auf, die Zeile darunter ist als Ganzes klickbar
+  // und öffnet die Buchung. React reicht Ereignisse aus dem Portal den Komponentenbaum
+  // hinauf bis zur Zeile — und die hielt den Klick auf eine Kategorie für ihren eigenen:
+  // nach der Wahl stand der ganze Buchungsdialog offen. Beide Wege, weil sie verschieden
+  // ankommen: die Maus als Klick, die Tastatur als Taste aus dem Suchfeld.
+  /** Lang genug, dass ein Dialog, der fälschlich aufginge, auch da wäre. */
+  const abwarten = () => new Promise((fertig) => setTimeout(fertig, 50));
+
+  async function gewaehlt() {
+    await waitFor(async () => expect((await ledgerRepo.alle())[0].kategorieId).toBe("kat-b"));
+    await waitFor(() => expect(screen.queryAllByRole("dialog")).toHaveLength(0));
+    await abwarten();
+    expect(screen.queryAllByRole("dialog")).toHaveLength(0);
+  }
+
+  it("öffnet nach der Wahl per Mausklick nicht die Buchung", async () => {
+    await bestand();
+    const nutzer = userEvent.setup();
+    rendere(<KontenScreen onNavigate={() => {}} />);
+
+    await nutzer.click(await screen.findByRole("button", { name: /^Kategorie$/ }));
+    await nutzer.click(await screen.findByRole("button", { name: /Werkzeug/ }));
+
+    await gewaehlt();
+  });
+
+  it("öffnet nach der Wahl per Tippen und Enter nicht die Buchung", async () => {
+    await bestand();
+    const nutzer = userEvent.setup();
+    rendere(<KontenScreen onNavigate={() => {}} />);
+
+    await nutzer.click(await screen.findByRole("button", { name: /^Kategorie$/ }));
+    const suche = await screen.findByPlaceholderText(i18n.t("kategoriePicker.suche"));
+    await waitFor(() => expect(document.activeElement).toBe(suche));
+    await nutzer.keyboard("Werkz{Enter}");
+
+    await gewaehlt();
+  });
+
+  it("öffnet nach der Wahl mit Enter auf einer Zeile der Liste nicht die Buchung", async () => {
+    // Der dritte Weg: mit Tab auf die Zeile, dann Enter. Der Browser macht daraus einen
+    // KLICK auf den Knopf — für die Tabellenzeile derselbe Fall wie die Maus, nur dass
+    // derjenige, der es meldet, „bei Enter" sagt.
+    await bestand();
+    const nutzer = userEvent.setup();
+    rendere(<KontenScreen onNavigate={() => {}} />);
+
+    await nutzer.click(await screen.findByRole("button", { name: /^Kategorie$/ }));
+    (await screen.findByRole("button", { name: /Werkzeug/ })).focus();
+    await nutzer.keyboard("{Enter}");
+
+    await gewaehlt();
   });
 
   it("bietet an einer aufgeteilten Buchung keinen Wähler an", async () => {
