@@ -1,7 +1,7 @@
 {
   "name": "moneymanager",
   "private": true,
-  "version": "0.31.0-pre.5",
+  "version": "0.31.0-pre.6",
   "type": "module",
   "engines": {
     "node": ">=22"
