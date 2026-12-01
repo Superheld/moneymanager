@@ -6,10 +6,11 @@
 //
 // Was an den Feldern Entscheidung ist:
 //
-//   • **Die Kategorie ist Pflicht für eine Sparrate** — beim Anlegen und beim Speichern.
-//     Eine ohne Kategorie aus der Zeit davor bleibt gültig, bis jemand sie hier
-//     bearbeitet; dann fehlt sie, und der Dialog sagt das, bevor er speichert (der
-//     Use-Case prüft es auch). **Ein Wertverlust hat das Feld nicht** (seit Migration 89):
+//   • **Die Kategorie ist freiwillig** (seit 2026-12-01). Mit ihr trägt eine Sparrate die
+//     Ausgaben dort von selbst (der Urlaub mit eigener Kategorie); ohne sie trägt sie,
+//     was man ihr an der Buchung zuordnet (die Kamera). Eine gesetzte lässt sich lösen.
+//     Eine ohne Kategorie aus der Zeit vor der Zuordnung (`istAltbestand`) wird weiter
+//     ausgebucht; der Dialog sagt das. **Ein Wertverlust hat das Feld nicht** (seit Migration 89):
 //     ihm gehört die Buchung seines Kaufs, gesucht im Dialog; sie füllt Wert und Tag.
 //     Eine Kategorie aus der Zeit davor bleibt, bis jemand sie hier ausdrücklich löst.
 //   • **Die Rate ist eine Reihe mit „gilt ab"**, wie der Budgetbetrag: beim Bearbeiten gilt
@@ -38,6 +39,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   hatZiel,
+  istAltbestand,
   minorZuMajor,
   monatsRuecklage,
   wertverlustVorschau,
@@ -228,14 +230,25 @@ export function RuecklageDialog({
           <input className="field" value={bezeichnung} onChange={(e) => setBezeichnung(e.target.value)} placeholder={t("ruecklagen.feldBezeichnungPlatzhalter")} />
         </FormField>
 
-        {/* Über die Kategorie findet eine Sparrate ihre Ausgaben von selbst — deshalb
-            Pflicht. Fehlt sie bei einer bestehenden (aus der Zeit davor), sagt es der
-            Hinweis, bevor das Speichern es sagt. Ein Wertverlust hat das Feld nicht. */}
+        {/* Freiwillig: mit Kategorie findet eine Sparrate ihre Ausgaben von selbst, ohne
+            trägt sie, was ihr zugeordnet ist. Der Picker kennt kein „leer", deshalb der
+            eigene Knopf zum Lösen. Ein Wertverlust hat das Feld nicht. */}
         {!istWertverlust && (
-        <FormField label={t("ruecklagen.feldKategorie")} required hint={t("ruecklagen.feldKategorieHinweis")}>
+        <FormField label={t("ruecklagen.feldKategorie")} hint={t("ruecklagen.feldKategorieHinweis")}>
           <CategoryPicker kategorien={[...kategorien]} value={kategorieId} onChange={setKategorieId} placeholder={t("ruecklagen.kategorieWaehlen")} />
-          {r && !r.kategorieId && !kategorieId && (
+          {kategorieId && (
+            <div style={{ marginTop: 6 }}>
+              <Button variant="link" type="button" onClick={() => setKategorieId("")}>{t("ruecklagen.kategorieLoesen")}</Button>
+            </div>
+          )}
+          {/* Der Altbestand trägt nichts und wird ausgebucht — das sieht man ihm sonst
+              nicht an, seit auch ein neues Sparziel ohne Kategorie auskommt. */}
+          {r && istAltbestand(r) && !kategorieId && (
             <div className="hinweis" style={{ marginTop: 6 }}>{t("ruecklagen.kategorieNachtragen")}</div>
+          )}
+          {/* Lösen ändert, was die Rücklage in vergangenen Monaten trug. */}
+          {r?.kategorieId && !kategorieId && (
+            <div className="hinweis" style={{ marginTop: 6 }}>{t("ruecklagen.kategorieGeloest")}</div>
           )}
           {andere.length > 0 && (
             <div className="hinweis" style={{ marginTop: 6 }}>

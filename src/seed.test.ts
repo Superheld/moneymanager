@@ -185,9 +185,10 @@ describe("Spielstand", () => {
     // Durchspielen (`ruecklagenFaelle`) sind es genau die beiden ausdruecklichen
     // Entscheidungen an `kat-sport` — eine Ruecklage und „keine". Mehr soll es
     // dort nicht sein: alles andere dort soll warten. Dazu seit 2026-11-22 eine Ausgabe,
-    // die einer Ruecklage ausserhalb ihrer Kategorie zugeordnet ist (`rue-fall-fernseher`).
+    // die einer Ruecklage ausserhalb ihrer Kategorie zugeordnet ist (`rue-fall-fernseher`),
+    // und seit 2026-12-01 eine an einem Sparziel ohne Kategorie (`rue-fall-teleskop`).
     expect(zahl(db, "SELECT COUNT(*) FROM ruecklage_zuordnung WHERE kategorie_id = 'kat-sport'")).toBe(2);
-    expect(zahl(db, "SELECT COUNT(*) FROM ruecklage_zuordnung")).toBe(3);
+    expect(zahl(db, "SELECT COUNT(*) FROM ruecklage_zuordnung")).toBe(4);
   });
 
   /**
@@ -906,6 +907,21 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
     const zeile = kategoriezeilen.find((z) => z.kategorieId === "kat-gesundheit");
     expect(zeile?.ohne).toContain("Arzt & Apotheke");
     expect(kategoriezeilen.find((z) => z.kategorieId === "kat-arzt-apotheke")?.traeger).toMatchObject({ art: "uebertrag", budgetId: "budget-fall-behandlung", eigen: true });
+  });
+
+  it("zeigt ein Sparziel ohne Kategorie: es traegt, was ihm zugeordnet ist, und wird abgeschlossen", async () => {
+    const s = await laden();
+    const teleskop = zeile(s, "rue-fall-teleskop");
+    expect(teleskop.ruecklage.kategorieId).toBeUndefined();
+    expect(teleskop.abschlussweg).toBe("abschliessen");
+    const [zuordnung] = (await sqliteRuecklagenzuordnungRepository.alle()).filter((z) => z.ruecklageId === "rue-fall-teleskop");
+    expect(zuordnung).toBeDefined();
+    const getragen = getrageneBuchungen(s.verlaufsicht, "rue-fall-teleskop", "2000-01-01", "2100-01-01").map((p) => p.buchung.id);
+    expect(getragen).toEqual([zuordnung.istbuchungId]);
+    const imBudget = getrageneBuchungen(s.verlaufsicht, "budget-freizeit", "2000-01-01", "2100-01-01").map((p) => p.buchung.id);
+    expect(imBudget).not.toContain(zuordnung.istbuchungId);
+    // Der Altbestand ohne Kategorie und ohne Fundfenster wird weiter ausgebucht.
+    expect(zeile(s, "rue-fall-kueche").abschlussweg).toBe("ausbuchen");
   });
 
   it("ordnet eine Ausgabe einer Ruecklage ausserhalb ihrer Kategorie zu — das Budget dort zaehlt sie nicht", async () => {

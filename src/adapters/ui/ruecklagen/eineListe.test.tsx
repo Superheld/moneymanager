@@ -110,7 +110,7 @@ describe("Rücklagen — die eine Liste", () => {
 });
 
 describe("Rücklagen — der eine Dialog", () => {
-  it("lässt einen Altfall ohne Kategorie stehen, verlangt sie aber beim Speichern", async () => {
+  it("sagt bei einem Altfall ohne Kategorie, dass er noch ausgebucht wird, und speichert ihn so", async () => {
     await sqliteRuecklagenRepository.speichern({ id: "r-alt", bezeichnung: "Quelvin", ziel: 60000, fristMonate: 12, beginn: "2026-01-01" });
     const nutzer = userEvent.setup();
     rendere(<RuecklagenScreen />);
@@ -120,8 +120,12 @@ describe("Rücklagen — der eine Dialog", () => {
     await nutzer.click(within(alt).getByRole("button", { name: i18n.t("ruecklagen.bearbeiten") }));
     expect(await screen.findByText(i18n.t("ruecklagen.kategorieNachtragen"))).toBeInTheDocument();
     await nutzer.click(screen.getByRole("button", { name: /^speichern$/i }));
-    expect(await screen.findByText(i18n.t("fehler.ruecklage.kategorieFehlt"))).toBeInTheDocument();
-    // Nichts geschrieben.
-    expect((await sqliteRuecklagenRepository.alle())[0]).toMatchObject({ bezeichnung: "Quelvin", kategorieId: undefined });
+    await waitFor(() => expect(screen.queryByText(i18n.t("ruecklagen.kategorieNachtragen"))).toBeNull());
+    // Er bleibt, was er war: ohne Kategorie und ohne Fundfenster, also weiter auszubuchen.
+    const nachher = (await sqliteRuecklagenRepository.alle())[0];
+    expect(nachher).toMatchObject({ bezeichnung: "Quelvin" });
+    expect(nachher.kategorieId).toBeUndefined();
+    expect(nachher.findetAb).toBeUndefined();
+    expect(within(await eintrag("Quelvin")).getByRole("button", { name: i18n.t("ruecklagen.ausbuchen") })).toBeInTheDocument();
   });
 });

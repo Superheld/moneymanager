@@ -26,6 +26,7 @@ import {
   FachlicherFehler,
   fremdeRuecklagen,
   kategorieAnteile,
+  nimmtZuordnungenAn,
   waehlbareRuecklagen,
   type IstBuchung,
   type Kategorie,
@@ -76,7 +77,7 @@ export async function ruecklageZuordnen(deps: RuecklagenzuordnenDeps, e: Rueckla
   if (e.ruecklageId != null) {
     const ruecklage = ruecklagen.find((r) => r.id === e.ruecklageId);
     if (!ruecklage) throw new FachlicherFehler("ruecklage.unbekannt");
-    if (!ruecklage.kategorieId) throw new FachlicherFehler("ruecklage.ohneKategorie");
+    if (!nimmtZuordnungenAn(ruecklage)) throw new FachlicherFehler("ruecklage.ohneKategorie");
     if (!waehlbareRuecklagen(kategorien, ruecklagen, e.kategorieId).some((r) => r.id === ruecklage.id)) {
       // Eine beendete Rücklage nimmt nichts von ausserhalb ihrer Kategorie an; die
       // Meldung von vorher stimmt für sie weiter.

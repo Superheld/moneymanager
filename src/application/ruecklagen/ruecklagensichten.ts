@@ -18,6 +18,7 @@ import {
   zyklusSoll,
   zyklusUngedeckt,
   hatGeschichte,
+  istAltbestand,
   getrageneBuchungen,
   ruecklagenEntnahmenAus,
   monatsRuecklageIm,
@@ -235,7 +236,7 @@ export function ruecklagenGeschichte(
   bestand?: Abschlussbestand,
 ): Ausbuchungszeile[] {
   const beendetIds = new Set(beendete.map((r) => r.id));
-  const wertverluste = new Set((bestand?.ruecklagen ?? []).filter((r) => ruecklagengruppe(r) === "wertverlust").map((r) => r.id));
+  const ohneAusbuchen = new Set((bestand?.ruecklagen ?? []).filter((r) => !istAltbestand(r)).map((r) => r.id));
   // Je Rücklage einmal: der Stand jedes ihrer Zyklen am Abschlusstag (`abschlussstaende`).
   const staende = new Map<string, ReadonlyMap<string, Abschlussstand>>();
   const standVon = (a: RuecklagenAusbuchung): Abschlussstand | undefined => {
@@ -262,10 +263,11 @@ export function ruecklagenGeschichte(
     const beendet = beendetIds.has(a.ruecklageId) && !gesehen.has(a.ruecklageId);
     gesehen.add(a.ruecklageId);
     // Ein Abschliessen erkennt man an dem, was ihm fehlt: keine Buchung, kein Betrag, aber
-    // eine Kategorie und ein festgehaltener Zyklus. Eine Ausbuchung aus der Zeit davor
-    // trägt eine Buchung oder einen Betrag und wird gezeigt wie bisher.
-    // Ein Wertverlust braucht dafür keine Kategorie (Migration 89): er wird immer abgeschlossen.
-    const abgeschlossen = !!a.kategorieId || wertverluste.has(a.ruecklageId);
+    // ein festgehaltener Zyklus — an einer Rücklage, die abgeschlossen wird. Eine
+    // Ausbuchung aus der Zeit davor trägt eine Buchung oder einen Betrag und wird gezeigt
+    // wie bisher. Die Kategorie braucht es dafür nicht: ein Sparziel ohne sie und ein
+    // Wertverlust werden abgeschlossen, nur der Altbestand nicht (`istAltbestand`).
+    const abgeschlossen = !!a.kategorieId || ohneAusbuchen.has(a.ruecklageId);
     const stand = !a.istbuchungId && a.betrag === 0 && abgeschlossen && hatGeschichte(a) ? standVon(a) : undefined;
     if (stand) {
       return {
@@ -563,7 +565,7 @@ export async function ruecklagenLaden(
       soll: p.soll,
       tatsaechlich: p.tatsaechlich,
       kontoName: r.kontoId ? kontoNamen.get(r.kontoId) : undefined,
-      abschlussweg: r.kategorieId || ruecklagengruppe(r) === "wertverlust" ? "abschliessen" : "ausbuchen",
+      abschlussweg: istAltbestand(r) ? "ausbuchen" : "abschliessen",
     };
   });
 

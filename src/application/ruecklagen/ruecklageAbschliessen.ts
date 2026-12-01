@@ -25,8 +25,8 @@ import {
   FachlicherFehler,
   abschliessen,
   hatZiel,
+  istAltbestand,
   istCent,
-  ruecklagengruppe,
   zyklen,
   type Cent,
   type Ruecklage,
@@ -72,9 +72,9 @@ export async function ruecklageAbschliessen(
   const [ruecklagen, { bestand }] = await Promise.all([deps.ruecklagenRepo.alle(), anspruchsbestandLaden(deps)]);
   const r = ruecklagen.find((x) => x.id === ruecklageId);
   if (!r) throw new FachlicherFehler("ruecklage.unbekannt");
-  // Ohne Kategorie nur ein Wertverlust: er braucht keine (Migration 89). Jede andere ohne
-  // Kategorie ist Altbestand und wird wie vorher mit ihrer Buchung ausgebucht.
-  if (!r.kategorieId && ruecklagengruppe(r) !== "wertverlust") throw new FachlicherFehler("ruecklage.ohneKategorie");
+  // Der Altbestand (ohne Kategorie und ohne Fundfenster) wird wie vorher mit seiner
+  // Buchung ausgebucht. Ein Sparziel ohne Kategorie und ein Wertverlust werden abgeschlossen.
+  if (istAltbestand(r)) throw new FachlicherFehler("ruecklage.ohneKategorie");
   if (e.datum > heute) throw new FachlicherFehler("ruecklage.abschlussZukunft");
   // Nur im laufenden Monat: ein Tag davor schöbe die Rate jenes Monats und die Ausgaben
   // danach in den neuen Zyklus — ein vergangener Monat kostete dann anders. So ändert das
