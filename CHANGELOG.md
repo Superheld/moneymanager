@@ -35,6 +35,13 @@ Eine Rücklage „läuft weiter" mit Ziel und Frist, eine zweite an derselben Ka
 eine an der Kategorie eines Budgets können kein Budget werden. Sie bleiben Rücklagen und
 lassen sich jetzt abschließen.
 
+**Neu:** Eine Rücklage braucht keine Kategorie mehr. Mit Kategorie trägt sie wie bisher,
+was dort und in den Unterkategorien landet (der Urlaub mit eigener Kategorie). Ohne
+Kategorie trägt sie genau die Buchungen, die du ihr im Buchungsdialog unter „Aus einer
+Rücklage bezahlt?" zuordnest — eine oder mehrere, aus jeder Kategorie (die Kamera). Eine
+gesetzte Kategorie lässt sich im Dialog der Rücklage wieder lösen. Abgeschlossen wird
+beides gleich.
+
 **Geändert:** Die Vorschläge für Unregelmäßiges stehen im Bereich Budgets, in einer
 eigenen Karte, und legen ein Budget mit Übertrag an.
 

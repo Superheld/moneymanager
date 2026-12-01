@@ -182,19 +182,25 @@ describe("ruecklageAktualisieren", () => {
     expect(nachher.findetAb).toBe("2026-12-04");
   });
 
-  it("verlangt die Kategorie beim Anlegen", async () => {
+  it("legt ein Sparziel ohne Kategorie an — es trägt ab seinem Beginn, was ihm zugeordnet wird", async () => {
+    // Die Kategorie ist seit 2026-12-01 freiwillig. Das Fundfenster bekommt es trotzdem:
+    // daran hängt, dass es Zuordnungen annimmt und abgeschlossen statt ausgebucht wird.
     const { repo, daten } = memRuecklagen();
-    await expect(ruecklageAnlegen(repo, { ...mitZiel, kategorieId: undefined })).rejects.toThrow("ruecklage.kategorieFehlt");
-    expect(daten).toHaveLength(0);
+    const neu = await ruecklageAnlegen(repo, { ...mitZiel, kategorieId: undefined });
+    expect(daten).toHaveLength(1);
+    expect(neu.kategorieId).toBeUndefined();
+    expect(neu.findetAb).toBe(neu.beginn);
   });
 
-  it("lässt einen Altfall ohne Kategorie stehen, verlangt sie aber beim Speichern", async () => {
+  it("lässt einen Altfall ohne Kategorie beim Speichern, was er ist", async () => {
+    // Ohne Kategorie UND ohne Fundfenster: er wird weiter ausgebucht. Das Speichern
+    // erfindet ihm kein Fundfenster — erst eine nachgetragene Kategorie tut das.
     const { repo, daten } = memRuecklagen();
     const alt: Ruecklage = { id: "r-alt", bezeichnung: "Quelvin", rate: 3000, raten: [{ abMonat: "2024-01", betrag: 3000 }], beginn: "2024-01-01" };
     daten.push(alt);
-    await expect(ruecklageAktualisieren(repo, "r-alt", { ...frei, kategorieId: undefined }, "2026-12-04")).rejects.toThrow("ruecklage.kategorieFehlt");
-    // Nichts geschrieben: die Rücklage steht da, wie sie war.
-    expect(daten[0]).toEqual(alt);
+    const nachher = await ruecklageAktualisieren(repo, "r-alt", { ...frei, kategorieId: undefined }, "2026-12-04");
+    expect(nachher.kategorieId).toBeUndefined();
+    expect(nachher.findetAb).toBeUndefined();
   });
 
   it("legt eine freie Rücklage mit ihrer Rate als erste Zeile der Reihe an", async () => {
@@ -447,14 +453,15 @@ describe("Kauf und Nutzungsdauer (Migration 82, nur für die Anzeige)", () => {
     expect(r.fristMonate).toBeUndefined();
   });
 
-  it("legt einen Wertverlust ohne Kategorie an — eine Sparrate braucht sie weiter", async () => {
+  it("legt einen Wertverlust ohne Kategorie an und stellt ihn ohne Kategorie auf Sparrate", async () => {
     const { repo } = memRuecklagen();
     const angaben = { kaufDatum: "2026-05-10", kaufPreis: 120000, nutzungsdauerMonate: 60 };
     const r = await ruecklageAnlegen(repo, { bezeichnung: "Tönnhusen", beginn: "2026-05-10", gruppe: "wertverlust", ...angaben });
     expect(r.kategorieId).toBeUndefined();
-    await expect(ruecklageAnlegen(repo, { ...mitZiel, kategorieId: undefined })).rejects.toThrow("ruecklage.kategorieFehlt");
-    // Auf Sparrate gestellt, fehlt sie — und das Speichern sagt es.
-    await expect(ruecklageAktualisieren(repo, r.id, { ...mitZiel, kategorieId: undefined, ...angaben, gruppe: "sparrate" }, "2026-06-01")).rejects.toThrow("ruecklage.kategorieFehlt");
+    // Auf Sparrate gestellt, bleibt er ohne Kategorie: er trägt dann, was ihm zugeordnet wird.
+    const sparrate = await ruecklageAktualisieren(repo, r.id, { ...mitZiel, kategorieId: undefined, ...angaben, gruppe: "sparrate" }, "2026-06-01");
+    expect(sparrate).toMatchObject({ gruppe: "sparrate", findetAb: "2026-05-10" });
+    expect(sparrate.kategorieId).toBeUndefined();
   });
 
   it("nimmt die Buchung des Kaufs an einem Wertverlust — nur eine Ausgabe, und jede nur einmal", async () => {

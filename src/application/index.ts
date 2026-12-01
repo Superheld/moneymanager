@@ -59,6 +59,8 @@ export {
   // Welche der beiden Formen eine Rücklage hat. Eine Auskunft über EIN Objekt, und die
   // Oberfläche braucht sie: an ihr hängt, welche Felder die Maske zeigt.
   hatZiel,
+  // Wird diese Rücklage noch ausgebucht statt abgeschlossen? Eine Auskunft über EINE Rücklage.
+  istAltbestand,
   // Baum-Auskünfte über die Kategorien: sie ordnen ein, sie wählen nicht aus.
   hauptkategorie,
   // Aus EINER Bewertung abgeleitet, keine Auswahl über den Bestand.

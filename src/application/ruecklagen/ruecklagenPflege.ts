@@ -14,7 +14,7 @@
 //   • **Ziel mit Frist ODER Rate**, nie beides. Die Rate ist eine Reihe mit dem Monat, ab
 //     dem sie gilt — wie der Budgetbetrag: eine Änderung schreibt die Vergangenheit nicht um.
 
-import { FachlicherFehler, freieRate, hatZiel, istCent, ruecklagengruppe, wertverlustplan, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagengruppe } from "../../core";
+import { FachlicherFehler, freieRate, hatZiel, istAltbestand, istCent, wertverlustplan, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagengruppe } from "../../core";
 import type { BudgetRepository, LedgerPort, RuecklagenAusbuchung, RuecklagenRepository } from "../ports";
 
 /**
@@ -150,9 +150,9 @@ function baue(roh: RuecklagenEingabe, id: string, plan?: Wertverlustvorgabe): Ru
   const e: RuecklagenEingabe = plan ? { ...roh, ziel: plan.ziel || undefined, fristMonate: plan.ziel ? plan.fristMonate : undefined, rate: undefined } : roh;
   const bezeichnung = e.bezeichnung.trim();
   if (!bezeichnung) throw new FachlicherFehler("bezeichnung.fehlt");
-  // Die Kategorie ist Pflicht für eine SPARRATE: über sie findet sie ihre Ausgaben. Ein
-  // Wertverlust steht für eine Sache und findet nichts — ihm gehört die Buchung ihres Kaufs.
-  if (!e.kategorieId && !plan) throw new FachlicherFehler("ruecklage.kategorieFehlt");
+  // Die Kategorie ist FREIWILLIG (seit 2026-12-01). Mit ihr findet eine Sparrate die
+  // Ausgaben dort von selbst; ohne sie trägt sie, was man ihr an der Buchung zuordnet.
+  // Ein Wertverlust findet nichts — ihm gehört die Buchung seines Kaufs.
 
   // Runden VOR dem Prüfen: sonst besteht 0.4 die Schwelle und wird danach zu 0 — die
   // Rücklage teilt dann durch null, und aus Infinity wird an anderer Stelle NaN.
@@ -364,10 +364,10 @@ export async function ruecklageAusbuchen(
   // Eine Rücklage MIT Kategorie hat ihre Ausgaben schon gefunden; sie wird abgeschlossen
   // (`ruecklageAbschliessen`), nicht mit einer Buchung ausgebucht. Verknüpfte man hier
   // eine Buchung ihrer Kategorie, zählte dieselbe Ausgabe nach der alten Regel UND über
-  // die Kategorie — das Ausbuchen bleibt dem Altbestand ohne Kategorie (Paket 5, ADR-0006).
-  // Ebenso ein Wertverlust, auch ohne Kategorie: er wird abgeschlossen, und was ihm
-  // gehört, ist die Buchung seines Kaufs — nicht eine, die beim Ausbuchen verknüpft wird.
-  if (ruecklage.kategorieId || ruecklagengruppe(ruecklage) === "wertverlust") throw new FachlicherFehler("ruecklage.abschliessenStattAusbuchen");
+  // die Kategorie — das Ausbuchen bleibt dem Altbestand (Paket 5, ADR-0006).
+  // Ebenso ein Sparziel ohne Kategorie (es trägt, was ihm zugeordnet ist) und ein
+  // Wertverlust: ihm gehört die Buchung seines Kaufs — nicht eine, die hier verknüpft wird.
+  if (!istAltbestand(ruecklage)) throw new FachlicherFehler("ruecklage.abschliessenStattAusbuchen");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(e.datum)) throw new FachlicherFehler("ruecklage.datumUngueltig");
   if (e.ziel != null && !(e.ziel > 0)) throw new FachlicherFehler("ziel.groesserNull");
 

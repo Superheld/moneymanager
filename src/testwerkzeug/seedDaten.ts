@@ -1419,4 +1419,15 @@ function ruecklagenFaelle(
   setzen("UPDATE ruecklage SET kauf_datum = ?, kauf_preis = ?, nutzungsdauer_monate = ?, gruppe = 'wertverlust' WHERE id = ?", [
     tagIn(-24, 15), 120000, 60, "rue-fall-fernseher",
   ]);
+
+  // (12) Ein Sparziel OHNE Kategorie (seit 2026-12-01 ist sie freiwillig): es traegt nur,
+  // was ihm an der Buchung zugeordnet ist. Die Anzahlung steht unter „Freizeit & Hobby";
+  // das Budget dort zaehlt sie nicht. Sein Fundfenster ab Beginn trennt es vom Altbestand
+  // („Kuechenmaschine", ohne beides): es wird abgeschlossen, nicht ausgebucht.
+  ruecklage({
+    id: "rue-fall-teleskop", bezeichnung: "Teleskop", kategorie: null, konto: "konto-tagesgeld",
+    beginn: tagIn(-8, 1), findetAb: tagIn(-8, 1), ziel: 96000, frist: 16,
+  });
+  const anzahlung = buchung(tagIn(-1, 17), -15000, "konto-giro", "kat-freizeit-hobby", "Dannewitz Optik Anzahlung");
+  setzen("INSERT INTO ruecklage_zuordnung (istbuchung_id, kategorie_id, ruecklage_id) VALUES (?, ?, ?)", [anzahlung, "kat-freizeit-hobby", "rue-fall-teleskop"]);
 }

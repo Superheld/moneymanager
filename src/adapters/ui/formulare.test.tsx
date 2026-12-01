@@ -154,7 +154,7 @@ describe("Rücklagen — Formularpfade", () => {
     });
   });
 
-  it("verlangt die Kategorie, bevor sie speichert", async () => {
+  it("legt eine Rücklage ohne Kategorie an — sie wird abgeschlossen, nicht ausgebucht", async () => {
     const nutzer = userEvent.setup();
     rendere(<RuecklagenScreen />);
     await screen.findAllByRole("button", { name: /^\+?Rücklage$/i });
@@ -163,8 +163,12 @@ describe("Rücklagen — Formularpfade", () => {
     await nutzer.type(await screen.findByLabelText(/^Ziel/), "600");
     await nutzer.type(await screen.findByLabelText(/^Frist/), "12");
     await klicke(nutzer, /speichern|anlegen/i);
-    expect(await screen.findByText(i18n.t("fehler.ruecklage.kategorieFehlt"))).toBeInTheDocument();
-    expect(await sqliteRuecklagenRepository.alle()).toHaveLength(0);
+    await waitFor(async () => expect(await sqliteRuecklagenRepository.alle()).toHaveLength(1));
+    const neu = (await sqliteRuecklagenRepository.alle())[0];
+    expect(neu.kategorieId).toBeUndefined();
+    // Das Fundfenster trennt sie vom Altbestand: sie nimmt Zuordnungen an.
+    expect(neu.findetAb).toBe(neu.beginn);
+    expect(await screen.findByRole("button", { name: i18n.t("ruecklagen.abschliessen") })).toBeInTheDocument();
   });
 
   it("zeigt Soll-Stand und Monatsrate einer Rücklage", async () => {

@@ -55,6 +55,7 @@ Die Rücklagen zum Durchspielen (Abschnitt `ruecklagenFaelle` in `seedDaten.ts`)
 | Budgets mit Übertrag an „Instandhaltung" / „Mitgliedschaften" / „Mobilität" („Fahrzeug") | im Minus, gut gefüllt, mit eigenem Namen aus der Zeit als Rücklage |
 | Budget mit Übertrag an „Anschaffungen" | wie die Migrationen 81 und 90 das frühere aufbauende Budget hinterlassen: ohne Tragebeginn; die Umstellungsprobe misst an ihm |
 | „Kuechenmaschine" | Altbestand ohne Kategorie, noch mit „ausgebucht" und verknüpfter Buchung |
+| „Teleskop" | Sparziel ohne Kategorie: trägt nur die Anzahlung, die ihm an der Buchung zugeordnet ist, und wird abgeschlossen |
 | Konto „Tagesgeld 2" | reicht nicht für alle Rücklagen darauf, wird anteilig verteilt |
 | Kategorien „Finanzen" / „Familie & Kinder" | Vorschlag für ein Budget mit Übertrag bzw. ein monatliches |
 | Budget „Gesundheit" mit einem Budget mit Übertrag an „Arzt & Apotheke" darunter | ein Dach, das ohne den Träger auf seiner Unterkategorie zählt |

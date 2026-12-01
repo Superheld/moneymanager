@@ -68,6 +68,21 @@ describe("ruecklageZuordnen", () => {
     expect(stand()).toEqual([{ istbuchungId: "b1", kategorieId: "k-reise", ruecklageId: "r-markt" }]);
   });
 
+  it("lässt ein Sparziel ohne Kategorie zu — es trägt nur, was ihm zugeordnet ist", async () => {
+    // Seit 2026-12-01 ist die Kategorie freiwillig. Was ein solches Sparziel vom
+    // Altbestand (`r-ohne`) trennt, ist sein Fundfenster.
+    const frei: Ruecklage = { ...r("r-kaim"), findetAb: "2026-01-01" };
+    const { d, stand } = deps();
+    const mit = { ...d, ruecklagenRepo: { alle: async () => [...RUECKLAGEN, frei] } as unknown as RuecklagenRepository };
+    await ruecklageZuordnen(mit, { istbuchungId: "b1", kategorieId: "k-reise", ruecklageId: "r-kaim" });
+    expect(stand()).toEqual([{ istbuchungId: "b1", kategorieId: "k-reise", ruecklageId: "r-kaim" }]);
+    // Und es steht im Buchungsdialog unter den weiteren, der Altbestand nicht.
+    const wahl = ruecklagenwahlJeBuchung([BUCHUNG], KATEGORIEN, [...RUECKLAGEN, frei], stand(), new Set()).get("b1") ?? [];
+    const weitere = wahl.find((w) => w.kategorieId === "k-markt")?.weitere.map((w) => w.id) ?? [];
+    expect(weitere).toContain("r-kaim");
+    expect(weitere).not.toContain("r-ohne");
+  });
+
   it("weist eine fremde ab, die beendet ist oder erst nach der Buchung beginnt", async () => {
     const extra: Ruecklage[] = [
       { ...r("r-weg2", "k-markt"), beendetAm: "2026-03-01" },
@@ -86,7 +101,7 @@ describe("ruecklageZuordnen", () => {
     await expect(ruecklageZuordnen(mit, { istbuchungId: "b-um", kategorieId: "k-reise", ruecklageId: "r-markt" })).rejects.toThrow("ruecklage.nurAusgaben");
   });
 
-  it("weist ab, was keine Kategorie hat, und einen Anteil, den es nicht gibt", async () => {
+  it("weist den Altbestand ohne Kategorie ab, und einen Anteil, den es nicht gibt", async () => {
     const { d } = deps();
     await expect(ruecklageZuordnen(d, { istbuchungId: "b1", kategorieId: "k-reise", ruecklageId: "r-ohne" })).rejects.toThrow("ruecklage.ohneKategorie");
     await expect(ruecklageZuordnen(d, { istbuchungId: "b1", kategorieId: "k-frei", ruecklageId: "r-dach" })).rejects.toThrow("ruecklage.anteilFehlt");

@@ -89,8 +89,23 @@ describe("ruecklageAbschliessen", () => {
     expect(daten[0].kauf?.buchungId).toBeUndefined();
   });
 
+  it("schliesst ein Sparziel ohne Kategorie ab — es trug, was ihm zugeordnet war", async () => {
+    // Raten Februar bis April 240,00. Zwei Ausgaben derselben Kategorie, nur eine ist
+    // zugeordnet: 100,00 getragen, 140,00 frei. Die andere geht das Sparziel nichts an.
+    const ohne: Ruecklage = { ...FREI, id: "r-dreb", bezeichnung: "Drebkau", kategorieId: undefined };
+    const { deps, daten, aufgezeichnet } = aufbau(ohne, [ausgabe("b1", "2026-04-08", -10000), ausgabe("b2", "2026-04-09", -5000)]);
+    (deps.ruecklagenzuordnungRepo as unknown as { alle: () => Promise<unknown[]> }).alle = async () => [
+      { istbuchungId: "b1", kategorieId: "k-zubr", ruecklageId: "r-dreb" },
+    ];
+    const e = await ruecklageAbschliessen(deps, "r-dreb", { datum: "2026-05-10", folge: "ende" }, "2026-05-12");
+    expect(e).toMatchObject({ frei: 14000, ungedeckt: 0 });
+    expect(daten[0].beendetAm).toBe("2026-05-10");
+    expect(aufgezeichnet[0]).toMatchObject({ betrag: 0, zyklusBeginn: "2026-02-01" });
+  });
+
   it("weist ab, was nicht abgeschlossen wird", async () => {
-    const ohne = aufbau({ ...FREI, kategorieId: undefined });
+    // Altbestand: ohne Kategorie UND ohne Fundfenster — er wird ausgebucht.
+    const ohne = aufbau({ ...FREI, kategorieId: undefined, findetAb: undefined });
     await expect(ruecklageAbschliessen(ohne.deps, "r-fenr", { datum: "2026-05-10", folge: "ende" }, "2026-05-12")).rejects.toThrow("ruecklage.ohneKategorie");
     const { deps, aufgezeichnet } = aufbau(FREI);
     await expect(ruecklageAbschliessen(deps, "r-fenr", { datum: "2026-05-20", folge: "ende" }, "2026-05-12")).rejects.toThrow("ruecklage.abschlussZukunft");

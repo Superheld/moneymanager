@@ -20,7 +20,7 @@ Eine Rücklage legt Monat für Monat etwas für eine Sache zurück, die noch kom
 | Frage | Feld | Werte |
 |---|---|---|
 | Woraus ergibt sich die Rate? | **Form** | mit Ziel (`ziel` + `frist_monate`, Rate = Ziel ÷ Frist, gedeckelt aufs Ziel) oder frei (Reihe `ruecklage_rate`) |
-| Was trägt sie? | **Kategorie** (`kategorie_id`) | die Ausgaben dieser Kategorie samt Unterkategorien, ab ihrem Fundfenster (`findet_ab`) |
+| Was trägt sie? | **Kategorie** (`kategorie_id`, freiwillig) | mit Kategorie: deren Ausgaben samt Unterkategorien, ab ihrem Fundfenster (`findet_ab`) — und was ihr zugeordnet ist. Ohne: nur, was ihr an der Buchung zugeordnet ist |
 
 **Eine Sorte gibt es nicht mehr** (seit Migration 90). Von Migration 79 bis dahin
 unterschied `art` die Rücklage, die weiterläuft (`fortlaufend` — Reparaturen, das
@@ -31,20 +31,41 @@ und trägt nur noch `abschliessend`; eine stehengebliebene `fortlaufend`e liest
 `RuecklagenRepository` nicht und meldet sie laut.
 
 Was nach dem Abschliessen folgt (neu beginnen oder beenden), wählt der Nutzer beim
-Abschliessen (unten); nur das Ausbuchen des Altbestands ohne Kategorie folgt weiter der
-Form.
+Abschliessen (unten); nur das Ausbuchen des Altbestands folgt weiter der Form.
 
-**Die Kategorie ist Pflicht** — beim Anlegen und bei jedem Speichern. Eine Rücklage ohne
-Kategorie aus der Zeit davor bleibt gültig und rechnet wie vorher: sie findet nur über
-ihre Ausbuchung, steht nie zur Wahl, und erst wer sie bearbeitet, muss eine eintragen
-(dann findet sie ab dem Tag des Speicherns). Erfunden wird keine.
+**Die Kategorie ist freiwillig** (seit 2026-12-01; von Paket 4 bis dahin war sie für eine
+Sparrate Pflicht). Zwei Beispiele, zwei Wege:
+
+- **Der Urlaub** bekommt eine eigene Kategorie mit Unterkategorien; die Rücklage hängt
+  daran und trägt alles, was dort einsortiert wird, von selbst.
+- **Die Kamera** hat keine sinnvolle eigene Kategorie. Die Rücklage hat keine und trägt
+  genau die Buchungen, die man ihr im Buchungsdialog zuordnet — eine oder mehrere, aus
+  welcher Kategorie auch immer.
+
+Beides ist dieselbe Rücklage; verschieden ist nur, ob neben der Zuordnung auch die
+Kategorie findet. Ein Sparziel für etwas Grösseres über längere Zeit ist damit eine
+Rücklage, das laufende Unregelmässige ein Budget mit Übertrag.
+
+**„Ohne Kategorie" heisst deshalb nicht mehr „Altbestand".** Den trennt das Fundfenster
+(`istAltbestand` in `zuordnung.ts`): eine Sparrate ohne Kategorie UND ohne `findet_ab`
+stammt aus der Zeit, bevor Rücklagen ihre Ausgaben fanden. Sie rechnet wie damals, nimmt
+keine Zuordnung an und wird mit einer Buchung ausgebucht; trägt jemand eine Kategorie
+nach, findet sie ab dem Tag des Speicherns und ist keiner mehr. Ein neu angelegtes
+Sparziel ohne Kategorie bekommt sein Fundfenster ab Beginn (`ruecklageAnlegen`) und ist
+nie einer. Das Speichern ohne Kategorie erfindet dem Altbestand kein Fundfenster — er
+bliebe sonst ohne sein Ausbuchen, und niemand hätte das entschieden. Der Dialog sagt
+bei ihm, dass er noch ausgebucht wird.
+
+**Eine gesetzte Kategorie lässt sich lösen** (Knopf im Dialog). Das ändert, was die
+Rücklage in vergangenen Monaten trug — wie ein Wechsel der Kategorie auch; der Hinweis
+daneben sagt es.
 
 **Die freie Rate ist eine Reihe mit „gilt ab"**, wie der Budgetbetrag
 (`../budgets/CLAUDE.md`): eine geänderte Rate gilt ab dem gewählten Monat, die Monate
 davor behalten ihre; die letzte Version lässt sich nicht entfernen
 (`ruecklageRateLoeschen`).
 
-Ziel oder Rate, nie beides, und die Kategorie: durchgesetzt an der Anwendungsgrenze
+Ziel oder Rate, nie beides: durchgesetzt an der Anwendungsgrenze
 (`ruecklagenPflege`), nicht im Schema — die Spalten sind nullable, weil SQLite ein „genau
 eines von beiden" nicht ausdrücken kann, ohne dass die Migration zur Fingerübung wird.
 
@@ -103,9 +124,9 @@ Drei Dinge daran sind Entscheidung:
 `ruecklage_ausbuchung` mit dem festgehaltenen Zyklus, aber ohne Buchung und mit Betrag 0.
 Eine eigene Tabelle hätte eine Migration gekostet und zwei Stellen für dasselbe Ereignis
 geschaffen; `zyklen()` sieht den Zyklus so ohne Zutun als abgeschlossen. Die Geschichte
-erkennt ein Abschliessen an genau dem, was ihm fehlt (keine Buchung, kein Betrag, aber eine
-Kategorie und ein Zyklus) und zeigt dafür statt des Eingetragenen, was die Rücklage im
-Zyklus über ihre Kategorie trug, und was frei geworden ist (`abschlussstaende` in
+erkennt ein Abschliessen an genau dem, was ihm fehlt (keine Buchung, kein Betrag, aber ein
+Zyklus — an einer Rücklage, die kein Altbestand ist) und zeigt dafür statt des
+Eingetragenen, was die Rücklage im Zyklus trug, und was frei geworden ist (`abschlussstaende` in
 `topf.ts`, Spalte „Frei geworden"). Ein Minus steht unter „Ungedeckt".
 
 **Gebucht wird beim Ausbuchen nichts.** Der Kauf ist eine ganz normale Ausgabe vom Konto,
@@ -114,7 +135,7 @@ selbst. Eine zweite, kalkulatorische Buchung zeigte dieselbe Bewegung doppelt.
 
 ## Abschliessen — und Ausbuchen nur noch im Altbestand
 
-**Eine Rücklage wird ABGESCHLOSSEN, sobald sie eine Kategorie hat**
+**Eine Rücklage wird ABGESCHLOSSEN, wenn sie kein Altbestand ist** — mit oder ohne Kategorie
 (`application/ruecklagen/ruecklageAbschliessen.ts`, Dialog `ui/ruecklagen/AbschlussDialog`,
 seit Paket 5). „Mit dem Kauf" und „am Ende des Urlaubs" sind derselbe Handgriff, und es
 gibt keine Buchungswahl: die Ausgaben hat sie über die Kategorie oder die Zuordnung schon
@@ -139,9 +160,9 @@ Was beim Abschliessen gilt, ist entschieden und keine Mechanik:
   ein abgeschlossener Monat kostete dann anders. Der Preis: wer den Monatswechsel
   verpasst, schliesst mit einem Tag im neuen Monat ab.
 
-**Ausgebucht wird nur noch eine Rücklage OHNE Kategorie**, der Altbestand von vor der
-Umstellung: wie vorher mit Buchungswahl (`buchungswahlFuer`), `budgetrelevant = false` an
-der verknüpften Buchung und der alten Kostenregel. Eine mit Kategorie weist
+**Ausgebucht wird nur noch der Altbestand** (ohne Kategorie und ohne Fundfenster, oben):
+wie vorher mit Buchungswahl (`buchungswahlFuer`), `budgetrelevant = false` an
+der verknüpften Buchung und der alten Kostenregel. Jede andere weist
 `ruecklageAusbuchen` ab (`ruecklage.abschliessenStattAusbuchen`): eine verknüpfte Buchung
 ihrer Kategorie zählte sonst nach der alten Regel UND über die Kategorie.
 
@@ -171,7 +192,8 @@ Drei Fälle, die man kennen muss:
 - **Eine Ausgabe darf auch einer Rücklage AUSSERHALB ihrer Kategorie gehören** (seit
   2026-11-22, Nachtrag zu ADR-0006). Der Fall: Fernseher und Rechner stehen beide unter
   „Elektronik", der Fernseher soll aber die Rücklage „Fernseher" belasten. Zur Wahl steht
-  dafür jede laufende Rücklage, die eine Kategorie hat und deren
+  dafür jede laufende Rücklage, die Zuordnungen annimmt (`nimmtZuordnungenAn`: mit
+  Kategorie, oder ein Sparziel ohne — für das ist dies der einzige Weg) und deren
   laufender Zyklus am Tag der Buchung schon begonnen hat (`fremdeRuecklagen` in
   `zuordnung.ts`); geprüft in `ruecklageZuordnen`, dazu nur bei einer Ausgabe ohne
   Gegenbein (`ruecklage.nurAusgaben`). Gespeichert wird dieselbe Zeile in
@@ -190,7 +212,8 @@ Drei Fälle, die man kennen muss:
   Budget an der Kategorie einer Rücklage (`budget.kategorieHatRuecklage` in
   `budgetAnlegen`); ein Altfall bleibt stehen, und die Rücklage findet dort nur
   ausdrücklich Zugeordnetes.
-- **Ohne Kategorie rechnet eine Rücklage wie vorher** (oben).
+- **Der Altbestand rechnet wie vorher** (oben); ein Sparziel ohne Kategorie trägt, was
+  ihm zugeordnet ist.
 
 Eine Rücklage auf einer Unterkategorie nimmt dem Budget darüber ihre Buchungen
 ab, wie ein Unterbudget; das Budget sagt es an seiner Zeile („ohne Rücklage …",
@@ -294,10 +317,9 @@ Die Rate ist damit 20 im Monat, wie von Anfang an, und der Stand folgt dem Wertv
 
 ## Ein Wertverlust ohne Kategorie, mit der Buchung seines Kaufs (Migration 89)
 
-**Ein Wertverlust braucht keine Kategorie.** Er steht für EINE Sache; eine Kategorie fände
-dagegen jede Ausgabe ihrer Art. Die Pflicht zur Kategorie gilt deshalb nur noch für die
-Sparrate (`baue` in `ruecklagenPflege`), und der Dialog zeigt das Feld bei einem
-Wertverlust nicht. Drei Dinge folgen daraus:
+**Ein Wertverlust hat keine Kategorie.** Er steht für EINE Sache; eine Kategorie fände
+dagegen jede Ausgabe ihrer Art. Der Dialog zeigt das Feld bei einem Wertverlust nicht
+(bei einer Sparrate ist es seit 2026-12-01 freiwillig). Drei Dinge folgen daraus:
 
 - **Eine bestehende Kategorie bleibt, bis jemand sie löst.** Still weggenommen fielen die
   Ausgaben, die sie gefunden hat, zurück in ihre Monate — auch die früheren. Der Dialog
@@ -306,8 +328,8 @@ Wertverlust nicht. Drei Dinge folgen daraus:
   Umstellung, wird mit Buchungswahl ausgebucht". Ein Wertverlust wird immer abgeschlossen
   (`ruecklageAbschliessen` nimmt ihn ohne Kategorie, `ruecklageAusbuchen` weist ihn ab),
   und die Geschichte erkennt sein Abschliessen auch ohne Kategorie.
-- **Über die Zuordnung findet er nichts** (`waehlbareRuecklagen`, `fremdeRuecklagen`
-  verlangen weiter eine Kategorie). Was ihm gehört, ist die Buchung seines Kaufs.
+- **Über die Zuordnung findet er nichts** (`nimmtZuordnungenAn` nimmt einen Wertverlust
+  ohne Kategorie aus). Was ihm gehört, ist die Buchung seines Kaufs.
 
 **Die Buchung des Kaufs** (`Kaufangabe.buchungId`, Spalte `kauf_buchung_id`) wird im
 Dialog gesucht (`kaufbuchungswahl`: Name, Betrag oder Datum — der Kauf liegt oft Jahre
