@@ -3,7 +3,23 @@
 Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.0.0/); Versionierung [SemVer](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [0.31.0-pre.6] — 2026-12-01
+
+Rückmeldungen aus dem Test der Vorabversion 5: Bedienung mit der Tastatur, die
+Planrechnung ohne Glättung, und Budgets und Rücklagen sagen, was sie sich auf einem Konto
+teilen. Keine Migration.
+
+**Neu:** Im Bereich Budgets zeigt die Karte **„Wo das Geld der Budgets liegt"** je Konto,
+was dort für Budgets mit Übertrag gebunden und gedeckt ist — mit den Rücklagen auf
+demselben Konto, dieselben Zahlen wie „Gebunden auf …" im Kontoauszug. Budgets ohne Konto
+stehen darunter benannt.
+
+**Geändert:** Teilen sich Rücklagen und Budgets ein Konto, steht es dabei: an jeder Zeile
+der Belegung, ob sie eine Rücklage oder ein Budget ist, und darunter, wie viel für beide
+gebunden ist. Im Bereich Rücklagen nennen die Kennzahlen und der Tacho, was davon für
+Budgets gebunden ist. Liegt ein Budget auf einem Konto für den Alltag, sagt ein Satz, dass
+„gedeckt" und „frei" dort nur für den Kontostand von heute gelten. An der Rechnung der
+Deckung ändert sich nichts.
 
 **Geändert:** Die **Planrechnung** zeigt Verträge in dem Monat, in dem sie fällig werden,
 mit dem ganzen Betrag — ein Quartalsvertrag steht in jedem dritten Monat und dazwischen
