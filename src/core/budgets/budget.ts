@@ -55,8 +55,12 @@ import { addMonate, parseIso, toIso } from "../basis/datum";
 // Zuständigkeit bereichsübergreifend in `../zustaendigkeit.ts` ab; hier wird nur noch gezählt.
 import { getrageneBuchungen, type Verbrauchsposten, type Zustaendigkeitssicht } from "../zustaendigkeit";
 
-/** Seit Migration 81 die einzige Art; `aufbauend` ist eine Rücklage geworden. */
-export type Budgetart = "monatlich";
+/**
+ * `monatlich`: der Rest verfällt zum Ersten. `uebertrag`: er geht in den nächsten Monat
+ * mit (`uebertrag.ts`) — das Budget für Unregelmässiges. Von Migration 81 bis Ende
+ * November 2026 gab es nur `monatlich`; was sich ansammelt, war so lange eine Rücklage.
+ */
+export type Budgetart = "monatlich" | "uebertrag";
 
 /**
  * Ein Betrag und der Monat, ab dem er gilt (`YYYY-MM`).
