@@ -1,5 +1,5 @@
 // Ausgabenvorschläge — leitet aus dem tatsächlichen Ausgabeverhalten je Hauptkategorie
-// ab, was sich lohnt: ein Budget oder eine Rücklage. Reine Funktion, kein IO.
+// ab, was sich lohnt: ein monatliches Budget oder eines mit Übertrag. Reine Funktion, kein IO.
 //
 // Der Punkt ist nicht, eine Zahl auszurechnen — das kann jede Tabellenkalkulation.
 // Der Punkt ist zu wissen, WOFÜR ein Rahmen überhaupt taugt. Ein Budget steuert
@@ -27,24 +27,20 @@
 // Monate mit Ausgaben zusammenkamen und `minMonate` sie verwarf. Genau diese Schwelle
 // trennt jetzt die beiden, statt die eine zu verschlucken.
 //
-// WARUM DIREKT IN `src/core/` und nicht in `budgets/` (seit 2026-11-16): die Einstufung
-// beantwortet für ZWEI Bereiche dieselbe Frage — Budget oder Rücklage? —, und das ist nach
-// der Gliederungsregel der `CLAUDE.md` des Projekts die Aufgabe einer querliegenden Datei.
-// Bis dahin lag sie als `budgets/budgetVorschlag.ts` dort und lieferte EINE Liste mit
-// einem Feld `art`; der Bereich Budgets zeigte deshalb auch die Rücklagen-Vorschläge
-// und öffnete für sie den Dialog einer Rücklage — ein Rest des aufbauenden Budgets, das
-// es seit Migration 81 nicht mehr gibt. Jetzt kommen zwei benannte Listen heraus, jede
-// mit ihrem eigenen Typ, und jeder Bereich zeigt nur seine.
+// WO SIE LIEGT: im Bereich Budgets, seit beide Hälften des Ergebnisses Budgets sind
+// (Migration 90). Vom 2026-11-16 bis dahin lag sie direkt in `src/core/`, weil die
+// zweite Hälfte eine Rücklage vorschlug und damit zwei Bereiche dieselbe Frage stellten.
+// Davor lieferte sie EINE Liste mit einem Feld `art`; seither kommen zwei benannte Listen
+// heraus, jede mit ihrem eigenen Typ, und jede Karte zeigt nur ihre.
 //
 // Die Einstufung bleibt dabei EINE Rechnung und wird nicht in zwei Funktionen geteilt:
 // zwei Funktionen mit je einer Hälfte der Schwelle könnten auseinanderlaufen, und eine
-// Kategorie stünde dann in beiden Listen oder in keiner. Die beiden Typen stehen hier und
-// nicht in ihren Bereichen, weil sie die zwei Hälften desselben Ergebnisses sind; ein
-// Bereichsordner bekäme nur eine Datei mit einem Typ, den allein diese Rechnung füllt.
+// Kategorie stünde dann in beiden Listen oder in keiner. Die beiden Typen stehen deshalb
+// hier, bei der Rechnung, die sie füllt.
 
-import type { Cent } from "./basis/geld";
-import type { Kategorie } from "./kategorien/kategorie";
-import { kategorieAnteile, type IstBuchung } from "./buchung/istbuchung";
+import type { Cent } from "../basis/geld";
+import type { Kategorie } from "../kategorien/kategorie";
+import { kategorieAnteile, type IstBuchung } from "../buchung/istbuchung";
 
 /** Was beide Vorschläge gemeinsam haben — dieselbe Herkunft, dieselben Grundzahlen. */
 interface Ausgabenvorschlag {

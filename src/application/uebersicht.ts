@@ -31,7 +31,12 @@ import {
   type MonatsErgebnis,
   type Vorschauzeile,
 } from "../core";
-import { budgetstaende, type Budgetstand } from "./budgets/budgetsichten";
+import {
+  begonneneUebertragstaende,
+  budgetstaende,
+  type Budgetstand,
+  type Uebertragstand,
+} from "./budgets/budgetsichten";
 import type { Zustaendigkeitssicht } from "../core";
 import { belegungssicht } from "./kontobelegung";
 import { vermoegensbestandLaden } from "./vermoegen/vermoegensichten";
@@ -80,15 +85,17 @@ export interface Uebersichtsdaten {
    * — im Monat, in dem sie fällig werden, mit dem ganzen Betrag (`nachFaelligkeit`).
    */
   readonly ergebnisse: readonly MonatsErgebnis[];
-  /** Die Budgetstände des laufenden Monats, in Baumordnung. */
+  /** Die Stände der monatlichen Budgets im laufenden Monat, in Baumordnung. */
   readonly staende: readonly Budgetstand[];
-  /** Für einen anderen Monat: `budgetstaende(sicht, am)`. */
+  /** Die Budgets mit Übertrag im laufenden Monat, soweit sie begonnen haben. */
+  readonly uebertrag: readonly Uebertragstand[];
+  /** Für einen anderen Monat: `budgetstaende(sicht, am)`, `begonneneUebertragstaende(sicht, am)`. */
   readonly sicht: Zustaendigkeitssicht;
   /** Kategorie-ID → Name. Der Kern gibt IDs heraus, die Oberfläche zeigt Namen. */
   readonly kategorieNamen: ReadonlyMap<string, string>;
   /** Buchungs-ID → Empfänger aus dem Import. Steht am Umsatz, nicht an der Buchung. */
   readonly empfaenger: ReadonlyMap<string, string>;
-  /** Was die Buchungszeilen eines aufgeklappten Budgets brauchen (`budgetzeilenZu`). */
+  /** Was die Buchungszeilen eines aufgeklappten Budgets brauchen (`budgetzeilenImMonat`). */
   readonly zeilenkontext: Zeilenkontext;
   /** Wählbare Monate für die Budgetliste, neuester zuerst („YYYY-MM"). */
   readonly monate: readonly string[];
@@ -216,6 +223,7 @@ export async function uebersichtLaden(
       { nachFaelligkeit: true },
     ),
     staende: budgetstaende(sicht, `${dieserMonat}-28`),
+    uebertrag: begonneneUebertragstaende(sicht, `${dieserMonat}-28`),
     sicht,
     kategorieNamen: new Map(kategorien.map((k: Kategorie) => [k.id, k.name])),
     empfaenger: empfaengerJeBuchung(umsaetze),

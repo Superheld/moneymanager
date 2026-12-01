@@ -88,8 +88,7 @@ Was **keinem** Bereich gehört, liegt direkt im Ordner der Schicht (`src/core/`,
 `ports.ts`), der Start (`bootstrap.ts`) und die bewusst querliegenden Sichten
 (`uebersicht.ts`, `analysesichten.ts`, `core/monatsausblick.ts`, `core/auswertung.ts`,
 `core/einordnung.ts`, `core/ergebnis.ts`, `core/reichweite.ts`, `core/bericht.ts`,
-`core/einrichtung.ts`, `ausgabenvorschlaege.ts` in Kern und Anwendung — die eine
-Einstufung „monatliches Budget oder eines mit Übertrag?" —, `core/zustaendigkeit.ts` — wer
+`core/einrichtung.ts`, `core/zustaendigkeit.ts` — wer
 einen Anteil trägt, Budget oder Rücklage —, `core/fortschreibung.ts`, die Form eines
 Monats, die Budget und Rücklage beide schreiben, und `buchungsdetail.ts` mit
 `einordnungssicht.ts`, was der Buchungsdialog über Verträge, Rücklagen und Budgets liest,

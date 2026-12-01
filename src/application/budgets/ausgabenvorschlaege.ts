@@ -1,13 +1,14 @@
-// Ausgabenvorschläge — lädt zusammen, was die reine Funktion `core/ausgabenvorschlaege`
-// braucht, und liefert ihre beiden Listen: Budgets und Rücklagen.
+// Ausgabenvorschläge — lädt zusammen, was die reine Funktion
+// `core/budgets/ausgabenvorschlaege` braucht, und liefert ihre beiden Listen: monatliche
+// Budgets und Budgets mit Übertrag.
 //
-// Direkt in `src/application/` und in keinem Bereichs-Ordner, aus demselben Grund wie im
-// Kern: zwei
-// Bereiche lesen hieraus (`budgets/budgetvorschlaege`, `budgets/uebertragvorschlaege`),
-// und beide müssen dieselbe Einstufung über dieselben Buchungen sehen. Läge das Laden
-// zweimal da, könnte eine Kategorie in einem Bereich mit, im anderen ohne Vertragsanteil
-// gerechnet werden — und stünde dann in beiden Listen oder in keiner. Was die Bereiche
-// unterscheidet, ist allein ihr Merkzettel der verworfenen Vorschläge; der bleibt bei ihnen.
+// Geladen wird an EINER Stelle für beide Karten (`budgetvorschlaege`,
+// `uebertragvorschlaege`): beide müssen dieselbe Einstufung über dieselben Buchungen
+// sehen. Läge das Laden zweimal da, könnte eine Kategorie in einer Karte mit, in der
+// anderen ohne Vertragsanteil gerechnet werden — und stünde dann in beiden Listen oder in
+// keiner. Was die Karten unterscheidet, ist allein ihr Merkzettel der verworfenen
+// Vorschläge. Bis Migration 90 lag die Datei direkt in `src/application/`, weil die
+// zweite Liste eine Rücklage vorschlug.
 //
 // Der interessante Teil ist, WELCHE Buchungen als vertraglich gebunden gelten. Hier ist
 // es die VEREINIGUNG aus zwei Quellen, und das ist Absicht:
@@ -26,16 +27,16 @@
 // überhaupt beeinflussen?" — dafür wäre nur die Verknüpfung zu wenig, weil sie das noch
 // nicht Erfasste übersieht und der Rahmen dann zu hoch ausfiele.
 
-import { ausgabenvorschlaege as berechnen, vertragskandidaten } from "../core";
-import type { Ausgabenvorschlaege, Ruecklage } from "../core";
-import { spurenAus } from "./buchung/zahlungsspuren";
+import { ausgabenvorschlaege as berechnen, vertragskandidaten } from "../../core";
+import type { Ausgabenvorschlaege, Ruecklage } from "../../core";
+import { spurenAus } from "../buchung/zahlungsspuren";
 import type {
   BudgetRepository,
   KategorieRepository,
   LedgerPort,
   UmsatzRepository,
   VertragszuordnungRepository,
-} from "./ports";
+} from "../ports";
 
 export interface AusgabenvorschlagDeps {
   readonly ledger: LedgerPort;
@@ -98,13 +99,12 @@ export async function ausgabenvorschlaegeLaden(
 }
 
 /**
- * Der Merkzettel der verworfenen Budgetvorschläge — und zugleich der von VOR der Trennung.
+ * Der Merkzettel der verworfenen Vorschläge für ein monatliches Budget — und zugleich der
+ * von VOR der Trennung der beiden Listen.
  *
- * Bis 2026-11-16 stand jeder Vorschlag im Bereich Budgets, auch der einer Rücklage, und
- * wer ihn verwarf, schrieb ihn hierher. Der Bereich Budgets schreibt und liest ihn weiter;
- * der Bereich Rücklagen liest ihn mit, damit ein damals verworfener Vorschlag nicht
- * wieder auftaucht. Er gehört damit beiden und steht direkt in `src/application/`: Rücklagen kennen
- * keine Budgets (`src/architektur.test.ts`, „Modulgrenzen").
+ * Bis 2026-11-16 stand jeder Vorschlag in einer Liste, und wer ihn verwarf, schrieb ihn
+ * hierher. Die Karte der monatlichen schreibt und liest ihn weiter; die der Budgets mit
+ * Übertrag liest ihn mit, damit ein damals verworfener Vorschlag nicht wieder auftaucht.
  */
 export const SCHLUESSEL_BUDGETVORSCHLAG_IGNORIERT = "budgetvorschlag.ignoriert";
 

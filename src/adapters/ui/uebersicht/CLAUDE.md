@@ -117,10 +117,12 @@ Budgetliste über alle; dasselbe Budget zeigte in Karte und Liste verschiedene Z
 der Untertitel der Seite musste es erklären. Der Satz ist weg, weil der Unterschied weg
 ist.
 
-**Die Karte „Budgets" zeigt die monatlichen Budgets** — den Rahmen dieses Monats und was
-davon verbraucht ist. Ein Budget mit Übertrag steht dort nicht: es hat keinen
-Monatsrahmen, sein Stand und Verlauf stehen im Bereich Budgets, und in den Karten oben
-zählt es in der Zeile „Budgets". Liegt eine Rücklage auf einer Unterkategorie eines
+**Die Karte „Budgets" zeigt beide Arten von Budgets** — den Rahmen dieses Monats und was
+davon noch da ist. Beim Budget mit Übertrag ist der Rahmen der Übertrag aus dem Vormonat
+plus der Monatsbetrag, ein Strich im Balken trennt beide; es steht unter den monatlichen
+und fehlt in einem Monat vor seinem Start (`begonneneUebertragstaende`). In den Karten
+oben zählt es in der Zeile „Budgets" — die Karte zeigt also, woraus diese Zeile besteht.
+Liegt eine Rücklage auf einer Unterkategorie eines
 Budgets, nennt dessen Zeile sie („ohne Rücklage …", `abgezogen` aus der Zuständigkeit) —
 ihr Verbrauch zählt dort nicht, und sie steht nicht in derselben Karte.
 

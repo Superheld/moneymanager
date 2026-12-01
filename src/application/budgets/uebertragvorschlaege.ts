@@ -7,7 +7,7 @@
 // Budgets mit der Art „Rücklage", bis 2026-11-30 im Bereich Rücklagen, seither wieder
 // hier — und seit Migration 90 legt er auch wirklich ein Budget an.
 //
-// Eingestuft wird an EINER Stelle für beide Arten (`../ausgabenvorschlaege.ts`), damit
+// Eingestuft wird an EINER Stelle für beide Arten (`./ausgabenvorschlaege.ts`), damit
 // keine Kategorie in beiden Listen oder in keiner steht. Hier bleibt, was verworfen ist.
 //
 // Der MERKZETTEL hat zwei Schlüssel, und das ist Absicht. Geschrieben wird nur der eigene;
@@ -17,7 +17,7 @@
 
 import { ignorierenVermerken, ignorierteLesen } from "../einstellungen";
 import { gebundeneAnteile, type Uebertragvorschlag } from "../../core";
-import { ausgabenvorschlaegeLaden, ohneVerworfene, SCHLUESSEL_BUDGETVORSCHLAG_IGNORIERT } from "../ausgabenvorschlaege";
+import { ausgabenvorschlaegeLaden, ohneVerworfene, SCHLUESSEL_BUDGETVORSCHLAG_IGNORIERT } from "./ausgabenvorschlaege";
 import { anspruchsbestandLaden, type BudgetanspruchDeps } from "../kontobelegung";
 import type { EinstellungenRepository, UmsatzRepository } from "../ports";
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ausgabenvorschlaege } from "./ausgabenvorschlaege";
-import type { Kategorie } from "./kategorien/kategorie";
-import type { IstBuchung } from "./buchung/istbuchung";
+import type { Kategorie } from "../kategorien/kategorie";
+import type { IstBuchung } from "../buchung/istbuchung";
 
 /** Die Budget-Hälfte — die meisten Fälle unten fragen nur nach ihr. */
 const budgetvorschlaege = (...a: Parameters<typeof ausgabenvorschlaege>) => ausgabenvorschlaege(...a).budgets;

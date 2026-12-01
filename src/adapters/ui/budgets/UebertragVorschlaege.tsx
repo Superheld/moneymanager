@@ -6,7 +6,7 @@
 // fand das Ergebnis im Bereich Rücklagen. Dann stand er dort. Seit 2026-11-30 steht, was
 // er anlegt, wieder hier (Budget mit Übertrag), und die Regel von damals gilt weiter:
 // jeder Bereich schlägt nur vor, was in ihm landet. Eingestuft wird an einer Stelle
-// (`application/ausgabenvorschlaege.ts`), damit keine Kategorie in beiden Karten steht —
+// (`application/budgets/ausgabenvorschlaege.ts`), damit keine Kategorie in beiden Karten steht —
 // deshalb eine EIGENE Karte unter der der monatlichen und keine Spalte „Art".
 //
 // Die Schwankung fehlt als Spalte: hier ist der eine teure Monat der Zweck, nicht der

@@ -1375,7 +1375,7 @@ function ruecklagenFaelle(
   // (7) Vorschlaege. Beide Hauptkategorien tragen weder Budget noch Ruecklage:
   //
   //  • „Finanzen" — nur in zwei Monaten etwas, dann viel (eine Nachzahlung, dazu die
-  //    Rueckerstattung oben). Das stuft `ausgabenvorschlaege` als Ruecklage ein.
+  //    Rueckerstattung oben). Das stuft `ausgabenvorschlaege` als Budget mit Uebertrag ein.
   //  • „Familie & Kinder" — jeden Monat etwas, in wechselnder Hoehe und bei
   //    wechselnden Empfaengern, damit die Wiederkehr-Erkennung keinen Vertrag darin
   //    sieht. Das wird ein Budget.

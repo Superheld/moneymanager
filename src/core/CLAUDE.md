@@ -15,7 +15,6 @@ macht jeden Test von der Laufzeit abhängig. Zeitpunkte kommen als Parameter her
 `sicherung/`), und zwischen ihnen gilt die Rangfolge aus der `CLAUDE.md` des Projekts
 („Zwischen den Bereichen gibt es eine Rangfolge"). Direkt in `src/core/` bleibt nur, was über Bereiche hinweg rechnet
 (`monatsausblick.ts`, `einordnung.ts`, `ergebnis.ts`, `reichweite.ts`, `bericht.ts`, `einrichtung.ts`,
-`ausgabenvorschlaege.ts` — Budget oder Rücklage, für beide Bereiche in einer Rechnung —,
 `liquiditaet.ts` — Kontostand und geplante Zahlungen gegen die Last der Budgets) und die
 Fassade `index.ts`. Was über die Buchungen EINES Kontos rechnet — sein Register
 (`buchung/kontoregister.ts`), seine Anker (`buchung/kontostand.ts`) —, gehört zur Buchung,

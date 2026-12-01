@@ -124,8 +124,8 @@ export {
 export {
   budgetuebersichtLaden,
   budgetstaende,
-  budgetzeilenZu,
   budgetzeilenImMonat,
+  begonneneUebertragstaende,
   budgetVerlauf,
   type Budgetstand,
   type Uebertragstand,

@@ -1,20 +1,20 @@
-// Budgetvorschläge — die Budget-Hälfte der Ausgabenvorschläge und der Merkzettel der
-// weggeklickten.
+// Budgetvorschläge — die Hälfte der Ausgabenvorschläge für ein MONATLICHES Budget und der
+// Merkzettel der weggeklickten.
 //
-// Geladen und eingestuft wird in `../ausgabenvorschlaege.ts`, zusammen mit den
-// Rücklagen: eine Kategorie, in der nur selten etwas anfällt, steht hier nicht, sondern
-// im Bereich Rücklagen (`../budgets/uebertragvorschlaege.ts`). Bis 2026-11-16 kam
-// sie hier mit der Art „Rücklage" heraus und öffnete im Bereich Budgets den Dialog einer
-// Rücklage — wer ein Budget erwartete, fand danach keins.
+// Geladen und eingestuft wird in `./ausgabenvorschlaege.ts`, zusammen mit den Budgets mit
+// Übertrag: eine Kategorie, in der nur selten etwas anfällt, steht nicht hier, sondern in
+// der Karte darunter (`./uebertragvorschlaege.ts`). Bis 2026-11-16 kam sie hier mit einer
+// zweiten Art heraus und öffnete einen anderen Dialog — wer ein Budget erwartete, fand
+// danach keins.
 //
-// Der Merkzettel `budgetvorschlag.ignoriert` ist älter als die Trennung. Was darin
-// steht, wurde womöglich als Rücklage verworfen; der Bereich Rücklagen liest ihn deshalb
-// mit, schreibt aber nur seinen eigenen. Der Schlüssel steht darum direkt in
-// `src/application/` (`../ausgabenvorschlaege.ts`), nicht hier.
+// Der Merkzettel `budgetvorschlag.ignoriert` ist älter als die Trennung der beiden Listen.
+// Was darin steht, wurde womöglich für die andere verworfen; `uebertragvorschlaege` liest
+// ihn deshalb mit, schreibt aber nur seinen eigenen. Der Schlüssel steht darum beim Laden
+// (`./ausgabenvorschlaege.ts`), nicht hier.
 
 import { ignorierenVermerken, ignorierteLesen } from "../einstellungen";
 import type { Budgetvorschlag, Ruecklage } from "../../core";
-import { ausgabenvorschlaegeLaden, ohneVerworfene, SCHLUESSEL_BUDGETVORSCHLAG_IGNORIERT } from "../ausgabenvorschlaege";
+import { ausgabenvorschlaegeLaden, ohneVerworfene, SCHLUESSEL_BUDGETVORSCHLAG_IGNORIERT } from "./ausgabenvorschlaege";
 import type {
   BudgetRepository,
   EinstellungenRepository,
