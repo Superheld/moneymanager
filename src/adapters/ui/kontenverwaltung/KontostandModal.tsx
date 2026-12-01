@@ -88,6 +88,9 @@ export function KassensturzModal({
           <input
             className="field"
             aria-label={t("konten.anker.betrag")}
+            // Davor steht der Stichtag, und der ist vorbelegt — getippt wird der Stand.
+            // Ohne die Angabe nähme `Modal` das erste Feld.
+            autoFocus
             value={betrag}
             onChange={(e) => setBetrag(e.target.value)}
             inputMode="decimal"

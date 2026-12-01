@@ -67,6 +67,7 @@ import { NumberField } from "@base-ui/react/number-field";
 import { useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { Button } from "./Button";
 import { useSchmal } from "./useSchmal";
+import { klickGehoertZeile, tasteGehoertZeile } from "./zeilenklick";
 
 export interface DataColumn<T = unknown> {
   key: string;
@@ -157,9 +158,6 @@ export interface DataTableProps<T> {
  * Weg in einer einzigen Spalte. Gesetzt wird es hier, damit es keine Tabelle vergisst.
  */
 const BEZEICHNER = "datentabelle-bezeichner";
-
-/** Was in einer klickbaren Zeile selbst bedient wird und deren Klick nicht auslöst. */
-const BEDIENTEIL = "button, a, input, select, textarea, label, [role=button], [role=checkbox], [role=combobox], [role=switch]";
 
 /** Kappungsbreite, wenn eine Spalte keine eigene angibt. Zahlen/Daten bleiben darunter. */
 const STANDARD_MAX = "32ch";
@@ -353,18 +351,14 @@ export function DataTable<T>({
     return {
       tabIndex: 0,
       className: "datentabelle-zeile--klickbar",
+      // Was davon der Zeile gehört und was einem Bedienteil darin (oder einem Dialog, der
+      // aus ihr aufgegangen ist), entscheidet `zeilenklick.ts` — dieselbe Regel wie in der
+      // `Aufklapptabelle`.
       onClick: (e: MouseEvent<HTMLTableRowElement>) => {
-        // Ein Klick auf ein Bedienteil IN der Zeile (Bearbeiten, Löschen, eine Auswahl)
-        // gehört diesem, nicht der Zeile — dieselbe Regel wie bei den Tasten unten. Ohne
-        // sie öffnete „Löschen" nebenbei auch, was die Zeile öffnet.
-        const ziel = (e.target as Element).closest(BEDIENTEIL);
-        if (ziel && ziel !== e.currentTarget && e.currentTarget.contains(ziel)) return;
-        onRowClick(row);
+        if (klickGehoertZeile(e)) onRowClick(row);
       },
       onKeyDown: (e: KeyboardEvent<HTMLTableRowElement>) => {
-        // Nur wenn die ZEILE den Fokus hat: eine Taste in einem Feld oder Knopf darin
-        // gehört diesem, nicht der Zeile.
-        if (e.target !== e.currentTarget) return;
+        if (!tasteGehoertZeile(e)) return;
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
           onRowClick(row);

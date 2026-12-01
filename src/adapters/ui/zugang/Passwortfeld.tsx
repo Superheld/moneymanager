@@ -7,6 +7,7 @@
 // Bereichs.
 
 import { FormField } from "../bausteine";
+import { beiEnter as enterBestaetigt } from "../bausteine/beiEnter";
 
 export function Passwortfeld({
   label,
@@ -32,9 +33,10 @@ export function Passwortfeld({
         aria-label={label}
         value={wert}
         onChange={(e) => setzen(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && beiEnter) beiEnter();
-        }}
+        // Über denselben Helfer wie die PIN- und TAN-Felder: er verbraucht die Taste. Der
+        // eigene Handgriff hier tat das nicht, und stünde das Feld je in einem Dialog,
+        // liefe die Handlung zweimal — einmal von hier, einmal über dessen Hauptaktion.
+        onKeyDown={beiEnter ? enterBestaetigt(beiEnter) : undefined}
         autoComplete="off"
       />
     </FormField>

@@ -392,7 +392,9 @@ describe("VertraegeScreen — Beginn und Fälligkeit", () => {
     const vertragsbeginn = screen.getByRole("textbox", { name: "Beginn" });
     expect(faelligkeit).toHaveValue("01.04.2026");
     await nutzer.clear(vertragsbeginn);
-    await nutzer.type(vertragsbeginn, "2014-01-15{Enter}");
+    // Verlassen mit Tab, nicht mit Enter: Enter übernimmt auch, speichert in einem Dialog
+    // aber gleich mit (`Modal`) — hier soll zwischen Übernehmen und Speichern geprüft werden.
+    await nutzer.type(vertragsbeginn, "2014-01-15{Tab}");
     expect(faelligkeit).toHaveValue("01.04.2026");
 
     const speichern = screen.getAllByRole("button", { name: /speichern/i });
@@ -1522,9 +1524,9 @@ describe("VertraegeScreen — Kündigen", () => {
     await nutzer.click(await screen.findByRole("button", { name: /Vertragsdaten/i }));
 
     const ende = await screen.findByRole("textbox", { name: i18n.t("vertraege.feldEnde") });
+    // Enter im Datumsfeld übernimmt das Datum UND speichert den Dialog (`Modal`) — der
+    // Knopf wird dafür nicht gebraucht.
     await nutzer.type(ende, `${tagNach(60)}{Enter}`);
-    const speichern = screen.getAllByRole("button", { name: /speichern/i });
-    await nutzer.click(speichern[speichern.length - 1]);
 
     await waitFor(async () => {
       expect((await sqliteVertragRepository.alle())[0].ende).toBe(tagNach(60));

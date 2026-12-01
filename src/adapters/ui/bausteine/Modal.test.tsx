@@ -11,6 +11,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import i18n from "../../../i18n/i18n";
 import { Modal } from "./Modal";
+import { Button } from "./Button";
+import { Datumsfeld } from "./Datumsfeld";
+import { beiEnter } from "./beiEnter";
 
 describe("Modal", () => {
   it("hängt am body und nicht dort, wo es im Baum steht", () => {
@@ -136,6 +139,45 @@ describe("Modal — Fokus", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Betrag")));
   });
 
+  it("nimmt das erste Feld zum Schreiben, auch wenn ein Knopf davor steht", async () => {
+    // Der Fall, der gemeldet wurde: vorn steht eine Auswahl oder ein Umschalter (ein
+    // Knopf), und der bekam den Fokus — beim Öffnen stand der Zeiger in keinem Feld.
+    render(
+      <Modal title="Titel" onClose={() => {}}>
+        <button>Art wählen</button>
+        <input type="checkbox" aria-label="Ankreuzen" />
+        <input aria-label="Gesperrt" disabled />
+        <input aria-label="Nur lesen" readOnly value="fest" onChange={() => {}} />
+        {/* So hängt Base UI den Formularwert neben eine Auswahl: ein `input`, in das
+            niemand schreibt. */}
+        <input aria-hidden="true" tabIndex={-1} />
+        <div hidden><input aria-label="Zugeklappt" /></div>
+        <input aria-label="Betrag" />
+      </Modal>,
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Betrag")));
+  });
+
+  it("nimmt auch ein mehrzeiliges Feld als Feld zum Schreiben", async () => {
+    render(
+      <Modal title="Titel" onClose={() => {}}>
+        <button>Davor</button>
+        <textarea aria-label="Notiz" />
+      </Modal>,
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Notiz")));
+  });
+
+  it("nimmt ohne Feld das erste Ziel im Inhalt, nicht den Schliessknopf", async () => {
+    render(
+      <Modal title="Titel" onClose={() => {}} footer={<button>Im Fuss</button>}>
+        <button>Erste Antwort</button>
+        <button>Zweite Antwort</button>
+      </Modal>,
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Erste Antwort" })));
+  });
+
   it("lässt ein Feld mit autoFocus dort, wo es sich hingesetzt hat", async () => {
     render(
       <Modal title="Titel" onClose={() => {}}>
@@ -207,5 +249,206 @@ describe("Modal — Aufbau", () => {
   it("lässt den Fuss weg, wenn es keinen gibt", () => {
     render(<Modal title="Buchung" onClose={() => {}}>Feld</Modal>);
     expect(document.querySelector(".dialog-fuss")).toBeNull();
+  });
+});
+
+describe("Modal — Enter löst die Hauptaktion aus", () => {
+  /** Eine Pause, in der ein verzögerter Klick gefallen wäre — für die Fälle, in denen keiner fallen darf. */
+  const abwarten = () => new Promise((fertig) => setTimeout(fertig, 30));
+
+  it("speichert bei Enter in einem Eingabefeld", async () => {
+    const gespeichert: string[] = [];
+    function Dialog() {
+      const [name, setName] = useState("");
+      return (
+        <Modal
+          title="Titel"
+          onClose={() => {}}
+          footer={
+            <>
+              <Button variant="primary" onClick={() => gespeichert.push(name)}>Speichern</Button>
+              <Button variant="link" onClick={() => gespeichert.push("abgebrochen")}>Abbrechen</Button>
+            </>
+          }
+        >
+          <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        </Modal>
+      );
+    }
+    const nutzer = userEvent.setup();
+    render(<Dialog />);
+    await nutzer.type(screen.getByLabelText("Name"), "Vibora{Enter}");
+    await waitFor(() => expect(gespeichert).toEqual(["Vibora"]));
+  });
+
+  it("hat den Wert eines Datumsfelds beim Speichern schon übernommen", async () => {
+    // Das Datumsfeld übernimmt erst bei Enter (oder beim Verlassen). Löste der Dialog im
+    // selben Ereignis aus, speicherte er den Stand von vor dem Tippen.
+    const gespeichert: string[] = [];
+    function Dialog() {
+      const [datum, setDatum] = useState("2026-01-01");
+      return (
+        <Modal title="Titel" onClose={() => {}} footer={<Button variant="primary" onClick={() => gespeichert.push(datum)}>Speichern</Button>}>
+          <Datumsfeld ariaLabel="Stichtag" wert={datum} aufAenderung={setDatum} />
+        </Modal>
+      );
+    }
+    const nutzer = userEvent.setup();
+    render(<Dialog />);
+    const feld = screen.getByLabelText("Stichtag");
+    await nutzer.clear(feld);
+    await nutzer.type(feld, "05.03.2026{Enter}");
+    await waitFor(() => expect(gespeichert).toEqual(["2026-03-05"]));
+  });
+
+  it("lässt Enter in einem mehrzeiligen Feld einen Zeilenumbruch sein", async () => {
+    const gespeichert: string[] = [];
+    const nutzer = userEvent.setup();
+    render(
+      <Modal title="Titel" onClose={() => {}} footer={<Button variant="primary" onClick={() => gespeichert.push("ja")}>Speichern</Button>}>
+        <textarea aria-label="Notiz" />
+      </Modal>,
+    );
+    await nutzer.type(screen.getByLabelText("Notiz"), "eins{Enter}zwei");
+    await abwarten();
+    expect(gespeichert).toEqual([]);
+    expect(screen.getByLabelText("Notiz")).toHaveValue("eins\nzwei");
+  });
+
+  it("gibt Enter aus einem verschachtelten Dialog nicht an den äusseren weiter", async () => {
+    // Der innere hängt im Portal, aber React reicht seine Tasten den Komponentenbaum
+    // hinauf — ohne die Prüfung speicherte die Suche im Kategorie-Wähler die Buchung.
+    const gespeichert: string[] = [];
+    const nutzer = userEvent.setup();
+    render(
+      <Modal title="Aussen" onClose={() => {}} footer={<Button variant="primary" onClick={() => gespeichert.push("aussen")}>Speichern</Button>}>
+        <input aria-label="Aussenfeld" />
+        <Modal title="Innen" onClose={() => {}} z={60}>
+          <input aria-label="Innenfeld" />
+        </Modal>
+      </Modal>,
+    );
+    await nutzer.type(screen.getByLabelText("Innenfeld"), "x{Enter}");
+    await abwarten();
+    expect(gespeichert).toEqual([]);
+  });
+
+  it("löst die Hauptaktion des inneren Dialogs aus, wenn er eine hat", async () => {
+    const gespeichert: string[] = [];
+    const nutzer = userEvent.setup();
+    render(
+      <Modal title="Aussen" onClose={() => {}} footer={<Button variant="primary" onClick={() => gespeichert.push("aussen")}>Speichern</Button>}>
+        <Modal title="Innen" onClose={() => {}} z={60} footer={<Button variant="primary" onClick={() => gespeichert.push("innen")}>Übernehmen</Button>}>
+          <input aria-label="Innenfeld" />
+        </Modal>
+      </Modal>,
+    );
+    await nutzer.type(screen.getByLabelText("Innenfeld"), "x{Enter}");
+    await waitFor(() => expect(gespeichert).toEqual(["innen"]));
+    await abwarten();
+    expect(gespeichert).toEqual(["innen"]);
+  });
+
+  it("tut nichts, solange die Hauptaktion gesperrt ist", async () => {
+    const gespeichert: string[] = [];
+    const nutzer = userEvent.setup();
+    render(
+      <Modal title="Titel" onClose={() => {}} footer={<Button variant="primary" laeuft onClick={() => gespeichert.push("ja")}>Speichern</Button>}>
+        <input aria-label="Name" />
+        {/* Der Griff in den Inhalt gilt nur OHNE Hauptaktion im Fuss — sonst umginge er die Sperre. */}
+        <Button variant="primary" onClick={() => gespeichert.push("inhalt")}>Anlegen</Button>
+      </Modal>,
+    );
+    await nutzer.type(screen.getByLabelText("Name"), "x{Enter}");
+    await abwarten();
+    expect(gespeichert).toEqual([]);
+  });
+
+  it("rät nicht zwischen zwei Hauptaktionen", async () => {
+    const gespeichert: string[] = [];
+    const nutzer = userEvent.setup();
+    render(
+      <Modal
+        title="Titel"
+        onClose={() => {}}
+        footer={
+          <>
+            <Button variant="primary" onClick={() => gespeichert.push("eins")}>Eins</Button>
+            <Button variant="primary" onClick={() => gespeichert.push("zwei")}>Zwei</Button>
+          </>
+        }
+      >
+        <input aria-label="Name" />
+      </Modal>,
+    );
+    await nutzer.type(screen.getByLabelText("Name"), "x{Enter}");
+    await abwarten();
+    expect(gespeichert).toEqual([]);
+  });
+
+  it("nimmt ohne Fuss die eine Hauptaktion im Inhalt", async () => {
+    const gespeichert: string[] = [];
+    const nutzer = userEvent.setup();
+    render(
+      <Modal title="Titel" onClose={() => {}}>
+        <input aria-label="Name" />
+        <Button variant="primary" onClick={() => gespeichert.push("inhalt")}>Anlegen</Button>
+      </Modal>,
+    );
+    await nutzer.type(screen.getByLabelText("Name"), "x{Enter}");
+    await waitFor(() => expect(gespeichert).toEqual(["inhalt"]));
+  });
+
+  it("lässt Enter dem Feld, das sie selbst verbraucht — auch wenn es gerade ablehnt", async () => {
+    // Ein TAN-Feld mit `beiEnter`: leer tut Enter nichts, gefüllt bestätigt sie GENAU
+    // einmal. Unverbraucht schickte der Dialog die leere Eingabe trotzdem ab.
+    const bestaetigt: string[] = [];
+    function Dialog() {
+      const [tan, setTan] = useState("");
+      const senden = () => bestaetigt.push(tan);
+      return (
+        <Modal title="Titel" onClose={() => {}} footer={<Button variant="primary" onClick={senden}>Bestätigen</Button>}>
+          <input aria-label="TAN" value={tan} onChange={(e) => setTan(e.target.value)} onKeyDown={beiEnter(senden, !!tan.trim())} />
+        </Modal>
+      );
+    }
+    const nutzer = userEvent.setup();
+    render(<Dialog />);
+    await nutzer.type(screen.getByLabelText("TAN"), "{Enter}");
+    await abwarten();
+    expect(bestaetigt).toEqual([]);
+
+    await nutzer.type(screen.getByLabelText("TAN"), "4711{Enter}");
+    await abwarten();
+    expect(bestaetigt).toEqual(["4711"]);
+  });
+
+  it("lässt Enter auf einem Knopf dem Knopf", async () => {
+    const gedrueckt: string[] = [];
+    const nutzer = userEvent.setup();
+    render(
+      <Modal
+        title="Titel"
+        onClose={() => {}}
+        footer={
+          <>
+            <Button variant="primary" onClick={() => gedrueckt.push("speichern")}>Speichern</Button>
+            <Button variant="link" onClick={() => gedrueckt.push("abbrechen")}>Abbrechen</Button>
+          </>
+        }
+      >
+        <input type="checkbox" aria-label="Ankreuzen" />
+      </Modal>,
+    );
+    screen.getByRole("button", { name: "Abbrechen" }).focus();
+    await nutzer.keyboard("{Enter}");
+    await abwarten();
+    expect(gedrueckt).toEqual(["abbrechen"]);
+
+    // Und ein Kästchen ist kein Eingabefeld: Enter darin speichert nicht.
+    screen.getByLabelText("Ankreuzen").focus();
+    await nutzer.keyboard("{Enter}");
+    await abwarten();
+    expect(gedrueckt).toEqual(["abbrechen"]);
   });
 });

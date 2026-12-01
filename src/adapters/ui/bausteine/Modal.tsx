@@ -25,12 +25,73 @@
 
 import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { useRef, type ReactNode } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 /** Was als erstes Ziel für die Tastatur taugt — im INHALT, nicht im Kopf. */
 const FOKUSZIEL =
   'input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]):not([aria-disabled="true"]), [href], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * `input`-Arten, in die man nichts SCHREIBT: Kästchen, Knöpfe, Regler. Alles andere
+ * (Text, Zahl, Passwort, Suche, auch ein `input` ganz ohne `type`) ist ein Eingabefeld.
+ * Als Ausschlussliste geführt, weil die Arten zum Schreiben die offene Menge sind — ein
+ * unbekannter `type` ist für den Browser ein Textfeld.
+ */
+const KEIN_SCHREIBFELD = new Set(["hidden", "checkbox", "radio", "button", "submit", "reset", "file", "image", "range", "color"]);
+
+/**
+ * Ein Feld, in das jemand schreiben kann — das Ziel des ersten Fokus.
+ *
+ * `tabindex="-1"` und `aria-hidden` fallen heraus, weil Base UI neben seine Bedienteile
+ * (Auswahl, Kästchen) ein unsichtbares `input` für den Formularwert hängt: es ist ein
+ * `input`, aber niemand schreibt hinein. `hidden` und `inert` an einem Vorfahren, weil
+ * ein Feld in einem zugeklappten Abschnitt den Fokus nicht annimmt — er bliebe dann
+ * draussen stehen.
+ */
+function istSchreibfeld(el: Element): boolean {
+  if (el instanceof HTMLInputElement) {
+    if (KEIN_SCHREIBFELD.has(el.type) || el.disabled || el.readOnly) return false;
+  } else if (el instanceof HTMLTextAreaElement) {
+    if (el.disabled || el.readOnly) return false;
+  } else {
+    return false;
+  }
+  if (el.tabIndex < 0) return false;
+  return !el.closest('[hidden], [inert], [aria-hidden="true"]');
+}
+
+/**
+ * Ein Feld, in dem Enter von sich aus NICHTS tut — nur dort darf der Dialog die Taste
+ * als „fertig" lesen.
+ *
+ * Kein `textarea` (Enter ist dort ein Zeilenumbruch). Kein `input` mit eigener Rolle
+ * (`combobox`, `switch` …): Enter wählt dort einen Vorschlag oder schaltet um. Und keins,
+ * das gerade eine Liste offen hält (`aria-expanded`).
+ */
+function enterIstFrei(el: EventTarget): el is HTMLInputElement {
+  if (!(el instanceof HTMLInputElement) || KEIN_SCHREIBFELD.has(el.type)) return false;
+  return !el.hasAttribute("role") && el.getAttribute("aria-expanded") !== "true";
+}
+
+const GESPERRT = '[disabled], [aria-disabled="true"], [data-disabled]';
+
+/**
+ * Die EINE Hauptaktion eines Dialogs: der einzige `primary`-Knopf im Fuss, ersatzweise
+ * im Inhalt (ein Dialog ohne Fuss).
+ *
+ * Bei zweien wird nicht geraten, und ein gesperrter wird nicht umgangen — auch nicht
+ * durch den Griff in den Inhalt: steht im Fuss eine Hauptaktion, die gerade nicht geht,
+ * dann geht sie auch mit Enter nicht.
+ */
+function hauptaktion(bereiche: readonly (HTMLElement | null)[]): HTMLElement | null {
+  for (const bereich of bereiche) {
+    const knoepfe = bereich?.querySelectorAll<HTMLElement>(".btn--primary") ?? [];
+    if (knoepfe.length === 0) continue;
+    return knoepfe.length === 1 && !knoepfe[0].matches(GESPERRT) ? knoepfe[0] : null;
+  }
+  return null;
+}
 
 export function Modal({
   title,
@@ -63,18 +124,53 @@ export function Modal({
   const { t } = useTranslation();
   const popup = useRef<HTMLDivElement>(null);
   const inhalt = useRef<HTMLDivElement>(null);
+  const fuss = useRef<HTMLDivElement>(null);
 
   // Wohin der Fokus beim Öffnen geht. Base UI nimmt ohne Angabe das erste fokussierbare
   // Element im Dialog — und das ist bei uns der Schliessknopf im Kopf. Wer einen Dialog
   // öffnet, um etwas einzutragen, landete damit auf „schliessen".
   //
   // Deshalb: hat ein Feld sich per `autoFocus` schon selbst genommen (React fokussiert beim
-  // Einhängen, also vor diesem Aufruf), bleibt es dabei. Sonst das erste Ziel im Inhalt,
-  // und erst wenn dort keins ist, der Standard.
+  // Einhängen, also vor diesem Aufruf), bleibt es dabei. Sonst das erste FELD ZUM
+  // SCHREIBEN im Inhalt — nicht das erste Ziel überhaupt: das ist oft ein Knopf (eine
+  // Auswahl, ein Umschalter, eine Optionsgruppe), und dann stand der Zeiger beim Öffnen
+  // in keinem Feld, obwohl es eines gab. Erst ohne Feld das erste Ziel, und erst wenn
+  // auch dort keins ist, der Standard.
+  //
+  // Steht das gemeinte Feld nicht vorn (ein vorbelegtes Datum vor dem Betrag), sagt der
+  // Dialog es mit `autoFocus` — die Reihenfolge hier rät nicht, was gemeint ist.
   const ersterFokus = () => {
     const aktiv = document.activeElement;
     if (aktiv instanceof HTMLElement && popup.current?.contains(aktiv)) return aktiv;
-    return inhalt.current?.querySelector<HTMLElement>(FOKUSZIEL) ?? true;
+    const feld = Array.from(inhalt.current?.querySelectorAll<HTMLElement>("input, textarea") ?? []).find(istSchreibfeld);
+    return feld ?? inhalt.current?.querySelector<HTMLElement>(FOKUSZIEL) ?? true;
+  };
+
+  // Enter in einem Eingabefeld löst die Hauptaktion aus. Die Dialoge sind kein `<form>`
+  // (ein Formular in einem Modal lädt beim Absenden die Seite neu, wenn jemand das
+  // `preventDefault` vergisst), also gibt es das Absenden per Enter nicht geschenkt — und
+  // einzeln an jedem Feld fehlte es an fast allen. Deshalb einmal hier.
+  //
+  // Vier Dinge, die dabei gelten:
+  //
+  //   • **Wer Enter selbst verbraucht, behält sie** (`defaultPrevented`): die Suche im
+  //     Kategorie-Wähler, ein PIN-Feld mit `beiEnter`, der Kalender.
+  //   • **Nur aus dem EIGENEN Kasten.** Ein Dialog, der aus diesem aufgeht, hängt im
+  //     Portal woanders im Dokument, aber React reicht seine Tasten den Komponentenbaum
+  //     hinauf bis hierher. Die gehören dem inneren.
+  //   • **Nur aus einem Feld, in dem Enter sonst nichts tut** (`enterIstFrei`). Auf einem
+  //     Knopf drückt Enter den Knopf — auch „Abbrechen".
+  //   • **Ausgelöst wird NACH dem Ereignis, und der Knopf wird dann erst gesucht.** Ein
+  //     Feld, das bei Enter selbst erst übernimmt (`Datumsfeld`), hat seinen Wert bis
+  //     dahin im State, und React hat neu gerendert: der Klick trifft den Handler, der
+  //     den neuen Wert kennt. Sofort geklickt, speicherte der Dialog den Stand von vor
+  //     dem Tippen. Ein Klick statt eines eigenen `onBestaetigen`, weil der Knopf schon
+  //     alles weiss, was dazugehört — auch, ob er gerade gesperrt ist.
+  const beiTaste = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Enter" || e.defaultPrevented || e.repeat) return;
+    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.nativeEvent.isComposing) return;
+    if (!enterIstFrei(e.target) || !popup.current?.contains(e.target)) return;
+    setTimeout(() => hauptaktion([fuss.current, inhalt.current])?.click(), 0);
   };
 
   // Base UI meldet jede Art des Schliessens hierher: Escape, Klick daneben, der
@@ -89,7 +185,7 @@ export function Modal({
     <BaseDialog.Portal>
       <BaseDialog.Backdrop className="dialog-scrim" style={{ zIndex: z }} />
       <BaseDialog.Viewport className="dialog-viewport" style={{ zIndex: z }}>
-        <BaseDialog.Popup ref={popup} className="dialog-kasten" initialFocus={ersterFokus}>
+        <BaseDialog.Popup ref={popup} className="dialog-kasten" initialFocus={ersterFokus} onKeyDown={beiTaste}>
           <div className="dialog-kopf">
             <div className="dialog-titelblock">
               <BaseDialog.Title className="dialog-titel">{title}</BaseDialog.Title>
@@ -109,7 +205,7 @@ export function Modal({
           <div ref={inhalt} className="dialog-inhalt">
             {children}
           </div>
-          {footer && <div className="dialog-fuss">{footer}</div>}
+          {footer && <div ref={fuss} className="dialog-fuss">{footer}</div>}
         </BaseDialog.Popup>
       </BaseDialog.Viewport>
     </BaseDialog.Portal>

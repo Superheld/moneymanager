@@ -21,6 +21,7 @@
 
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import { AUFKLAPP_ZEILEN_BREIT, aufklappHoehe } from "./aufklappen";
+import { klickGehoertZeile, tasteGehoertZeile } from "./zeilenklick";
 
 /** Die gerechnete Zeilenhöhe: 6 px Polster oben und unten, 12,5 px Schrift, Haarlinie. */
 const ZEILENHOEHE = 32;
@@ -142,7 +143,11 @@ export function Aufklapptabelle<T>({
     );
   }
 
-  const tastatur = (z: T) => (e: KeyboardEvent) => {
+  // Klick und Taste gelten nur, wenn sie der ZEILE gehören (`zeilenklick.ts`): nicht einem
+  // Bedienteil in einer Zelle, und nicht einem Dialog, der aus der Zeile aufgegangen ist
+  // und dessen Ereignisse über das Portal hier ankommen.
+  const tastatur = (z: T) => (e: KeyboardEvent<HTMLTableRowElement>) => {
+    if (!tasteGehoertZeile(e)) return;
     if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onZeile?.(z);
@@ -188,7 +193,7 @@ export function Aufklapptabelle<T>({
             <tr
               key={schluessel(z, i)}
               className={onZeile ? "buchungszeile" : undefined}
-              onClick={onZeile ? () => onZeile(z) : undefined}
+              onClick={onZeile ? (e) => { if (klickGehoertZeile(e)) onZeile(z); } : undefined}
               onKeyDown={onZeile ? tastatur(z) : undefined}
               tabIndex={onZeile ? 0 : undefined}
               role={onZeile ? "button" : undefined}

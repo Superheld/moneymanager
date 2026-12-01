@@ -329,11 +329,12 @@ export function Datumsfeld({
           // getippt ist, gibt es noch kein Datum, und ein Feld, das dabei dauernd
           // zurueckspringt, laesst sich nicht bedienen.
           onBlur={uebernehmen}
+          // Enter uebernimmt wie das Verlassen — und VERBRAUCHT die Taste nicht (kein
+          // `preventDefault`): in einem Dialog loest sie danach die Hauptaktion aus
+          // (`Modal`), und zwar erst nach diesem Ereignis, wenn der Wert oben angekommen
+          // ist. Verbraucht, haette Enter in jedem Feld gespeichert, nur im Datum nicht.
           onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              uebernehmen();
-            }
+            if (e.key === "Enter") uebernehmen();
           }}
         />
         <Popover.Trigger

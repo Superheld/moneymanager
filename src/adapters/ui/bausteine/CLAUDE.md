@@ -156,8 +156,50 @@ es nie, eine Escape schloss Dialog und Schublade zugleich.
 
 **Wohin der Fokus beim Öffnen geht, entscheidet `Modal`, nicht Base UI.** Base UI nimmt
 das erste fokussierbare Element — bei uns der Schliessknopf im Kopf. Wer einen Dialog
-öffnet, um etwas einzutragen, landete auf „schliessen". `Modal` nimmt deshalb das Feld mit
-`autoFocus`, sonst das erste Ziel im INHALT, und erst wenn dort keins ist, den Standard.
+öffnet, um etwas einzutragen, landete auf „schliessen". `Modal` nimmt deshalb, in dieser
+Reihenfolge: das Feld mit `autoFocus`; sonst das erste **Feld zum Schreiben** im INHALT
+(`input` für Text oder Zahl, `textarea` — nicht gesperrt, nicht nur lesbar, nicht
+versteckt); sonst das erste Ziel im Inhalt; und erst wenn dort keins ist, den Standard.
+Das Feld steht vor dem ersten Ziel, weil vorn oft ein Knopf sitzt (eine `Auswahl`, ein
+`Umschalter`, eine `Optionsgruppe`) — dann stand der Zeiger beim Öffnen in keinem Feld,
+obwohl es eines gab.
+
+**Steht das gemeinte Feld nicht vorn, sagt der Dialog es mit `autoFocus`.** Der häufige
+Fall: ein vorbelegtes Datum vor dem Betrag (Umbuchung, Kontostand festhalten, Rücklage
+ausbuchen, der Buchungsdialog). `Modal` rät nicht, welches Feld gemeint ist; wer einen
+Dialog baut, in dem das erste Feld schon ausgefüllt dasteht, setzt die Angabe.
+
+**Enter in einem Eingabefeld löst die Hauptaktion aus** (seit 2026-12-01) — einmal hier,
+nicht an jedem Feld. Die Dialoge sind kein `<form>`, das Absenden per Enter gibt es also
+nicht geschenkt, und einzeln nachgerüstet fehlte es an fast allen. Was „Hauptaktion"
+heisst, liest `Modal` am Aufbau ab: **der EINE `variant="primary"`-Knopf im `footer`**,
+ersatzweise im Inhalt. Daraus folgt für jeden Dialog, der etwas speichert:
+
+- **Genau ein `primary`, und er steht im `footer`.** Bei zweien rät `Modal` nicht und tut
+  nichts; ist er gesperrt (`disabled`, `laeuft`), geht es auch mit Enter nicht.
+- **Nur aus einem Feld, in dem Enter sonst nichts tut.** Nicht aus einem `textarea`
+  (Zeilenumbruch), nicht von einem Knopf (Enter drückt ihn — auch „Abbrechen"), nicht aus
+  einem Feld mit eigener Rolle (`combobox`) oder offener Liste.
+- **Wer Enter selbst verbraucht, behält sie** (`preventDefault`): die Suche im
+  `CategoryPicker`, ein Feld mit `beiEnter`. Ein Feld, das bei Enter nur ÜBERNIMMT und
+  den Dialog danach speichern lassen will, verbraucht sie deshalb gerade NICHT — so das
+  `Datumsfeld`.
+- **Ausgelöst wird nach dem Ereignis, als Klick auf den Knopf.** Bis dahin hat ein Feld
+  wie das `Datumsfeld` seinen Wert im State, und der Klick trifft den Handler, der ihn
+  kennt. Im selben Ereignis geklickt, speicherte der Dialog den Stand von vor dem Tippen.
+- **Nur aus dem eigenen Kasten.** Ein Dialog, der aus diesem aufgeht, hängt im Portal,
+  aber seine Tasten kommen über den Komponentenbaum hier an (unten, „Ereignisse aus
+  einem Portal").
+
+**Ereignisse aus einem Portal kommen im KOMPONENTENBAUM an, nicht im Dokument.** Das Portal
+nimmt den Dialog aus dem DOM seiner Tabellenzelle — für React bleibt er ihr Kind, und ein
+Klick oder eine Taste darin erreicht jeden Handler darüber. Zweimal war das ein Fehler,
+beide Male mit dem Kategorie-Wähler: die klickbare Auszugszeile hielt den Klick auf eine
+Kategorie für ihren eigenen und öffnete die Buchung, und ein äusserer Dialog hätte die
+Enter aus der Suche als sein Speichern gelesen. Wer oberhalb einer Stelle, an der ein
+Dialog aufgehen kann, auf Klick oder Taste hört, prüft deshalb, ob das Ziel in seinem
+eigenen DOM liegt — für Tabellenzeilen steht das in `zeilenklick.ts`, für den Dialog in
+`Modal` selbst.
 
 **`warnung` macht ihn zum `AlertDialog`** — für Rückfragen vor etwas, das nicht
 zurückgeht (`Loeschfrage`). Die Vorlesehilfe meldet eine Warnung, und ein Klick NEBEN
@@ -304,6 +346,8 @@ Vier Dinge, die man beim Anfassen wissen muss:
   und wer es eintippt, meint es auch so.
 - **Übernommen wird beim Verlassen und bei Enter**, nicht bei jedem Anschlag. Während
   „05.0" getippt ist, gibt es noch kein Datum.
+  Enter wird dabei NICHT verbraucht: in einem Dialog speichert sie danach (`Modal`
+  oben), mit dem übernommenen Datum.
 - **Unlesbares ändert den Wert nicht**, das Feld springt zurück. Eine halb getippte Eingabe
   darf nicht als Datum durchgehen.
 

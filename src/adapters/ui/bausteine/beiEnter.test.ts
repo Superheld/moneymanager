@@ -38,9 +38,20 @@ describe("beiEnter", () => {
     expect(e.preventDefault).toHaveBeenCalled();
   });
 
-  it("hält es NICHT an, wenn gar nicht ausgelöst wird", () => {
+  /**
+   * Auch ein abgelehntes Enter ist verbraucht. Sonst läse der Dialog darum herum
+   * (`Modal`) dieselbe Taste als „Hauptaktion auslösen" — und schickte die leere TAN
+   * ab, die das Feld gerade abgelehnt hat.
+   */
+  it("hält es auch an, wenn die Eingabe leer ist und nichts ausgelöst wird", () => {
     const e = taste("Enter");
     beiEnter(() => {}, false)(e);
+    expect(e.preventDefault).toHaveBeenCalled();
+  });
+
+  it("hält eine andere Taste nicht an", () => {
+    const e = taste("a");
+    beiEnter(() => {})(e);
     expect(e.preventDefault).not.toHaveBeenCalled();
   });
 });

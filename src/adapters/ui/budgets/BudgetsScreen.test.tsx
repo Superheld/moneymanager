@@ -165,6 +165,33 @@ describe("BudgetsScreen", () => {
     });
   });
 
+  it("speichert mit Enter im Betragsfeld — ohne den Knopf", async () => {
+    // Die Dialoge sind kein Formular; das Absenden per Enter kommt aus `Modal`. Hier an
+    // einem echten Dialog, weil es an seinem Fuss hängt: genau EINE Hauptaktion.
+    await stammdatenBasis();
+    await sqliteKategorieRepository.speichern({ id: "kat2", name: "Lebensmittel", defaultCharakter: "Aufwand" });
+
+    const nutzer = userEvent.setup();
+    rendere(<BudgetsScreen />);
+    await nutzer.click(await screen.findByRole("button", { name: /budget anlegen/i }));
+
+    // Beim Öffnen steht der Zeiger im Betrag — dem ersten Feld zum Schreiben —, nicht
+    // auf dem Knopf des Kategorie-Wählers davor.
+    const betrag = screen.getAllByRole("textbox").find((f) => f.getAttribute("inputmode") === "decimal");
+    await waitFor(() => expect(document.activeElement).toBe(betrag));
+
+    await nutzer.click(screen.getByRole("button", { name: /Kategorie wählen|—|▾/ }));
+    await nutzer.click(await screen.findByRole("button", { name: /Lebensmittel/ }));
+    await nutzer.type(betrag!, "100{Enter}");
+
+    await waitFor(async () => {
+      const gespeichert = await sqliteBudgetRepository.alle();
+      expect(gespeichert.map((b) => b.betraege[0].betrag)).toEqual([10000]);
+    });
+    // Und genau einmal: der Dialog ist danach zu.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("legt den ersten Betrag in den Monat aus dem Feld gilt-ab, nicht in den laufenden", async () => {
     await stammdatenBasis();
     await sqliteKategorieRepository.speichern({ id: "kat2", name: "Urlaub", defaultCharakter: "Aufwand" });

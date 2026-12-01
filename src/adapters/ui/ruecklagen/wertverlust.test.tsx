@@ -110,7 +110,7 @@ describe("Wertverlust neben einer Rücklage", () => {
     // Stichtag heute: nichts ist vorher verloren, die Rücklage beginnt bei null.
     const n = new Date();
     const heute = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
-    await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldKaufdatum") }), `${heute}{Enter}`);
+    await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldKaufdatum") }), `${heute}{Tab}`);
     await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldNutzungsdauer") }), "72");
     // Vorgerechnet, bevor gespeichert ist: 900,00 über 72 Monate sind 12,50 im Monat.
     expect(dialog.getByText(/12,50/)).toBeInTheDocument();
@@ -191,7 +191,9 @@ describe("Wertverlust neben einer Rücklage", () => {
     // Die Art wählen — erst dann stehen die Kauffelder da.
     await nutzer.click(dialog.getByRole("radio", { name: new RegExp(`^${i18n.t("ruecklagen.art.wertverlust.titel")}`) }));
     const datum = dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldKaufdatum") });
-    await nutzer.type(datum, "2024-03-15{Enter}");
+    // Mit Tab verlassen: Enter übernähme auch, löste im Dialog aber schon das Speichern
+    // aus — und das Formular ist hier noch nicht fertig.
+    await nutzer.type(datum, "2024-03-15{Tab}");
     await nutzer.type(dialog.getByRole("textbox", { name: new RegExp(`^${i18n.t("ruecklagen.wertverlust.feldKaufpreis")}`) }), "1200");
     await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldNutzungsdauer") }), "60");
     await nutzer.click(dialog.getByRole("button", { name: i18n.t("ruecklagen.speichern") }));
