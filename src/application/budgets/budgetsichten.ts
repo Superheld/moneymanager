@@ -231,6 +231,18 @@ export function uebertragstaende(sicht: Zustaendigkeitssicht, am: string): Ueber
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * Dieselben Stände ohne die Budgets, die im Monat von `am` noch nicht begonnen haben —
+ * für die Karte „Budgets" der Übersicht. Sie fragt „was ist in diesem Monat noch da",
+ * auch für einen vergangenen Monat; ein Budget, das es damals nicht gab, stünde dort mit
+ * lauter Nullen. Die Liste des Bereichs zeigt es dagegen (`uebertragstaende`), weil man
+ * ein eben angelegtes dort wiederfinden muss.
+ */
+export function begonneneUebertragstaende(sicht: Zustaendigkeitssicht, am: string): Uebertragstand[] {
+  const monat = am.slice(0, 7);
+  return uebertragstaende(sicht, am).filter((s) => s.budget.start.slice(0, 7) <= monat);
+}
+
 /** Wer eine Kategorie trägt, so wie die Liste es sagt. */
 export type Zeilentraeger =
   /** Ein Budget. `eigen`: es hängt an DIESER Kategorie; sonst an einer darüber. */
@@ -383,7 +395,7 @@ function eigenerTraegerDirektUnter(zeilen: readonly Kategoriezeile[], kopf: numb
 }
 
 /**
- * Die Buchungen hinter dem Verbrauch EINES Budgets im gezeigten Monat — als
+ * Die Buchungen hinter dem Verbrauch EINES Budgets, gleich welcher Art, im gezeigten Monat — als
  * `Buchungszeile`, dieselbe Form wie in der Analyse.
  *
  * Der MONAT: darüber steht die Aufrechnung dieses Monats. Wer die früheren
@@ -394,15 +406,6 @@ function eigenerTraegerDirektUnter(zeilen: readonly Kategoriezeile[], kopf: numb
  * verbraucht", eine Buchungsliste zeigt die Richtung wie überall sonst. Die Ausgabe ist
  * also negativ, die Erstattung positiv.
  */
-export function budgetzeilenZu(
-  sicht: Zustaendigkeitssicht,
-  stand: Budgetstand,
-  kontext: Zeilenkontext,
-): readonly Buchungszeile[] {
-  return budgetzeilenImMonat(sicht, stand.budget, stand.monat, kontext);
-}
-
-/** Dieselbe Auswahl für einen beliebigen Monat des Verlaufs. */
 export function budgetzeilenImMonat(
   sicht: Zustaendigkeitssicht,
   budget: Budget,

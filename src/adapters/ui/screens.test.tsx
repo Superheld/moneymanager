@@ -345,12 +345,11 @@ describe("UebersichtScreen", () => {
   });
 
   /**
-   * Das Budget mit Übertrag (bis Migration 81 das aufbauende Budget) steht in der Karte
-   * „Budgets" der Übersicht nicht — sie zeigt den Monatsrahmen der monatlichen. Es zählt
-   * in der Zeile „Budgets" der Monatskarten und unter „Was da ist" als gebunden. Seinen
-   * Stand und Verlauf zeigt der Bereich Budgets.
+   * Das Budget mit Übertrag steht in der Karte „Budgets" der Übersicht wie ein
+   * monatliches, mit dem Rest gegen den Rahmen dieses Monats (Übertrag + Monatsbetrag).
+   * Es zählt in der Zeile „Budgets" der Monatskarten und unter „Was da ist" als gebunden.
    */
-  it("zeigt ein Budget mit Übertrag nicht in der Karte Budgets, aber in den Monatskarten und als gebunden", async () => {
+  it("zeigt ein Budget mit Übertrag in der Karte Budgets, in den Monatskarten und als gebunden", async () => {
     await grunddaten();
     await sqliteBudgetRepository.speichern({
       id: "b1", kategorieId: "kat1", kontoId: "k1", art: "uebertrag", start: `${monat(2)}-01`,
@@ -362,14 +361,35 @@ describe("UebersichtScreen", () => {
     });
 
     rendere(<UebersichtScreen />);
-    // Die Karte „Budgets" ist leer — sie zeigt nur monatliche.
-    expect(await screen.findByText(i18n.t("uebersicht.budgetsLeer"))).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/Übertrag 170,00/);
+    // Zwei Monate je 100,00, im Vormonat 30,00 ausgegeben: 170,00 kommen mit, dazu die
+    // 100,00 dieses Monats — 270,00 Rest von 270,00.
+    expect(await screen.findByText(i18n.t("budgets.liste.uebertragMarke"))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("uebersicht.budgetsLeer"))).toBeNull();
+    expect(document.body.textContent).toMatch(/270,00/);
     // In den Monatskarten steht es in der Zeile der Budgets, nicht bei den Rücklagen.
     expect(screen.getAllByText(i18n.t("ergebnis.zeile.laufend")).length).toBeGreaterThan(0);
     expect(screen.queryByText(i18n.t("ergebnis.zeile.abschreibungen"))).toBeNull();
     // Und weil es Geld auf seinem Konto bindet, unter „Was da ist".
     expect(screen.getAllByText(/Lebensmittel/).length).toBeGreaterThan(0);
+  });
+
+  it("lässt ein Budget mit Übertrag in einem Monat vor seinem Start aus der Karte", async () => {
+    await grunddaten();
+    await sqliteBudgetRepository.speichern({
+      id: "b1", kategorieId: "kat1", kontoId: "k1", art: "uebertrag", start: `${monat(0)}-01`,
+      betraege: [{ abMonat: monat(0), betrag: 10000 }],
+    });
+    // Eine Buchung im Vormonat, damit er sich überhaupt wählen lässt.
+    await sqliteLedgerRepository.speichern({
+      id: "i1", datum: `${monat(1)}-05`, betrag: -3000, kontoId: "k1",
+      charakter: "Aufwand", quelle: "manuell", kategorieId: "kat1",
+    });
+    const nutzer = userEvent.setup();
+    rendere(<UebersichtScreen />);
+    await screen.findByText(i18n.t("budgets.liste.uebertragMarke"));
+
+    await auswahlWaehlen(nutzer, "Monat", monat(1));
+    await waitFor(() => expect(screen.queryByText(i18n.t("budgets.liste.uebertragMarke"))).toBeNull());
   });
 
   it("zeigt beim aufgeklappten Budget die Buchungen DIESES Monats, nicht alle seit Start", async () => {

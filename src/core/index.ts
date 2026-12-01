@@ -23,7 +23,7 @@ export * from "./vertraege/merkmalsableitung";
 export * from "./budgets/budget";
 export * from "./budgets/budgetverlauf";
 export * from "./budgets/uebertrag";
-export * from "./ausgabenvorschlaege";
+export * from "./budgets/ausgabenvorschlaege";
 export * from "./ruecklagen/ruecklage";
 export * from "./ruecklagen/fluss";
 export * from "./ruecklagen/topf";

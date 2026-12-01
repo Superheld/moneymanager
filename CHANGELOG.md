@@ -14,7 +14,7 @@ Monats. Ein eigener Filter zeigt nur diese Budgets, ein Klick auf die Zeile den 
 
 **Geändert:** Was bisher als Rücklage „läuft weiter" geführt wurde, ist jetzt ein Budget
 mit Übertrag — mit demselben Stand, demselben Namen, demselben Konto und allen bisherigen
-Beträgen. Beim ersten Start nach dem Update zieht es von selbst um. Vier Dinge sehen
+Beträgen. Beim ersten Start nach dem Update zieht es von selbst um. Fünf Dinge sehen
 danach anders aus:
 
 - In den Monatskarten, im Bericht und in der Planrechnung steht es in der Zeile
@@ -28,6 +28,8 @@ danach anders aus:
   Budget die Ausgaben dort; eine Buchung wartet dann nicht mehr auf eine Zuordnung. Was
   du einer Rücklage ausdrücklich zugeordnet hast, bleibt bei ihr.
 - Im Kontoauszug heißt eine solche Ausgabe „aus Budget …" statt „aus Rücklage …".
+- Die Karte „Budgets" der Übersicht zeigt es mit, unter den monatlichen: was diesen
+  Monat noch da ist, gegen Übertrag plus Monatsbetrag.
 
 Eine Rücklage „läuft weiter" mit Ziel und Frist, eine zweite an derselben Kategorie und
 eine an der Kategorie eines Budgets können kein Budget werden. Sie bleiben Rücklagen und

@@ -11,8 +11,7 @@ Unterkategorie" und muss von ihr wissen; eine Rücklage braucht für ihren Stand
 
 Was beide gegeneinander abwägt, steht direkt in `src/core/` bzw. `src/application/` und gehört keinem: wer einen Anteil
 trägt (`core/zustaendigkeit.ts` samt `Zustaendigkeitssicht` und `getrageneBuchungen`), die
-Form eines Monats im Verlauf (`core/fortschreibung.ts`), der alte Merkzettel der
-Vorschläge (`application/ausgabenvorschlaege.ts`). Wer hier etwas baut, das auch eine
+Form eines Monats im Verlauf (`core/fortschreibung.ts`). Wer hier etwas baut, das auch eine
 Rücklage braucht, legt es dorthin — nicht hierher, sonst holt die Rücklage es hier ab.
 
 ## Zwei Arten: monatlich und mit Übertrag
@@ -106,7 +105,8 @@ Rücklage geblieben, die abgeschlossen wird.
 - Die Kennzahlen des Bereichs Rücklagen (Soll, Deckung, Bedarf, Tacho, Eingänge) zählen
   es nicht mehr. „Wo das Geld liegt" zeigt es nur noch auf einem Konto, auf dem auch eine
   Rücklage etwas beansprucht — dort mit seinem Namen, weil sich beide das Geld teilen.
-- Die Karte „Budgets" der Übersicht zeigt weiter nur die monatlichen.
+- Die Karte „Budgets" der Übersicht zeigt es unter den monatlichen, mit dem Rest gegen
+  Übertrag plus Monatsbetrag.
 - Der Monatsausblick führt es in seiner eigenen Zeile (`budgetsAufbauend`, die ID ist ein
   Schlüssel).
 
@@ -169,7 +169,7 @@ Rahmen vorzuschlagen, gegen den die Buchung anschliessend nicht zählt.
 
 ## Vorschläge: zwei Karten, EINE Einstufung
 
-Aus den bisherigen Ausgaben stuft `core/ausgabenvorschlaege.ts` jede Hauptkategorie ein:
+Aus den bisherigen Ausgaben stuft `core/budgets/ausgabenvorschlaege.ts` jede Hauptkategorie ein:
 Ausgaben in genug Monaten → ein **monatliches Budget** (Median), nur selten, dann viel →
 ein **Budget mit Übertrag** (Durchschnitt über alle beobachteten Monate). Heraus kommen
 zwei Listen mit eigenen Typen (`Budgetvorschlag`, `Uebertragvorschlag`), und der Bereich
@@ -183,10 +183,10 @@ Budgets: ein Vorschlag „Rücklage" öffnete dort den Dialog einer Rücklage, u
 Budget erwartete, fand das Ergebnis in einem anderen Bereich. Drei Dinge daran sind
 Entscheidung:
 
-- **Die Einstufung bleibt eine Rechnung** und liegt direkt in `src/core/` und
-  `src/application/` (`application/ausgabenvorschlaege.ts`) — dorthin kam sie, als sie
-  zwei Bereichen diente. Seit Migration 90 dient sie nur noch den Budgets; der Umzug in
-  den Bereich steht aus. Zwei
+- **Die Einstufung bleibt eine Rechnung** (`core/budgets/ausgabenvorschlaege.ts`,
+  geladen in `application/budgets/ausgabenvorschlaege.ts`). Vom 16.11.2026 bis Migration
+  90 lag sie direkt im Ordner der Schicht, weil sie zwei Bereichen diente; seit beide
+  Listen Budgets vorschlagen, liegt sie wieder hier. Zwei
   Funktionen mit je einer Hälfte der Schwelle könnten auseinanderlaufen, und eine
   Kategorie stünde in beiden Karten oder in keiner.
 - **Die Zahlen sind dieselben wie vorher**: dieselbe Kategorie bekommt denselben Betrag,

@@ -28,10 +28,11 @@
 // darüber. Er lädt auch nicht neu, sondern rechnet über `budgetstaende` einen anderen
 // Monat aus denselben Daten.
 //
-// **Die Karte „Budgets" zeigt seit 2026-11-15 nur die monatlichen.** Die aufbauenden
-// heissen in der Oberfläche Rücklagen und stehen in deren Bereich; in den Monatskarten
-// zählen sie in der Zeile „Rücklagen", unter „Was da ist" als gebunden. Bis dahin standen
-// sie hier als zweite Gruppe mit ihrer Fortschreibung (Übertrag, Rate, Verbrauch).
+// **Die Karte „Budgets" zeigt beide Arten von Budgets**, die mit Übertrag unter den
+// monatlichen. Vom 2026-11-15 bis Migration 90 standen dort nur die monatlichen: das
+// Budget mit Übertrag war damals eine Rücklage und zählte in den Monatskarten in deren
+// Zeile. Seit es dort in der Zeile „Budgets" zählt, liesse die Karte darunter einen Teil
+// dieser Zeile aus.
 //
 // **Der Abruf hat hier seit 2026-10-24 einen eigenen Knopf**, oben rechts im Kopf. Die
 // Übersicht ist der Bereich, in dem man landet, und das Erste, was man nach dem Öffnen
@@ -43,16 +44,19 @@ import { Auswahl } from "../bausteine/Auswahl";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  budgetzeilenZu,
+  begonneneUebertragstaende,
+  budgetzeilenImMonat,
   budgetstaende,
   toIso,
   type Abrufstand,
+  type Buchungszeile,
   type Depotdaten,
+  type Fortschreibungsmonat,
   type IstBuchung,
   type Uebersichtsdaten,
 } from "../../../application";
 import { abrufstand, depots, uebersicht } from "../../dienste";
-import { Button, Card, CoverageTrack } from "../bausteine";
+import { Button, Card, CoverageTrack, Pill } from "../bausteine";
 import { AbrufDialog } from "../bausteine/AbrufDialog";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
 import { Buchungsliste } from "../bausteine/Buchungsliste";
@@ -75,6 +79,22 @@ import { useSchmal } from "../bausteine/useSchmal";
 function heuteIso(): string {
   const n = new Date();
   return toIso({ y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() });
+}
+
+/**
+ * Eine Zeile der Karte „Budgets" — für beide Arten dieselbe, damit sie sich nur darin
+ * unterscheiden, worin sie sich unterscheiden: beim Budget mit Übertrag ist der Rahmen
+ * des Monats der Übertrag plus der Monatsbetrag, und ein Strich im Balken trennt beide.
+ */
+interface Kartenzeile {
+  readonly id: string;
+  readonly name: string;
+  readonly tiefe: number;
+  readonly mitUebertrag: boolean;
+  readonly rest: number;
+  readonly monat: Fortschreibungsmonat;
+  readonly abgezogen?: readonly string[];
+  readonly zeilen: () => readonly Buchungszeile[];
 }
 
 /**
@@ -146,13 +166,25 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
    * Der Stichtag ist der LETZTE Tag des Monats, damit ein vergangener vollständig zählt;
    * gefenstert wird ohnehin auf den Monat.
    */
-  const staende = useMemo(() => {
+  const zeilen = useMemo((): Kartenzeile[] => {
     if (!daten) return [];
-    return monat === dieserMonat ? daten.staende : budgetstaende(daten.sicht, `${monat}-28`);
+    const am = `${monat}-28`;
+    const laufend = monat === dieserMonat;
+    const monatliche = laufend ? daten.staende : budgetstaende(daten.sicht, am);
+    const uebertrag = laufend ? daten.uebertrag : begonneneUebertragstaende(daten.sicht, am);
+    return [
+      ...monatliche.map((z): Kartenzeile => ({
+        id: z.budget.id, name: z.kategorieName, tiefe: z.tiefe, mitUebertrag: false,
+        rest: z.rest, monat: z.monat, abgezogen: z.abgezogen,
+        zeilen: () => budgetzeilenImMonat(daten.sicht, z.budget, z.monat, daten.zeilenkontext),
+      })),
+      ...uebertrag.map((z): Kartenzeile => ({
+        id: z.budget.id, name: z.name, tiefe: 0, mitUebertrag: true,
+        rest: z.rest, monat: z.monat,
+        zeilen: () => budgetzeilenImMonat(daten.sicht, z.budget, z.monat, daten.zeilenkontext),
+      })),
+    ];
   }, [daten, monat, dieserMonat]);
-
-  /** Seit Migration 81 ist jedes Budget monatlich; das frühere aufbauende ist eine Rücklage. */
-  const monatliche = staende;
 
   /**
    * Schmal steht der laufende Monat ganz oben und „Damit die Zahlen stimmen" darunter,
@@ -234,7 +266,7 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
           title={t("uebersicht.budgetsTitel")}
           subtitle={monat === dieserMonat ? t("uebersicht.budgetsLaufend") : t("uebersicht.budgetsVergangen")}
           action={
-            monatliche.length > 0 ? (
+            zeilen.length > 0 ? (
               // `tabellenfilter`: der Wähler stellt ein, was die Karte darunter zeigt —
               // er ist ihr Filter und nicht ihr Inhalt (siehe app.css).
               <span className="tabellenfilter">
@@ -251,18 +283,18 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
             ) : undefined
           }
         >
-          {monatliche.length === 0 ? (
+          {zeilen.length === 0 ? (
             <div className="muted">{t("uebersicht.budgetsLeer")}</div>
           ) : (
                   <Stapel abstand={4}>
-              {monatliche.map((z) => {
-                    const offen = offenesBudget === z.budget.id;
-                    const name = z.kategorieName;
+              {zeilen.map((z) => {
+                    const offen = offenesBudget === z.id;
+                    const name = z.name;
                     return (
                       <Collapsible.Root
-                        key={z.budget.id}
+                        key={z.id}
                         open={offen}
-                        onOpenChange={(auf) => setOffenesBudget(auf ? z.budget.id : null)}
+                        onOpenChange={(auf) => setOffenesBudget(auf ? z.id : null)}
                         style={{ paddingLeft: z.tiefe * 18 }}
                       >
                         {/* Die ganze Kopfzeile ist der Schalter: der Balken darunter gehört
@@ -283,12 +315,14 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
                             {z.tiefe > 0 && <span style={{ color: "var(--ink-3)", flex: "0 0 auto" }}>└</span>}
                             <span style={{ color: "var(--ink-3)", flex: "0 0 auto" }}>{offen ? "▾" : "▸"}</span>
                             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={name}>{name}</span>
+                            {z.mitUebertrag && <span style={{ flex: "0 0 auto" }}><Pill variant="um">{t("budgets.liste.uebertragMarke")}</Pill></span>}
                             {/* Liegt eine Rücklage auf einer Unterkategorie, zählt ihr
                                 Verbrauch hier nicht — und sie steht nicht in dieser Karte. */}
                             {z.abgezogen && <span className="muted" style={{ flex: "0 0 auto", fontWeight: "var(--fw-regular)", fontSize: "var(--fs-2xs)" }}>{t("budgets.ruecklageAbgezogen", { count: z.abgezogen.length, namen: z.abgezogen.join(", ") })}</span>}
                           </span>
-                          {/* Rechts der Rest, daneben der Rahmen: „von 200" genügt, der
-                              Rahmen IST der Monatsbetrag, es gibt nichts fortzuschreiben. */}
+                          {/* Rechts der Rest, daneben der Rahmen dieses Monats: beim
+                              monatlichen der Monatsbetrag, beim Budget mit Übertrag der
+                              Übertrag dazu. Die Aufrechnung steht im Bereich Budgets. */}
                           <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", gap: 1, flex: "0 0 auto" }}>
                             <span className="num" style={{ fontSize: "var(--fs-sm)", whiteSpace: "nowrap" }}>
                               {z.monat.ohnePlan ? (
@@ -308,9 +342,16 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
                         </Collapsible.Trigger>
                         <CoverageTrack
                           name={name}
-                          value={Math.max(0, z.monat.verbraucht)}
+                          // Ein Budget mit Übertrag kann schon im Minus in den Monat
+                          // gehen: dann ist der Rahmen nicht positiv, und ohne Ausgabe
+                          // bliebe der Balken leer, obwohl es überzogen ist. Überzogen
+                          // heisst deshalb immer: voll.
+                          value={!z.monat.ohnePlan && z.rest < 0 ? Math.max(1, z.monat.verfuegbar) : Math.max(0, z.monat.verbraucht)}
                           max={Math.max(1, z.monat.verfuegbar)}
                           over={!z.monat.ohnePlan && z.rest < 0}
+                          // Derselbe Strich wie in der Liste des Bereichs: links, was aus
+                          // dem Vormonat mitkam, rechts, was diesen Monat dazukommt.
+                          marke={z.mitUebertrag && z.monat.uebertrag > 0 && z.monat.zufuehrung > 0 ? z.monat.uebertrag : undefined}
                           label=""
                           right=""
                         />
@@ -319,7 +360,7 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
                             // Schmale Karte: sie steht neben einer zweiten, die beim
                             // Aufklappen mitwächst (siehe bausteine/aufklappen.ts).
                             sichtbar={AUFKLAPP_ZEILEN_SCHMAL}
-                            zeilen={budgetzeilenZu(daten.sicht, z, daten.zeilenkontext)}
+                            zeilen={z.zeilen()}
                             leer={t("uebersicht.budgetOhneBuchungen")}
                             onBuchung={setDetail}
                           />

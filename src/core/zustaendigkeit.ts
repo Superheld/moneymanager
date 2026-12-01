@@ -375,7 +375,7 @@ export function ruecklagenEntnahmenAus(sicht: Zustaendigkeitssicht): Map<string,
 /**
  * Die Anteile (`buchungId#index`), die schon gebunden sind: eine Rücklage oder ein Budget
  * mit Übertrag trägt sie, sie sind der Kauf eines Wertverlusts, oder sie warten auf eine
- * Zuordnung — für die Ausgabenvorschläge (`ausgabenvorschlaege.ts`), die sie auslassen:
+ * Zuordnung — für die Ausgabenvorschläge (`budgets/ausgabenvorschlaege.ts`), die sie auslassen:
  * was so getragen wird, soll weder ein neues Budget messen noch eine zweite Rücklage.
  */
 export function gebundeneAnteile(sicht: Zustaendigkeitssicht): Set<string> {
