@@ -51,11 +51,12 @@ Kosten".
 über 90 € je Quartal mit 90 in einem Monat und in den beiden anderen gar nicht. Bis
 dahin stand er anteilig da, mit 30 in jedem Monat und dem Zusatz „1/3 der Zahlung". Das
 ist die richtige Antwort auf „was kostet ein Monat", aber nicht auf die Frage, mit der
-man die Übersicht öffnet: was steht an, womit muss ich planen. Die anteilige Rechnung
-ist nicht weg, sie steht in der Analyse als Register **Planrechnung** (zwölf Monate,
-`analysePlanrechnung`). Gerechnet wird dafür nichts Eigenes: die Übersicht fragt den
-Kern mit `nachFaelligkeit` (`ErgebnisOptionen` in `core/ergebnis.ts`), jede andere
-Rechnung über Monate — Kostensicht, Bericht, Reichweite — bleibt anteilig.
+man die Übersicht öffnet: was steht an, womit muss ich planen. Gerechnet wird dafür
+nichts Eigenes: die Übersicht fragt den Kern mit `nachFaelligkeit` (`ErgebnisOptionen`
+in `core/ergebnis.ts`). Das Register **Planrechnung** der Analyse (zwölf Monate,
+`analysePlanrechnung`) fragt seit 2026-12-01 genauso — es trug die anteilige Rechnung
+neun Tage lang weiter, und zwölf gleich grosse Monate sagten dort nichts. Anteilig
+bleiben die Rechnungen über vergangene Monate: Kostensicht, Bericht, Reichweite.
 
 Was „nach Fälligkeit" je Zeile heisst:
 

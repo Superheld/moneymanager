@@ -1,7 +1,7 @@
 // Die Monatskarten — der laufende Monat und die beiden folgenden als Ergebnisrechnung,
 // seit 2026-11-22 NACH FÄLLIGKEIT: was im Monat ansteht. Ein Quartalsvertrag steht im
-// Monat seiner Fälligkeit ganz da und in den beiden anderen nicht; die anteilige Rechnung
-// steht in der Planrechnung der Analyse. Die Karten wissen davon nichts — sie zeigen, was
+// Monat seiner Fälligkeit ganz da und in den beiden anderen nicht; anteilig rechnen nur
+// noch Kostensicht und Bericht der Analyse. Die Karten wissen davon nichts — sie zeigen, was
 // `uebersichtLaden` ihnen gibt, und der Zusatz „1/n der Zahlung" (`teile`) erscheint nur
 // noch, wenn jemand ihnen periodisierte Ergebnisse gibt.
 //

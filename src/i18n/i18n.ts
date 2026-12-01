@@ -962,7 +962,7 @@ const de = {
     },
     leerErklaerung: "Hier siehst du, wohin dein Geld über die Monate geflossen ist, wie es weitergeht und was dabei auffällt. Das rechnet die App aus deinen Buchungen.",
   },
-  // Das Register „Planrechnung": der Plan der nächsten zwölf Monate, Verträge anteilig.
+  // Das Register „Planrechnung": der Plan der nächsten zwölf Monate, Verträge nach Fälligkeit.
   // Zeilen und Stufen heissen wie in der Ergebnisrechnung (`ergebnis.*`).
   planrechnung: {
     summeTitel: "Zwölf Monate zusammen",
@@ -970,7 +970,7 @@ const de = {
     spalteSumme: "Zusammen",
     monateTitel: "Monat für Monat",
     monateUntertitel: "Der Plan je Monat, ab dem laufenden",
-    hinweis: "Nur was geplant ist: Verträge, Budgets, Rücklagen und Vorsorge. Ungeplante Ausgaben sind nicht eingerechnet. Verträge stehen anteilig — ein Quartalsbeitrag mit einem Drittel in jedem Monat; wann er fällig wird, zeigt die Übersicht.",
+    hinweis: "Nur was geplant ist: Verträge, Budgets, Rücklagen und Vorsorge. Ungeplante Ausgaben sind nicht eingerechnet. Verträge stehen in dem Monat, in dem sie fällig werden, mit dem ganzen Betrag.",
     keineEinnahmen: "In keinem der zwölf Monate sind Einnahmen geplant. Einnahmen kommen aus Verträgen — leg unter Verträge einen mit Charakter „Ertrag“ an, dann rechnet die Planrechnung sie mit.",
   },
   // Das Register „Bericht": ein abgeschlossener Monat oder ein Jahr auf einem Blatt. Die
@@ -3813,7 +3813,7 @@ const en: typeof de = {
     spalteSumme: "Together",
     monateTitel: "Month by month",
     monateUntertitel: "The plan for each month, starting with the current one",
-    hinweis: "Only what is planned: contracts, budgets, reserves and provision. Unplanned spending is not included. Contracts are spread out — a quarterly fee with a third in each month; when it is due is shown in the Overview.",
+    hinweis: "Only what is planned: contracts, budgets, reserves and provision. Unplanned spending is not included. Contracts appear in the month they fall due, with the full amount.",
     keineEinnahmen: "No income is planned in any of the twelve months. Income comes from contracts — add one with character “Ertrag” under Contracts and the plan will include it.",
   },
   bericht: {

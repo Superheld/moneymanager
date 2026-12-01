@@ -60,9 +60,9 @@ Ergebnisrechnung, über die Verträge als Plan: Fixkosten, geplante Einnahmen, u
 
 - **Sortiert wird nach dem Charakter der Regel**, wie in `core/ergebnis.ts`: Aufwand sind
   Fixkosten, Ertrag Einnahmen. Das Wort „nach den Pflichten" steht auch in der
-  Planrechnung der Analyse, anteilig wie hier, und zwei Bereiche, die darunter
-  Verschiedenes rechnen, wären zwei Wahrheiten. Die Übersicht trägt dieselbe Stufe seit
-  2026-11-22 nach Fälligkeit — dort steht ein einzelner Monat, wie er ansteht, hier die
+  Ergebnisrechnung, und zwei Bereiche, die darunter Verschiedenes sortieren, wären zwei
+  Wahrheiten. Übersicht und Planrechnung tragen dieselbe Stufe nach Fälligkeit (seit
+  2026-11-22 bzw. 2026-12-01) — dort steht ein einzelner Monat, wie er ansteht, hier die
   Dauerrate; das ist eine andere Frage und kein Widerspruch.
 - **Ein Umbuchungsvertrag zählt in keine der beiden Summen.** Er bewegt eigenes Geld und
   kostet nichts. Eine Summe „pro Monat" über alle Regeln — die hier lange stand — mischte
