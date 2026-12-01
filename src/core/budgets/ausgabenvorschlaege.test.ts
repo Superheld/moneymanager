@@ -130,6 +130,8 @@ describe("budgetvorschlaege", () => {
     expect(v).toHaveLength(1);
     expect(v[0].proMonat).toBe(40000);
     expect(v[0].vertragsanteil).toBe(10000);
+    // Was die Karte als „bisher" zeigt: ohne den Vertrag.
+    expect(v[0].steuerbar).toBe(30000);
     expect(v[0].vorschlag).toBe(30000);
   });
 
@@ -241,10 +243,10 @@ describe("ausgabenvorschlaege — Rücklage", () => {
     const selten = anStellen({ praefix: "s", kategorieId: "miete", betrag: 60000, stellen: [1, 7] });
     const { budgets, uebertrag: ruecklagen } = ausgabenvorschlaege([...HINTERGRUND, ...selten], KATEGORIEN, "2026-08");
     expect(budgets).toEqual([
-      { kategorieId: "leben", name: "Lebenshaltung", proMonat: 40000, vertragsanteil: 0, vorschlag: 40000, monate: 12, schwankung: 1 },
+      { kategorieId: "leben", name: "Lebenshaltung", proMonat: 40000, vertragsanteil: 0, steuerbar: 40000, vorschlag: 40000, monate: 12, schwankung: 1 },
     ]);
     expect(ruecklagen).toEqual([
-      { kategorieId: "wohnen", name: "Wohnen", proMonat: 10000, vertragsanteil: 0, vorschlag: 10000, monate: 2 },
+      { kategorieId: "wohnen", name: "Wohnen", proMonat: 10000, vertragsanteil: 0, steuerbar: 10000, vorschlag: 10000, monate: 2 },
     ]);
   });
 

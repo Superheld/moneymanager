@@ -1,5 +1,5 @@
 // Was aus einem Budget herausgerechnet ist (`herausgerechnet` der Zuständigkeit), und die
-// Liste „alle Kategorien, und wer sie trägt" — mit beiden Arten von Budgets und Rücklagen.
+// Budgetliste nach Kategorien — mit beiden Arten von Budgets, und ohne die Rücklagen.
 
 import { describe, expect, it } from "vitest";
 import type { Budget, Zustaendigkeitssicht, Kategorie, Ruecklage } from "../../core";
@@ -54,7 +54,7 @@ describe("budgetstaende — was eine Rücklage darunter dem Budget abnimmt", () 
   });
 });
 
-describe("kategoriezeilen — alle Kategorien, und wer sie trägt", () => {
+describe("kategoriezeilen — alle Kategorien, und welches Budget sie trägt", () => {
   const zeilen = (budgets: Budget[], ruecklagen: Ruecklage[]) => {
     const s = sicht(budgets, ruecklagen);
     return kategoriezeilen(s, budgetstaende(s, "2026-03-15"), "2026-03-15");
@@ -64,6 +64,7 @@ describe("kategoriezeilen — alle Kategorien, und wer sie trägt", () => {
     const z = zeilen([budget("b-freizeit", "freizeit")], []);
     expect(z.map((x) => [x.name, x.tiefe])).toEqual([["Essen", 0], ["Freizeit", 0], ["Kino", 1], ["Urlaub", 1]]);
     expect(z[0].traeger).toEqual({ art: "niemand" });
+    expect(z[0].anlegbar).toBe(true);
   });
 
   it("unterscheidet das Budget an der Kategorie von dem, zu dem sie nur gehört", () => {
@@ -75,11 +76,45 @@ describe("kategoriezeilen — alle Kategorien, und wer sie trägt", () => {
     expect(kino?.stand).toBeUndefined();
   });
 
-  it("nennt am Dach, was darunter jemand anders trägt — Unterbudget wie Rücklage", () => {
+  it("nennt am Dach die Kategorien, die es nicht trägt — Unterbudget wie Rücklage", () => {
     const z = zeilen([budget("b-freizeit", "freizeit"), budget("b-kino", "kino")], [ruecklage({ id: "Tellwick", kategorieId: "urlaub" })]);
     expect(z.find((x) => x.name === "Freizeit")?.ohne).toEqual(["Kino", "Urlaub"]);
-    expect(z.find((x) => x.name === "Urlaub")?.traeger).toEqual({ art: "ruecklage", ruecklageIds: ["Tellwick"], namen: ["Tellwick"], eigen: true });
     expect(z.find((x) => x.name === "Kino")?.ohne).toBeUndefined();
+  });
+
+  /**
+   * Die Liste ist eine Budgetübersicht: eine Rücklage ist dort kein Träger. Ihre
+   * Kategorie hat kein Budget — und bekommt an dieser Stelle auch keines, weil
+   * `budgetAnlegen` es abwiese.
+   */
+  it("führt die Kategorie einer Rücklage als ohne Budget, und nennt die Rücklage nirgends", () => {
+    const z = zeilen([budget("b-freizeit", "freizeit")], [ruecklage({ id: "Tellwick", kategorieId: "urlaub" })]);
+    const urlaub = z.find((x) => x.name === "Urlaub");
+    expect(urlaub).toMatchObject({ traeger: { art: "niemand" }, anlegbar: false });
+    expect(urlaub?.budgetRahmen).toBeUndefined();
+    expect(JSON.stringify(z.map((x) => x.traeger))).not.toContain("Tellwick");
+    // Ohne Rücklage und ohne eigenes Budget liesse sich hier eines anlegen; am Budget selbst nicht.
+    expect(z.find((x) => x.name === "Kino")?.anlegbar).toBe(true);
+    expect(z.find((x) => x.name === "Freizeit")?.anlegbar).toBe(false);
+  });
+
+  it("zählt je Zeile nur, was gegen ein Budget zählt: ohne Vertragsraten, ohne was die Rücklage trägt", () => {
+    const aus = (id: string, kategorieId: string, betrag: number) =>
+      ({ id, datum: "2026-03-10", betrag, kontoId: "giro", kategorieId, charakter: "Aufwand" as const, quelle: "manuell" as const });
+    const s: Zustaendigkeitssicht = {
+      ...sicht([budget("b-freizeit", "freizeit")], [ruecklage({ id: "Tellwick", kategorieId: "urlaub" })]),
+      buchungen: [aus("k", "kino", -1900), aus("v", "kino", -1300), aus("u", "urlaub", -42000), aus("e", "essen", -2700), aus("w", "essen", -5500)],
+      vertragsBuchungen: new Set(["v", "w"]),
+    };
+    const staende = budgetstaende(s, "2026-03-15");
+    const z = kategoriezeilen(s, staende, "2026-03-15");
+    // Mit Budget: die Zahl der Zeile ist der Verbrauch des Budgets.
+    expect(z.find((x) => x.name === "Freizeit")).toMatchObject({ budgetwirksam: 1900, getragen: 1900 });
+    expect(staende[0].verbraucht).toBe(1900);
+    expect(z.find((x) => x.name === "Kino")).toMatchObject({ budgetwirksam: 1900, getragen: 1900 });
+    expect(z.find((x) => x.name === "Urlaub")).toMatchObject({ budgetwirksam: 0, getragen: 0 });
+    // Ohne Budget: was eines hier zählte.
+    expect(z.find((x) => x.name === "Essen")).toMatchObject({ budgetwirksam: 2700, getragen: 0 });
   });
 
   it("lässt eine Einnahmenkategorie weg, solange nichts an ihr hängt", () => {

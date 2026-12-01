@@ -43,29 +43,56 @@ describe("kategorientraeger", () => {
     expect(t.get("haus")?.traeger).toEqual({ art: "ungeplant" });
   });
 
-  it("zählt das Ausgegebene nach oben durch, das Getragene nur für den eigenen Träger", () => {
+  it("zählt nach oben durch, was gegen ein Budget zählt, das Getragene nur für das eigene Budget", () => {
     const t = kategorientraeger(
       sicht([ausgabe("a", "tank", -11800), ausgabe("b", "bahn", -2900), ausgabe("c", "werk", -24000), ausgabe("d", "haus", -3800)]),
       "2026-03-15", "2026-03-01", "2026-04-01",
     );
-    // Mobilität: alles darunter ist ausgegeben, getragen hat das Dach nur die Bahn.
-    expect(t.get("mob")).toMatchObject({ ausgegeben: 38700, getragen: 2900 });
-    expect(t.get("tank")).toMatchObject({ ausgegeben: 11800, getragen: 11800 });
-    expect(t.get("werk")).toMatchObject({ ausgegeben: 24000, getragen: 24000 });
-    expect(t.get("haus")).toMatchObject({ ausgegeben: 3800, getragen: 0 });
+    // Mobilität: alles darunter zählt gegen ein Budget, getragen hat das Dach nur die Bahn.
+    expect(t.get("mob")).toEqual({ traeger: { art: "laufend", budgetId: "bMob" }, budgetwirksam: 38700, getragen: 2900 });
+    expect(t.get("tank")).toMatchObject({ budgetwirksam: 11800, getragen: 11800 });
+    expect(t.get("werk")).toMatchObject({ budgetwirksam: 24000, getragen: 24000 });
+    // Ohne Budget: die Zahl, die ein hier angelegtes Budget als Verbrauch zeigte.
+    expect(t.get("haus")).toMatchObject({ budgetwirksam: 3800, getragen: 0 });
   });
 
-  it("führt eine Vertragsrate als ausgegeben, aber von niemandem getragen", () => {
+  it("lässt eine Vertragsrate ganz weg — kein Budget misst sie", () => {
     const t = kategorientraeger(
-      sicht([ausgabe("a", "bahn", -4900), ausgabe("v", "bahn", -5000)], ["v"]),
+      sicht([ausgabe("a", "bahn", -4900), ausgabe("v", "bahn", -5000), ausgabe("w", "haus", -7000)], ["v", "w"]),
       "2026-03-15", "2026-03-01", "2026-04-01",
     );
-    expect(t.get("bahn")).toMatchObject({ ausgegeben: 9900, getragen: 4900, vertraglich: 5000 });
-    expect(t.get("mob")).toMatchObject({ ausgegeben: 9900, getragen: 4900, vertraglich: 5000 });
+    expect(t.get("bahn")).toMatchObject({ budgetwirksam: 4900, getragen: 4900 });
+    expect(t.get("mob")).toMatchObject({ budgetwirksam: 4900, getragen: 4900 });
+    // Auch dort, wo kein Budget hängt.
+    expect(t.get("haus")).toMatchObject({ budgetwirksam: 0, getragen: 0 });
+  });
+
+  it("lässt weg, was eine Rücklage trägt — an ihrer Kategorie und per Zuordnung", () => {
+    const s = sicht([ausgabe("g", "garten", -6000), ausgabe("z", "haus", -4000), ausgabe("h", "haus", -1500)]);
+    const t = kategorientraeger(
+      { ...s, ruecklagenzuordnungen: [{ istbuchungId: "z", ruecklageId: "rHaus" }] },
+      "2026-03-15", "2026-03-01", "2026-04-01",
+    );
+    expect(t.get("garten")).toMatchObject({ budgetwirksam: 0, getragen: 0 });
+    expect(t.get("haus")).toMatchObject({ budgetwirksam: 1500, getragen: 0 });
+  });
+
+  it("lässt weg, was von Hand aus den Budgets genommen ist", () => {
+    const t = kategorientraeger(
+      sicht([{ ...ausgabe("a", "haus", -9000), budgetrelevant: false }, { ...ausgabe("b", "bahn", -8000), budgetrelevant: false }, ausgabe("c", "haus", -1200)]),
+      "2026-03-15", "2026-03-01", "2026-04-01",
+    );
+    expect(t.get("haus")?.budgetwirksam).toBe(1200);
+    expect(t.get("mob")).toMatchObject({ budgetwirksam: 0, getragen: 0 });
+  });
+
+  it("zieht eine Erstattung ab", () => {
+    const t = kategorientraeger(sicht([ausgabe("a", "haus", -5000), ausgabe("e", "haus", 1200)]), "2026-03-15", "2026-03-01", "2026-04-01");
+    expect(t.get("haus")?.budgetwirksam).toBe(3800);
   });
 
   it("zählt nur das Fenster", () => {
     const t = kategorientraeger(sicht([ausgabe("a", "bahn", -2900, "2026-02-27")]), "2026-03-15", "2026-03-01", "2026-04-01");
-    expect(t.get("bahn")?.ausgegeben).toBe(0);
+    expect(t.get("bahn")?.budgetwirksam).toBe(0);
   });
 });

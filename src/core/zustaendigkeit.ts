@@ -428,7 +428,7 @@ export function getrageneBuchungen(
 }
 
 
-/** Eine Kategorie in der Liste „wer trägt was": ihr Träger und ihr Monat. */
+/** Eine Kategorie in der Budgetliste: ihr Träger und was in ihrem Monat gegen ein Budget zählt. */
 export interface Kategorientraeger {
   /**
    * Wer eine Ausgabe dieser Kategorie am Stichtag trüge, wenn sonst nichts über sie
@@ -437,22 +437,45 @@ export interface Kategorientraeger {
    * Buchung und kommen hier nicht vor.
    */
   readonly traeger: Zustaendig;
-  /** Der Aufwand im Fenster, die Kategorie samt allem darunter; positiv, Erstattungen abgezogen. */
-  readonly ausgegeben: Cent;
-  /** Davon trägt `traeger` — der Rest liegt bei einem anderen (darunter, per Zuordnung, per Vertrag). */
+  /**
+   * Der Aufwand im Fenster, der gegen ein Budget zählt oder zählen WÜRDE, hinge hier
+   * eines — die Kategorie samt allem darunter; positiv, Erstattungen abgezogen. Nicht
+   * dabei ist, was kein Budget je misst: Vertragsraten, was eine Rücklage trägt (auch
+   * der Kauf eines Wertverlusts und was auf eine Zuordnung wartet) und was von Hand aus
+   * den Budgets genommen ist (`budgetrelevant`).
+   */
+  readonly budgetwirksam: Cent;
+  /** Davon trägt das Budget in `traeger` — der Rest liegt bei einem Budget darunter oder bei keinem. */
   readonly getragen: Cent;
-  /** Davon Vertragsraten: die zählt kein Budget und keine Rücklage. */
-  readonly vertraglich: Cent;
 }
 
 /**
- * Für JEDE Kategorie: wer sie trägt und was im Fenster [von, bis) auf ihr ausgegeben
- * wurde. Die Gegenrichtung zu `getrageneBuchungen`: dort fragt ein Budget nach seinen
- * Buchungen, hier fragt die Kategorie, wem sie gehört.
+ * Zählt der Anteil gegen ein Budget — oder zählte er, wenn an seiner Kategorie eines
+ * hinge? Die Frage der Budgetliste an jede Ausgabe, auch die ohne Budget: nur so ist die
+ * Zahl an einer Zeile ohne Budget dieselbe, die ein dort angelegtes Budget als Verbrauch
+ * zeigte.
+ */
+function budgetwirksam(x: GetragenerAnteil): boolean {
+  const art = x.traeger.art;
+  if (art === "laufend" || art === "uebertrag") return true;
+  // `ungeplant` heisst zweierlei: niemand trägt die Kategorie — oder die Buchung ist von
+  // Hand aus den Budgets genommen. Die zweite zählte auch mit Budget nicht.
+  return art === "ungeplant" && x.buchung.budgetrelevant !== false;
+}
+
+/**
+ * Für JEDE Kategorie: wer sie trägt und was im Fenster [von, bis) auf ihr gegen ein
+ * Budget zählt. Die Gegenrichtung zu `getrageneBuchungen`: dort fragt ein Budget nach
+ * seinen Buchungen, hier fragt die Kategorie, wem sie gehört.
  *
  * Warum es das braucht: der Bereich Budgets zeigte nur die Budgets, und was ein Dach
- * NICHT trägt (ein Unterbudget, eine Rücklage darunter, eine Vertragsrate), stand als
- * Halbsatz an seiner Zeile oder gar nicht. Wofür überhaupt nichts gilt, sah man nirgends.
+ * NICHT trägt (ein Unterbudget darunter), stand als Halbsatz an seiner Zeile oder gar
+ * nicht. Wofür überhaupt kein Budget gilt, sah man nirgends.
+ *
+ * Bis 2026-12-01 kam hier der GANZE Aufwand der Kategorie heraus, daneben eigens die
+ * Vertragsraten, und die Liste zeigte „x ausgegeben, davon Vertrag y". Das ist die
+ * Auskunft einer Kategorienübersicht; die Budgetliste plant, und dafür zählt nur, was
+ * ein Budget misst. Was Verträge und Rücklagen tragen, steht in ihren Bereichen.
  *
  * Der Träger kommt aus derselben `zustaendigkeit` wie jede Rechnung — gefragt mit einer
  * Buchung, die es nicht gibt, damit keine Zuordnung und kein Kauf greift. Eine zweite
@@ -472,41 +495,24 @@ export function kategorientraeger(
     sicht.ausbuchungen ?? [],
   );
   const eltern = new Map(sicht.kategorien.map((k) => [k.id, k.elternId]));
-  const raus = new Map<string, { traeger: Zustaendig; ausgegeben: number; getragen: number; vertraglich: number }>();
+  const raus = new Map<string, { traeger: Zustaendig; budgetwirksam: number; getragen: number }>();
   for (const k of sicht.kategorien) {
-    raus.set(k.id, { traeger: frage({ istbuchungId: "", kategorieId: k.id, datum: am }), ausgegeben: 0, getragen: 0, vertraglich: 0 });
+    raus.set(k.id, { traeger: frage({ istbuchungId: "", kategorieId: k.id, datum: am }), budgetwirksam: 0, getragen: 0 });
   }
-  /** Die Kategorie und alles über ihr — ein Betrag zählt in jeder dieser Zeilen. */
-  const hinauf = (kategorieId: string, tu: (z: NonNullable<ReturnType<typeof raus.get>>) => void) => {
-    const gesehen = new Set<string>();
-    for (let id: string | undefined = kategorieId; id && !gesehen.has(id); id = eltern.get(id)) {
-      gesehen.add(id);
-      const z = raus.get(id);
-      if (z) tu(z);
-    }
-  };
+  // Die Vertragsraten fehlen schon in `getrageneAnteile` (kein Budget misst sie).
   for (const x of getrageneAnteile(sicht)) {
     if (!x.kategorieId || x.buchung.datum < von || x.buchung.datum >= bis) continue;
-    hinauf(x.kategorieId, (z) => {
-      z.ausgegeben -= x.betrag;
+    if (!budgetwirksam(x)) continue;
+    // Die Kategorie und alles über ihr — ein Betrag zählt in jeder dieser Zeilen.
+    const gesehen = new Set<string>();
+    for (let id: string | undefined = x.kategorieId; id && !gesehen.has(id); id = eltern.get(id)) {
+      gesehen.add(id);
+      const z = raus.get(id);
+      if (!z) continue;
+      z.budgetwirksam -= x.betrag;
       const t = z.traeger;
-      if (((t.art === "laufend" || t.art === "uebertrag") && traegt(x.traeger, t.budgetId)) || (t.art === "ruecklage" && traegt(x.traeger, t.ruecklageId))) {
-        z.getragen -= x.betrag;
-      }
-    });
-  }
-  // Die Vertragsraten lässt `getrageneAnteile` aus (kein Budget misst sie). Ausgegeben
-  // sind sie trotzdem, und die Zeile soll sagen, warum ihr Rahmen sie nicht zählt.
-  for (const b of sicht.buchungen) {
-    if (b.charakter !== "Aufwand" || !sicht.vertragsBuchungen.has(b.id)) continue;
-    if (b.datum < von || b.datum >= bis) continue;
-    for (const a of kategorieAnteile(b)) {
-      if (!a.kategorieId) continue;
-      hinauf(a.kategorieId, (z) => {
-        z.ausgegeben -= a.betrag;
-        z.vertraglich -= a.betrag;
-      });
+      if ((t.art === "laufend" || t.art === "uebertrag") && traegt(x.traeger, t.budgetId)) z.getragen -= x.betrag;
     }
   }
-  return raus as Map<string, Kategorientraeger>;
+  return raus;
 }

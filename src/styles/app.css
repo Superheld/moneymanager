@@ -2368,7 +2368,8 @@ select.field.tabellenfilter {
 /* --- Kategorienliste im Bereich Budgets (ui/budgets/KategorienListe.tsx) ---
    Ein Raster statt einer Tabelle, weil die Schiene am linken Rand über die Zeilen hinweg
    durchlaufen muss: sie zeigt, wie weit ein Budget reicht. Punkt = hier hängt es,
-   Strich = gehört dazu, blasser Strich = diese Zeile trägt jemand anders. */
+   Strich = gehört dazu, blasser Strich = diese Zeile trägt das Budget nicht. Die Schiene
+   ist das einzige Zeichen dafür — eine Hervorhebung unter dem Zeiger gibt es nicht. */
 .kliste-kopf,
 .kliste-zeile {
   display: grid;
@@ -2391,7 +2392,6 @@ select.field.tabellenfilter {
 .kliste-zeile {
   min-height: 40px;
   border-bottom: 1px solid var(--line-soft);
-  transition: opacity 0.12s;
 }
 .kliste-haupt {
   border-top: 1px solid var(--line);
@@ -2404,12 +2404,8 @@ select.field.tabellenfilter {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.kliste-an,
 .kliste-offen {
   background: var(--accent-wash);
-}
-.kliste-aus {
-  opacity: 0.4;
 }
 .kliste-name {
   overflow-wrap: anywhere;
@@ -2517,11 +2513,6 @@ select.field.tabellenfilter {
   background: var(--accent);
   border: 2px solid var(--surface);
   outline: 1.5px solid var(--accent);
-}
-.kliste-marke-ruecklage {
-  border-radius: 3px;
-  border: 2px solid var(--ink-2);
-  background: var(--surface);
 }
 .kliste-marke-niemand {
   border-radius: 50%;
