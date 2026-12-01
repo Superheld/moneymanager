@@ -16,6 +16,7 @@
 // Vertragsbuchungen (`vertraege`) braucht. Rücklagen und Budgets lesen das Ergebnis.
 
 import {
+  istLiquide,
   kontobelegung,
   realerKontostand,
   ruecklagenAnsprueche,
@@ -25,6 +26,7 @@ import {
   type Anspruch,
   type Anspruchsbestand,
   type Budget,
+  type Cent,
   type Zustaendigkeitssicht,
   type IstBuchung,
   type Kontobelegung,
@@ -78,11 +80,41 @@ export function zustaendigkeitssichtMit(
   return { ...basis, ruecklagen: alleRuecklagen(rb), ruecklagenzuordnungen: rb.ruecklagenzuordnungen, ausbuchungen: rb.ausbuchungen };
 }
 
+/**
+ * Was ein Anspruch IST. Die Rechnung im Kern kennt keine Art (`Anspruch`), sie behandelt
+ * alle gleich; wer sie zusammenträgt, weiss es und sagt es hier dazu — wie den Namen.
+ * Gebraucht wird es nur zum ZEIGEN: ein Bereich, der seine eigenen Ansprüche neben
+ * fremden sieht, soll sagen können, mit wem er sich den Kontostand teilt.
+ */
+export type Anspruchsart = "ruecklage" | "budget";
+
+/**
+ * Was zur Belegung EINES Kontos dazugesagt werden muss, damit die Zahlen richtig gelesen
+ * werden. Fehlt beides, gibt es für das Konto keinen Eintrag.
+ */
+export interface Belegungshinweis {
+  /**
+   * Rücklagen UND Budgets beanspruchen dieses Konto: je Art die Summe der Ansprüche.
+   * Fehlt, wenn nur eine Art dort liegt — dann gibt es nichts zu teilen.
+   */
+  readonly geteilt?: { readonly ruecklagen: Cent; readonly budgets: Cent };
+  /**
+   * Ein Budget liegt auf einem LIQUIDEN Konto. Sein Anspruch ist reine Rechnung und wird
+   * gegen den Stand von heute gehalten — und der ändert sich auf einem Konto für den
+   * Alltag mit jeder Zahlung. „Gedeckt" und „frei" gelten dort nur für den Tag.
+   */
+  readonly tagesstand: boolean;
+}
+
 export interface Belegungssicht {
   /** Je Konto — auch die ohne Anspruch. */
   readonly jeKonto: ReadonlyMap<string, Kontobelegung>;
   /** Wie ein Anspruch heisst: die Bezeichnung der Rücklage bzw. der Name des Budgets mit Übertrag. */
   readonly namen: ReadonlyMap<string, string>;
+  /** Was ein Anspruch ist — je Id der Rücklage bzw. des Budgets. */
+  readonly arten: ReadonlyMap<string, Anspruchsart>;
+  /** Je Konto, was zu seiner Belegung dazugesagt werden muss; nur Konten, für die etwas gilt. */
+  readonly hinweise: ReadonlyMap<string, Belegungshinweis>;
 }
 
 /**
@@ -137,7 +169,7 @@ export async function anspruchsbestandLaden(deps: BudgetanspruchDeps): Promise<{
 export function belegungssicht(
   e: {
     konten: readonly Zahlungskonto[];
-    buchungen: IstBuchung[];
+    buchungen: readonly IstBuchung[];
     ruecklagen: readonly Ruecklage[];
     sicht: Zustaendigkeitssicht;
   },
@@ -145,9 +177,41 @@ export function belegungssicht(
 ): Belegungssicht {
   const kategorieNamen = new Map(e.sicht.kategorien.map((k) => [k.id, k.name]));
   const namen = new Map(e.ruecklagen.map((r) => [r.id, r.bezeichnung]));
-  for (const b of e.sicht.budgets) if (b.art === "uebertrag") namen.set(b.id, budgetname(b, kategorieNamen));
+  const arten = new Map<string, Anspruchsart>(e.ruecklagen.map((r) => [r.id, "ruecklage"]));
+  for (const b of e.sicht.budgets) {
+    if (b.art !== "uebertrag") continue;
+    namen.set(b.id, budgetname(b, kategorieNamen));
+    arten.set(b.id, "budget");
+  }
   const staende = new Map(e.konten.map((k) => [k.id, realerKontostand(k, e.buchungen)]));
-  return { jeKonto: kontobelegung(staende, ansprueche(e.ruecklagen, e.sicht, heute)), namen };
+  const jeKonto = kontobelegung(staende, ansprueche(e.ruecklagen, e.sicht, heute));
+  return { jeKonto, namen, arten, hinweise: belegungshinweise(jeKonto, arten, e.konten) };
+}
+
+/**
+ * Was zu jedem Konto dazugesagt werden muss (`Belegungshinweis`). Hier und nicht in der
+ * Oberfläche, weil drei Karten dieselbe Belegung zeigen (Kontoauszug, Rücklagen,
+ * Budgets) und an allen dreien dasselbe dabeistehen soll.
+ */
+function belegungshinweise(
+  jeKonto: ReadonlyMap<string, Kontobelegung>,
+  arten: ReadonlyMap<string, Anspruchsart>,
+  konten: readonly Zahlungskonto[],
+): Map<string, Belegungshinweis> {
+  const liquide = new Set(konten.filter(istLiquide).map((k) => k.id));
+  const raus = new Map<string, Belegungshinweis>();
+  for (const b of jeKonto.values()) {
+    let ruecklagen = 0;
+    let budgets = 0;
+    for (const p of b.posten) {
+      if (arten.get(p.id) === "budget") budgets += p.betrag;
+      else ruecklagen += p.betrag;
+    }
+    const geteilt = ruecklagen > 0 && budgets > 0;
+    const tagesstand = budgets > 0 && liquide.has(b.kontoId);
+    if (geteilt || tagesstand) raus.set(b.kontoId, { ...(geteilt ? { geteilt: { ruecklagen, budgets } } : {}), tagesstand });
+  }
+  return raus;
 }
 
 export async function kontobelegungLaden(deps: KontobelegungDeps, heute: string): Promise<Belegungssicht> {

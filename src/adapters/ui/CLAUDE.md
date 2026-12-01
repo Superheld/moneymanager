@@ -43,7 +43,7 @@ ein Baustein; was einer benutzt, gehört in dessen Ordner** — auch wenn es all
 |---|---|
 | `uebersicht/` | „wie stehe ich gerade da": Monatskarten, Budgets, Was da ist, Depotstand (Regeln in `uebersicht/CLAUDE.md`) |
 | `analyse/` | „wie war es über einen Zeitraum": Register Verlauf, Kategorien, Ausblick, Planrechnung, Befunde, Depot, Bericht |
-| `budgets/` | Budgets, monatlich und mit Übertrag: die Budgetliste nach Kategorien (`KategorienListe` — nur was gegen ein Budget zählt, ohne Verträge und Rücklagen), Dialog, Verlauf, Vorschläge für beide Arten (`UebertragVorschlaege`) |
+| `budgets/` | Budgets, monatlich und mit Übertrag: die Budgetliste nach Kategorien (`KategorienListe` — nur was gegen ein Budget zählt, ohne Verträge und Rücklagen), Dialog, Verlauf, „Wo das Geld der Budgets liegt" (je Konto, `BudgetbelegungKarte`), Vorschläge für beide Arten (`UebertragVorschlaege`) |
 | `ruecklagen/` | Rücklagen in Reitern und zwei Gruppen (Wertverluste, Sparraten; `StandLinie`) und ihr Verlauf (`RuecklageVerlauf`), Abschliessen (`AbschlussDialog`), „Wartet auf Zuordnung" (`WartetKarte`), Fluss, Tacho, „Wo das Geld liegt" (je Konto, `GeldJeKontoKarte`) |
 | `vermoegen/` | Nettovermögen mit Verlauf, die Vorsorge mit dem, was für sie zählt, die Depots mit Verrechnungskonto, Vermögenswerte und Schulden als Werte zum Stichtag |
 | `vertraege/` | Verträge und ihre Erkennung |
@@ -122,7 +122,7 @@ brauchen nichts über dem Abruf. Was beide zeigen, die Herkunft der Zeilen eines
 | Hervorhebung in Fliesstext | `betonung` mit `<Trans>` |
 | Ein Bereich, in dem noch nichts steht | `LeererZustand` — Satz, Erklärung, Knöpfe; keine Karte (unten, „Leere Zustände") |
 | Ein Schritt der Einrichtung samt Knopf in seinen Bereich | `Einrichtungsschritt` (`EinrichtungsschrittZeile`, `EINRICHTUNG_ZIEL`) |
-| Was auf einem Konto gebunden ist: Ansprüche, gedeckt, Stand, gebunden, frei | `BelegungTabelle` (ohne Karte; im Kontoauszug und in „Wo das Geld liegt") |
+| Was auf einem Konto gebunden ist: Ansprüche, gedeckt, Stand, gebunden, frei | `BelegungTabelle` (ohne Karte; im Kontoauszug, in „Wo das Geld liegt" der Rücklagen und in „Wo das Geld der Budgets liegt"). Sagt selbst, wenn sich Rücklagen und Budgets ein Konto teilen und wenn ein Budget auf einem liquiden Konto liegt — mit Texten aus `konten.belegung.*` |
 | Eine Rücklage anlegen oder bearbeiten | `ruecklagen/RuecklageDialog` (nur im Bereich Rücklagen) |
 | Verlauf als Balken mit Rahmen oder Stand | `VerlaufChart` (Form `monatlich` für ein Budget, `ruecklage` für eine Rücklage) |
 

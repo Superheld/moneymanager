@@ -42,7 +42,8 @@ import {
   type Zahlungskonto,
 } from "../../core";
 import { budgetvorschlaegeLaden, ignorierteBudgetvorschlaege } from "./budgetvorschlaege";
-import { budgetname, zustaendigkeitssichtMit } from "../kontobelegung";
+import { belegungssicht, budgetname, zustaendigkeitssichtMit } from "../kontobelegung";
+import { budgetbelegung, type Budgetbelegung } from "./budgetbelegung";
 import { ruecklagenbestandLaden } from "../ruecklagen/ruecklagenbestand";
 import type {
   BudgetRepository,
@@ -496,6 +497,8 @@ export interface Budgetbereich extends Budgetuebersicht {
    * vorschlagen liesse — der leere Bereich führt dann zuerst in den Import.
    */
   readonly hatBuchungen: boolean;
+  /** Wo das Geld der Budgets mit Übertrag liegt — je Konto dieselbe Belegung wie im Kontoauszug. */
+  readonly belegung: Budgetbelegung;
 }
 
 export async function budgetbereichLaden(
@@ -514,8 +517,12 @@ export async function budgetbereichLaden(
     deps.ledger, deps.umsatzRepo, deps.kategorieRepo, deps.budgetRepo,
     heute.slice(0, 7), heute, ignoriert, deps.zuordnungRepo, gebundeneAnteile(uebersicht.sicht), ruecklagen,
   );
+  // Mit den LAUFENDEN Rücklagen, wie `kontobelegungLaden`: dieselben Ansprüche, also
+  // dieselben Zahlen wie im Kontoauszug und im Bereich Rücklagen.
+  const belegung = belegungssicht({ konten, buchungen: uebersicht.sicht.buchungen, ruecklagen, sicht: uebersicht.sicht }, heute);
   return {
     ...uebersicht,
+    belegung: budgetbelegung(belegung, konten, uebersicht.sicht.budgets),
     kategorien: uebersicht.sicht.kategorien,
     konten,
     kontoNamen: new Map(konten.map((k) => [k.id, k.bezeichnung])),

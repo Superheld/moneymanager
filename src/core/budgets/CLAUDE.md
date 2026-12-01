@@ -75,7 +75,8 @@ Was daran Entscheidung ist:
 - **Ein Konto darf fehlen**, anders als beim monatlichen: dann ist sein Stand reine
   Rechnung. Mit Konto beansprucht es dort, was sich angesammelt hat
   (`uebertragAnsprueche`), und teilt sich den Kontostand mit den Rücklagen
-  (`application/kontobelegung.ts`).
+  (`application/kontobelegung.ts`). Beides zeigt die Karte „Wo das Geld der Budgets
+  liegt" (unten).
 - **Ein eigener Name ist die Ausnahme** (`Budget.bezeichnung`): ein Budget heisst wie
   seine Kategorie. Den Namen trägt nur eines, das ihn als Rücklage bekommen hat; Migration
   90 hat ihn überführt, neu vergeben wird keiner.
@@ -91,6 +92,34 @@ Was daran Entscheidung ist:
 | Träger in der Liste (`Zeilentraeger`, Art `uebertrag`) | `kategoriezeilen`, ebenda |
 | Anlegen, Ändern, Löschen | `budgetAnlegen` mit `art`, `budgetBetragLoeschen`, `budgetLoeschen` — dieselben Use-Cases wie beim monatlichen |
 | Zeile, Dialog, Verlauf | `ui/budgets/` (`Listenbudget` fasst beide Arten) |
+| Wo sein Geld liegt (`Budgetbelegung`) | `budgetbelegung` in `application/budgets/budgetbelegung.ts`, am `Budgetbereich` als `belegung` |
+
+### Wo das Geld der Budgets liegt (seit 2026-12-01)
+
+Die Karte unter Liste und Verlauf (`ui/budgets/BudgetbelegungKarte`) zeigt je Konto, auf
+dem ein Budget mit Übertrag etwas beansprucht, die Belegung dieses Kontos — Ansprüche,
+gedeckt, Stand, gebunden, frei. Das Gegenstück zu „Wo das Geld liegt" im Bereich
+Rücklagen; bis dahin fehlte diese Richtung ganz. Vier Dinge daran sind Entscheidung:
+
+- **Dieselbe Sicht wie „Gebunden auf …" im Kontoauszug** (`belegungssicht`), mit
+  derselben Tabelle (`ui/bausteine/BelegungTabelle`). Eine Rücklage auf demselben Konto
+  steht deshalb mit dabei: sie teilt sich den Stand mit dem Budget, und ohne sie ginge
+  „frei" nicht auf. Dass beide Bereiche für ein geteiltes Konto dieselben Zahlen zeigen,
+  hält `application/budgets/budgetbelegung.test.ts` fest.
+- **Nur Konten mit dem Anspruch eines Budgets.** Ein Budget, dessen Stand null oder im
+  Minus ist, beansprucht nichts; ein monatliches nie. Ohne ein Budget mit Übertrag gibt
+  es die Karte nicht.
+- **Ein Budget ohne Konto steht in EINEM Satz am Ende**, mit Namen: sein Stand ist reine
+  Rechnung und wird gegen keinen Kontostand gehalten. Kein eigener Abschnitt mit Tabelle
+  wie bei den Rücklagen: ausser dem Namen gäbe es darin nichts zu zeigen.
+- **Auf einem liquiden Konto steht die Einschränkung zum Tagesstand dabei** — wogegen
+  gemessen wird und warum das auf einem Girokonto nur für heute gilt
+  (`../konten/CLAUDE.md`, „Was die Belegung dazusagt").
+
+Dass der Bereich sonst keine Rücklage nennt (unten, „Es ist trotzdem eine
+Budgetübersicht"), gilt für die LISTE: sie fragt, was gegen ein Budget zählt. Diese Karte
+fragt, wo Geld liegt, und dort ist die Rücklage auf demselben Konto keine Auskunft über
+Rücklagen, sondern der Grund, warum das Budget nicht voll gedeckt ist.
 
 **Migration 90** hat überführt, was ein Budget sein kann: jede laufende Rücklage der
 Sorte `fortlaufend` mit Kategorie und freier Rate, an deren Kategorie kein Budget und

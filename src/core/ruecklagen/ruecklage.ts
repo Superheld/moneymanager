@@ -26,7 +26,7 @@
 
 import { monateZwischen } from "../basis/datum";
 import type { Cent } from "../basis/geld";
-import { kontobelegung, type Anspruch } from "../konten/kontobelegung";
+import { kontobelegung, type Anspruch, type Belegungsposten } from "../konten/kontobelegung";
 import { istRuecklagenkonto, type Zahlungskonto } from "../konten/konto";
 import {
   abgeschlossenerZyklus,
@@ -307,6 +307,18 @@ export interface RuecklagenDeckung {
    * Bereich einmal statt an jeder Zahl.
    */
   readonly nurRechnung: boolean;
+  /**
+   * Was `weitere` auf den Konten beanspruchen, je Anspruch mit dem Teil, der dort liegt.
+   * In keiner Summe oben — nur damit sich sagen lässt, mit wem die Rücklagen einen
+   * Kontostand teilen. Was diese Ansprüche SIND, weiss die Deckung nicht.
+   */
+  readonly weitere: readonly Belegungsposten[];
+  /**
+   * Σ der weiteren Ansprüche auf den Konten, auf denen eine Rücklage NICHT voll gedeckt
+   * ist — das Geld, das dort mit ihr um denselben Stand steht. 0 heisst: wo etwas
+   * fehlt, liegt es nicht an einem weiteren Anspruch.
+   */
+  readonly teiltMit: Cent;
 }
 
 /**
@@ -387,6 +399,17 @@ export function ruecklagenDeckung(
     tatsaechlich: r.kontoId ? (gedeckt.get(r.id) ?? 0) : null,
   }));
 
+  const eigene = new Set(items.map((r) => r.id));
+  const weiterePosten: Belegungsposten[] = [];
+  let teiltMit = 0;
+  for (const b of belegung.values()) {
+    const fremd = b.posten.filter((p) => !eigene.has(p.id));
+    weiterePosten.push(...fremd);
+    // Nur wo es nicht reicht UND eine Rücklage betroffen ist: sonst erklärte die Zahl
+    // eine Lücke, die es nicht gibt.
+    if (b.anteil < 1 && fremd.length < b.posten.length) teiltMit += fremd.reduce((s, p) => s + p.betrag, 0);
+  }
+
   const sollGesamt = posten.reduce((s, p) => s + p.soll, 0);
   const sollMitKonto = posten.reduce((s, p) => s + (p.tatsaechlich == null ? 0 : p.soll), 0);
   const tatsaechlich = posten.reduce((s, p) => s + (p.tatsaechlich ?? 0), 0);
@@ -398,6 +421,8 @@ export function ruecklagenDeckung(
     tatsaechlich,
     grad: sollMitKonto > 0 ? Math.round((tatsaechlich / sollMitKonto) * 100) : 100,
     nurRechnung: items.length > 0 && items.every((r) => !r.kontoId),
+    weitere: weiterePosten,
+    teiltMit,
   };
 }
 

@@ -32,6 +32,7 @@ import { UebertragVorschlaege } from "./UebertragVorschlaege";
 import { Button, Card, DataTable, KPIStat, Pill } from "../bausteine";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
 import { BudgetVerlauf } from "./BudgetVerlauf";
+import { BudgetbelegungKarte } from "./BudgetbelegungKarte";
 import { BudgetDialog, type BudgetVorbelegung } from "./BudgetDialog";
 import { KategorienListe, listenbudgetId, type Listenbudget } from "./KategorienListe";
 import { IconButton, IconLeiste } from "../bausteine/IconButton";
@@ -284,6 +285,11 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
         />
         </div>
       )}
+
+      {/* Wo das Angesammelte der Budgets mit Übertrag liegt. Unter Liste und Verlauf:
+          hier wird nachgesehen, nicht gearbeitet — aber vor den Vorschlägen, weil es um
+          die eigenen Budgets geht. */}
+      {bereich && <BudgetbelegungKarte sicht={bereich.belegung} />}
 
       {/*
         Die Vorschläge stehen UNTER der Liste, nicht darüber.

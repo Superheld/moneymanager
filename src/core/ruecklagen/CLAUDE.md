@@ -399,6 +399,24 @@ es). Liegt eines auf demselben Konto wie eine Rücklage, geht sein Anspruch als
 `weitere` in die Verteilung ein — sonst wäre dasselbe Geld zweimal verteilt —, aber in
 keine Summe. Der Satz „nur Rechnung" steht, wenn keine Rücklage ein Konto nennt.
 
+**Seit 2026-12-01 sagt der Bereich, MIT WEM geteilt wird** — die Rechnung ist dieselbe
+geblieben. `ruecklagenDeckung` gibt die weiteren Ansprüche mit heraus (`weitere`, je
+Anspruch mit dem gedeckten Teil) und die Summe derer, die auf einem Konto liegen, auf dem
+eine Rücklage nicht voll gedeckt ist (`teiltMit`). Was diese Ansprüche SIND, weiss die
+Deckung nicht; sie kennt nur „keine Rücklage". An drei Stellen steht es:
+
+| wo | was dabeisteht | woher |
+|---|---|---|
+| Kennzahlen („Wo die Rücklagen stehen") | ein Satz, sobald `teiltMit` > 0: auf denselben Konten ist auch Geld für Budgets gebunden | `deckung.teiltMit` |
+| „Wo das Geld liegt" | an jeder Zeile eines geteilten Kontos die Art, darunter wie viel für Rücklagen und wie viel für Budgets gebunden ist | `arten`, `hinweise` der Belegung, gesetzt von `BelegungTabelle` |
+| Tacho | „davon für Budgets gebunden: …" | `ruecklagenStandWeitere` |
+
+**Die Texte dafür liegen unter `konten.belegung.*`, nicht unter `ruecklagen.*`.** Der
+Bereich bekommt neutrale Zahlen und einen Satz aus dem Namensraum der Belegung; ein
+Use-Case oder ein Schlüssel der Budgets kommt nicht vor. Wer einen dritten Anspruch
+einführt, ändert die Sätze dort und nicht hier (`../konten/CLAUDE.md`, „Was die Belegung
+dazusagt").
+
 ## Der Rücklagenfluss ist DREI Zahlen, nicht eine
 
 `core/ruecklagen/fluss.ts` beantwortet „was wird zurückgelegt" mit drei Werten, und keiner
@@ -426,6 +444,15 @@ einem Konto der Klasse „Sparen" führte, keinen Eingang und einen Tacho auf nu
 Menge misst der Tacho (`ruecklagenStand`): den Kontostand, nicht die Deckung — die
 Faustformel fragt nach dem Notgroschen, nicht danach, wem er schon gehört.
 
+**Der Tacho zählt deshalb auch Geld mit, das einem Budget mit Übertrag gehört**, wenn
+dessen Konto ein Rücklagenkonto ist — genauso wie das Geld, das schon einem Sparziel
+gehört. Er sieht dadurch besser aus, als der Notgroschen verfügbar ist; seit 2026-12-01
+steht der Teil daneben (`ruecklagenStandWeitere`: was von den Ansprüchen der Budgets auf
+diesen Konten gedeckt ist). Die Rechnung ist nicht geändert: zöge man ihn ab, müsste man
+auch die Sparziele abziehen, und dann mässe der Tacho „frei" statt „Stand" — eine andere
+Frage, die „Wo das Geld liegt" je Konto beantwortet. Ein Budget auf einem Konto, das kein
+Rücklagenkonto ist, zählt der Tacho nicht.
+
 Bedarf und Plan sind **Monatsgrössen** und hängen nicht am Fenster; nur `ist` summiert über den
 Zeitraum. Wer sie über mehrere Monate vergleicht, muss die ersten beiden hochrechnen — das
 im Kern zu tun hiesse zu raten, wie viele Monate gemeint sind.
@@ -439,7 +466,9 @@ Kontoauszug — beide über `ui/bausteine/BelegungTabelle`. Die Sicht kommt aus
 dort nur, auf welchen Konten eine Rücklage etwas beansprucht und welche auf keinem liegt.
 Ein solches Konto steht mit seiner GANZEN Belegung da: ein Budget mit Übertrag, das sich
 das Geld dort mit einer Rücklage teilt, steht mit seinem Namen dabei, sonst ginge „frei"
-nicht auf.
+nicht auf — seit 2026-12-01 mit seiner Art an der Zeile und dem Satz darunter, wie viel
+für wen gebunden ist. Ein Konto, auf dem NUR ein Budget liegt, steht weiter nicht hier,
+sondern im Bereich Budgets („Wo das Geld der Budgets liegt").
 
 Drei Entscheidungen:
 

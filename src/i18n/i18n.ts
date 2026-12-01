@@ -1140,6 +1140,12 @@ const de = {
     kpiVerbraucht: "Verbraucht",
     kpiAuslastung: "Auslastung",
     kpiUeberzogen: "Überzogen",
+    belegung: {
+      titel: "Wo das Geld der Budgets liegt",
+      untertitel: "Je Konto: was dort für Budgets mit Übertrag gebunden ist, was davon gedeckt ist und was frei bleibt",
+      ohneKonto_one: "{{namen}} ist keinem Konto zugeordnet. Der Stand ist reine Rechnung und wird gegen keinen Kontostand gehalten.",
+      ohneKonto_other: "Keinem Konto zugeordnet: {{namen}}. Ihr Stand ist reine Rechnung und wird gegen keinen Kontostand gehalten.",
+    },
     bearbeiten: "bearbeiten",
     loeschen: "löschen",
     speichern: "Speichern",
@@ -1701,7 +1707,15 @@ const de = {
     spalteFreiHinweis: "Stand minus das, was Rücklagen auf diesem Konto beanspruchen",
     belegung: {
       titel: "Gebunden auf {{konto}}",
-      untertitel: "Rücklagen, die ihr Geld auf diesem Konto haben",
+      untertitel: "Rücklagen und Budgets mit Übertrag, die ihr Geld auf diesem Konto haben",
+      art: { ruecklage: "Rücklage", budget: "Budget" },
+      geteilt:
+        "Rücklagen und Budgets teilen sich dieses Konto: {{ruecklagen}} sind für Rücklagen gebunden, {{budgets}} für Budgets. Keiner von beiden hat den Kontostand für sich allein.",
+      tagesstand:
+        "Der Stand eines Budgets ist gerechnet. Verglichen wird er hier mit dem Kontostand von heute, und der ändert sich auf einem Konto für den Alltag mit jeder Zahlung — „gedeckt“ und „frei“ gelten deshalb nur für heute.",
+      davonWeitere: "davon für Budgets gebunden: {{betrag}}",
+      deckungGeteilt:
+        "Wo das Geld nicht für alles reicht, sind auf denselben Konten auch {{betrag}} für Budgets gebunden. Die Rücklagen haben den Kontostand dort nicht für sich — was da ist, ist anteilig verteilt. Je Konto steht es unter „Geld und Konten“.",
       spalteWofuer: "Wofür",
       spalteAnspruch: "Anspruch",
       spalteGedeckt: "gedeckt",
@@ -3969,6 +3983,12 @@ const en: typeof de = {
     kpiVerbraucht: "Spent",
     kpiAuslastung: "Utilisation",
     kpiUeberzogen: "Over",
+    belegung: {
+      titel: "Where the budgets' money is",
+      untertitel: "Per account: what is committed to budgets with carry-over there, how much of it is covered and what stays free",
+      ohneKonto_one: "{{namen}} is assigned to no account. Its balance is a calculation only and is not held against any account balance.",
+      ohneKonto_other: "Assigned to no account: {{namen}}. Their balance is a calculation only and is not held against any account balance.",
+    },
     bearbeiten: "edit",
     loeschen: "delete",
     speichern: "Save",
@@ -4507,7 +4527,15 @@ const en: typeof de = {
     spalteFreiHinweis: "Balance minus what reserves claim on this account",
     belegung: {
       titel: "Committed on {{konto}}",
-      untertitel: "Reserves that keep their money on this account",
+      untertitel: "Reserves and budgets with carry-over that keep their money on this account",
+      art: { ruecklage: "Reserve", budget: "Budget" },
+      geteilt:
+        "Reserves and budgets share this account: {{ruecklagen}} is committed to reserves, {{budgets}} to budgets. Neither has the balance to itself.",
+      tagesstand:
+        "A budget's balance is calculated. Here it is compared with today's account balance, and on an everyday account that changes with every payment — so “covered” and “free” only hold for today.",
+      davonWeitere: "of which committed to budgets: {{betrag}}",
+      deckungGeteilt:
+        "Where the money does not cover everything, {{betrag}} on the same accounts is also committed to budgets. The reserves do not have the balance to themselves there — what is there has been shared proportionally. See “Money and accounts” for each account.",
       spalteWofuer: "For",
       spalteAnspruch: "Claim",
       spalteGedeckt: "covered",

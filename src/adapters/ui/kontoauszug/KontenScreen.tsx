@@ -258,6 +258,8 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
     <BelegungKarte
       belegung={belegung.jeKonto.get(aktiv.id)!}
       namen={belegung.namen}
+      arten={belegung.arten}
+      hinweis={belegung.hinweise.get(aktiv.id)}
       konto={aktiv.bezeichnung}
     />
   );

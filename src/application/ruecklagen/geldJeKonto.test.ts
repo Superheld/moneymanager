@@ -89,6 +89,18 @@ describe("geldJeKontoLaden", () => {
     expect(spar.posten.reduce((x, p) => x + p.gedeckt, 0)).toBe(spar.stand);
   });
 
+  // Der Bereich Rücklagen wertet das nicht aus — er reicht es der Tabelle durch. Hier
+  // steht, dass es ankommt: was jeder Anspruch ist, und wo geteilt wird.
+  it("gibt mit, mit wem sich die Rücklagen ein Konto teilen", async () => {
+    const s = await geldJeKontoLaden(DEPS, HEUTE);
+    expect(s.arten.get("r-ohlert")).toBe("ruecklage");
+    expect(s.arten.get("b-a")).toBe("budget");
+    // Sparkonto: 200,00 für die Rücklage, 300,00 für das Budget (150,00 im Juni und Juli).
+    expect(s.hinweise.get("spar")).toEqual({ geteilt: { ruecklagen: 20000, budgets: 30000 }, tagesstand: false });
+    // Auf dem Tagesgeld liegt nur eine Rücklage: nichts dazuzusagen.
+    expect(s.hinweise.has("tg")).toBe(false);
+  });
+
   it("nennt die Rücklagen ohne Konto mit ihrem Anspruch", async () => {
     const s = await geldJeKontoLaden(DEPS, HEUTE);
     expect(s.ohneKonto).toEqual([{ id: "r-penzberg", name: "Penzberg", anspruch: 6000 }]);
