@@ -101,12 +101,18 @@ export function einrichtungsstand(e: EinrichtungEingabe): Einrichtungsstand {
   const ab = toIso(addTage(parseIso(e.heute), -EINRICHTUNG_TAGE));
   const hatBuchungen = e.buchungen.length > 0;
   const unsortiert = e.buchungen.filter((b) => b.datum >= ab && ohneKategorie(b)).length;
+  // Der Schritt „Wofür war das Geld?" ist erledigt, sobald EINE Zahlung eine Kategorie
+  // trägt — wie jeder andere Schritt: die Sache ist da. Bis 2026-12-01 verlangte er, dass
+  // in den letzten Monaten KEINE ohne Kategorie dasteht; damit kam die Karte nach jedem
+  // Abruf wieder, auch in einem Haushalt, der längst eingerichtet war. Neue Zahlungen
+  // einzusortieren ist laufende Arbeit und keine Einrichtung; dafür gibt es die Inbox.
+  const sortiertWurde = e.buchungen.some((b) => kategorieAnteile(b).some((a) => !!a.kategorieId));
   const da = (ja: boolean): Einrichtungsstatus => (ja ? "erledigt" : "offen");
 
   const status: Record<EinrichtungsschrittId, Einrichtungsstatus> = {
     konto: da(e.kontenAnzahl > 0),
     buchungen: e.kontenAnzahl > 0 ? da(hatBuchungen) : "wartet",
-    kategorien: hatBuchungen ? da(unsortiert === 0) : "wartet",
+    kategorien: hatBuchungen ? da(sortiertWurde || unsortiert === 0) : "wartet",
     // Eine Zahlungsregel entsteht nur zusammen mit einem Vertrag; gezählt wird sie und
     // nicht der Vertrag, weil erst die Regel eine Zeile in der Ergebnisrechnung bildet.
     vertraege: da(e.regeln.length > 0),
@@ -121,7 +127,7 @@ export function einrichtungsstand(e: EinrichtungEingabe): Einrichtungsstand {
     id,
     status: status[id],
     freiwillig: id === "ruecklagen",
-    ...(id === "kategorien" && unsortiert > 0 ? { anzahl: unsortiert } : {}),
+    ...(id === "kategorien" && status.kategorien === "offen" && unsortiert > 0 ? { anzahl: unsortiert } : {}),
   }));
   const fertig = schritte.every((s) => s.freiwillig || s.status === "erledigt");
   const naechster = fertig ? undefined : schritte.find((s) => s.status === "offen");

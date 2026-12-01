@@ -41,18 +41,25 @@ describe("einrichtungsstand", () => {
     expect(einrichtungsstand(e).fertig).toBe(false);
   });
 
-  it("zählt Buchungen ohne Kategorie, auch den Teil eines Splits", () => {
+  it("zählt Buchungen ohne Kategorie, solange noch keine einzige sortiert ist", () => {
+    const e = eingabe({ buchungen: [ist("2025-06-01", -1000), ist("2025-06-02", -2000)] });
+    expect(status(e, "kategorien")).toMatchObject({ status: "offen", anzahl: 2 });
+  });
+
+  it("hält den Schritt für erledigt, sobald eine Zahlung eine Kategorie trägt", () => {
+    // Auch wenn daneben neue ohne Kategorie stehen: die kommen mit jedem Abruf, und die
+    // Einrichtung wäre sonst nie fertig.
     const e = eingabe({
       buchungen: [
         ist("2025-06-01", -1000),
-        ist("2025-06-02", -2000, { kategorieId: "k" }),
         ist("2025-06-03", -3000, {
-          kategorieId: "k",
           aufteilungen: [{ betrag: -1000, kategorieId: "k" }, { betrag: -2000 }],
         } as Partial<IstBuchung>),
       ],
     });
-    expect(status(e, "kategorien")).toMatchObject({ status: "offen", anzahl: 2 });
+    const schritt = status(e, "kategorien");
+    expect(schritt.status).toBe("erledigt");
+    expect(schritt.anzahl).toBeUndefined();
   });
 
   it("verlangt von einer Umbuchung keine Kategorie", () => {
