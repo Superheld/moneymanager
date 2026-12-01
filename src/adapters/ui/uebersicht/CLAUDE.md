@@ -12,12 +12,13 @@ und beim ersten Öffnen nicht zu deuten. Drei Dinge daran:
 - **Sie merkt sich nichts.** Erledigt ist, was im Bestand da ist. Ein gespeicherter
   Haken bliebe stehen, wenn jemand das einzige Budget wieder löscht.
 - **Rücklagen sind freiwillig** und halten die Karte nicht offen; ohne ein Feld zum
-  Wegklicken stünde sie sonst für jeden da, der keine führt. Die fehlenden Kategorien
-  zählen nur über die letzten Monate, damit ein importierter Altbestand niemanden
-  zwingt, ihn ganz durchzusortieren.
+  Wegklicken stünde sie sonst für jeden da, der keine führt.
 
-Sie kommt deshalb wieder, wenn nach einem Import Zahlungen ohne Kategorie dastehen. Das
-ist gewollt: genau diese Zahlungen machen die Karten darunter ungenau.
+**Sie kommt nach einem Abruf nicht wieder** (seit 2026-12-01). Der Schritt „Wofür war das
+Geld?" ist erledigt, sobald eine Zahlung eine Kategorie trägt. Bis dahin verlangte er,
+dass in den letzten Monaten keine ohne Kategorie dasteht — und weil jeder Abruf solche
+bringt, stand die Karte in einem längst eingerichteten Haushalt dauerhaft oben. Neue
+Zahlungen einzusortieren ist laufende Arbeit, keine Einrichtung.
 
 **Schmal (unter 700 px) steht der laufende Monat ganz oben** (seit 2026-11-22), und die
 Karte darunter als EINE Zeile („3 von 6 erledigt ▸"), die aufklappt — vor den beiden

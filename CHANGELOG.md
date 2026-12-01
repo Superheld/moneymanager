@@ -3,6 +3,35 @@
 Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.0.0/); Versionierung [SemVer](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+**Geändert:** Die **Planrechnung** zeigt Verträge in dem Monat, in dem sie fällig werden,
+mit dem ganzen Betrag — ein Quartalsvertrag steht in jedem dritten Monat und dazwischen
+nicht. Bisher war er auf alle Monate verteilt, und zwölf gleich grosse Monate verbargen,
+in welchem es eng wird. Die Summe ist damit, was im Fenster fällig wird.
+
+**Geändert:** Die Liste im Bereich **Budgets** zeigt je Kategorie nur noch, was gegen ein
+Budget zählt: Ausgaben ohne Vertragszahlungen und ohne das, was eine Rücklage trägt. Die
+Angabe „davon Vertrag", die Rücklagen in der Liste und ihr Filter sind weg, ebenso in den
+Vorschlägen. Wie ein Budget rechnet, ist unverändert.
+
+**Geändert:** **Beendete Verträge** stehen in einer eigenen Karte unter den laufenden,
+zuletzt beendet zuerst; die Kennzahl „Verträge" zählt nur noch laufende.
+
+**Geändert:** Ein Dialog **speichert mit Enter** aus jedem Eingabefeld, und beim Öffnen
+steht der Zeiger in einem Feld, wenn es eines gibt (bei vorbelegtem Datum im Betrag).
+
+**Geändert:** Die Karte „Damit die Zahlen stimmen" der Übersicht kommt nach einem Abruf
+nicht wieder: der Schritt „Wofür war das Geld?" ist erledigt, sobald eine Zahlung eine
+Kategorie trägt.
+
+**Behoben:** Eine Kategorie direkt in der Buchungsliste zu wählen, öffnete nebenbei den
+ganzen Buchungsdialog. Dasselbe konnte in aufgeklappten Buchungslisten passieren.
+
+**Behoben:** Im Bereich Budgets wurden beim Überfahren der Liste zeitweise mehrere
+Hauptkategorien zugleich hervorgehoben. Die Hervorhebung ist weg; was zusammengehört,
+zeigt die Schiene links.
+
 ## [0.31.0-pre.5] — 2026-12-01
 
 Budgets und Rücklagen sind getrennt: Das Budget für Unregelmäßiges ist wieder ein Budget,
