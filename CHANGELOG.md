@@ -3,7 +3,13 @@
 Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.0.0/); Versionierung [SemVer](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [0.31.0-pre.5] — 2026-12-01
+
+Budgets und Rücklagen sind getrennt: Das Budget für Unregelmäßiges ist wieder ein Budget,
+mit Übertrag in den nächsten Monat, und eine Rücklage ist nur noch, was abgeschlossen
+wird — ein Wertverlust oder ein Sparziel, mit oder ohne Kategorie. **Migrationen 87 bis
+90**; Migration 90 baut den Bestand um: Rücklagen, die weiterliefen, werden Budgets mit
+Übertrag. Die Sicherung vor den Migrationen ist der Weg zurück.
 
 **Neu:** Budgets für Unregelmäßiges stehen wieder im Bereich Budgets, als **Budget mit
 Übertrag**: ein Betrag im Monat, dessen Rest nicht verfällt, sondern in den nächsten Monat
