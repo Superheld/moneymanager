@@ -63,7 +63,7 @@ Was „nach Fälligkeit" je Zeile heisst:
 |---|---|
 | Einnahmen | wie bisher — sie wurden nie verteilt |
 | Verträge | ganz im Monat der Fälligkeit (Plan) bzw. der Zahlung (bisher); dazwischen kein Posten |
-| Monatliche Budgets | wie bisher — ein Rahmen je Monat hat keine Fälligkeit |
+| Budgets | wie bisher — ein Betrag je Monat hat keine Fälligkeit |
 | Ungeplant | wie bisher — gebucht ist gebucht |
 | Rücklagen | wie bisher, mit ihrer Rate — sie IST das, was der Monat zurücklegt |
 | Vorsorge | wie bisher: mit Ziel dessen Rate, ohne Ziel die Überweisung im Monat |
@@ -81,14 +81,18 @@ Drei Stufen, jede mit ihrer Zwischensumme, weil jede eine eigene Frage beantwort
 **Eine Zwischensumme steht nur da, wenn danach noch etwas abgeht.** Ohne Rücklagen und
 Vorsorge wäre die zweite dieselbe Zahl wie das Ergebnis darunter.
 
-**Rücklagen stehen mit ihrer RATE da**, in „bisher" wie in „geplant" — die Rücklagen
-beider Sorten in EINER Zeile, seit 2026-11-15 (seit Migration 81 sind die früheren
-aufbauenden Budgets auch im Modell Rücklagen). Zusammengelegt wird im Kern (`core/ergebnis.ts`), nicht hier; bis dahin
-standen zwei Zeilen untereinander, „Rücklagen" und „Aufbauende Budgets", für etwas, das
-für den Nutzer dasselbe ist. Was aus ihnen bezahlt wurde, ist eine Entnahme: sie steht
-am Posten daneben und in der Überleitung, nicht in den Kosten. Reicht eine Rücklage über
-die Kategorie nicht, zählt das Ungedeckte als Kosten des Monats (`zyklusKosten` in
-`core/ruecklagen/topf.ts`, die max-Regel je Zyklus).
+**Rücklagen stehen mit ihrer RATE da**, in „bisher" wie in „geplant". Was aus ihnen
+bezahlt wurde, ist eine Entnahme: sie steht am Posten daneben und in der Überleitung,
+nicht in den Kosten. Reicht eine Rücklage über die Kategorie nicht, zählt das Ungedeckte
+als Kosten des Monats (`zyklusKosten` in `core/ruecklagen/topf.ts`, die max-Regel je
+Zyklus).
+
+**Ein Budget mit Übertrag steht in der Zeile „Budgets"** (seit Migration 90), und liest
+sich dort wie eine Rate: sein Betrag als Kosten, was daraus bezahlt wurde, daneben
+(`uebertrag` am Posten; die Karte nimmt dafür den Posten mit Namen statt des Balkens
+„Verbrauch gegen Rahmen"). Von 2026-11-15 bis dahin stand es in der Zeile „Rücklagen".
+Die Summe des Monats ist dieselbe; „was der Alltag übrig lässt" ist um seine Kosten
+kleiner.
 
 **Fixkosten sind, was einem Vertrag ZUGEORDNET ist.** Die alte Karte fand die Zahlung zu
 einem Plan-Posten über Betragsnähe; jetzt entscheidet die Vertragszuordnung der Buchung,
@@ -113,12 +117,12 @@ Budgetliste über alle; dasselbe Budget zeigte in Karte und Liste verschiedene Z
 der Untertitel der Seite musste es erklären. Der Satz ist weg, weil der Unterschied weg
 ist.
 
-**Die Karte „Budgets" zeigt die Budgets — seit Migration 81 gibt es nur monatliche.** Bis
-2026-11-15 standen dort beide Arten in zwei Gruppen; die aufbauenden sind Rücklagen, stehen
-in deren Bereich und in den Karten oben in der Zeile „Rücklagen". Liegt eine Rücklage auf
-einer Unterkategorie eines Budgets, nennt dessen Zeile sie („ohne Rücklage …",
-`abgezogen` aus der Zuständigkeit) — ihr Verbrauch zählt dort nicht, und sie steht nicht
-in derselben Karte.
+**Die Karte „Budgets" zeigt die monatlichen Budgets** — den Rahmen dieses Monats und was
+davon verbraucht ist. Ein Budget mit Übertrag steht dort nicht: es hat keinen
+Monatsrahmen, sein Stand und Verlauf stehen im Bereich Budgets, und in den Karten oben
+zählt es in der Zeile „Budgets". Liegt eine Rücklage auf einer Unterkategorie eines
+Budgets, nennt dessen Zeile sie („ohne Rücklage …", `abgezogen` aus der Zuständigkeit) —
+ihr Verbrauch zählt dort nicht, und sie steht nicht in derselben Karte.
 
 Darunter steht die Karte **„Was da ist"** — die realen Stände je Kontoklasse, über ALLE
 Konten. Die Klasse ist die Rechenregel und jedes Konto hat genau eine, die Summen addieren
@@ -127,7 +131,7 @@ ergäbe hier „das Vermögen" grösser, als es ist — was man so ansehen will,
 Analyse.
 
 **Sie zeigt seit 2026-11-15 auch, was GEBUNDEN ist**: unter jeder Klasse die Rücklagen
-(beide Formen, ohne Pille für die Art — beide heissen gleich), die ihr Geld dort haben,
+und Budgets mit Übertrag (ohne Pille für die Art), die ihr Geld dort haben,
 und was frei bleibt (`bilanzJeKlasse` auf der Kontobelegung). Ein Stand ohne diese Aufteilung liest sich als verfügbar, auch
 wenn er zur Hälfte einer Rücklage gehört. Die Rechnung gab es schon; zu sehen war sie
 nur im Kontoauszug, je Konto. Drei Dinge daran:

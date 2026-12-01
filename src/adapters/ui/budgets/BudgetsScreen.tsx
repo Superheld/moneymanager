@@ -1,16 +1,11 @@
-// Budgets — monatliche und, seit 2026-11-30 wieder, die mit Übertrag.
+// Budgets — monatliche und die mit Übertrag.
 //
 // Ein Budget mit Übertrag ist das Budget für Unregelmässiges (Reparaturen): sein Rest
-// verfällt nicht. Gespeichert und gerechnet ist es weiter die Rücklage, die weiterläuft —
-// der Absatz darunter erzählt, wie es dorthin kam. Zurückgekommen ist es, weil der Nutzer
-// es als Budget denkt: auf der Rücklagenseite stehen Sparziele und Wertverluste, hier
-// alles, was einen Betrag im Monat für eine Kategorie einplant.
-//
-// Bis 2026-11-15 standen hier zwei Arten nebeneinander: monatlich (der Rest verfällt) und
-// aufbauend (der Rest bleibt). Ein aufbauendes Budget ist für den Nutzer aber dasselbe wie
-// eine Rücklage — Geld, das Monat für Monat für etwas Späteres zurückgelegt wird —, und es
-// stand seitdem im Bereich Rücklagen. Seit Migration 81 ist es auch im Datenmodell eine
-// Rücklage (Sorte `fortlaufend`); ein Budget ist nur noch monatlich.
+// verfällt nicht. Es ist ein Budget der Art `uebertrag` mit eigener Rechnung
+// (`core/budgets/uebertrag.ts`, seit Migration 90). Bis Migration 81 hiess es
+// „aufbauend", von 2026-11-15 bis 2026-11-30 stand es als Rücklage, die weiterläuft, im
+// Bereich Rücklagen. Hier steht alles, was einen Betrag im Monat für eine Kategorie
+// einplant; auf der Rücklagenseite stehen Sparziele und Wertverluste.
 //
 // Die Verschachtelung gilt weiter: ein Budget auf einer Unterkategorie nimmt dem Dach
 // seinen Verbrauch weg (core/budget), eine Rücklage darunter ebenso. Damit man das SIEHT,
@@ -27,11 +22,11 @@ import { Trans, useTranslation } from "react-i18next";
 import {
   type Budgetbereich,
   type Budgetvorschlag,
-  type Ruecklagenvorschlag,
+  type Uebertragvorschlag,
   type IstBuchung,
 } from "../../../application";
 import {
-  budgetbereich, budgetLoeschen, budgetvorschlagVerwerfen, ruecklagenvorschlaege, ruecklagenvorschlagVerwerfen, uebertragsbudgetLoeschen,
+  budgetbereich, budgetLoeschen, budgetvorschlagVerwerfen, uebertragvorschlaege, uebertragvorschlagVerwerfen,
 } from "../../dienste";
 import { UebertragVorschlaege } from "./UebertragVorschlaege";
 import { Button, Card, DataTable, KPIStat, Pill } from "../bausteine";
@@ -65,7 +60,7 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
 
   const [bereich, setBereich] = useState<Budgetbereich | null>(null);
   /** Wofür sich ein Budget mit Übertrag lohnt (`UebertragVorschlaege`) — dieselbe Einstufung wie die Vorschläge darüber. */
-  const [uebertragVorschlaege, setUebertragVorschlaege] = useState<readonly Ruecklagenvorschlag[]>([]);
+  const [uebertragVorschlaege, setUebertragVorschlaege] = useState<readonly Uebertragvorschlag[]>([]);
   /**
    * Welches Budget seinen Verlauf zeigt — höchstens eines. Zwei aufgeklappte Charts
    * untereinander schöben die Liste aus dem Bild, von der man ausgegangen ist.
@@ -111,7 +106,7 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
   // Werte kurz gegen leere Listen rechnen (ein Kategorie-Lookup meldet dann für einen
   // Render „ohne Kategorie").
   async function laden() {
-    const [b, v] = await Promise.all([budgetbereich(heute), ruecklagenvorschlaege(heute)]);
+    const [b, v] = await Promise.all([budgetbereich(heute), uebertragvorschlaege(heute)]);
     setBereich(b);
     setUebertragVorschlaege(v);
   }
@@ -261,11 +256,10 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
             onBearbeiten={bearbeiten}
             onAnlegen={(kategorieId) => setDialog({ neu: true, vorbelegung: { kategorieId } })}
             onLoeschen={(b) => loeschfrage.stellen({
-              name: b.art === "monatlich" ? b.stand.kategorieName : b.stand.ruecklage.bezeichnung,
+              name: b.art === "monatlich" ? b.stand.kategorieName : b.stand.name,
               folgen: t(b.art === "monatlich" ? "budgets.loeschenFolgen" : "budgets.loeschenFolgenUebertrag"),
               ausfuehren: async () => {
-                if (b.art === "monatlich") await budgetLoeschen(b.stand.budget.id);
-                else await uebertragsbudgetLoeschen(b.stand.ruecklage.id);
+                await budgetLoeschen(b.stand.budget.id);
                 await laden();
               },
             })}
@@ -375,7 +369,7 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
       <UebertragVorschlaege
         vorschlaege={uebertragVorschlaege}
         onUebernehmen={(v) => setDialog({ neu: true, vorbelegung: { kategorieId: v.kategorieId, betrag: v.vorschlag, art: "uebertrag" } })}
-        onVerwerfen={(v) => void ruecklagenvorschlagVerwerfen(v.kategorieId).then(laden)}
+        onVerwerfen={(v) => void uebertragvorschlagVerwerfen(v.kategorieId).then(laden)}
       />
 
       {dialog && (dialog.neu || bearbeitet) && (

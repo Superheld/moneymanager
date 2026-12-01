@@ -33,9 +33,10 @@
 // auf die Buchungen des Monats. Benutzt wird sie vom Ausblick der Analyse, der nach dem
 // Saldo fragt.
 //
-// BUDGETS UND FORTLAUFENDE RÜCKLAGEN STEHEN IN ZWEI ZEILEN. Bis Migration 81 waren es
-// die beiden Arten eines Budgets (monatlich, aufbauend); das aufbauende ist seither eine
-// fortlaufende Rücklage und steht in derselben Zeile wie zuvor (`budgetsAufbauend`).
+// DIE BEIDEN ARTEN EINES BUDGETS STEHEN IN ZWEI ZEILEN: das monatliche in `budgets`, das
+// Budget mit Übertrag in `budgetsAufbauend` (so hiess es bis Migration 81; die ID ist ein
+// Schlüssel, kein Name). Von 81 bis 90 kam die zweite Zeile aus den Rücklagen, die
+// weiterliefen.
 
 import { addMonate, parseIso, toIso } from "./basis/datum";
 import type { Cent } from "./basis/geld";
@@ -44,9 +45,7 @@ import {
   budgetBuchungen,
   type Budget,
 } from "./budgets/budget";
-import { getrageneBuchungen, type Verbrauchsposten, type Zustaendigkeitssicht } from "./zustaendigkeit";
-import type { Ruecklage } from "./ruecklagen/ruecklage";
-import { planrateIm, ruecklagenart } from "./ruecklagen/topf";
+import type { Verbrauchsposten, Zustaendigkeitssicht } from "./zustaendigkeit";
 import { istInterneUmbuchung } from "./buchung/historie";
 import type { Kategorie } from "./kategorien/kategorie";
 import { kategorieAnteile, type IstBuchung } from "./buchung/istbuchung";
@@ -137,11 +136,6 @@ const BETRAGS_TOLERANZ = 0.15;
 export interface MonatsAusblickEingabe {
   readonly regeln: readonly Zahlungsregel[];
   readonly budgets: readonly Budget[];
-  /**
-   * Die laufenden Rücklagen; gelesen werden nur die fortlaufenden (Zeile
-   * `budgetsAufbauend`). Fehlt die Angabe, gibt es diese Zeile nicht.
-   */
-  readonly ruecklagen?: readonly Ruecklage[];
   readonly ist: readonly IstBuchung[];
   readonly kategorien: readonly Kategorie[];
   /**
@@ -214,18 +208,15 @@ export function monatsAusblick(e: MonatsAusblickEingabe): MonatsAusblick {
   // Was noch keiner Zeile gehört — die Basis für Budgets und Sonstiges.
   const offenesIst = istImMonat.filter((b) => !verbraucht.has(b.id));
 
-  // Nur die fortlaufenden Rücklagen: sie stehen hier, wo bis Migration 81 die aufbauenden
-  // Budgets standen. Die abschliessenden bleiben aus der Sicht, wie vorher die Rücklagen
-  // von Hand — der Ausblick rechnet unverändert.
-  const fortlaufende = (e.ruecklagen ?? []).filter((r) => ruecklagenart(r) === "fortlaufend" && !r.beendetAm);
+  // Ohne Rücklagen: der Ausblick rechnet, was gebucht ist, und eine Rücklage unter einem
+  // Budget nimmt ihm hier nichts ab — wie vor der Umstellung.
   const sicht: Zustaendigkeitssicht = {
     buchungen: offenesIst,
     kategorien: e.kategorien,
     budgets: e.budgets,
     vertragsBuchungen: e.vertragsBuchungen,
-    ruecklagen: fortlaufende,
   };
-  const { zeilen: budgetZeilen, getragen } = budgetsZeilen(sicht, fortlaufende, von, bis, zukunft);
+  const { zeilen: budgetZeilen, getragen } = budgetsZeilen(sicht, von, bis, zukunft);
 
   // Was gebucht, aber von keiner Plan-Zeile erfasst ist, kommt EINZELN dazu — je Buchung
   // ein Posten. Früher stand hier eine Summe pro Zeile („weitere Einnahmen: 342,10"),
@@ -368,17 +359,15 @@ function zeileAusRegeln(
 }
 
 /**
- * Budgets und fortlaufende Rücklagen: geplant der geglättete Monatsanteil, gebucht der
- * Verbrauch DES MONATS. Sonst stünde ein Zwölftel Plan gegen einen Jahresverbrauch.
+ * Beide Arten von Budgets: geplant der Betrag des Monats, gebucht der Verbrauch DES
+ * MONATS. Sonst stünde ein Zwölftel Plan gegen einen Jahresverbrauch.
  *
- * Die Zeile `budgetsAufbauend` trägt seit Migration 81 die fortlaufenden Rücklagen — die
- * früheren aufbauenden Budgets —, nach derselben Regel wie damals: Plan ist die Rate der
- * Reihe in diesem Monat, Ist, was die Rücklage im Monat getragen hat. Die ID bleibt; sie
- * ist ein Schlüssel, kein Name. Abschliessende Rücklagen stehen nicht darin, wie vorher.
+ * Die Zeile `budgetsAufbauend` trägt die Budgets mit Übertrag: Plan ist der Betrag der
+ * Reihe in diesem Monat, Ist, was das Budget im Monat getragen hat. Rücklagen stehen in
+ * keiner der beiden.
  */
 function budgetsZeilen(
   sicht: Zustaendigkeitssicht,
-  fortlaufende: readonly Ruecklage[],
   von: string,
   bis: string,
   zukunft: boolean,
@@ -399,20 +388,13 @@ function budgetsZeilen(
   type Roh = { art: "monatlich" | "aufbauend"; schluessel: string; kategorieId: string; plan: Cent; ist: Cent | null };
   const roh: Roh[] = [
     ...sicht.budgets.map((b): Roh => ({
-      art: "monatlich",
+      art: b.art === "uebertrag" ? "aufbauend" : "monatlich",
       schluessel: b.id,
       kategorieId: b.kategorieId,
       // Der Monat der Zeile: seit der Betrag versioniert ist, plant ein Budget im
       // September womöglich mit einer anderen Rate als im Juli.
       plan: geglaetteterMonatsabfluss(b, monat),
       ist: verbrauchVon(budgetBuchungen(sicht, b, von, bis)),
-    })),
-    ...fortlaufende.map((r): Roh => ({
-      art: "aufbauend",
-      schluessel: r.id,
-      kategorieId: r.kategorieId ?? "",
-      plan: -planrateIm(r, monat) || 0,
-      ist: verbrauchVon(getrageneBuchungen(sicht, r.id, von, bis)),
     })),
   ];
   const posten = roh

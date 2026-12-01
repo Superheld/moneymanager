@@ -1,4 +1,7 @@
-// Use-Case „Budget anlegen". Eindeutigkeit „ein Budget je Kategorie" wird hier per
+// Use-Case „Budget anlegen" — für beide Arten, das monatliche und das Budget mit Übertrag
+// (`BudgetEingabe.art`). Bis Migration 90 war das zweite eine Rücklage, und eine eigene
+// Datei übersetzte seinen Dialog in deren Use-Cases; jetzt ist es ein Budget und wird
+// hier angelegt, mit denselben Regeln. Eindeutigkeit „ein Budget je Kategorie" wird hier per
 // Repository geprüft (SPEC US-D1: bewusst nicht synchron erzwungen).
 //
 // Je Kategorie EINES — nicht mehr wie früher „eines je Kategorie + Periode". Ein zweites
@@ -11,6 +14,7 @@ import {
   FachlicherFehler,
   istCent,
   type Budget,
+  type Budgetart,
   type Budgetbetrag,
   type Cent,
 } from "../../core";
@@ -18,7 +22,14 @@ import type { BudgetRepository, RuecklagenRepository } from "../ports";
 
 export interface BudgetEingabe {
   kategorieId: string;
-  kontoId: string;
+  /**
+   * Beim Anlegen: welches Budget — ohne Angabe ein monatliches. Beim Bearbeiten nicht
+   * gelesen: die Art steht mit dem Anlegen fest. Ein Wechsel änderte vergangene Monate
+   * (ein monatliches kostet, was ausgegeben wurde; eines mit Übertrag seinen Betrag).
+   */
+  art?: Budgetart;
+  /** Pflicht am monatlichen Budget; eines mit Übertrag darf ohne Konto sein (reine Rechnung). */
+  kontoId?: string;
   /** Betrag pro Monat in Minor Units — die UI parst die Eingabe währungsgerecht (ADR-0004). */
   betragProMonat: Cent;
   /** ISO-Datum; fehlt es, zählt der Erste des angegebenen Monats bzw. `heute`. */
@@ -45,7 +56,6 @@ export async function budgetAnlegen(
   ruecklagenRepo?: RuecklagenRepository,
 ): Promise<Budget> {
   if (!eingabe.kategorieId) throw new FachlicherFehler("kategorie.waehlen");
-  if (!eingabe.kontoId) throw new FachlicherFehler("konto.waehlen");
   if (!istCent(eingabe.betragProMonat) || eingabe.betragProMonat <= 0) {
     throw new FachlicherFehler("rahmen.groesserNull");
   }
@@ -59,8 +69,10 @@ export async function budgetAnlegen(
   }
 
   const vorhanden = bestehende.find((b) => b.id === id);
+  const art: Budgetart = vorhanden?.art ?? eingabe.art ?? "monatlich";
+  if (art === "monatlich" && !eingabe.kontoId) throw new FachlicherFehler("konto.waehlen");
 
-  // Ein monatliches Budget nicht an eine Kategorie, an der schon eine Rücklage hängt —
+  // Ein Budget — gleich welcher Art — nicht an eine Kategorie, an der schon eine Rücklage hängt —
   // die Gegenrichtung von `ruecklage.kategorieHatBudget` (Paket 5, ADR-0006). Am selben
   // Knoten gewinnt das Budget (`zustaendigkeit`), und die Rücklage fände ab dann nichts
   // mehr von selbst: ein neues Budget änderte still, was sie trägt. Wer beides will, nimmt
@@ -80,17 +92,25 @@ export async function budgetAnlegen(
     betrag: eingabe.betragProMonat,
   });
 
-  const budget: Budget = {
-    id: id ?? crypto.randomUUID(),
-    kategorieId: eingabe.kategorieId,
-    kontoId: eingabe.kontoId,
-    betraege,
-    // Seit Migration 81 die einzige Art. Was sich ansammeln soll, legt `ruecklageAnlegen`
-    // als Rücklage an, die weiterläuft; ihr Vorschlag steht seit 2026-11-16 im Bereich
-    // Rücklagen und nicht mehr unter den Budgetvorschlägen.
-    art: "monatlich",
-    start: `${eingabe.start.slice(0, 7)}-01`,
-  };
+  // Zum Ersten: ein Budget ist eine Monatsgrösse, der Monat zählt ganz oder gar nicht.
+  const start = `${eingabe.start.slice(0, 7)}-01`;
+  const budget: Budget =
+    art === "monatlich"
+      ? { id: id ?? crypto.randomUUID(), kategorieId: eingabe.kategorieId, kontoId: eingabe.kontoId, betraege, art, start }
+      : {
+          id: id ?? crypto.randomUUID(),
+          kategorieId: eingabe.kategorieId,
+          kontoId: eingabe.kontoId || undefined,
+          betraege,
+          art,
+          // Der Start eines Budgets mit Übertrag ist der Tag, ab dem es sammelt: er
+          // bleibt, wenn es bearbeitet wird — sonst rechnete jeder Monat davor neu.
+          start: vorhanden?.start ?? start,
+          // Ein neues trägt seine Kategorie ab seinem Start (`Budget.traegtAb`); ein
+          // bestehendes behält, was es hat — auch „ohne Anfang".
+          ...(vorhanden ? (vorhanden.traegtAb ? { traegtAb: vorhanden.traegtAb } : {}) : { traegtAb: start }),
+          ...(vorhanden?.bezeichnung ? { bezeichnung: vorhanden.bezeichnung } : {}),
+        };
   // `speichern` schreibt das Aggregat ganz — die zusammengeführte Reihe kommt mit.
   await repo.speichern(budget);
   return budget;

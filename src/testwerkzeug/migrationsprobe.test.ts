@@ -38,7 +38,7 @@ function alterBestand(zusatz?: (db: Database) => void): Uint8Array {
           VALUES ('k-probe', 'Tagesgeld', 'tagesgeld', 'ruecklage')`);
   db.run(`INSERT INTO kategorie (id, name, default_charakter)
           VALUES ('kat-probe', 'Vibora', 'variabel')`);
-  // Ein aufbauendes Budget mit Betragsreihe: v81 macht daraus eine Rücklage.
+  // Ein aufbauendes Budget mit Betragsreihe: v81 macht daraus eine Rücklage, v90 ein Budget mit Übertrag.
   db.run(`INSERT INTO budget (id, kategorie_id, konto_id, art, start)
           VALUES ('b-probe', 'kat-probe', 'k-probe', 'aufbauend', '2026-01-01')`);
   db.run("INSERT INTO budget_betrag (budget_id, ab_monat, betrag) VALUES ('b-probe', '2026-01', 5000)");
@@ -96,17 +96,21 @@ describe("migrationsprobe", () => {
     const ergebnis = await migrationsprobe(SQL, alterBestand());
     const probe = new SQL.Database(ergebnis.daten);
 
-    // v81: das aufbauende Budget ist eine Rücklage geworden, seine Reihe ihre Raten.
-    expect(probe.exec("SELECT COUNT(*) FROM budget WHERE id = 'b-probe'")[0].values[0][0]).toBe(0);
-    expect(probe.exec("SELECT art FROM ruecklage WHERE id = 'b-probe'")[0].values[0][0]).toBe("fortlaufend");
+    // v81 und v90: das aufbauende Budget war eine Rücklage, die weiterläuft, und ist jetzt
+    // ein Budget mit Übertrag — mit derselben Id und seiner Betragsreihe.
+    expect(probe.exec("SELECT art FROM budget WHERE id = 'b-probe'")[0].values[0][0]).toBe("uebertrag");
+    expect(probe.exec("SELECT COUNT(*) FROM ruecklage WHERE id = 'b-probe'")[0].values[0][0]).toBe(0);
+    expect(Number(probe.exec("SELECT COUNT(*) FROM budget_betrag WHERE budget_id = 'b-probe'")[0].values[0][0])).toBeGreaterThan(0);
     // v80: die freie Rate steht in der Reihe.
     expect(
       probe.exec("SELECT betrag FROM ruecklage_rate WHERE ruecklage_id = 'r-probe'")[0].values[0][0],
     ).toBe(2500);
     probe.close();
 
-    expect(ergebnis.veraendert).toContainEqual({ tabelle: "budget", veraenderung: "weniger" });
-    expect(ergebnis.veraendert).toContainEqual({ tabelle: "ruecklage", veraenderung: "mehr" });
+    // Das Budget ist über v81 und v90 einmal hin- und zurückgezogen: am Ende steht in
+    // beiden Tabellen dieselbe Zahl von Zeilen wie vorher, und gemeldet wird nichts.
+    expect(ergebnis.veraendert.map((v) => v.tabelle)).not.toContain("budget");
+    expect(ergebnis.veraendert.map((v) => v.tabelle)).not.toContain("ruecklage");
     expect(ergebnis.veraendert).toContainEqual({ tabelle: "ruecklage_rate", veraenderung: "neu angelegt" });
   });
 

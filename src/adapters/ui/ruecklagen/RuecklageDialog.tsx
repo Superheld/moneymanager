@@ -1,10 +1,8 @@
-// Eine Rücklage anlegen oder bearbeiten — EIN Dialog für beide Sorten (seit Paket 4 des
-// Umbaus, ADR-0006).
+// Eine Rücklage anlegen oder bearbeiten.
 //
-// Bis dahin gab es zwei: diesen für die Rücklage von Hand und den `BudgetDialog` für die
-// „Rücklage über die Kategorie" (das aufbauende Budget). Seit Migration 81 sind beide
-// dieselbe Sache, und was sie unterscheidet, ist eine Wahl hier: die Sorte —
-// „läuft weiter" oder „wird abgeschlossen".
+// Von Paket 4 des Umbaus (ADR-0006) bis Migration 90 trug dieser Dialog auch die
+// Rücklage, die weiterläuft, und zeigte ihre Sorte. Sie ist seither ein Budget mit
+// Übertrag und hat ihren Dialog im Bereich Budgets; jede Rücklage hier wird abgeschlossen.
 //
 // Was an den Feldern Entscheidung ist:
 //
@@ -14,18 +12,14 @@
 //     Use-Case prüft es auch). **Ein Wertverlust hat das Feld nicht** (seit Migration 89):
 //     ihm gehört die Buchung seines Kaufs, gesucht im Dialog; sie füllt Wert und Tag.
 //     Eine Kategorie aus der Zeit davor bleibt, bis jemand sie hier ausdrücklich löst.
-//   • **Die Sorte steht beim Bearbeiten fest** und wird nur angezeigt: ein Wechsel änderte
-//     vergangene Monate (`ruecklagenPflege`).
 //   • **Die Rate ist eine Reihe mit „gilt ab"**, wie der Budgetbetrag: beim Bearbeiten gilt
 //     eine geänderte Rate ab dem laufenden Monat, eine ältere Version lässt sich antippen
 //     und korrigieren oder entfernen (nie die letzte).
 //   • **Die erste Frage ist die ART** (seit 2026-11-27): „Wertverlust" oder „Sparrate" —
 //     die beiden Gruppen des Bereichs. Die Felder darunter folgen ihr: ein Wertverlust
-//     fragt nach Kaufpreis, Kaufdatum und Nutzungsdauer (Pflicht, offen statt eingeklappt)
-//     und wird immer abgeschlossen; eine Sparrate fragt nach der Sorte und zeigt keine
-//     Kaufangaben. Die Art ist ein eigenes, gespeichertes Feld (`Ruecklage.gruppe`,
-//     Migration 87) und lässt sich auch später ändern. Eine Rücklage, die weiterläuft,
-//     kann kein Wertverlust werden — die Sorte steht fest.
+//     fragt nach Kaufpreis, Kaufdatum und Nutzungsdauer (Pflicht, offen statt
+//     eingeklappt); eine Sparrate zeigt keine Kaufangaben. Die Art ist ein eigenes, gespeichertes
+//     Feld (`Ruecklage.gruppe`, Migration 87) und lässt sich auch später ändern.
 //   • **Ein Wertverlust fragt nur drei Dinge**: was die Sache wert war, an welchem Tag,
 //     und wie lange sie ab da hält (am Kauftag ist der Wert der Kaufpreis). Ziel, Frist,
 //     Rate und Beginn zeigt er nicht — sie folgen daraus (`wertverlustplan` im Kern),
@@ -52,7 +46,6 @@ import {
   type Kategoriebelegung,
   type Kaufbuchung,
   type Ruecklage,
-  type Ruecklagenart,
   type Ruecklagengruppe,
   type Zahlungskonto,
 } from "../../../application";
@@ -103,10 +96,6 @@ export function RuecklageDialog({
   const loeschfrage = useLoeschfrage();
   const r = ruecklage;
   const laufend = heute.slice(0, 7);
-  // Neu angelegt wird hier nur, was abgeschlossen wird. Was weiterläuft, legt seit
-  // 2026-11-30 der Bereich Budgets an (dort ein Budget mit Übertrag); eine bestehende
-  // solche öffnet dieser Dialog weiter, etwa aus „Wo das Geld liegt".
-  const art: Ruecklagenart = r?.art ?? "abschliessend";
   const [form, setForm] = useState<Form>(r ? (hatZiel(r) ? "ziel" : "rate") : "ziel");
   const [bezeichnung, setBezeichnung] = useState(r?.bezeichnung ?? "");
   const [ziel, setZiel] = useState(r?.ziel == null ? "" : String(minorZuMajor(r.ziel, geld.waehrung)));
@@ -147,9 +136,6 @@ export function RuecklageDialog({
     setKaufSuche("");
     setFehler(null);
   }
-  /** Eine, die weiterläuft, steht für eine Art von Ausgaben, nicht für eine Sache. */
-  const wertverlustGesperrt = r?.art === "fortlaufend";
-
   function gruppeWaehlen(g: Ruecklagengruppe) {
     setGruppe(g);
     setFehler(null);
@@ -160,7 +146,7 @@ export function RuecklageDialog({
   // dort künftig warten; ein monatliches Budget daran nimmt eine neu gewählte Kategorie
   // nicht an (der Altfall bleibt, wie er ist — das Budget gewinnt).
   const andere = (kategorieId && kategoriebelegung?.ruecklagen.get(kategorieId)?.filter((x) => x.id !== r?.id)) || [];
-  const mitBudget = !!kategorieId && kategorieId !== r?.kategorieId && !!kategoriebelegung?.monatlich.has(kategorieId);
+  const mitBudget = !!kategorieId && kategorieId !== r?.kategorieId && !!kategoriebelegung?.vergeben.has(kategorieId);
 
   const kaufzeile = (b: Kaufbuchung) => `${b.datum} · ${geld.formatMitSymbol(b.betrag)}${b.bezeichnung ? ` · ${b.bezeichnung}` : ""}`;
 
@@ -200,19 +186,13 @@ export function RuecklageDialog({
       kontoId: kontoId || undefined,
       // Ein Wertverlust schickt nur eine Kategorie, die schon dranhing und nicht gelöst wurde.
       kategorieId: (istWertverlust ? (alteKategorie && kategorieId === alteKategorie ? alteKategorie : "") : kategorieId) || undefined,
-      art,
       gruppe,
-      // Kauf und Nutzungsdauer gehen mit, wo sie stehen dürfen (nur bei einer, die
-      // abgeschlossen wird) — auch bei einer Sparrate: dort ruhen sie, und wer wieder auf
-      // Wertverlust stellt, findet sie vor.
-      ...(art === "abschliessend"
-        ? {
-            kaufDatum: kaufDatum || undefined,
-            kaufPreis: kaufPreis.trim() ? (geld.parse(kaufPreis) ?? 0) : undefined,
-            nutzungsdauerMonate: nutzungsdauer.trim() ? Number(nutzungsdauer) || 0 : undefined,
-            kaufBuchungId: istWertverlust ? kaufBuchungId || undefined : undefined,
-          }
-        : {}),
+      // Kauf und Nutzungsdauer gehen immer mit — auch bei einer Sparrate: dort ruhen
+      // sie, und wer wieder auf Wertverlust stellt, findet sie vor.
+      kaufDatum: kaufDatum || undefined,
+      kaufPreis: kaufPreis.trim() ? (geld.parse(kaufPreis) ?? 0) : undefined,
+      nutzungsdauerMonate: nutzungsdauer.trim() ? Number(nutzungsdauer) || 0 : undefined,
+      kaufBuchungId: istWertverlust ? kaufBuchungId || undefined : undefined,
     };
     try {
       if (r) await ruecklageAktualisieren(r.id, eingabe, heute);
@@ -235,10 +215,10 @@ export function RuecklageDialog({
         <Option wert="sparrate">
           <span><b>{t("ruecklagen.art.sparrate.titel")}</b> <span className="hinweis">{t("ruecklagen.art.sparrate.text")}</span></span>
         </Option>
-        <Option wert="wertverlust" disabled={wertverlustGesperrt}>
+        <Option wert="wertverlust">
           <span>
             <b>{t("ruecklagen.art.wertverlust.titel")}</b>{" "}
-            <span className="hinweis">{t(wertverlustGesperrt ? "ruecklagen.art.wertverlust.gesperrt" : "ruecklagen.art.wertverlust.text")}</span>
+            <span className="hinweis">{t("ruecklagen.art.wertverlust.text")}</span>
           </span>
         </Option>
       </Optionsgruppe>
@@ -342,16 +322,6 @@ export function RuecklageDialog({
               </div>
             )}
           </>
-        )}
-
-        {/* Die Sorte: nur Auskunft, und nur beim Bearbeiten. Zu wählen gibt es seit
-            2026-11-30 nichts mehr — neu angelegt wird hier nur, was abgeschlossen wird. */}
-        {!istWertverlust && r && (
-        <FormField label={t("ruecklagen.feldSorte")} hint={t(`ruecklagen.sorteHinweis.${art}`)}>
-          <div className="field" aria-label={t("ruecklagen.feldSorte")} style={{ border: "none", paddingLeft: 0 }}>
-            {t(`ruecklagen.sorte.${art}`)}
-          </div>
-        </FormField>
         )}
 
         {/* Form, Ziel, Frist, Rate und Beginn fragt nur die Sparrate. Ein Wertverlust

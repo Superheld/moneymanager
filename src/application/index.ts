@@ -130,7 +130,6 @@ export {
   type Budgetstand,
   type Uebertragstand,
   uebertragVerlauf,
-  uebertragzeilenImMonat,
   type Kategoriezeile,
   type Zeilentraeger,
   type Budgetuebersicht,
@@ -146,23 +145,16 @@ export {
   type BudgetEingabe,
 } from "./budgets/budgetAnlegen";
 export {
-  uebertragsbudgetSpeichern,
-  uebertragsbudgetBetragLoeschen,
-  uebertragsbudgetLoeschen,
-  type UebertragsbudgetEingabe,
-  type UebertragsbudgetDeps,
-} from "./budgets/uebertragsbudget";
-export {
   budgetvorschlaegeLaden,
   budgetvorschlagIgnorieren,
   ignorierteBudgetvorschlaege,
 } from "./budgets/budgetvorschlaege";
 export {
-  ruecklagenvorschlaegeLaden,
-  ruecklagenvorschlagIgnorieren,
-  ignorierteRuecklagenvorschlaege,
-  type RuecklagenvorschlagDeps,
-} from "./ruecklagen/ruecklagenvorschlaege";
+  uebertragvorschlaegeLaden,
+  uebertragvorschlagIgnorieren,
+  ignorierteUebertragvorschlaege,
+  type UebertragvorschlagDeps,
+} from "./budgets/uebertragvorschlaege";
 export {
   vertraegeLaden,
   type Vertragssicht,
@@ -407,7 +399,7 @@ export type { AbrufBefund, Abrufergebnis, DepotBefund } from "./abrufAusfuehren"
 export type { Abrufstand, Zugangsstand } from "./fints/abrufstand";
 export type { Belegungssicht } from "./kontobelegung";
 export type { GeldAufKonto, GeldJeKonto, RuecklageOhneKonto } from "./ruecklagen/geldJeKonto";
-export type { Anspruch, Belegungsposten, Kaufangabe, Kontobelegung, Ruecklagenart, Ruecklagengruppe, Wertverlust, Wertverlustpunkt } from "../core";
+export type { Anspruch, Belegungsposten, Kaufangabe, Kontobelegung, Ruecklagengruppe, Wertverlust, Wertverlustpunkt } from "../core";
 // Was das Bankprofil hergibt, wird GERECHNET — also nicht in der Oberfläche: welcher
 // Speicherzeitraum gilt, wenn zwei Formate verschiedene nennen, und ob ein Konto einen
 // Vorfall überhaupt darf, sind Entscheidungen mit genau einer richtigen Antwort.

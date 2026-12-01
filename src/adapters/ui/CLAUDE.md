@@ -43,7 +43,7 @@ ein Baustein; was einer benutzt, gehört in dessen Ordner** — auch wenn es all
 |---|---|
 | `uebersicht/` | „wie stehe ich gerade da": Monatskarten, Budgets, Was da ist, Depotstand (Regeln in `uebersicht/CLAUDE.md`) |
 | `analyse/` | „wie war es über einen Zeitraum": Register Verlauf, Kategorien, Ausblick, Planrechnung, Befunde, Depot, Bericht |
-| `budgets/` | Budgets, monatlich und mit Übertrag: die Liste aller Kategorien (`KategorienListe`), Dialog, Verlauf, Vorschläge für beide Sorten (`UebertragVorschlaege`) |
+| `budgets/` | Budgets, monatlich und mit Übertrag: die Liste aller Kategorien (`KategorienListe`), Dialog, Verlauf, Vorschläge für beide Arten (`UebertragVorschlaege`) |
 | `ruecklagen/` | Rücklagen in Reitern und zwei Gruppen (Wertverluste, Sparraten; `StandLinie`) und ihr Verlauf (`RuecklageVerlauf`), Abschliessen (`AbschlussDialog`), „Wartet auf Zuordnung" (`WartetKarte`), Fluss, Tacho, „Wo das Geld liegt" (je Konto, `GeldJeKontoKarte`) |
 | `vermoegen/` | Nettovermögen mit Verlauf, die Vorsorge mit dem, was für sie zählt, die Depots mit Verrechnungskonto, Vermögenswerte und Schulden als Werte zum Stichtag |
 | `vertraege/` | Verträge und ihre Erkennung |
@@ -122,7 +122,7 @@ brauchen nichts über dem Abruf. Was beide zeigen, die Herkunft der Zeilen eines
 | Ein Bereich, in dem noch nichts steht | `LeererZustand` — Satz, Erklärung, Knöpfe; keine Karte (unten, „Leere Zustände") |
 | Ein Schritt der Einrichtung samt Knopf in seinen Bereich | `Einrichtungsschritt` (`EinrichtungsschrittZeile`, `EINRICHTUNG_ZIEL`) |
 | Was auf einem Konto gebunden ist: Ansprüche, gedeckt, Stand, gebunden, frei | `BelegungTabelle` (ohne Karte; im Kontoauszug und in „Wo das Geld liegt") |
-| Eine Rücklage anlegen oder bearbeiten, beide Sorten | `ruecklagen/RuecklageDialog` (nur im Bereich Rücklagen) |
+| Eine Rücklage anlegen oder bearbeiten | `ruecklagen/RuecklageDialog` (nur im Bereich Rücklagen) |
 | Verlauf als Balken mit Rahmen oder Stand | `VerlaufChart` (Form `monatlich` für ein Budget, `ruecklage` für eine Rücklage) |
 
 Was nicht in der Tabelle steht und an zwei Stellen gebraucht wird, ist ein Kandidat für
@@ -130,20 +130,17 @@ einen neuen Eintrag — und gehört dann auch hier hinein.
 
 ## Rücklagen und Budgets — eine Sache, ein Wort
 
-**Seit 2026-11-30 gilt der Abschnitt mit einer Verschiebung:** die Rücklage, die
-weiterläuft, steht im Bereich Budgets und heisst dort „Budget mit Übertrag"
-(`src/core/budgets/CLAUDE.md`). Der Bereich Rücklagen zeigt nur noch, was abgeschlossen
-wird, legt nur solche an und schlägt nichts mehr vor; was unten über „beide Sorten in
-einer Liste", die Sortenwahl im `RuecklageDialog` und die `VorschlaegeKarte` steht,
-beschreibt den Stand davor. Die Regel „eine Sache heisst wie ihr Bereich" ist dieselbe —
-verschoben hat sich, welcher Bereich es ist.
+Ein **Budget** ist ein Betrag je Monat für eine Kategorie — monatlich oder **mit
+Übertrag** (für Unregelmässiges; der Rest geht in den nächsten Monat mit). Eine
+**Rücklage** legt für eine Sache zurück und wird abgeschlossen. Die Regel dahinter ist die
+des Nutzers: eine Sache heisst überall wie ihr Bereich. Was sich ansammelt und
+weiterläuft, hiess bis Migration 81 „aufbauendes Budget", von 2026-11-15 bis 2026-11-30
+„Rücklage, die weiterläuft", und ist seit Migration 90 auch im Modell wieder ein Budget
+(`src/core/budgets/CLAUDE.md`). Die Wörter „läuft weiter" und „wird abgeschlossen" gibt
+es in der Oberfläche nicht mehr: jede Rücklage wird abgeschlossen.
 
-Geld, das Monat für Monat für etwas Späteres zurückgelegt wird, heisst überall
-**Rücklage**; ein **Budget** ist ein Rahmen für einen Monat. Seit 2026-11-15 galt das in
-der Oberfläche, seit Migration 81 auch im Modell (`src/core/ruecklagen/CLAUDE.md`). Die
-Regel dahinter ist die des Nutzers: eine Sache heisst überall wie ihr Bereich. Die beiden
-Sorten heissen in der Oberfläche **„läuft weiter"** und **„wird abgeschlossen"** — keine
-anderen Wörter dafür.
+Der Bereich Rücklagen zeigt deshalb nur Sparziele und Wertverluste, legt nur solche an
+und schlägt nichts vor; der `RuecklageDialog` hat keine Sortenwahl.
 
 Was das für den Code hier heisst:
 
@@ -626,8 +623,9 @@ Einordnung). Sie trägt den gestrichelten Rahmen des Geplanten, keine Warnfarbe.
 wird im Buchungsdialog (`bausteine/RuecklagenwahlBlock`), mit einer `Auswahl` je Anteil;
 was dort zur Wahl steht und ob überhaupt, sagt die Sicht (`ruecklagenwahl` am
 Buchungsdetail), nicht der Block. Vorbelegt wird nichts. Entnahmen aus einer Rücklage sind EINE
-Art (`ruecklage`), seit Migration 81 auch die aus dem früheren aufbauenden Budget; die
-Pille nennt die Rücklage, wenn es eine gibt.
+Art (`ruecklage`), und die Pille nennt die Rücklage, wenn es eine gibt. Was ein Budget
+mit Übertrag trägt, ist seit Migration 90 eine eigene Art (`uebertrag`, Pille „aus Budget
+…") — mit derselben Farbe, weil beides schon vorher bezahlt ist.
 
 ## Was im Konto steht, hat jemand belegt
 

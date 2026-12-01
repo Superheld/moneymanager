@@ -21,8 +21,6 @@ import {
   getrageneBuchungen,
   ruecklagenEntnahmenAus,
   monatsRuecklageIm,
-  planrateIm,
-  ruecklagenart,
   ruecklagengruppe,
   ruecklagenFortschreibung,
   ruecklagenstand,
@@ -38,7 +36,6 @@ import {
   type Ruecklagenentnahme,
   type Fortschreibungsmonat,
   type Zustaendigkeitssicht,
-  type Ruecklagenart,
   type Ruecklagengruppe,
   type Cent,
   type IstBuchung,
@@ -63,7 +60,7 @@ import { buchungsname } from "../buchung/buchungszeile";
 import type { Umsatz } from "../import/umsatz";
 import { buchungszeile, zeilenkontext, type Buchungszeile, type Zeilenkontext } from "../buchung/buchungszeile";
 import { vertragsnamenLaden } from "../vertraege/vertragszuordnung";
-import { anspruchsbestandLaden, type BudgetanspruchDeps } from "../kontobelegung";
+import { anspruchsbestandLaden, uebertragAnspruecheAus, type BudgetanspruchDeps } from "../kontobelegung";
 import { wartendeZuordnungen, type WartendeZuordnung } from "./wartendeZuordnungen";
 
 /**
@@ -346,13 +343,10 @@ export function wertverlustVorschau(preis: Cent | null | undefined, datum: strin
 }
 
 /**
- * Eine Rücklage, wie die EINE Liste des Bereichs sie zeigt (seit Paket 4, ADR-0006) — beide
- * Sorten, jede Zahl schon gerechnet. Bis dahin standen zwei Karten da: die Rücklagen von
- * Hand mit Balken und die aufbauenden Budgets als Tabelle der Budgets.
+ * Eine Rücklage, wie die Liste des Bereichs sie zeigt, jede Zahl schon gerechnet.
  */
 export interface Ruecklagenzeile {
   readonly ruecklage: Ruecklage;
-  readonly art: Ruecklagenart;
   /**
    * In welcher der beiden Gruppen des Bereichs sie steht — die gewählte, gespeicherte
    * Angabe der Rücklage (`ruecklagengruppe`, seit Migration 87). Gerechnet wird damit nichts.
@@ -361,9 +355,7 @@ export interface Ruecklagenzeile {
   /** Der Name der Kategorie; fehlt bei einem Altfall ohne Kategorie. */
   readonly kategorieName?: string;
   /**
-   * Was sie in diesem Monat zurücklegt: bei einer, die abgeschlossen wird, Ziel ÷ Frist
-   * bzw. die Rate (wie bisher in der Liste), bei einer, die weiterläuft, die Rate der
-   * Reihe in diesem Monat (wie bisher die Monatsrate des aufbauenden Budgets).
+   * Was sie in diesem Monat zurücklegt: Ziel ÷ Frist bzw. die Rate (`monatsRuecklageIm`).
    */
   readonly rate: Cent;
   /** Der Stand heute, je Sorte gezählt (`ruecklagenstand`) — darf negativ sein. */
@@ -374,14 +366,12 @@ export interface Ruecklagenzeile {
   readonly tatsaechlich: Cent | null;
   /** Der Name des Kontos; fehlt ohne Konto oder wenn es das Konto nicht mehr gibt. */
   readonly kontoName?: string;
-  /** Nur eine, die abgeschlossen wird, lässt sich abschliessen (bzw. im Altbestand ausbuchen). */
-  readonly ausbuchbar: boolean;
   /**
-   * Wie: `abschliessen` bei einer mit Kategorie (Paket 5, ohne Buchungswahl),
-   * `ausbuchen` beim Altbestand ohne Kategorie (mit Buchungswahl, wie vorher). Fehlt bei
-   * einer, die weiterläuft.
+   * Wie sie endet: `abschliessen` bei einer mit Kategorie und bei einem Wertverlust
+   * (Paket 5, ohne Buchungswahl), `ausbuchen` beim Altbestand ohne Kategorie (mit
+   * Buchungswahl, wie vorher).
    */
-  readonly abschlussweg?: "abschliessen" | "ausbuchen";
+  readonly abschlussweg: "abschliessen" | "ausbuchen";
   /**
    * Der Wertverlust des Gegenstands bis heute und was der Stand davon nicht deckt — nur,
    * wenn Kauf und Nutzungsdauer angegeben sind (Migration 82). Eine Anzeige neben dem
@@ -392,7 +382,7 @@ export interface Ruecklagenzeile {
 
 export interface Ruecklagensicht {
   readonly ruecklagen: readonly Ruecklage[];
-  /** Die eine Liste des Bereichs, nach Name — ohne die, die weiterlaufen (sie stehen bei den Budgets). */
+  /** Die eine Liste des Bereichs, nach Name. */
   readonly zeilen: readonly Ruecklagenzeile[];
   /** Die Sicht hinter Stand und Entnahmen — für den Verlauf einer Rücklage. */
   readonly verlaufsicht: Zustaendigkeitssicht;
@@ -442,14 +432,14 @@ export interface Ruecklagensicht {
 
 /**
  * Was an einer Kategorie schon hängt, für den Dialog einer Rücklage: hängt dort schon
- * eine, warten Buchungen dort künftig auf eine Zuordnung; liegt dort ein monatliches
- * Budget, nimmt eine neue Rücklage dort nichts an (Hinweis auf eine Unterkategorie).
+ * eine, warten Buchungen dort künftig auf eine Zuordnung; liegt dort ein Budget, nimmt
+ * eine neue Rücklage dort nichts an (Hinweis auf eine Unterkategorie).
  */
 export interface Kategoriebelegung {
   /** Kategorie-ID → die laufenden Rücklagen daran. */
   readonly ruecklagen: ReadonlyMap<string, readonly { readonly id: string; readonly bezeichnung: string }[]>;
-  /** Kategorien mit einem monatlichen Budget. */
-  readonly monatlich: ReadonlySet<string>;
+  /** Kategorien, an denen etwas anderes hängt, das dort vorgeht. */
+  readonly vergeben: ReadonlySet<string>;
 }
 
 function kategoriebelegung(ruecklagen: readonly Ruecklage[], budgets: readonly { kategorieId: string }[]): Kategoriebelegung {
@@ -460,7 +450,7 @@ function kategoriebelegung(ruecklagen: readonly Ruecklage[], budgets: readonly {
     liste.push({ id: r.id, bezeichnung: r.bezeichnung });
     an.set(r.kategorieId, liste);
   }
-  return { ruecklagen: an, monatlich: new Set(budgets.map((b) => b.kategorieId)) };
+  return { ruecklagen: an, vergeben: new Set(budgets.map((b) => b.kategorieId)) };
 }
 
 /**
@@ -554,32 +544,26 @@ export async function ruecklagenLaden(
   for (const r of [...ruecklagen, ...beendete]) if (r.kauf?.buchungId) kaufVon.set(r.kauf.buchungId, r.id);
   const mitVertrag = new Set(vertragszuordnungen.filter((z) => z.vertragId).map((z) => z.istbuchungId));
 
-  const deckung = ruecklagenDeckung(ruecklagen, heute, kontostaende, budget.bestand);
+  // Die Budgets mit Übertrag teilen sich die Konten mit den Rücklagen: ihre Ansprüche
+  // gehen in die Verteilung ein, zählen aber in keiner Summe dieses Bereichs.
+  const deckung = ruecklagenDeckung(ruecklagen, heute, kontostaende, budget.bestand, uebertragAnspruecheAus(budget.sicht, heute));
   const kontoNamen = new Map(konten.map((k) => [k.id, k.bezeichnung]));
   const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
-  // Die Liste zeigt nur, was abgeschlossen wird — Sparziele und Wertverluste. Eine, die
-  // weiterläuft, steht seit 2026-11-30 im Bereich Budgets (dort „Budget mit Übertrag",
-  // `Uebertragstand`): für den Nutzer ist sie ein Budget für Unregelmässiges. Die SUMMEN
-  // dieses Bereichs (Deckung, Bedarf, Geld je Konto) zählen sie weiter mit — ihr Geld
-  // liegt auf denselben Konten, und ohne sie ginge „Wo das Geld liegt" nicht auf.
-  const zeilen = deckung.posten.filter((p) => ruecklagenart(p.ruecklage) !== "fortlaufend").map((p): Ruecklagenzeile => {
+  const zeilen = deckung.posten.map((p): Ruecklagenzeile => {
     const r = p.ruecklage;
-    const art = ruecklagenart(r);
     const stand = ruecklagenstand(r, ausbuchungen, budget.bestand.entnahmen?.get(r.id) ?? [], heute).stand;
     return {
       ruecklage: r,
-      art,
       gruppe: ruecklagengruppe(r),
       kategorieName: r.kategorieId ? kategorieNamen.get(r.kategorieId) : undefined,
-      rate: art === "fortlaufend" ? planrateIm(r, heute.slice(0, 7)) : monatsRuecklageIm(r, heute.slice(0, 7)),
+      rate: monatsRuecklageIm(r, heute.slice(0, 7)),
       stand,
       // Nur an einem Wertverlust: an einer Sparrate ruhen die Kaufangaben, falls welche da sind.
       ...(r.kauf && ruecklagengruppe(r) === "wertverlust" ? { wertverlust: wertverlustNeben(r.kauf, stand, heute) } : {}),
       soll: p.soll,
       tatsaechlich: p.tatsaechlich,
       kontoName: r.kontoId ? kontoNamen.get(r.kontoId) : undefined,
-      ausbuchbar: art !== "fortlaufend",
-      ...(art !== "fortlaufend" ? { abschlussweg: r.kategorieId || ruecklagengruppe(r) === "wertverlust" ? ("abschliessen" as const) : ("ausbuchen" as const) } : {}),
+      abschlussweg: r.kategorieId || ruecklagengruppe(r) === "wertverlust" ? "abschliessen" : "ausbuchen",
     };
   });
 

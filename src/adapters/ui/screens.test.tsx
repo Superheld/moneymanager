@@ -345,17 +345,17 @@ describe("UebersichtScreen", () => {
   });
 
   /**
-   * Seit Migration 81 ist das frühere aufbauende Budget eine Rücklage, die weiterläuft. In
-   * der Karte „Budgets" steht sie nicht; sie zählt in der Zeile „Rücklagen" der
-   * Monatskarten und unter „Was da ist" als gebunden. Ihren Verlauf zeigt der Bereich
-   * Rücklagen.
+   * Das Budget mit Übertrag (bis Migration 81 das aufbauende Budget) steht in der Karte
+   * „Budgets" der Übersicht nicht — sie zeigt den Monatsrahmen der monatlichen. Es zählt
+   * in der Zeile „Budgets" der Monatskarten und unter „Was da ist" als gebunden. Seinen
+   * Stand und Verlauf zeigt der Bereich Budgets.
    */
-  it("zeigt eine Rücklage, die weiterläuft, nicht in der Karte Budgets, sondern als Rücklage", async () => {
+  it("zeigt ein Budget mit Übertrag nicht in der Karte Budgets, aber in den Monatskarten und als gebunden", async () => {
     await grunddaten();
-    await sqliteRuecklagenRepository.speichern({
-      id: "b1", bezeichnung: "Lebensmittel", kategorieId: "kat1", kontoId: "k1", art: "fortlaufend", beginn: `${monat(2)}-01`,
+    await sqliteBudgetRepository.speichern({
+      id: "b1", kategorieId: "kat1", kontoId: "k1", art: "uebertrag", start: `${monat(2)}-01`,
+      betraege: [{ abMonat: monat(2), betrag: 10000 }],
     });
-    await sqliteRuecklagenRepository.rateSpeichern("b1", { abMonat: monat(2), betrag: 10000 });
     await sqliteLedgerRepository.speichern({
       id: "i1", datum: `${monat(1)}-05`, betrag: -3000, kontoId: "k1",
       charakter: "Aufwand", quelle: "manuell", kategorieId: "kat1",
@@ -365,8 +365,9 @@ describe("UebersichtScreen", () => {
     // Die Karte „Budgets" ist leer — sie zeigt nur monatliche.
     expect(await screen.findByText(i18n.t("uebersicht.budgetsLeer"))).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Übertrag 170,00/);
-    // In den Monatskarten steht es in der Zeile „Rücklagen" — eine Zeile für beides.
-    expect(screen.getAllByText(i18n.t("ergebnis.zeile.abschreibungen")).length).toBeGreaterThan(0);
+    // In den Monatskarten steht es in der Zeile der Budgets, nicht bei den Rücklagen.
+    expect(screen.getAllByText(i18n.t("ergebnis.zeile.laufend")).length).toBeGreaterThan(0);
+    expect(screen.queryByText(i18n.t("ergebnis.zeile.abschreibungen"))).toBeNull();
     // Und weil es Geld auf seinem Konto bindet, unter „Was da ist".
     expect(screen.getAllByText(/Lebensmittel/).length).toBeGreaterThan(0);
   });

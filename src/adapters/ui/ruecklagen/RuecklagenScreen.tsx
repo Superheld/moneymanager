@@ -125,7 +125,6 @@ export function RuecklagenScreen() {
   const deckung = sicht?.deckung ?? LEERE_DECKUNG;
   const mindest = sicht?.mindest ?? 0;
   const fluss = sicht?.fluss ?? LEERER_FLUSS;
-  // Gemessen an der LISTE: was weiterläuft, steht bei den Budgets und zählt hier nicht als „da".
   const nichtsDa = zeilen.length === 0;
   const wartend = sicht?.wartend ?? LEERE_LISTE;
   /** Die Zeile, deren Verlauf offen ist — sie kann nach einem Löschen weg sein. */
@@ -300,18 +299,16 @@ export function RuecklagenScreen() {
     const umschalten = () => setOffeneRuecklage(offen ? null : r.id);
     const linie = standLinien.get(r.id);
 
-    /** Sorte und „ohne Konto" — breit neben dem Namen, schmal hinter der Zeile. */
+    /** „Ohne Konto" — breit neben dem Namen, schmal hinter der Zeile. */
     const pillen = (
       <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--sp-2)", flexWrap: "wrap" }}>
-        {z.gruppe === "sparrate" && <Pill variant={z.art === "fortlaufend" ? "um" : "neutral"}>{t(`ruecklagen.sorte.${z.art}`)}</Pill>}
         {!z.kontoName && <Pill variant="neutral">{t("ruecklagen.pillNurRechnung")}</Pill>}
       </span>
     );
     const knoepfe = (
       <IconLeiste>
-        {/* Nur an einer, die abgeschlossen wird — eine, die weiterläuft,
-            beginnt nie neu. Mit Kategorie wird sie abgeschlossen (ohne
-            Buchungswahl), der Altbestand ohne Kategorie ausgebucht wie vorher. */}
+        {/* Mit Kategorie (und jeder Wertverlust) wird abgeschlossen, ohne Buchungswahl;
+            der Altbestand ohne Kategorie wird ausgebucht wie vorher. */}
         {z.abschlussweg === "abschliessen" && <IconButton icon="uebernehmen" label={t("ruecklagen.abschliessen")} onClick={() => setAbschliessen(r)} />}
         {z.abschlussweg === "ausbuchen" && <IconButton icon="uebernehmen" label={t("ruecklagen.ausbuchen")} onClick={() => ausbuchenOeffnen(r)} />}
         <IconButton icon="bearbeiten" label={t("ruecklagen.bearbeiten")} onClick={() => bearbeiten(r)} />
@@ -412,7 +409,6 @@ export function RuecklagenScreen() {
       `${t("ruecklagen.rate")} ${geld.format(z.rate)} ${geld.symbol}${t("ruecklagen.proMonatSuffix")}`,
       z.kategorieName ?? t("ruecklagen.ohneKategorie"),
       z.kontoName ?? t("ruecklagen.kontoKeins"),
-      ...(z.gruppe === "sparrate" ? [t(`ruecklagen.sorte.${z.art}`)] : []),
     ].join(" · ");
     // „davon da" nur, wenn es weniger ist als der Stand — sonst wiederholte es ihn.
     const zuWenigDa = z.tatsaechlich != null && z.tatsaechlich < Math.max(0, z.stand);
@@ -433,7 +429,6 @@ export function RuecklagenScreen() {
             {z.kategorieName ?? t("ruecklagen.ohneKategorie")}
             {" · "}
             {z.kontoName ?? t("ruecklagen.kontoKeins")}
-            {z.gruppe === "sparrate" && <>{" · "}<span>{t(`ruecklagen.sorte.${z.art}`)}</span></>}
           </div>
         </div>
 

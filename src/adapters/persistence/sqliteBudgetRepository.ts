@@ -1,7 +1,7 @@
 // SQLite-Implementierung des BudgetRepository-Ports.
 //
 // Zwei Tabellen, EIN Aggregat: `budget` trägt, was sich nicht datiert ändert (Kategorie,
-// Konto, Art, Start), `budget_betrag` die Reihe der Beträge mit dem Monat, ab dem sie
+// Konto, Art, Start — und am Budget mit Übertrag Name und Tragebeginn, seit Migration 90), `budget_betrag` die Reihe der Beträge mit dem Monat, ab dem sie
 // gelten. Nach oben ist es weiterhin ein `Budget` — die Trennung sieht man nur an den
 // Schreibwegen.
 //
@@ -24,9 +24,11 @@ import { getDb } from "./db";
 interface Zeile {
   id: string;
   kategorie_id: string;
-  konto_id: string;
+  konto_id: string | null;
   art: string;
   start: string;
+  bezeichnung: string | null;
+  traegt_ab: string | null;
 }
 
 interface Betragszeile {
@@ -41,7 +43,7 @@ export const sqliteBudgetRepository: BudgetRepository = {
     // Beide Tabellen in einem Rutsch und dann zusammengesetzt: eine Unterabfrage je
     // Budget wäre N+1, und die Reihe ist ohnehin klein.
     const [zeilen, betraege] = await Promise.all([
-      db.select<Zeile[]>("SELECT id, kategorie_id, konto_id, art, start FROM budget"),
+      db.select<Zeile[]>("SELECT id, kategorie_id, konto_id, art, start, bezeichnung, traegt_ab FROM budget"),
       db.select<Betragszeile[]>(
         "SELECT budget_id, ab_monat, betrag FROM budget_betrag ORDER BY budget_id, ab_monat",
       ),
@@ -53,38 +55,43 @@ export const sqliteBudgetRepository: BudgetRepository = {
       if (liste) liste.push(eintrag);
       else jeBudget.set(b.budget_id, [eintrag]);
     }
-    // Seit Migration 81 gibt es nur noch monatliche Budgets: die aufbauenden sind Rücklagen
-    // geworden. Steht trotzdem eines da, hat die Migration es nicht überführen können (eine
-    // Id-Kollision mit einer bestehenden Rücklage) und es bewusst stehen lassen — nichts
-    // davon ist verloren. Es wird hier nicht still mitgerechnet (der Kern kennt die Art
-    // nicht mehr), sondern laut gemeldet, damit es jemand sieht.
-    const stehengeblieben = zeilen.filter((z) => z.art !== "monatlich");
+    // Zwei Arten: `monatlich` und `uebertrag` (seit Migration 90). Steht noch ein
+    // `aufbauend`es da, hat Migration 81 es nicht überführen können (eine Id-Kollision mit
+    // einer bestehenden Rücklage) und es bewusst stehen lassen — nichts davon ist
+    // verloren. Es wird hier nicht still mitgerechnet, sondern laut gemeldet.
+    const bekannt = (art: string): art is Budget["art"] => art === "monatlich" || art === "uebertrag";
+    const stehengeblieben = zeilen.filter((z) => !bekannt(z.art));
     if (stehengeblieben.length > 0) {
       console.warn(
-        "Budgets, die keine monatlichen sind, werden nicht gelesen (Migration 81 hat sie nicht überführt):",
+        "Budgets einer unbekannten Art werden nicht gelesen (Migration 81 hat sie nicht überführt):",
         stehengeblieben.map((z) => z.id),
       );
     }
-    return zeilen
-      .filter((z) => z.art === "monatlich")
-      .map((z) => ({
-        id: z.id,
-        kategorieId: z.kategorie_id,
-        kontoId: z.konto_id,
-        betraege: jeBudget.get(z.id) ?? [],
-        art: "monatlich" as const,
-        start: z.start,
-      }));
+    return zeilen.flatMap((z): Budget[] =>
+      bekannt(z.art)
+        ? [{
+            id: z.id,
+            kategorieId: z.kategorie_id,
+            kontoId: z.konto_id ?? undefined,
+            betraege: jeBudget.get(z.id) ?? [],
+            art: z.art,
+            start: z.start,
+            ...(z.bezeichnung ? { bezeichnung: z.bezeichnung } : {}),
+            ...(z.traegt_ab ? { traegtAb: z.traegt_ab } : {}),
+          }]
+        : [],
+    );
   },
 
   async speichern(b: Budget) {
     const db = await getDb();
     await db.execute(
-      `INSERT INTO budget (id, kategorie_id, konto_id, art, start)
-       VALUES ($1,$2,$3,$4,$5)
+      `INSERT INTO budget (id, kategorie_id, konto_id, art, start, bezeichnung, traegt_ab)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
        ON CONFLICT(id) DO UPDATE SET kategorie_id = excluded.kategorie_id,
-         konto_id = excluded.konto_id, art = excluded.art, start = excluded.start`,
-      [b.id, b.kategorieId, b.kontoId, b.art, b.start],
+         konto_id = excluded.konto_id, art = excluded.art, start = excluded.start,
+         bezeichnung = excluded.bezeichnung, traegt_ab = excluded.traegt_ab`,
+      [b.id, b.kategorieId, b.kontoId ?? null, b.art, b.start, b.bezeichnung ?? null, b.traegtAb ?? null],
     );
     for (const v of b.betraege) {
       await db.execute(

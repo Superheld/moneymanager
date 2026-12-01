@@ -6,7 +6,7 @@ import type { IstBuchung } from "./buchung/istbuchung";
 /** Die Budget-Hälfte — die meisten Fälle unten fragen nur nach ihr. */
 const budgetvorschlaege = (...a: Parameters<typeof ausgabenvorschlaege>) => ausgabenvorschlaege(...a).budgets;
 /** Die Rücklagen-Hälfte. */
-const ruecklagenvorschlaege = (...a: Parameters<typeof ausgabenvorschlaege>) => ausgabenvorschlaege(...a).ruecklagen;
+const uebertragvorschlaege = (...a: Parameters<typeof ausgabenvorschlaege>) => ausgabenvorschlaege(...a).uebertrag;
 
 const KATEGORIEN: Kategorie[] = [
   { id: "wohnen", name: "Wohnen", defaultCharakter: "Aufwand" },
@@ -221,7 +221,7 @@ describe("budgetvorschlaege", () => {
 describe("ausgabenvorschlaege — Rücklage", () => {
   it("schlägt für seltene große Ausgaben eine Rücklage vor und kein Budget", () => {
     const selten = anStellen({ praefix: "s", kategorieId: "miete", betrag: 60000, stellen: [1, 7] });
-    const { budgets, ruecklagen } = ausgabenvorschlaege([...HINTERGRUND, ...selten], KATEGORIEN, "2026-08");
+    const { budgets, uebertrag: ruecklagen } = ausgabenvorschlaege([...HINTERGRUND, ...selten], KATEGORIEN, "2026-08");
     const wohnen = ruecklagen.find((x) => x.name === "Wohnen");
     // 2 × 600 € über zwölf beobachtete Monate → 100 € im Monat.
     expect(wohnen?.proMonat).toBe(10000);
@@ -239,7 +239,7 @@ describe("ausgabenvorschlaege — Rücklage", () => {
    */
   it("rechnet dieselben Beträge wie vor der Trennung", () => {
     const selten = anStellen({ praefix: "s", kategorieId: "miete", betrag: 60000, stellen: [1, 7] });
-    const { budgets, ruecklagen } = ausgabenvorschlaege([...HINTERGRUND, ...selten], KATEGORIEN, "2026-08");
+    const { budgets, uebertrag: ruecklagen } = ausgabenvorschlaege([...HINTERGRUND, ...selten], KATEGORIEN, "2026-08");
     expect(budgets).toEqual([
       { kategorieId: "leben", name: "Lebenshaltung", proMonat: 40000, vertragsanteil: 0, vorschlag: 40000, monate: 12, schwankung: 1 },
     ]);
@@ -263,7 +263,7 @@ describe("ausgabenvorschlaege — Rücklage", () => {
       ...anStellen({ praefix: "q", kategorieId: "quarn", betrag: 90000, stellen: [4] }),
       ...anStellen({ praefix: "w", kategorieId: "wibo", betrag: 50000, stellen: [11] }),
     ];
-    const { budgets, ruecklagen } = ausgabenvorschlaege(buchungen, kategorien, "2026-08");
+    const { budgets, uebertrag: ruecklagen } = ausgabenvorschlaege(buchungen, kategorien, "2026-08");
     const b = new Set(budgets.map((x) => x.kategorieId));
     const r = new Set(ruecklagen.map((x) => x.kategorieId));
     expect([...b].filter((id) => r.has(id))).toEqual([]);
@@ -275,7 +275,7 @@ describe("ausgabenvorschlaege — Rücklage", () => {
 
   it("mittelt über alle beobachteten Monate, nicht nur über die mit Ausgaben", () => {
     const einmal = anStellen({ praefix: "s", kategorieId: "miete", betrag: 120000, stellen: [2] });
-    const v = ruecklagenvorschlaege([...HINTERGRUND, ...einmal], KATEGORIEN, "2026-08");
+    const v = uebertragvorschlaege([...HINTERGRUND, ...einmal], KATEGORIEN, "2026-08");
     // Über die belegten Monate gemittelt wären es 1200 € — der Vorschlag wäre
     // hundertmal zu hoch und das Budget nach einem Monat gesprengt.
     expect(v.find((x) => x.name === "Wohnen")?.proMonat).toBe(10000);
@@ -285,7 +285,7 @@ describe("ausgabenvorschlaege — Rücklage", () => {
     // Dieselbe Anzahl belegter Monate wie oben, aber sie liegen am jüngsten Ende:
     // das ist ein Posten, der gerade erst angefangen hat.
     const neu = anStellen({ praefix: "s", kategorieId: "miete", betrag: 60000, stellen: [10, 11] });
-    const { budgets, ruecklagen } = ausgabenvorschlaege([...HINTERGRUND, ...neu], KATEGORIEN, "2026-08");
+    const { budgets, uebertrag: ruecklagen } = ausgabenvorschlaege([...HINTERGRUND, ...neu], KATEGORIEN, "2026-08");
     expect(budgets.find((x) => x.name === "Wohnen")).toBeUndefined();
     expect(ruecklagen.find((x) => x.name === "Wohnen")).toBeUndefined();
   });
@@ -295,20 +295,20 @@ describe("ausgabenvorschlaege — Rücklage", () => {
     // unterscheiden.
     const kurz = monatlich({ praefix: "hg", kategorieId: "essen", betrag: 40000, monate: 6 });
     const selten = anStellen({ praefix: "s", kategorieId: "miete", betrag: 60000, stellen: [6, 8] });
-    const { budgets, ruecklagen } = ausgabenvorschlaege([...kurz, ...selten], KATEGORIEN, "2026-08");
+    const { budgets, uebertrag: ruecklagen } = ausgabenvorschlaege([...kurz, ...selten], KATEGORIEN, "2026-08");
     expect(budgets.map((x) => x.name)).toEqual(["Lebenshaltung"]);
     expect(ruecklagen).toEqual([]);
   });
 
   it("überspringt auch als Rücklage, woran schon etwas hängt", () => {
     const selten = anStellen({ praefix: "s", kategorieId: "miete", betrag: 60000, stellen: [1, 7] });
-    const v = ruecklagenvorschlaege([...HINTERGRUND, ...selten], KATEGORIEN, "2026-08", new Set(), new Set(["wohnen"]));
+    const v = uebertragvorschlaege([...HINTERGRUND, ...selten], KATEGORIEN, "2026-08", new Set(), new Set(["wohnen"]));
     expect(v).toEqual([]);
   });
 
   it("zieht auch beim Vorschlag einer Rücklage den vertraglich gebundenen Teil ab", () => {
     const selten = anStellen({ praefix: "s", kategorieId: "miete", betrag: 60000, stellen: [1, 7] });
-    const v = ruecklagenvorschlaege(
+    const v = uebertragvorschlaege(
       [...HINTERGRUND, ...selten],
       KATEGORIEN,
       "2026-08",

@@ -33,18 +33,17 @@ Nettovermögen. Sein Verlauf steht im Bereich selbst und nicht in der Analyse: e
 Geschichte einer einzigen Zahl, und die Einträge, aus denen er entsteht, pflegt man
 daneben. Regeln in `src/core/vermoegen/CLAUDE.md`.
 
-**Rücklagen und Budgets** trennen nach dem, was der Nutzer meint: Geld, das Monat für
-Monat für etwas Späteres zurückgelegt wird, ist eine **Rücklage** — eine, die weiterläuft
-(Reparaturen), oder eine, die abgeschlossen wird (Urlaub, ein Gerät); sie findet ihre
-Ausgaben über ihre Kategorie — ausser dem Wertverlust, der für eine Sache steht und dem
-die Buchung ihres Kaufs gehört. Ein **Budget** ist ein Rahmen für einen Monat. Seit
-Migration 81 (ADR-0006) gilt das auch im Datenmodell: das frühere aufbauende Budget ist
-eine Rücklage in der Tabelle `ruecklage`, und `budget` heisst nur noch „monatlich".
-**In der Oberfläche steht die Rücklage, die weiterläuft, seit 2026-11-30 wieder im
-Bereich Budgets** und heisst dort „Budget mit Übertrag": für den Nutzer ist sie ein
-Budget für Unregelmässiges. Die Rücklagenseite zeigt Sparziele und Wertverluste.
-Gespeichert und gerechnet ist sie unverändert eine Rücklage. Die
-Regeln stehen in `src/core/ruecklagen/CLAUDE.md` und `src/core/budgets/CLAUDE.md`.
+**Rücklagen und Budgets** trennen nach dem, was der Nutzer meint. Ein **Budget** ist ein
+Betrag je Monat für eine Kategorie — monatlich (der Rest verfällt zum Ersten) oder **mit
+Übertrag** (der Rest geht in den nächsten Monat mit: Reparaturen, alles Unregelmässige).
+Eine **Rücklage** legt für EINE Sache zurück, die noch kommt, und wird abgeschlossen: ein
+Sparziel (Urlaub, ein Gerät) oder ein Wertverlust, der für eine Sache steht und dem die
+Buchung ihres Kaufs gehört. Beide sind auch im Datenmodell getrennt: `budget` trägt beide
+Arten von Budgets, `ruecklage` nur, was abgeschlossen wird. Das Budget mit Übertrag hat
+zweimal die Seite gewechselt — bis Migration 81 war es ein „aufbauendes" Budget, von 81
+bis 90 eine Rücklage, die weiterläuft (ADR-0006), seit Migration 90 ist es wieder ein
+Budget mit eigener Rechnung. Die Regeln stehen in `src/core/ruecklagen/CLAUDE.md` und
+`src/core/budgets/CLAUDE.md`.
 
 ### Die Schichten
 
@@ -90,7 +89,7 @@ Was **keinem** Bereich gehört, liegt direkt im Ordner der Schicht (`src/core/`,
 (`uebersicht.ts`, `analysesichten.ts`, `core/monatsausblick.ts`, `core/auswertung.ts`,
 `core/einordnung.ts`, `core/ergebnis.ts`, `core/reichweite.ts`, `core/bericht.ts`,
 `core/einrichtung.ts`, `ausgabenvorschlaege.ts` in Kern und Anwendung — die eine
-Einstufung „Budget oder Rücklage?" für zwei Bereiche —, `core/zustaendigkeit.ts` — wer
+Einstufung „monatliches Budget oder eines mit Übertrag?" —, `core/zustaendigkeit.ts` — wer
 einen Anteil trägt, Budget oder Rücklage —, `core/fortschreibung.ts`, die Form eines
 Monats, die Budget und Rücklage beide schreiben, und `buchungsdetail.ts` mit
 `einordnungssicht.ts`, was der Buchungsdialog über Verträge, Rücklagen und Budgets liest,
@@ -206,11 +205,11 @@ prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Te
   Klasse UND `aktiv`, siehe `src/core/konten/CLAUDE.md`) ·
   `kontostand_anker` · `vormerkung` (was die Bank kennt und noch nicht gebucht hat,
   siehe `src/application/fints/CLAUDE.md`) · `import_lauf` · `dubletten_freigabe`
-- **Ordnen:** `kategorie` · `budget` + `budget_betrag` (das monatliche Budget und die
-  Reihe seiner Beträge — seit Migration 81 nur noch monatlich, siehe
-  `src/core/budgets/CLAUDE.md`) · `vertrag` (samt seiner Zahlung, seit Migration 84) ·
+- **Ordnen:** `kategorie` · `budget` + `budget_betrag` (das Budget, monatlich oder mit
+  Übertrag, und die Reihe seiner Beträge, siehe `src/core/budgets/CLAUDE.md`) ·
+  `vertrag` (samt seiner Zahlung, seit Migration 84) ·
   `vertrag_erkennung` ·
-  `ruecklage` (beide Sorten, seit Migration 81 auch die früheren aufbauenden Budgets) +
+  `ruecklage` (was abgeschlossen wird — seit Migration 90 ohne die, die weiterlief) +
   `ruecklage_ausbuchung` + `ruecklage_rate` (die Reihe der freien Raten) +
   `ruecklage_zuordnung` (welche Rücklage einen Anteil trägt), siehe
   `src/core/ruecklagen/CLAUDE.md`
@@ -529,7 +528,7 @@ Sie stehen dort, wo man sie beim Schreiben liest — diese Datei zeigt nur, was 
 | `src/adapters/ui/bausteine/CLAUDE.md` | was geteilt wird und was nicht |
 | `src/core/buchung/CLAUDE.md` | Vorzeichen und Charakter, Umbuchungen erkennen |
 | `src/core/konten/CLAUDE.md` | Kontobelegung, Stilllegen und Löschen, Liquiditätsvorschau |
-| `src/core/budgets/CLAUDE.md` | `budgetrelevant`, die Reihe der Budgetbeträge |
+| `src/core/budgets/CLAUDE.md` | die zwei Arten (monatlich, mit Übertrag), `budgetrelevant`, die Reihe der Budgetbeträge |
 | `src/core/ruecklagen/CLAUDE.md` | die zwei Formen einer Rücklage, der Rücklagenfluss |
 | `src/core/vermoegen/CLAUDE.md` | Beobachtung statt Buchung, was das Nettovermögen zählt, was `aktiv` dort heisst |
 | `src/core/vertraege/CLAUDE.md` | Zuordnung und Herkunft, Merkmale und Fälligkeitsfenster, Umbuchungsverträge |

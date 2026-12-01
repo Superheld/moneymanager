@@ -42,7 +42,7 @@ async function bestand() {
   await kategorieRepo.speichern({ id: "kat-fern", name: "Fernweh", defaultCharakter: "Aufwand" });
   await kategorieRepo.speichern({ id: "kat-werk", name: "Werkbank", defaultCharakter: "Aufwand" });
   const ruecklage = (id: string, bezeichnung: string, kategorieId: string) =>
-    ruecklagenRepo.speichern({ id, bezeichnung, ziel: 60000, fristMonate: 12, beginn: "2026-01-01", kategorieId, art: "abschliessend", findetAb: "2026-02-01" });
+    ruecklagenRepo.speichern({ id, bezeichnung, ziel: 60000, fristMonate: 12, beginn: "2026-01-01", kategorieId, findetAb: "2026-02-01" });
   await ruecklage("r-norden", "Hallgrimsen", "kat-fern");
   await ruecklage("r-sueden", "Tellwick", "kat-fern");
   await ruecklage("r-werk", "Tammerbek", "kat-werk");

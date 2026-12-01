@@ -29,7 +29,6 @@ import {
   KOSTENZEILEN,
   monatsErgebnis,
   monatsKosten,
-  ruecklagenart,
   ruecklagenrateFehlt,
   zeilenIst,
   type ErgebnisKennzahlen,
@@ -444,7 +443,9 @@ export function analyseBefunde(basis: Analysebasis, von: string, bis: string): B
       // Ein Budget hat keinen eigenen Namen — es IST seine Kategorie. Der Name kommt
       // deshalb von dort, und ohne Kategorie bleibt der Strich stehen, statt eine
       // leere Zeile zu zeigen.
-      basis.budgets.map((b) => ({ id: b.id, name: kategorieName.get(b.kategorieId) ?? "—" })),
+      // Nur die monatlichen: „Rahmen gehalten" ist eine Frage an einen Monatsrahmen. Ein
+      // Budget mit Übertrag wird nicht je Monat gemessen — sein Rest geht mit.
+      basis.budgets.filter((b) => b.art === "monatlich").map((b) => ({ id: b.id, name: kategorieName.get(b.kategorieId) ?? "—" })),
       (id, monat) => {
         const budget = budgetJeId.get(id);
         if (!budget) return { rahmen: 0, verbraucht: 0 };
@@ -549,8 +550,8 @@ export interface Verlaufspunkt {
  * Sprung, den niemand erklären kann.
  *
  * Was ein Planmonat zum Saldo beiträgt, entscheidet `planWirkung` — Rücklagen und
- * Umschichtungen bleiben draussen (siehe dort). Die fortlaufenden Rücklagen gehen mit
- * ihrer Zeile `budgetsAufbauend` ein, wie bis Migration 81 die aufbauenden Budgets.
+ * Umschichtungen bleiben draussen (siehe dort). Die Budgets mit Übertrag gehen mit
+ * ihrer Zeile `budgetsAufbauend` ein.
  */
 export function analyseAusblick(
   basis: Analysebasis,
@@ -577,9 +578,6 @@ export function analyseAusblick(
     {
       regeln: basis.regeln,
       budgets: basis.budgets,
-      // Nur die fortlaufenden zählen dort (Zeile `budgetsAufbauend`) — bis Migration 81
-      // waren sie aufbauende Budgets und kamen über `budgets` herein.
-      ruecklagen: basis.ruecklagen,
       ist: basis.buchungen,
       kategorien: basis.kategorien,
       vertragsBuchungen,
@@ -800,10 +798,8 @@ export function analyseLiquiditaet(basis: Analysebasis, heute: string, tage = LI
       kategorien: basis.kategorien,
       budgets: basis.budgets,
       vertragsBuchungen: new Set(basis.vertragJeBuchung.keys()),
-      // Die fortlaufenden Rücklagen nehmen einem monatlichen Budget darüber seine Buchungen
-      // ab, wie bis Migration 81 die aufbauenden Budgets, die sie waren. Die
-      // abschliessenden blieben hier schon vorher draussen; daran ändert sich nichts.
-      ruecklagen: basis.ruecklagen.filter((r) => ruecklagenart(r) === "fortlaufend"),
+      // Ohne Rücklagen, wie schon immer: ein Budget mit Übertrag darunter nimmt einem
+      // monatlichen seine Buchungen ab (es steht in `budgets`), eine Rücklage hier nicht.
     },
     vormerkungen: basis.vormerkungen,
     heute,

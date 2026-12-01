@@ -24,6 +24,7 @@
 import { addMonate, parseIso, toIso } from "../basis/datum";
 import type { Cent } from "../basis/geld";
 import type { Fortschreibungsmonat } from "../fortschreibung";
+import type { Anspruch } from "../konten/kontobelegung";
 import { betragImMonat, type Budget } from "./budget";
 
 /**
@@ -48,6 +49,14 @@ export function ersterUebertragsmonat(budget: Budget): string {
   const start = monatVon(budget.start ?? "");
   const erste = budget.betraege[0]?.abMonat ?? start;
   return start > erste ? start : erste;
+}
+
+/**
+ * Trägt das Budget die Ausgaben seiner Kategorie an diesem Tag? Ohne `traegtAb` zu jedem
+ * Datum (`Budget.traegtAb`).
+ */
+export function traegtAm(budget: Budget, datum: string): boolean {
+  return !budget.traegtAb || datum >= budget.traegtAb;
 }
 
 /** Was in `monat` dazukommt — 0 vor dem ersten Monat. */
@@ -90,6 +99,24 @@ function entnommen(budget: Budget, entnahmen: readonly Budgetentnahme[], bisAuss
 export function uebertragStand(budget: Budget, entnahmen: readonly Budgetentnahme[], am: string): Cent {
   const monat = monatVon(am);
   return uebertragZugefuehrtBis(budget, monat) - entnommen(budget, entnahmen, ersterTag(monatVerschoben(monat, 1)));
+}
+
+/**
+ * Was die Budgets mit Übertrag am Tag `am` auf ihren Konten beanspruchen: je Budget sein
+ * Stand über null — eines im Minus beansprucht nichts, und eines ohne Konto ist reine
+ * Rechnung. `entnahmen` je Budget-Id (`uebertragEntnahmenAus` der Zuständigkeit).
+ *
+ * Sie teilen sich den Kontostand mit den Ansprüchen der Rücklagen: wer die Belegung eines
+ * Kontos rechnet, gibt beide zusammen hinein, sonst wäre dasselbe Geld zweimal verteilt.
+ */
+export function uebertragAnsprueche(
+  budgets: readonly Budget[],
+  entnahmen: ReadonlyMap<string, readonly Budgetentnahme[]>,
+  am: string,
+): Anspruch[] {
+  return budgets
+    .filter((b) => b.art === "uebertrag" && b.kontoId)
+    .map((b) => ({ id: b.id, kontoId: b.kontoId as string, betrag: Math.max(0, uebertragStand(b, entnahmen.get(b.id) ?? [], am)) }));
 }
 
 /**

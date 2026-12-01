@@ -1,5 +1,5 @@
-// Zuständigkeit — wer einen Anteil einer Ausgabe trägt: ein monatliches Budget, eine
-// Rücklage, mehrere (dann wartet er auf eine Zuordnung) oder niemand.
+// Zuständigkeit — wer einen Anteil einer Ausgabe trägt: ein monatliches Budget, ein Budget
+// mit Übertrag, eine Rücklage, mehrere (dann wartet er auf eine Zuordnung) oder niemand.
 //
 // Seit Paket 3 des Umbaus fragen hier die Einordnung (`core/einordnung.ts`) UND der
 // Verbrauch eines Budgets (`budgetBuchungen`) — EINE Antwort für beide, sonst rechnete der
@@ -26,6 +26,7 @@
 import type { Cent } from "./basis/geld";
 import { kategorieAnteile, type IstBuchung } from "./buchung/istbuchung";
 import type { Budget } from "./budgets/budget";
+import { traegtAm, type Budgetentnahme } from "./budgets/uebertrag";
 import type { Kategorie } from "./kategorien/kategorie";
 import { ruecklagengruppe, type Ruecklage, type Ruecklagenzyklus } from "./ruecklagen/ruecklage";
 import type { Ruecklagenentnahme } from "./ruecklagen/topf";
@@ -43,6 +44,11 @@ export interface Anteilsfrage {
 export type Zustaendig =
   /** Ein monatliches Budget trägt ihn: laufende Kosten. */
   | { readonly art: "laufend"; readonly budgetId: string }
+  /**
+   * Ein Budget mit Übertrag trägt ihn: er geht von dem ab, was sich dort angesammelt hat,
+   * und kostet seinen Monat nur, soweit das nicht reicht (`budgets/uebertrag.ts`).
+   */
+  | { readonly art: "uebertrag"; readonly budgetId: string }
   /** Eine Rücklage trägt ihn: eine Entnahme nach der max-Regel. */
   | { readonly art: "ruecklage"; readonly ruecklageId: string }
   /**
@@ -66,14 +72,14 @@ export type Zustaendig =
  *
  * `ruecklagen` sind ALLE, beendete eingeschlossen: eine beendete trägt ihre Kategorie bis
  * zu ihrem Ende, und ein Monat davor soll nicht anders aussehen, nur weil sie inzwischen
- * beendet ist. `budgets` sind die monatlichen — seit Migration 81 gibt es keine anderen.
- * Am selben Knoten geht ein monatliches Budget jeder Rücklage vor: eine neue Rücklage
- * darf dort nicht angelegt werden, und im Altfall gewinnt das Budget.
+ * beendet ist. `budgets` sind beide Arten. Am selben Knoten geht ein Budget jeder
+ * Rücklage vor: eine neue Rücklage darf dort nicht angelegt werden, und im Altfall
+ * gewinnt das Budget. Das gilt für beide Arten — ein Budget mit Übertrag aber nur an den
+ * Tagen, an denen es trägt (`traegtAm`); davor gilt, was ohne es gälte.
  *
- * Bis Migration 81 ging dort auch das aufbauende Budget vor. Seither ist es eine
- * Rücklage der Sorte `fortlaufend` ohne Fundanfang (`findet_ab` leer). Hängen weitere
- * Rücklagen an derselben Kategorie, wartet eine Buchung erst ab DEREN `findet_ab` auf eine
- * Zuordnung — davor trägt die frühere allein, wie zuvor.
+ * Von Migration 81 bis 90 war das Budget mit Übertrag eine Rücklage, die weiterläuft, und
+ * eine Buchung wartete, wenn neben ihr eine zweite Rücklage an der Kategorie hing. Seit
+ * 90 trägt es dort allein, wie jedes Budget.
  *
  * Die Reihenfolge (Teil B des Entwurfs, Abschnitt 2):
  *
@@ -86,8 +92,8 @@ export type Zustaendig =
  *   2. `budgetrelevant = false`: mit alter Verknüpfung über eine Ausbuchung →
  *      `ausgebucht`, sonst `ungeplant` (eine von Hand aus den Budgets genommene Ausgabe
  *      kostet ihren Monat).
- *   3. Der nächste Vorfahr der Kategorie, an dem etwas hängt. Ein monatliches Budget
- *      gewinnt dort gegen jede Rücklage (siehe oben).
+ *   3. Der nächste Vorfahr der Kategorie, an dem etwas hängt. Ein Budget gewinnt dort
+ *      gegen jede Rücklage (siehe oben).
  *      Eine Rücklage hängt dort nur, wenn ihr Fenster den Tag enthält — sonst fällt der
  *      Anteil zum Dach durch, wie heute vor der Umstellung. Eine → `ruecklage`, mehrere
  *      → `wartet`.
@@ -158,7 +164,8 @@ export function zustaendigkeit(
     // Der Zähler schützt gegen einen Zyklus im Baum, wie in `elternBudget`.
     for (let i = 0; knoten && i < 100; i++) {
       const budget = budgetAn.get(knoten);
-      if (budget) return { art: "laufend", budgetId: budget.id };
+      if (budget?.art === "monatlich") return { art: "laufend", budgetId: budget.id };
+      if (budget && traegtAm(budget, anteil.datum)) return { art: "uebertrag", budgetId: budget.id };
       const kandidaten = ohneRuecklagen
         ? []
         : (ruecklagenAn.get(knoten) ?? []).filter((r) => findetAm(r, anteil.datum)).map((r) => r.id);
@@ -201,7 +208,8 @@ export function herausgerechnet(
 ): Herausgerechnet {
   const eltern = new Map(kategorien.map((k) => [k.id, k.elternId]));
   const budgetAn = new Map<string, Budget>();
-  for (const b of budgets) budgetAn.set(b.kategorieId, b);
+  // Ein Budget mit Übertrag, das an diesem Tag noch nicht trägt, nimmt niemandem etwas ab.
+  for (const b of budgets) if (b.art === "monatlich" || traegtAm(b, am)) budgetAn.set(b.kategorieId, b);
   const ruecklagenAn = new Map<string, Ruecklage[]>();
   for (const r of ruecklagen) {
     if (!r.kategorieId || !findetAm(r, am)) continue;
@@ -229,7 +237,7 @@ export function herausgerechnet(
     const t = darueber(knoten);
     if (t?.budget) ausBudget.set(t.budget.id, [...(ausBudget.get(t.budget.id) ?? []), ...rs]);
   }
-  for (const b of budgets) {
+  for (const b of budgetAn.values()) {
     const t = darueber(b.kategorieId);
     for (const r of t?.ruecklagen ?? []) ausRuecklage.set(r.id, [...(ausRuecklage.get(r.id) ?? []), b]);
   }
@@ -329,7 +337,23 @@ function getrageneAnteile(sicht: Zustaendigkeitssicht): readonly GetragenerAntei
 
 /** Trägt `id` (ein Budget oder eine Rücklage) den Anteil? */
 function traegt(t: Zustaendig, id: string): boolean {
-  return (t.art === "laufend" && t.budgetId === id) || (t.art === "ruecklage" && t.ruecklageId === id);
+  return ((t.art === "laufend" || t.art === "uebertrag") && t.budgetId === id) || (t.art === "ruecklage" && t.ruecklageId === id);
+}
+
+/**
+ * Die Anteile, die ein Budget mit Übertrag trägt — für seinen Stand, seine Kosten und
+ * seinen Anspruch auf dem Konto. Dieselbe Auswahl wie der Verbrauch eines Budgets.
+ */
+export function uebertragEntnahmenAus(sicht: Zustaendigkeitssicht): Map<string, Budgetentnahme[]> {
+  const raus = new Map<string, Budgetentnahme[]>();
+  for (const x of getrageneAnteile(sicht)) {
+    if (x.traeger.art !== "uebertrag") continue;
+    const e = { datum: x.buchung.datum, betrag: x.betrag };
+    const liste = raus.get(x.traeger.budgetId);
+    if (liste) liste.push(e);
+    else raus.set(x.traeger.budgetId, [e]);
+  }
+  return raus;
 }
 
 /**
@@ -349,19 +373,16 @@ export function ruecklagenEntnahmenAus(sicht: Zustaendigkeitssicht): Map<string,
 }
 
 /**
- * Die Anteile (`buchungId#index`), die eine Rücklage trägt oder die auf eine Zuordnung
- * warten — für die Ausgabenvorschläge (`ausgabenvorschlaege.ts`), die sie auslassen:
- * was eine Rücklage schon trägt, soll weder ein Budget messen noch eine zweite Rücklage.
- *
- * Bis Migration 81 hiess das `vonRuecklagenGetragen` und nahm die aufbauenden Budgets
- * aus (deren Kategorien schloss der Vorschlag ohnehin aus, weil dort ein Budget lag).
- * Seither sind sie Rücklagen, und die eine Regel deckt beide.
+ * Die Anteile (`buchungId#index`), die schon gebunden sind: eine Rücklage oder ein Budget
+ * mit Übertrag trägt sie, sie sind der Kauf eines Wertverlusts, oder sie warten auf eine
+ * Zuordnung — für die Ausgabenvorschläge (`ausgabenvorschlaege.ts`), die sie auslassen:
+ * was so getragen wird, soll weder ein neues Budget messen noch eine zweite Rücklage.
  */
-export function ruecklagenAnteile(sicht: Zustaendigkeitssicht): Set<string> {
+export function gebundeneAnteile(sicht: Zustaendigkeitssicht): Set<string> {
   const raus = new Set<string>();
   for (const x of getrageneAnteile(sicht)) {
     const t = x.traeger;
-    if (t.art === "ruecklage" || t.art === "kauf" || t.art === "wartet") raus.add(`${x.buchung.id}#${x.anteil}`);
+    if (t.art === "ruecklage" || t.art === "uebertrag" || t.art === "kauf" || t.art === "wartet") raus.add(`${x.buchung.id}#${x.anteil}`);
   }
   return raus;
 }
@@ -412,7 +433,7 @@ export interface Kategorientraeger {
   /**
    * Wer eine Ausgabe dieser Kategorie am Stichtag trüge, wenn sonst nichts über sie
    * gesagt ist — keine ausdrückliche Zuordnung, kein Vertrag, budgetrelevant. `laufend`,
-   * `ruecklage`, `wartet` oder `ungeplant`; die übrigen Arten hängen an einer einzelnen
+   * `uebertrag`, `ruecklage`, `wartet` oder `ungeplant`; die übrigen Arten hängen an einer einzelnen
    * Buchung und kommen hier nicht vor.
    */
   readonly traeger: Zustaendig;
@@ -469,7 +490,7 @@ export function kategorientraeger(
     hinauf(x.kategorieId, (z) => {
       z.ausgegeben -= x.betrag;
       const t = z.traeger;
-      if ((t.art === "laufend" && traegt(x.traeger, t.budgetId)) || (t.art === "ruecklage" && traegt(x.traeger, t.ruecklageId))) {
+      if (((t.art === "laufend" || t.art === "uebertrag") && traegt(x.traeger, t.budgetId)) || (t.art === "ruecklage" && traegt(x.traeger, t.ruecklageId))) {
         z.getragen -= x.betrag;
       }
     });

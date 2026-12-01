@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EinstellungenRepository } from "../ports";
 import { budgetvorschlagIgnorieren, ignorierteBudgetvorschlaege } from "../budgets/budgetvorschlaege";
-import { ignorierteRuecklagenvorschlaege, ruecklagenvorschlagIgnorieren } from "./ruecklagenvorschlaege";
+import { ignorierteUebertragvorschlaege, uebertragvorschlagIgnorieren } from "./uebertragvorschlaege";
 
 function speicher() {
   const kv: Record<string, string> = {};
@@ -20,9 +20,9 @@ function speicher() {
 describe("Merkzettel der Rücklagenvorschläge", () => {
   it("schreibt nur in seinen eigenen Schlüssel", async () => {
     const { kv, repo } = speicher();
-    await ruecklagenvorschlagIgnorieren(repo, "trevik");
+    await uebertragvorschlagIgnorieren(repo, "trevik");
     expect(Object.keys(kv)).toEqual(["ruecklagenvorschlag.ignoriert"]);
-    expect(await ignorierteRuecklagenvorschlaege(repo)).toEqual(new Set(["trevik"]));
+    expect(await ignorierteUebertragvorschlaege(repo)).toEqual(new Set(["trevik"]));
     // Der Bereich Budgets sieht davon nichts: dort war es keine Entscheidung.
     expect(await ignorierteBudgetvorschlaege(repo)).toEqual(new Set());
   });
@@ -31,12 +31,12 @@ describe("Merkzettel der Rücklagenvorschläge", () => {
     const { repo } = speicher();
     // So steht es im Bestand: eine Rücklage, verworfen über „kein Budget".
     await budgetvorschlagIgnorieren(repo, "olvar");
-    await ruecklagenvorschlagIgnorieren(repo, "trevik");
-    expect(await ignorierteRuecklagenvorschlaege(repo)).toEqual(new Set(["olvar", "trevik"]));
+    await uebertragvorschlagIgnorieren(repo, "trevik");
+    expect(await ignorierteUebertragvorschlaege(repo)).toEqual(new Set(["olvar", "trevik"]));
   });
 
   it("kommt ohne jeden Eintrag zurecht", async () => {
     const { repo } = speicher();
-    expect(await ignorierteRuecklagenvorschlaege(repo)).toEqual(new Set());
+    expect(await ignorierteUebertragvorschlaege(repo)).toEqual(new Set());
   });
 });

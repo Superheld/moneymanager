@@ -1,11 +1,11 @@
 // Kontobelegung laden — wem das Geld auf jedem Konto gehört, fertig gerechnet.
 //
 // Die Rechnung selbst steht in `core/konten/kontobelegung`; hier wird nur zusammengetragen,
-// WER Ansprüche hat. Seit Migration 81 ist das nur noch eine Sorte: die Rücklagen (ihr
-// Stand über null — das Soll, abzüglich dessen, was sie seit ihrem Fundfenster über die
-// Kategorie gefunden haben). Bis dahin kamen die Reste der aufbauenden Budgets als zweite
-// dazu; die sind jetzt selbst Rücklagen der Sorte `fortlaufend`. Wer einen neuen Anspruch
-// einführt, trägt ihn HIER ein — und nur hier: die Rücklagen-Deckung holt ihren Bestand
+// WER Ansprüche hat. Zwei Dinge: die Rücklagen (ihr Stand über null — das Soll, abzüglich
+// dessen, was sie seit ihrem Fundfenster über die Kategorie gefunden haben) und die
+// Budgets mit Übertrag (was sich dort angesammelt hat, seit Migration 90 wieder als
+// eigener Anspruch). Wer einen neuen Anspruch einführt, trägt ihn HIER ein
+// (`ansprueche`) — und nur hier: die Rücklagen-Deckung holt ihren Bestand
 // über `anspruchsbestandLaden` von derselben Stelle, damit sie nicht an einem Konto anders
 // rechnet als die Kontenansicht, und die Karte „Wo das Geld liegt" im Bereich Rücklagen
 // liest `belegungssicht` selbst (`application/ruecklagen/geldJeKonto.ts`).
@@ -20,6 +20,9 @@ import {
   realerKontostand,
   ruecklagenAnsprueche,
   ruecklagenEntnahmenAus,
+  uebertragAnsprueche,
+  uebertragEntnahmenAus,
+  type Anspruch,
   type Anspruchsbestand,
   type Budget,
   type Zustaendigkeitssicht,
@@ -78,8 +81,27 @@ export function zustaendigkeitssichtMit(
 export interface Belegungssicht {
   /** Je Konto — auch die ohne Anspruch. */
   readonly jeKonto: ReadonlyMap<string, Kontobelegung>;
-  /** Wie ein Anspruch heisst: die Bezeichnung der Rücklage. */
+  /** Wie ein Anspruch heisst: die Bezeichnung der Rücklage bzw. der Name des Budgets mit Übertrag. */
   readonly namen: ReadonlyMap<string, string>;
+}
+
+/**
+ * Was die Budgets mit Übertrag der Sicht heute auf ihren Konten beanspruchen. Getrennt
+ * herausgegeben, weil die Deckung der Rücklagen sie als „weitere" Ansprüche braucht
+ * (`ruecklagenDeckung`): sie teilen sich den Kontostand, zählen aber nicht zu ihr.
+ */
+export function uebertragAnspruecheAus(sicht: Zustaendigkeitssicht, heute: string): Anspruch[] {
+  return uebertragAnsprueche(sicht.budgets, uebertragEntnahmenAus(sicht), heute);
+}
+
+/** ALLE Ansprüche auf Konten — die eine Stelle, an der sie zusammenkommen. */
+function ansprueche(ruecklagen: readonly Ruecklage[], sicht: Zustaendigkeitssicht, heute: string): Anspruch[] {
+  return [...ruecklagenAnsprueche(ruecklagen, heute, anspruchsbestand(sicht)), ...uebertragAnspruecheAus(sicht, heute)];
+}
+
+/** Der Name eines Budgets mit Übertrag: sein eigener, sonst der seiner Kategorie. */
+export function budgetname(b: Budget, kategorieNamen: ReadonlyMap<string, string>): string {
+  return b.bezeichnung ?? kategorieNamen.get(b.kategorieId) ?? "?";
 }
 
 /**
@@ -87,8 +109,6 @@ export interface Belegungssicht {
  *
  * Eigene Funktion, weil die Rücklagen-Deckung genau diesen braucht — und ihn bekommen
  * soll, ohne die Regel „was hat eine Rücklage gefunden" ein zweites Mal aufzuschreiben.
- * Bis Migration 81 hiess sie `budgetAnspruecheLaden` und lieferte die Ansprüche der
- * aufbauenden Budgets mit.
  */
 export async function anspruchsbestandLaden(deps: BudgetanspruchDeps): Promise<{
   /** Für den Anspruch der Rücklagen (`anspruchsbestand`). */
@@ -123,12 +143,11 @@ export function belegungssicht(
   },
   heute: string,
 ): Belegungssicht {
+  const kategorieNamen = new Map(e.sicht.kategorien.map((k) => [k.id, k.name]));
   const namen = new Map(e.ruecklagen.map((r) => [r.id, r.bezeichnung]));
+  for (const b of e.sicht.budgets) if (b.art === "uebertrag") namen.set(b.id, budgetname(b, kategorieNamen));
   const staende = new Map(e.konten.map((k) => [k.id, realerKontostand(k, e.buchungen)]));
-  return {
-    jeKonto: kontobelegung(staende, ruecklagenAnsprueche(e.ruecklagen, heute, anspruchsbestand(e.sicht))),
-    namen,
-  };
+  return { jeKonto: kontobelegung(staende, ansprueche(e.ruecklagen, e.sicht, heute)), namen };
 }
 
 export async function kontobelegungLaden(deps: KontobelegungDeps, heute: string): Promise<Belegungssicht> {

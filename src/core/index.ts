@@ -22,6 +22,7 @@ export * from "./vertraege/umbuchungErkennung";
 export * from "./vertraege/merkmalsableitung";
 export * from "./budgets/budget";
 export * from "./budgets/budgetverlauf";
+export * from "./budgets/uebertrag";
 export * from "./ausgabenvorschlaege";
 export * from "./ruecklagen/ruecklage";
 export * from "./ruecklagen/fluss";

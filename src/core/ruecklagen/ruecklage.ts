@@ -27,31 +27,13 @@
 import { monateZwischen } from "../basis/datum";
 import type { Cent } from "../basis/geld";
 import { kontobelegung, type Anspruch } from "../konten/kontobelegung";
-import { istLiquide, istRuecklagenkonto, type Zahlungskonto } from "../konten/konto";
+import { istRuecklagenkonto, type Zahlungskonto } from "../konten/konto";
 import {
   abgeschlossenerZyklus,
   altabschlussUngedeckt,
-  rateIm,
-  ruecklagenart,
   ruecklagenstand,
-  zyklen,
   type Ruecklagenentnahme,
 } from "./topf";
-
-/**
- * Wann eine Rücklage wieder bei null beginnt (ADR-0006, seit Migration 79):
- *
- *   • `fortlaufend` — nie. Reparaturen, der Fall des bisherigen aufbauenden Budgets.
- *   • `abschliessend` — wenn der Nutzer sie abschliesst. Urlaub, ein Gerät.
- *
- * Ein eigenes Feld und nicht aus der Form (Ziel oder Rate) abgeleitet: die Entscheidung
- * trennt genau diese beiden Fragen. Was nach dem Abschliessen folgt (neu beginnen oder
- * beenden), wählt der Nutzer beim Abschliessen — das ist eine dritte Frage.
- *
- * Seit Paket 3 liest die Rechnung das Feld über `topf.ts` und `zustaendigkeit.ts`.
- * Migration 81 hat die aufbauenden Budgets als `fortlaufend` in die Tabelle überführt.
- */
-export type Ruecklagenart = "fortlaufend" | "abschliessend";
 
 /**
  * Wofür zurückgelegt wird (seit Migration 87) — die beiden Gruppen des Bereichs, vom
@@ -108,16 +90,12 @@ export interface Ruecklage {
    */
   readonly beendetAm?: string;
   /**
-   * Die Sorte (siehe `Ruecklagenart`). Fehlt sie, ist es `abschliessend` — so steht es
-   * in jeder Zeile vor Migration 79, und so ist jede bisherige Rücklage gemeint: sie
-   * wird ausgebucht. Optional, damit jeder Aufrufer, der eine Rücklage baut, ohne das
-   * Feld dasselbe meint wie vorher; das Repository liefert es immer.
-   */
-  readonly art?: Ruecklagenart;
-  /**
-   * Ab welchem Tag (ISO) die Kategorie Ausgaben von selbst findet. Fehlt es, findet eine
-   * `abschliessend`e Rücklage nichts über die Kategorie; eine `fortlaufend`e gilt dann
-   * „ohne Anfang", wie heute ein aufbauendes Budget (`zustaendigkeit.ts`).
+   * Ab welchem Tag (ISO) die Kategorie Ausgaben von selbst findet. Fehlt es, findet die
+   * Rücklage nichts über die Kategorie (eine von Hand vor Migration 80, eine beendete).
+   *
+   * Eine Sorte gibt es nicht mehr: von Migration 79 bis 90 unterschied `art` die
+   * Rücklage, die weiterläuft, von der, die abgeschlossen wird. Die erste ist seit 90
+   * ein Budget mit Übertrag (`budgets/uebertrag.ts`); jede Rücklage wird abgeschlossen.
    */
   readonly findetAb?: string;
   /**
@@ -257,56 +235,33 @@ export function sollRuecklage(r: Ruecklage, am: string): Cent {
 }
 
 /**
- * Die Konten, auf denen zurückgelegt wird: jedes der Klasse Rücklage, jedes, dem eine
- * abschliessende Rücklage zugeordnet ist — gleich welcher Klasse —, und jedes NICHT
- * liquide Konto einer fortlaufenden.
+ * Die Konten, auf denen zurückgelegt wird: jedes der Klasse Rücklage und jedes, dem eine
+ * Rücklage zugeordnet ist — gleich welcher Klasse.
  *
  * Bis 2026-11-09 zählte allein die Klasse. Wer seine Rücklagen auf einem Tagesgeldkonto
  * der Klasse „Sparen" führte, sah dann einen Tacho auf null und keinen einzigen
  * Eingang, obwohl die Zuordnung an jeder Rücklage dastand. Die Zuordnung ist die
  * genauere Aussage — sie ist je Rücklage getroffen, die Klasse nur einmal je Konto.
  *
- * **Warum bei der fortlaufenden nur die nicht liquiden** (seit 2026-11-16, damals für das
- * aufbauende Budget, aus dem die fortlaufende Rücklage mit Migration 81 wurde): ein Budget
- * MUSSTE ein Konto nennen, und meist war es das Girokonto, von dem auch bezahlt wird.
- * Zählte das mit, wäre jedes Gehalt dort ein „Eingang" in die Rücklagen und der Tacho
- * mässe das Girokonto. Die Unterscheidung bleibt, damit kein Tacho nach der Umstellung
- * anders steht (Teil B des Entwurfs zu ADR-0006, Abschnitt 5).
+ * Das Konto eines Budgets mit Übertrag zählt nicht dazu (bis Migration 90, als es eine
+ * Rücklage war, zählte ein nicht liquides): der Bereich Rücklagen misst, was für Rücklagen
+ * zurückgelegt wird.
  */
 export function ruecklagenKonten(
   konten: readonly Zahlungskonto[],
-  items: readonly Pick<Ruecklage, "kontoId" | "art">[],
+  items: readonly Pick<Ruecklage, "kontoId">[],
 ): Set<string> {
   const ids = new Set(konten.filter(istRuecklagenkonto).map((k) => k.id));
-  const jeId = new Map(konten.map((k) => [k.id, k]));
-  for (const r of items) {
-    if (!r.kontoId) continue;
-    if (ruecklagenart(r) !== "fortlaufend") ids.add(r.kontoId);
-    else {
-      const k = jeId.get(r.kontoId);
-      if (k && !istLiquide(k)) ids.add(k.id);
-    }
-  }
+  for (const r of items) if (r.kontoId) ids.add(r.kontoId);
   return ids;
 }
 
 /**
- * Was alle laufenden Rücklagen zusammen in `monat` (`YYYY-MM`) verlangen.
- *
- * Je Sorte: eine abschliessende ihre Monatsrate (`monatsRuecklageIm` — mit Ziel null,
- * sobald die Frist um ist), eine fortlaufende die Rate ihres laufenden Zyklus in DIESEM
- * Monat — 0 vor ihrem Beginn, wie damals `zufuehrungIm` beim aufbauenden Budget.
+ * Was alle laufenden Rücklagen zusammen in `monat` (`YYYY-MM`) verlangen: jede ihre
+ * Monatsrate (`monatsRuecklageIm` — mit Ziel null, sobald die Frist um ist).
  */
 export function ruecklagenBedarf(items: readonly Ruecklage[], monat: string): Cent {
-  let summe = 0;
-  for (const r of items) {
-    if (ruecklagenart(r) !== "fortlaufend") summe += monatsRuecklageIm(r, monat);
-    else {
-      const z = zyklen(r, []).find((x) => !x.ende);
-      summe += z ? rateIm(z, monat) : 0;
-    }
-  }
-  return summe;
+  return items.reduce((summe, r) => summe + monatsRuecklageIm(r, monat), 0);
 }
 
 /** Summe der monatlichen Rücklagen — der Betrag, der jeden Monat gebunden ist. */
@@ -334,9 +289,8 @@ export interface RuecklagenPosten {
 }
 
 /**
- * Die Deckung über alle laufenden Rücklagen, beide Sorten — seit Migration 81 in EINER
- * Liste. Bis dahin standen die aufbauenden Budgets daneben (`ueberKategorie`); in den
- * Summen zählten sie schon seit 2026-11-16 mit, und an den Summen ändert sich nichts.
+ * Die Deckung über alle laufenden Rücklagen. Die Budgets mit Übertrag zählen nicht dazu
+ * (von 2026-11-16 bis Migration 90 taten sie es): sie haben ihren Stand im Bereich Budgets.
  */
 export interface RuecklagenDeckung {
   /** Je Rücklage eine. */
@@ -360,17 +314,13 @@ export interface RuecklagenDeckung {
  *
  * Eine Rücklage ohne Konto hat keinen: sie ist reine Rechnung, und es gibt keinen Stand,
  * gegen den sie etwas beanspruchen könnte.
- *
- * Die abschliessenden zuerst, dann die fortlaufenden: in dieser Reihenfolge standen sie
- * vor Migration 81 auf jedem Konto (Rücklagen, dann die Reste der aufbauenden Budgets).
  */
 export function ruecklagenAnsprueche(
   items: readonly Ruecklage[],
   am: string,
   bestand: Anspruchsbestand = {},
 ): Anspruch[] {
-  const fortlaufend = (r: Ruecklage) => ruecklagenart(r) === "fortlaufend";
-  return [...items.filter((r) => !fortlaufend(r)), ...items.filter(fortlaufend)]
+  return items
     .filter((r) => r.kontoId)
     .map((r) => ({ id: r.id, kontoId: r.kontoId as string, betrag: anspruchAm(r, am, bestand) }));
 }
@@ -390,17 +340,13 @@ export interface Anspruchsbestand {
  * Was eine Rücklage am Tag `am` auf ihrem Konto beansprucht: ihr Stand, über null —
  * eine im Minus beansprucht nichts (ADR-0006, Entscheidung 6).
  *
- * Der Stand rechnet je Sorte wie vor der Umstellung (`ruecklagenstand`): bei einer
- * abschliessenden die Raten bis zum Vormonat, also genau das Soll — und davon gehen die
- * Ausgaben ab, die die Rücklage seit ihrem Fundfenster gefunden hat. Vor `findet_ab`
- * findet sie nichts, und der Anspruch ist das Soll wie bisher. Vor dem Beginn ihres
- * laufenden Zyklus beansprucht eine abschliessende nichts, wie `sollRuecklage` es sagt.
- *
- * Eine fortlaufende rechnet wie das aufbauende Budget, das sie bis Migration 81 war: im
- * Monat ihres Beginns hat sie die Rate auch an den Tagen davor (`budgetStand` tat das).
+ * Der Stand (`ruecklagenstand`) sind die Raten bis zum Vormonat, also genau das Soll —
+ * und davon gehen die Ausgaben ab, die die Rücklage seit ihrem Fundfenster gefunden hat.
+ * Vor `findet_ab` findet sie nichts, und der Anspruch ist das Soll. Vor dem Beginn ihres
+ * laufenden Zyklus beansprucht sie nichts, wie `sollRuecklage` es sagt.
  */
 export function anspruchAm(r: Ruecklage, am: string, bestand: Anspruchsbestand = {}): Cent {
-  if (ruecklagenart(r) !== "fortlaufend" && am < r.beginn) return 0;
+  if (am < r.beginn) return 0;
   const stand = ruecklagenstand(r, bestand.abschluesse ?? [], bestand.entnahmen?.get(r.id) ?? [], am).stand;
   return Math.max(0, stand);
 }
@@ -416,17 +362,18 @@ export function anspruchAm(r: Ruecklage, am: string, bestand: Anspruchsbestand =
  * Überschuss wird gekappt (Grad ≤ 100 %): mehr als ihren Soll-Stand trägt eine Rücklage
  * nicht, auch wenn auf dem Konto mehr liegt.
  *
- * Bis Migration 81 kamen die Reste der aufbauenden Budgets als „weitere Ansprüche" von
- * aussen herein. Seither sind sie Rücklagen und stehen in `items`; einen Anspruch, der
- * keine Rücklage ist, gibt es nicht mehr.
+ * `weitere` sind Ansprüche auf dieselben Konten, die keine Rücklage sind — die Reste der
+ * Budgets mit Übertrag. Sie teilen sich den Kontostand mit den Rücklagen (sonst wäre
+ * dasselbe Geld zweimal verteilt), stehen aber nicht in den Posten und nicht in den Summen.
  */
 export function ruecklagenDeckung(
   items: readonly Ruecklage[],
   am: string,
   kontostaende: ReadonlyMap<string, Cent>,
   bestand: Anspruchsbestand = {},
+  weitere: readonly Anspruch[] = [],
 ): RuecklagenDeckung {
-  const belegung = kontobelegung(kontostaende, ruecklagenAnsprueche(items, am, bestand));
+  const belegung = kontobelegung(kontostaende, [...ruecklagenAnsprueche(items, am, bestand), ...weitere]);
   const gedeckt = new Map<string, Cent>();
   for (const b of belegung.values()) for (const p of b.posten) gedeckt.set(p.id, p.gedeckt);
 

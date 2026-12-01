@@ -5,7 +5,7 @@
 // trägt, untereinander in EINER Karte — mit derselben Tabelle (`bausteine/BelegungTabelle`),
 // damit eine Zahl an beiden Stellen gleich aussieht und gleich heisst.
 //
-// Am Ende stehen die Rücklagen OHNE Konto, beide Formen. Sie sollen auffallen: für sie
+// Am Ende stehen die Rücklagen OHNE Konto. Sie sollen auffallen: für sie
 // gibt es nur die Rechnung, und ob das Geld da ist, kann niemand sagen. Ein Klick öffnet
 // sie zum Bearbeiten — dort trägt man das Konto ein.
 //
@@ -55,13 +55,6 @@ export function GeldJeKontoKarte({
                 label: t("ruecklagen.geschichteRuecklage"),
                 schmal: "titel",
                 render: (r: RuecklageOhneKonto) => r.name,
-              },
-              {
-                key: "sorte",
-                label: t("ruecklagen.feldSorte"),
-                schmal: "zweitzeile",
-                render: (r: RuecklageOhneKonto) =>
-                  t(`ruecklagen.sorte.${r.art}`),
               },
               {
                 key: "anspruch",

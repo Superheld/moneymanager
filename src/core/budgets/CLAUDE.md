@@ -15,84 +15,117 @@ Form eines Monats im Verlauf (`core/fortschreibung.ts`), der alte Merkzettel der
 Vorschläge (`application/ausgabenvorschlaege.ts`). Wer hier etwas baut, das auch eine
 Rücklage braucht, legt es dorthin — nicht hierher, sonst holt die Rücklage es hier ab.
 
-## Ein Budget ist monatlich (seit Migration 81)
+## Zwei Arten: monatlich und mit Übertrag
 
-Ein Budget ist ein Rahmen für EINEN Monat; was übrig bleibt, verfällt zum Ersten. Bis
-Migration 81 gab es eine zweite Art, `aufbauend`, deren Rest liegen blieb — für den Nutzer
-dieselbe Sache wie eine Rücklage, und seit 2026-11-15 stand sie in der Oberfläche schon
-dort. Mit Migration 81 ist sie auch im Modell eine Rücklage, die weiterläuft
-(`../ruecklagen/CLAUDE.md`), mit derselben Id, ihrer Betragsreihe als Ratenreihe und dem
-Namen ihrer Kategorie. Die Spalte `budget.art` bleibt im Schema; `BudgetRepository.alle()`
-liest nur `monatlich` und meldet ein stehengebliebenes aufbauendes laut, statt es still
-mitzurechnen.
+Ein Budget ist ein Betrag je Monat für eine Kategorie (`Budgetart` in
+`core/budgets/budget.ts`):
 
-Drei Folgen, die man kennen muss:
+| Art | was mit dem Rest geschieht | wofür | Rechnung |
+|---|---|---|---|
+| `monatlich` | verfällt zum Ersten | laufende Ausgaben (Lebensmittel, Tanken) | `budget.ts`, `budgetverlauf.ts` |
+| `uebertrag` | geht in den nächsten Monat mit | Unregelmässiges (Reparaturen) | `uebertrag.ts` |
 
-- **`budgetAnlegen` legt nur monatliche an.** Der Dialog fragt seit 2026-11-30 wieder
-  nach der Sorte; „mit Übertrag" speichert er über `uebertragsbudgetSpeichern` als
-  Rücklage (unten, „Das Budget mit Übertrag"). An einer Kategorie, an der
-  schon ein Budget oder eine Rücklage hängt, schlägt er nichts vor — und `budgetAnlegen` weist ein NEUES Budget an der Kategorie einer
-  Rücklage ab (`budget.kategorieHatRuecklage`, seit Paket 5 des Umbaus), wie umgekehrt
-  `ruecklage.kategorieHatBudget`. Dort gewönne das Budget, und die Rücklage fände still
-  nichts mehr. Ein Altfall bleibt stehen.
-- **Die Verschachtelung gilt weiter** (unten) — auch gegen eine Rücklage: hängt eine
-  unter einem Budget, nimmt sie ihm ihre Buchungen ab (`zustaendigkeit`). Sie steht nicht
-  in derselben Liste wie das Budget, und dessen Verbrauch wäre kleiner als die Ausgaben
-  seiner Kategorie, ohne dass man sähe warum; die Übersicht nennt sie deshalb an der Zeile
-  des Budgets („ohne Rücklage Urlaub", `abgezogen` am `Budgetstand`, aus
-  `herausgerechnet`), der Bereich Budgets zeigt sie als eigene Zeile (unten).
-- **Der Einrichtungsschritt „Budgets" zählt die Budgets**, der Schritt „Rücklagen" die
-  Rücklagen — die früheren aufbauenden eingeschlossen (`core/einrichtung.ts`).
+Beispiel für das zweite: 50 im Monat für Reparaturen. Was im März nicht gebraucht wird,
+steht im April noch da; eine Rechnung über 400 im Juli zehrt auf, was sich angesammelt
+hat, und nur was darüber hinausgeht, kostet den Juli zusätzlich. In der Oberfläche heisst
+es **„Budget mit Übertrag"** — das Wort kommt aus dem Haushaltsrecht (ein nicht
+verbrauchter Rest wird übertragen statt zu verfallen).
 
-## Das Budget mit Übertrag (seit 2026-11-30)
+**Es ist ein eigenes Ding mit eigener Speicherung und eigener Rechnung** (seit Migration
+90). Seine Geschichte erklärt die Namen, die im Code noch vorkommen:
 
-Ein Budget für Unregelmässiges — Reparaturen, 50 im Monat: was im März nicht gebraucht
-wird, steht im April noch da. Für den Nutzer ist das ein Budget, nur eben nicht monatlich;
-es steht deshalb im Bereich Budgets und heisst dort **„Budget mit Übertrag"**. Das Wort
-kommt aus dem Haushaltsrecht (ein nicht verbrauchter Rest wird übertragen statt zu
-verfallen); „aufbauend", wie es bis Migration 81 hiess, kommt nicht zurück.
-
-**Umgezogen ist, wo es steht und wie es heisst — nicht, wie es gespeichert und gerechnet
-wird.** Es bleibt die Rücklage, die weiterläuft (Sorte `fortlaufend`, Tabelle
-`ruecklage`), mit derselben Regel für Stand, Kosten und Überziehen
-(`../ruecklagen/CLAUDE.md`). Keine Migration, und kein vergangener Monat trägt eine
-andere Zahl. Der Weg zurück ins alte Modell wäre die Umkehr von Migration 81 gewesen und
-hätte in der Oberfläche nichts gebracht.
-
-| | wo |
+| bis | war es |
 |---|---|
-| Stand je Budget (`Uebertragstand`: Übertrag + Betrag − Ausgaben = Rest) | `uebertragstaende` in `application/budgets/budgetsichten.ts`, aus `ruecklagenFortschreibung` |
-| Träger in der Liste (`Zeilentraeger`, Art `uebertrag`) | `kategoriezeilen`, ebenda |
-| Anlegen, Ändern, Löschen | `application/budgets/uebertragsbudget.ts` — übersetzt nur in die Eingabe einer Rücklage und ruft deren Use-Cases |
-| Zeile, Dialog, Verlauf | `ui/budgets/` (`Listenbudget` fasst beide Sorten) |
+| Migration 81 | ein Budget der Art `aufbauend` |
+| Migration 90 | eine Rücklage der Sorte `fortlaufend` („läuft weiter"), seit 2026-11-30 in der Oberfläche schon wieder bei den Budgets |
+| heute | ein Budget der Art `uebertrag` |
+
+Einen Tag lang (30.11.2026) nannte sich eine Rücklage in der Oberfläche Budget, während
+sie als Rücklage gespeichert und gerechnet war. Zwei Bereiche zählten dann dieselbe Sache,
+und jede Summe musste wissen, ob sie sie mitnimmt. Deshalb die Trennung: der Bereich
+Rücklagen kennt nur noch, was abgeschlossen wird.
+
+Die Rechnung (`uebertrag.ts`), klein, weil es keine Zyklen gibt:
+
+    zugeführt bis M = Σ Beträge vom ersten Monat bis M
+    Stand          = zugeführt bis zum laufenden Monat − Ausgaben bis zu dessen Ende
+    Kosten bis M   = max(zugeführt bis M, Ausgaben bis Ende M)
+
+Ein Monat kostet die Differenz zum Vormonat: reicht es, den Betrag; wird überzogen, den
+Betrag plus das Ungedeckte; solange es danach im Minus steht, nichts. Das ist die Regel
+des aufbauenden Budgets von vor Migration 81; `uebertrag.test.ts` hält sie gegen eine
+Abschrift der Rechnung von damals, `src/umstellungsprobe.test.ts` an ganzen Beständen.
 
 Was daran Entscheidung ist:
 
-- **Budgets rufen Rücklagen, nie umgekehrt** (Rangfolge 8 über 7). Die Rücklagenseite
-  kennt das Wort „Budget" weiter nicht; sie lässt die, die weiterlaufen, nur aus ihrer
-  Liste weg (`ruecklagenLaden`).
-- **Die Sorte wird beim Anlegen gewählt und steht danach fest.** Ein Wechsel hiesse, den
-  Übertrag verfallen zu lassen oder einen zu erfinden.
-- **Es heisst wie seine Kategorie**, wenn es hier angelegt wird: ein Budget hat keinen
-  Namen, die Rücklage dahinter braucht einen. Ein Bestand aus der Zeit als Rücklage
-  behält seinen („Reparaturen Auto") und zeigt ihn in der Liste.
-- **Ein Konto darf fehlen**, anders als beim monatlichen — wie bei jeder Rücklage.
-- **Der Balken liest sich bei beiden Sorten gleich**: ganze Länge ist, was diesen Monat
+- **Es steht in der Ergebnisrechnung in der Zeile der Budgets** (`laufend`), mit seinem
+  Betrag als Kosten; was daraus bezahlt wurde, steht am Posten (`entnahme`) und in der
+  Überleitung. Bis Migration 90 stand es in der Zeile „Rücklagen". Die Summe jedes Monats
+  ist dieselbe geblieben; „was der Alltag übrig lässt" ist um seine Kosten kleiner, und
+  die Sparquote zählt es nicht mehr als Zurückgelegtes.
+- **An seiner Kategorie trägt es, wie jedes Budget** (`core/zustaendigkeit.ts`, Art
+  `uebertrag`). Hängt dort auch eine Rücklage, findet sie nur, was ihr ausdrücklich
+  zugeordnet ist. Als es noch eine Rücklage war, wartete eine Buchung dort auf eine
+  Zuordnung; das gibt es an der Kategorie eines Budgets nicht mehr.
+- **`traegtAb`: ein neu angelegtes trägt erst ab seinem Start.** Was davor auf der
+  Kategorie lag, zählt es nicht in seinen Stand; trüge es die Ausgabe trotzdem, hätte sie
+  nie etwas gekostet. Die früheren aufbauenden haben kein `traegtAb` und tragen zu jedem
+  Datum — der bekannte Befund aus ADR-0006 wird für sie nachgebildet, nicht behoben.
+- **Die Art steht mit dem Anlegen fest** (`budgetAnlegen`). Ein Wechsel änderte vergangene
+  Monate: ein monatliches kostet, was ausgegeben wurde, eines mit Übertrag seinen Betrag.
+- **Ein Konto darf fehlen**, anders als beim monatlichen: dann ist sein Stand reine
+  Rechnung. Mit Konto beansprucht es dort, was sich angesammelt hat
+  (`uebertragAnsprueche`), und teilt sich den Kontostand mit den Rücklagen
+  (`application/kontobelegung.ts`).
+- **Ein eigener Name ist die Ausnahme** (`Budget.bezeichnung`): ein Budget heisst wie
+  seine Kategorie. Den Namen trägt nur eines, das ihn als Rücklage bekommen hat; Migration
+  90 hat ihn überführt, neu vergeben wird keiner.
+- **Der Balken liest sich bei beiden Arten gleich**: ganze Länge ist, was diesen Monat
   zur Verfügung steht, gefüllt das Ausgegebene. Mit Übertrag trennt ein Strich den
   Übertrag vom Betrag dieses Monats.
-- **Die Kennzahl „Auslastung" bleibt bei den monatlichen**: ein Übertrag ist kein Rahmen
-  dieses Monats, und mit ihm im Nenner sähe jeder Monat entspannter aus.
+- **Die Kennzahl „Auslastung" und die Budgettreue der Analyse bleiben bei den
+  monatlichen**: ein Übertrag ist kein Rahmen dieses Monats.
 
-**Was NICHT mitgezogen ist** und weiter „Rücklage" sagt oder zählt: die Summen der
-Rücklagenseite (Soll, Deckung, Bedarf, „Wo das Geld liegt" — ihr Geld liegt auf denselben
-Konten), die Zeile „Rücklagen" der Ergebnisrechnung, die Pille „aus Rücklage …" im
-Kontoauszug, der Einrichtungsschritt. Wer eines davon umstellt, stellt Wörter um, keine
-Rechnung.
+| | wo |
+|---|---|
+| Stand je Budget (`Uebertragstand`: Übertrag + Betrag − Ausgaben = Rest) | `uebertragstaende` in `application/budgets/budgetsichten.ts` |
+| Träger in der Liste (`Zeilentraeger`, Art `uebertrag`) | `kategoriezeilen`, ebenda |
+| Anlegen, Ändern, Löschen | `budgetAnlegen` mit `art`, `budgetBetragLoeschen`, `budgetLoeschen` — dieselben Use-Cases wie beim monatlichen |
+| Zeile, Dialog, Verlauf | `ui/budgets/` (`Listenbudget` fasst beide Arten) |
+
+**Migration 90** hat überführt, was ein Budget sein kann: jede laufende Rücklage der
+Sorte `fortlaufend` mit Kategorie und freier Rate, an deren Kategorie kein Budget und
+keine frühere solche hing — mit derselben Id, dem Beginn als Start, der Ratenreihe als
+Betragsreihe, `findet_ab` als `traegt_ab`. Eine Zuordnung zu ihr sagt seither „keine
+Rücklage" (der Anteil geht an den Rücklagen vorbei zum Budget). Was kein Budget sein kann
+(mit Ziel, eine zweite an derselben Kategorie, eine neben einem Budget), ist eine
+Rücklage geblieben, die abgeschlossen wird.
+
+**Was die Trennung in anderen Bereichen geändert hat:**
+
+- Die Kennzahlen des Bereichs Rücklagen (Soll, Deckung, Bedarf, Tacho, Eingänge) zählen
+  es nicht mehr. „Wo das Geld liegt" zeigt es nur noch auf einem Konto, auf dem auch eine
+  Rücklage etwas beansprucht — dort mit seinem Namen, weil sich beide das Geld teilen.
+- Die Karte „Budgets" der Übersicht zeigt weiter nur die monatlichen.
+- Der Monatsausblick führt es in seiner eigenen Zeile (`budgetsAufbauend`, die ID ist ein
+  Schlüssel).
+
+Zwei weitere Folgen der beiden Arten:
+
+- **An einer Kategorie hängt ein Budget oder eine Rücklage, nicht beides**:
+  `budgetAnlegen` weist ein NEUES Budget an der Kategorie einer Rücklage ab
+  (`budget.kategorieHatRuecklage`), umgekehrt `ruecklage.kategorieHatBudget`. Ein Altfall
+  bleibt stehen, und dort gewinnt das Budget.
+- **Die Verschachtelung gilt für beide Arten und gegen Rücklagen** (unten): was unter
+  einem Budget einen eigenen Träger hat, nimmt ihm seine Buchungen ab (`zustaendigkeit`).
+  Die Übersicht nennt eine Rücklage darunter an der Zeile des Budgets („ohne Rücklage
+  Urlaub", `abgezogen` am `Budgetstand`), der Bereich Budgets zeigt jeden Träger als
+  eigene Zeile.
 
 ## Die Liste zeigt Kategorien, nicht Budgets (seit 2026-11-29)
 
 Die Zeilen des Bereichs sind ALLE Ausgabenkategorien in Baumordnung, und an jeder steht,
-wer sie trägt: ein Budget, eine Rücklage oder niemand (`kategoriezeilen` in
+wer sie trägt: ein Budget (monatlich oder mit Übertrag), eine Rücklage oder niemand (`kategoriezeilen` in
 `application/budgets/budgetsichten.ts`, gezeichnet von `ui/budgets/KategorienListe.tsx`).
 Vorher waren die Budgets die Zeilen, und was ein Dach nicht trägt, stand als Halbsatz
 daran — welche Kategorie wohin gehört und wofür gar nichts gilt, war nicht abzulesen.
@@ -137,21 +170,23 @@ Rahmen vorzuschlagen, gegen den die Buchung anschliessend nicht zählt.
 ## Vorschläge: zwei Karten, EINE Einstufung
 
 Aus den bisherigen Ausgaben stuft `core/ausgabenvorschlaege.ts` jede Hauptkategorie ein:
-Ausgaben in genug Monaten → ein **Budget** (Median), nur selten, dann viel → eine
-**Rücklage**, die weiterläuft (Durchschnitt über alle beobachteten Monate). Heraus kommen
-zwei Listen mit eigenen Typen (`Budgetvorschlag`, `Ruecklagenvorschlag`). Seit 2026-11-30
-zeigt der Bereich Budgets beide, in ZWEI Karten untereinander: die zweite legt ein Budget
-mit Übertrag an (`ui/budgets/UebertragVorschlaege`). Vom 16. bis 30.11.2026 stand sie im
-Bereich Rücklagen — dort, wo ihr Ergebnis damals landete; die Regel dahinter gilt
-unverändert: ein Vorschlag steht in dem Bereich, in dem sein Ergebnis steht.
+Ausgaben in genug Monaten → ein **monatliches Budget** (Median), nur selten, dann viel →
+ein **Budget mit Übertrag** (Durchschnitt über alle beobachteten Monate). Heraus kommen
+zwei Listen mit eigenen Typen (`Budgetvorschlag`, `Uebertragvorschlag`), und der Bereich
+Budgets zeigt beide in ZWEI Karten untereinander (`ui/budgets/UebertragVorschlaege` für
+die zweite). Vom 16. bis 30.11.2026 stand die zweite im Bereich Rücklagen — dort, wo ihr
+Ergebnis damals landete; die Regel dahinter gilt unverändert: ein Vorschlag steht in dem
+Bereich, in dem sein Ergebnis steht.
 
 Bis 2026-11-16 war es EINE Liste mit einem Feld `art`, und sie stand ganz im Bereich
 Budgets: ein Vorschlag „Rücklage" öffnete dort den Dialog einer Rücklage, und wer ein
 Budget erwartete, fand das Ergebnis in einem anderen Bereich. Drei Dinge daran sind
 Entscheidung:
 
-- **Die Einstufung bleibt eine Rechnung** und liegt deshalb direkt in `src/core/` und
-  `src/application/` (`application/ausgabenvorschlaege.ts` lädt für beide Bereiche). Zwei
+- **Die Einstufung bleibt eine Rechnung** und liegt direkt in `src/core/` und
+  `src/application/` (`application/ausgabenvorschlaege.ts`) — dorthin kam sie, als sie
+  zwei Bereichen diente. Seit Migration 90 dient sie nur noch den Budgets; der Umzug in
+  den Bereich steht aus. Zwei
   Funktionen mit je einer Hälfte der Schwelle könnten auseinanderlaufen, und eine
   Kategorie stünde in beiden Karten oder in keiner.
 - **Die Zahlen sind dieselben wie vorher**: dieselbe Kategorie bekommt denselben Betrag,
@@ -170,8 +205,8 @@ Budget.
 Der Grund ist derselbe wie beim Beleg: **eine Änderung darf die Vergangenheit nicht
 umschreiben.** Vorher stand der Betrag als Spalte an `budget`, und wer im August von 400 auf
 450 ging, sah rückwirkend jeden Monat mit 450 geplant — nicht mehr feststellbar, wogegen er
-damals gemessen hatte. Bei einem aufbauenden Budget rechnete es zusätzlich den ganzen Sockel
-neu, weil dessen Rahmen `Rate × Monate` war.
+damals gemessen hatte. Bei einem Budget mit Übertrag rechnete es zusätzlich alles
+Angesammelte neu; es summiert deshalb über die Reihe (`uebertragZugefuehrtBis`).
 
 **MONAT und nicht Datum.** Ein Budget ist eine Monatsgrösse; ein Wechsel mitten im Monat
 müsste anteilig gerechnet werden, und dafür gibt es keinen fachlichen Grund. Geändert wird

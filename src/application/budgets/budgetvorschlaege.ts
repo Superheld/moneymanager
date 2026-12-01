@@ -3,7 +3,7 @@
 //
 // Geladen und eingestuft wird in `../ausgabenvorschlaege.ts`, zusammen mit den
 // Rücklagen: eine Kategorie, in der nur selten etwas anfällt, steht hier nicht, sondern
-// im Bereich Rücklagen (`../ruecklagen/ruecklagenvorschlaege.ts`). Bis 2026-11-16 kam
+// im Bereich Rücklagen (`../budgets/uebertragvorschlaege.ts`). Bis 2026-11-16 kam
 // sie hier mit der Art „Rücklage" heraus und öffnete im Bereich Budgets den Dialog einer
 // Rücklage — wer ein Budget erwartete, fand danach keins.
 //
@@ -53,7 +53,7 @@ export async function budgetvorschlaegeLaden(
   ignoriert: ReadonlySet<string> = new Set(),
   /** Die erfassten Buchung↔Vertrag-Verknüpfungen; ohne sie zählen nur die Kandidaten. */
   zuordnungRepo?: VertragszuordnungRepository,
-  /** Die Anteile, die eine Rücklage trägt oder die warten (`ruecklagenAnteile`). */
+  /** Die Anteile, die eine Rücklage trägt oder die warten (`gebundeneAnteile`). */
   vonRuecklagen: ReadonlySet<string> = new Set(),
   /** Die laufenden Rücklagen: an ihrer Kategorie wird kein Budget vorgeschlagen. */
   ruecklagen: readonly Pick<Ruecklage, "kategorieId">[] = [],

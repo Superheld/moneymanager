@@ -153,7 +153,7 @@ describe("Rücklagen — abschliessen", () => {
     await sqliteZahlungskontoRepository.speichern({ id: "giro", bezeichnung: "Girokonto", typ: "Giro", klasse: "liquide", inhaberIds: [], saldo: 100000 });
     await sqliteKategorieRepository.speichern({ id: "kat-drav", name: "Dravunel", defaultCharakter: "Aufwand" });
     await sqliteRuecklagenRepository.speichern({
-      id: "rue-drav", bezeichnung: "Quenvala", kategorieId: "kat-drav", art: "abschliessend", kontoId: "giro",
+      id: "rue-drav", bezeichnung: "Quenvala", kategorieId: "kat-drav", kontoId: "giro",
       beginn: tagVersetzt(-3), findetAb: tagVersetzt(-3),
     });
     await sqliteRuecklagenRepository.rateSpeichern("rue-drav", { abMonat: tagVersetzt(-3).slice(0, 7), betrag: 10000 });

@@ -4,7 +4,7 @@
 // ändert, `ruecklage_rate` die Reihe der freien Raten (seit Migration 79). Anders als beim
 // Budget schreibt `speichern` die Reihe NICHT mit; warum, steht am Port.
 
-import type { Cent, Ruecklage, Ruecklagenart, Ruecklagenrate } from "../../core";
+import type { Cent, Ruecklage, Ruecklagenrate } from "../../core";
 import type { RuecklagenAusbuchung, RuecklagenRepository } from "../../application/ports";
 import { getDb } from "./db";
 
@@ -70,7 +70,6 @@ function ausZeile(z: Zeile, raten: readonly Ruecklagenrate[]): Ruecklage {
     kategorieId: z.kategorie_id ?? undefined,
     kontoId: z.konto_id ?? undefined,
     beendetAm: z.beendet_am ?? undefined,
-    art: z.art as Ruecklagenart,
     findetAb: z.findet_ab ?? undefined,
     gruppe: z.gruppe === "wertverlust" ? "wertverlust" : "sparrate",
     ...(z.anfangsbestand ? { anfangsbestand: z.anfangsbestand as Cent } : {}),
@@ -107,7 +106,19 @@ async function lesen(bedingung: string, ordnung: string): Promise<Ruecklage[]> {
     if (liste) liste.push(eintrag);
     else jeRuecklage.set(r.ruecklage_id, [eintrag]);
   }
-  return zeilen.map((z) => ausZeile(z, jeRuecklage.get(z.id) ?? []));
+  // Seit Migration 90 wird jede Rücklage abgeschlossen: was weiterlief, ist ein Budget
+  // mit Übertrag geworden oder — wo das nicht ging — eine Rücklage dieser einen Sorte.
+  // Steht trotzdem eine `fortlaufend`e da, hat die Migration sie nicht abräumen können
+  // (ihr Budget steht dann schon in `budget`, und eine ihrer Raten fand dort kein
+  // Gegenstück). Sie wird nicht ein zweites Mal gerechnet, sondern laut gemeldet.
+  const stehengeblieben = zeilen.filter((z) => z.art === "fortlaufend");
+  if (stehengeblieben.length > 0) {
+    console.warn(
+      "Rücklagen der früheren Sorte „läuft weiter“ werden nicht gelesen (Migration 90 hat sie nicht abgeräumt):",
+      stehengeblieben.map((z) => z.id),
+    );
+  }
+  return zeilen.filter((z) => z.art !== "fortlaufend").map((z) => ausZeile(z, jeRuecklage.get(z.id) ?? []));
 }
 
 export const sqliteRuecklagenRepository: RuecklagenRepository = {
@@ -123,36 +134,34 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
   },
   async speichern(r: Ruecklage) {
     const db = await getDb();
-    // `art` über COALESCE: fehlt sie, gilt bei einer neuen Zeile die Vorgabe der Spalte
-    // und bei einer bestehenden die gespeicherte (Begründung am Port). Die Reihe bleibt
-    // unberührt.
+    // Die Reihe bleibt unberührt. Die Platzhalter stehen im Text aufsteigend und jeder
+    // Wert einmal je Platzhalter: die Naht zur Shell bindet der Reihe nach
+    // (`src-tauri/src/datenbank.rs`), und ob ein wiederholter Platzhalter dort denselben
+    // Wert bekommt, prüft kein Test hier.
     //
-    // Der Wert steht zweimal in der Liste ($10 und $15) statt einmal zweimal benutzt: die
-    // Naht zur Shell bindet der Reihe nach (`src-tauri/src/datenbank.rs`), und ob ein
-    // wiederholter Platzhalter dort denselben Wert bekommt, prüft kein Test hier. Aus
-    // demselben Grund stehen die Platzhalter im Text aufsteigend.
+    // `art` schreibt niemand mehr: die Spalte trägt seit Migration 90 nur noch ihre
+    // Vorgabe `abschliessend`.
     //
     // Kauf und Nutzungsdauer (Migration 82) schreibt jedes Speichern mit: wer die
     // Rücklage weiterreicht (`{ ...r, beginn }` beim Abschliessen), reicht sie mit.
     await db.execute(
-      `INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, art, findet_ab,
+      `INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, findet_ab,
                               kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe, anfangsbestand, kauf_buchung_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,COALESCE($10,'abschliessend'),$11,$12,$13,$14,COALESCE($16,'sparrate'),$18,$19)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,COALESCE($14,'sparrate'),$16,$17)
        ON CONFLICT(id) DO UPDATE SET bezeichnung = excluded.bezeichnung,
          ziel = excluded.ziel, frist_monate = excluded.frist_monate, rate = excluded.rate,
          beginn = excluded.beginn, kategorie_id = excluded.kategorie_id,
          konto_id = excluded.konto_id, beendet_am = excluded.beendet_am,
          kauf_datum = excluded.kauf_datum, kauf_preis = excluded.kauf_preis,
          nutzungsdauer_monate = excluded.nutzungsdauer_monate,
-         art = COALESCE($15, ruecklage.art), findet_ab = excluded.findet_ab,
-         gruppe = COALESCE($17, ruecklage.gruppe), anfangsbestand = excluded.anfangsbestand,
+         findet_ab = excluded.findet_ab,
+         gruppe = COALESCE($15, ruecklage.gruppe), anfangsbestand = excluded.anfangsbestand,
          kauf_buchung_id = excluded.kauf_buchung_id`,
       [
         r.id, r.bezeichnung, r.ziel ?? null, r.fristMonate ?? null, r.rate ?? null, r.beginn,
-        r.kategorieId ?? null, r.kontoId ?? null, r.beendetAm ?? null, r.art ?? null, r.findetAb ?? null,
+        r.kategorieId ?? null, r.kontoId ?? null, r.beendetAm ?? null, r.findetAb ?? null,
         r.kauf?.datum ?? null, r.kauf?.preis ?? null, r.kauf?.nutzungsdauerMonate ?? null,
-        r.art ?? null,
-        // Die Gruppe (Migration 87) wie die Sorte: wer sie nicht mitgibt, lässt sie stehen.
+        // Die Gruppe (Migration 87): wer sie nicht mitgibt, lässt sie stehen.
         r.gruppe ?? null, r.gruppe ?? null,
         // Der Anfangsbestand (Migration 88) wie Ziel und Frist: jedes Speichern schreibt ihn.
         r.anfangsbestand ?? null,

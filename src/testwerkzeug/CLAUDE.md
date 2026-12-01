@@ -25,7 +25,10 @@ Zwei Regeln dazu:
   `seedDaten.ts`). Beschreibt ein Fall eine Spalte, die eine spätere Migration nur
   anlegt (Migration 82: Kauf und Nutzungsdauer), trägt diese Migration sich in
   `NUR_SCHEMA_DANACH` ein — sonst liesse sich der Spielstand nicht in das ältere Schema
-  einspielen. Eine Migration, die Daten umbaut, gehört dort nicht hin.
+  einspielen. Eine Migration, die Daten umbaut, gehört dort nicht hin; legt sie dabei
+  auch Spalten an, die der Spielstand beschreibt (Migration 90), läuft dort nur ihr
+  Schema vor dem Einspielen (`spalten90`) und ihr Datenumbau an seiner Stelle in der
+  Kette (`daten90`).
 
 ## Was der Spielstand zeigt
 
@@ -44,16 +47,17 @@ Die Rücklagen zum Durchspielen (Abschnitt `ruecklagenFaelle` in `seedDaten.ts`)
 
 | Name im Spielstand | zeigt |
 |---|---|
-| „Anschaffungen" und „Sofa" an derselben Kategorie | Karte „Wartet auf Zuordnung", dazu eine zugeordnete Buchung und eine mit „keine Rücklage" |
+| „Rennrad" und „Trainingslager" an derselben Kategorie („Sport") | Karte „Wartet auf Zuordnung", dazu eine zugeordnete Buchung und eine mit „keine Rücklage" |
 | „Sommerreise" | abschließen, es bleibt etwas übrig |
 | „Kamera" | abschließen im Minus |
 | „Geschenke" | früher abgeschlossen und neu begonnen, „frei geworden" in Geschichte und Verlauf |
 | „Familienfest" | beendet, steht nur noch in der Geschichte |
-| „Instandhaltung" / „Beitraege" | läuft weiter, im Minus bzw. gut gefüllt |
+| Budgets mit Übertrag an „Instandhaltung" / „Mitgliedschaften" / „Mobilität" („Fahrzeug") | im Minus, gut gefüllt, mit eigenem Namen aus der Zeit als Rücklage |
+| Budget mit Übertrag an „Anschaffungen" | wie die Migrationen 81 und 90 das frühere aufbauende Budget hinterlassen: ohne Tragebeginn; die Umstellungsprobe misst an ihm |
 | „Kuechenmaschine" | Altbestand ohne Kategorie, noch mit „ausgebucht" und verknüpfter Buchung |
 | Konto „Tagesgeld 2" | reicht nicht für alle Rücklagen darauf, wird anteilig verteilt |
-| Kategorien „Finanzen" / „Familie & Kinder" | Vorschlag im Bereich Rücklagen bzw. Budgets |
-| Budget „Gesundheit" mit Rücklage „Behandlungen" darunter | ein Budget, das ohne die Rücklage auf seiner Unterkategorie zählt |
+| Kategorien „Finanzen" / „Familie & Kinder" | Vorschlag für ein Budget mit Übertrag bzw. ein monatliches |
+| Budget „Gesundheit" mit einem Budget mit Übertrag an „Arzt & Apotheke" darunter | ein Dach, das ohne den Träger auf seiner Unterkategorie zählt |
 | „Fernseher" (an „Haushalt") | trägt eine Ausgabe unter „Freizeit & Hobby", die ihr ausdrücklich zugeordnet ist — das Budget dort zählt sie nicht; dazu Kauf und Nutzungsdauer lange vor ihrem Beginn: Wertverlust neben dem Stand, „fehlt", zweite Linie im Verlauf |
 
 Die Depots im Bereich Vermögen (Abschnitt `depotFaelle` in `seedDaten.ts`, seit Migration 83):

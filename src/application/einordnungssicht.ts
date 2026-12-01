@@ -39,8 +39,8 @@ import {
 export interface Buchungseinordnung {
   readonly art: Einordnungsart;
   /**
-   * Der Name dessen, was den Anteil trägt: bei `laufend` und bei einer Rücklage aus einem
-   * aufbauenden Budget der Name seiner Kategorie, bei einer Rücklage von Hand ihre
+   * Der Name dessen, was den Anteil trägt: bei `laufend` der Name der Kategorie des
+   * Budgets, bei `uebertrag` der Name des Budgets mit Übertrag, bei einer Rücklage ihre
    * Bezeichnung. Fehlt, wenn es nichts zu benennen gibt (eine alte Ausbuchung) oder die
    * Kategorie nicht mehr existiert.
    */
@@ -114,7 +114,7 @@ export function einordnungJeBuchung(
   );
 
   const kategorieNamen = new Map(e.kategorien.map((k) => [k.id, k.name]));
-  const budgetNamen = new Map<string, string | undefined>(e.budgets.map((b) => [b.id, kategorieNamen.get(b.kategorieId)]));
+  const budgetNamen = new Map<string, string | undefined>(e.budgets.map((b) => [b.id, b.bezeichnung ?? kategorieNamen.get(b.kategorieId)]));
   const ruecklagenNamen = new Map([...e.ruecklagen, ...e.beendete].map((r) => [r.id, r.bezeichnung]));
   const anbieter = new Map(e.vertraege.map((v) => [v.id, v.anbieter]));
 

@@ -1,11 +1,9 @@
 // Ein Budget anlegen oder bearbeiten — monatlich oder mit Übertrag.
 //
-// Von Migration 81 bis 2026-11-30 trug dieser Dialog nur das monatliche: was sich
-// ansammelt, war eine Rücklage und hatte ihren Dialog im Bereich Rücklagen. Seit
-// 2026-11-30 steht das Budget für Unregelmässiges wieder hier (`Uebertragstand`), und der
-// Dialog fragt beim Anlegen als Erstes, welches von beiden es wird. Gespeichert wird je
-// Sorte über ihren eigenen Use-Case; die Felder sind dieselben, weil es dieselben Fragen
-// sind: wofür, wie viel im Monat, ab wann.
+// Der Dialog fragt beim Anlegen als Erstes, welches von beiden es wird. Gespeichert wird
+// beides über denselben Use-Case (`budgetAnlegen` mit der Art); die Felder sind
+// dieselben, weil es dieselben Fragen sind: wofür, wie viel im Monat, ab wann. Von
+// Migration 81 bis 90 war das Budget mit Übertrag eine Rücklage.
 //
 // Der Dialog hält seinen eigenen Zustand (wie `RuecklageDialog`); der Screen merkt sich
 // nur, WAS bearbeitet wird, und reicht den aktuellen Stand herein — nach dem Entfernen
@@ -14,7 +12,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { minorZuMajor, waehlbareKonten, type Kategorie, type Zahlungskonto } from "../../../application";
-import { budgetAnlegen as budgetSpeichern, budgetBetragLoeschen, uebertragsbudgetBetragLoeschen, uebertragsbudgetSpeichern } from "../../dienste";
+import { budgetAnlegen as budgetSpeichern, budgetBetragLoeschen } from "../../dienste";
 import type { Listenbudget } from "./KategorienListe";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
@@ -65,17 +63,13 @@ export function BudgetDialog({
    */
   const [art, setArt] = useState<Listenbudget["art"]>(bearbeitet?.art ?? vorbelegung?.art ?? "monatlich");
   const uebertrag = art === "uebertrag";
-  // Was beide Sorten gleich tragen, auf EINEN Namen gebracht — darunter liest der Dialog nur das.
-  const vorhanden = !bearbeitet ? null
-    : bearbeitet.art === "monatlich"
-      ? { id: bearbeitet.stand.budget.id, kategorieId: bearbeitet.stand.budget.kategorieId, kontoId: bearbeitet.stand.budget.kontoId, start: bearbeitet.stand.budget.start, betraege: bearbeitet.stand.budget.betraege, proMonat: bearbeitet.stand.proMonat }
-      : { id: bearbeitet.stand.ruecklage.id, kategorieId: bearbeitet.stand.ruecklage.kategorieId ?? "", kontoId: bearbeitet.stand.ruecklage.kontoId ?? "", start: bearbeitet.stand.ruecklage.beginn, betraege: bearbeitet.stand.ruecklage.raten ?? [], proMonat: bearbeitet.stand.proMonat };
+  const vorhanden = bearbeitet ? { ...bearbeitet.stand.budget, proMonat: bearbeitet.stand.proMonat } : null;
   const editId = vorhanden?.id ?? null;
 
   const [kategorieId, setKategorieId] = useState(vorhanden?.kategorieId ?? vorbelegung?.kategorieId ?? "");
   // Beim monatlichen ist ein Konto Pflicht — der erste Eintrag ist eine Vorbelegung, keine
-  // Aussage. Mit Übertrag darf es fehlen, wie bei jeder Rücklage.
-  const [kontoId, setKontoId] = useState(vorhanden ? vorhanden.kontoId : konten[0]?.id ?? "");
+  // Aussage. Mit Übertrag darf es fehlen: dann ist der Stand reine Rechnung.
+  const [kontoId, setKontoId] = useState(vorhanden ? vorhanden.kontoId ?? "" : konten[0]?.id ?? "");
   // Beim Bearbeiten der Betrag DIESES Monats, nicht „der Betrag" — es gibt eine Reihe
   // davon, und was im Feld steht, ist der Ausgangspunkt für die nächste Version.
   const [betragText, setBetragText] = useState(
@@ -105,8 +99,7 @@ export function BudgetDialog({
     if (!editId) return;
     setFehler(null);
     try {
-      if (uebertrag) await uebertragsbudgetBetragLoeschen(editId, abMonat);
-      else await budgetBetragLoeschen(editId, abMonat);
+      await budgetBetragLoeschen(editId, abMonat);
       await onGeaendert();
       // Stand der gelöschte Monat gerade im Feld, zeigt es sonst auf etwas, das es nicht
       // mehr gibt — zurück auf den laufenden Monat.
@@ -122,12 +115,13 @@ export function BudgetDialog({
       // `abMonat`: beim Anlegen der Monat aus „gilt ab", beim Bearbeiten der
       // laufende (bzw. die angetippte Version). Ein geänderter Rahmen gilt ab jetzt —
       // die Monate davor behalten ihre Planung.
-      const eingabe = {
-        kategorieId, kontoId, betragProMonat: geld.parse(betragText) ?? 0, start,
-        abMonat: editId ? zielMonat : start.slice(0, 7),
-      };
-      if (uebertrag) await uebertragsbudgetSpeichern(eingabe, heute, editId ?? undefined);
-      else await budgetSpeichern(eingabe, editId ?? undefined);
+      await budgetSpeichern(
+        {
+          kategorieId, art, kontoId: kontoId || undefined, betragProMonat: geld.parse(betragText) ?? 0, start,
+          abMonat: editId ? zielMonat : start.slice(0, 7),
+        },
+        editId ?? undefined,
+      );
       await onGespeichert();
     } catch (e) {
       setFehler(fehlerNachricht(t, e));

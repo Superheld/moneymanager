@@ -19,6 +19,7 @@ vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 import { frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import { RuecklagenScreen } from "./RuecklagenScreen";
 import { sqliteRuecklagenRepository } from "../../persistence/sqliteRuecklagenRepository";
+import { sqliteBudgetRepository } from "../../persistence/sqliteBudgetRepository";
 import { sqliteLedgerRepository } from "../../persistence/sqliteLedgerRepository";
 import { sqliteKategorieRepository, sqliteZahlungskontoRepository } from "../../persistence/sqliteStammdatenRepositories";
 
@@ -38,18 +39,20 @@ function monatVersetzt(n: number): string {
 }
 
 /**
- * Zwei Rücklagen:
- *  - „Tellwick" läuft weiter, seit zwei Monaten 100,00 im Monat auf dem Tagesgeld, an
- *    `kat-t`; im Vormonat hat sie eine Buchung über 30,00 getragen → Stand 270,00.
- *  - „Ombrast" wird abgeschlossen, Ziel 1.200,00 in 12 Monaten, ohne Konto, an `kat-o`.
+ * Ein Budget mit Übertrag und eine Rücklage:
+ *  - das Budget an „Werkstatt" (`kat-t`), seit zwei Monaten 100,00 im Monat auf dem
+ *    Tagesgeld — es gehört nicht in diesen Bereich;
+ *  - „Ombrast", Ziel 1.200,00 in 12 Monaten, ohne Konto, an `kat-o`.
  */
 async function bestand() {
   await sqliteZahlungskontoRepository.speichern({ id: "tg", bezeichnung: "Tagesgeld", typ: "Tagesgeld", klasse: "ruecklage", inhaberIds: [], saldo: 500000 });
   await sqliteKategorieRepository.speichern({ id: "kat-t", name: "Werkstatt", defaultCharakter: "Aufwand" });
   await sqliteKategorieRepository.speichern({ id: "kat-o", name: "Geraete", defaultCharakter: "Aufwand" });
-  await sqliteRuecklagenRepository.speichern({ id: "r-t", bezeichnung: "Tellwick", kategorieId: "kat-t", kontoId: "tg", art: "fortlaufend", beginn: `${monatVersetzt(-2)}-01` });
-  await sqliteRuecklagenRepository.rateSpeichern("r-t", { abMonat: monatVersetzt(-2), betrag: 10000 });
-  await sqliteRuecklagenRepository.speichern({ id: "r-o", bezeichnung: "Ombrast", ziel: 120000, fristMonate: 12, kategorieId: "kat-o", art: "abschliessend", beginn: `${monatVersetzt(-3)}-01`, findetAb: `${monatVersetzt(-3)}-01` });
+  await sqliteBudgetRepository.speichern({
+    id: "r-t", bezeichnung: "Tellwick", kategorieId: "kat-t", kontoId: "tg", art: "uebertrag",
+    start: `${monatVersetzt(-2)}-01`, betraege: [{ abMonat: monatVersetzt(-2), betrag: 10000 }],
+  });
+  await sqliteRuecklagenRepository.speichern({ id: "r-o", bezeichnung: "Ombrast", ziel: 120000, fristMonate: 12, kategorieId: "kat-o", beginn: `${monatVersetzt(-3)}-01`, findetAb: `${monatVersetzt(-3)}-01` });
   await sqliteLedgerRepository.speichern({
     id: "i1", datum: `${monatVersetzt(-1)}-05`, betrag: -3000, kontoId: "tg",
     charakter: "Aufwand", quelle: "manuell", kategorieId: "kat-t", notiz: "Quelvin Ersatzteil",
@@ -63,7 +66,7 @@ async function eintrag(name: string): Promise<HTMLElement> {
 }
 
 describe("Rücklagen — die eine Liste", () => {
-  it("zeigt unter den Sparraten nur, was abgeschlossen wird — mit Sorte, Kategorie, Stand und Konto", async () => {
+  it("zeigt unter den Sparraten die Rücklagen — mit Kategorie, Stand und Konto, ohne das Budget mit Übertrag", async () => {
     await bestand();
     rendere(<RuecklagenScreen />);
     // Ohne Kaufangaben sind beide Sparraten; die Gruppe der Wertverluste steht leer daneben.
@@ -73,9 +76,8 @@ describe("Rücklagen — die eine Liste", () => {
     expect(document.body.textContent).not.toMatch(/Von Hand ausgebucht|Über die Kategorie/);
 
     const abschluss = await eintrag("Ombrast");
-    // Die, die weiterläuft, steht bei den Budgets und hier nicht.
+    // Das Budget mit Übertrag steht bei den Budgets und hier nicht.
     expect(screen.queryByText("Tellwick")).toBeNull();
-    expect(within(abschluss).getByText(i18n.t("ruecklagen.sorte.abschliessend"))).toBeInTheDocument();
     expect(abschluss.textContent).toMatch(/Geraete/);
     // Ohne Konto: es steht in der Zeile unter dem Namen.
     expect(abschluss.textContent).toContain(i18n.t("ruecklagen.kontoKeins"));
@@ -109,7 +111,7 @@ describe("Rücklagen — die eine Liste", () => {
 
 describe("Rücklagen — der eine Dialog", () => {
   it("lässt einen Altfall ohne Kategorie stehen, verlangt sie aber beim Speichern", async () => {
-    await sqliteRuecklagenRepository.speichern({ id: "r-alt", bezeichnung: "Quelvin", ziel: 60000, fristMonate: 12, beginn: "2026-01-01", art: "abschliessend" });
+    await sqliteRuecklagenRepository.speichern({ id: "r-alt", bezeichnung: "Quelvin", ziel: 60000, fristMonate: 12, beginn: "2026-01-01" });
     const nutzer = userEvent.setup();
     rendere(<RuecklagenScreen />);
     const alt = await eintrag("Quelvin");

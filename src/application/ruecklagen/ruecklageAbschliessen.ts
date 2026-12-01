@@ -26,7 +26,6 @@ import {
   abschliessen,
   hatZiel,
   istCent,
-  ruecklagenart,
   ruecklagengruppe,
   zyklen,
   type Cent,
@@ -56,8 +55,8 @@ export interface Abschlussergebnis {
 /**
  * Prüft an der Anwendungsgrenze, rechnet im Kern, schreibt Aufzeichnung und Zustand.
  *
- * Abgewiesen wird: eine Rücklage, die weiterläuft (sie beginnt nie neu); eine ohne
- * Kategorie (sie wird wie vorher mit ihrer Buchung ausgebucht); ein Tag nach heute (ein
+ * Abgewiesen wird: eine ohne Kategorie (sie wird wie vorher mit ihrer Buchung
+ * ausgebucht — ausser einem Wertverlust); ein Tag nach heute (ein
  * Abschluss in der Zukunft beendete heute schon einen Zyklus, der noch läuft), einer vor
  * dem laufenden Monat (er änderte vergangene Monate) und einer vor dem Beginn des
  * laufenden Zyklus.
@@ -73,7 +72,6 @@ export async function ruecklageAbschliessen(
   const [ruecklagen, { bestand }] = await Promise.all([deps.ruecklagenRepo.alle(), anspruchsbestandLaden(deps)]);
   const r = ruecklagen.find((x) => x.id === ruecklageId);
   if (!r) throw new FachlicherFehler("ruecklage.unbekannt");
-  if (ruecklagenart(r) === "fortlaufend") throw new FachlicherFehler("ruecklage.laeuftWeiterAbschluss");
   // Ohne Kategorie nur ein Wertverlust: er braucht keine (Migration 89). Jede andere ohne
   // Kategorie ist Altbestand und wird wie vorher mit ihrer Buchung ausgebucht.
   if (!r.kategorieId && ruecklagengruppe(r) !== "wertverlust") throw new FachlicherFehler("ruecklage.ohneKategorie");

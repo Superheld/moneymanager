@@ -12,23 +12,23 @@ Konto beansprucht, liefert es dort als `Anspruch` an und rechnet nirgends selbst
 
 Bis 2026-10-26 gab es das nicht, und das hatte eine konkrete Folge: die Rücklagen-Deckung
 verteilte den GANZEN Kontostand auf die Rücklagen, obwohl ein aufbauendes Budget (heute
-selbst eine Rücklage) auf demselben Konto denselben Euro beanspruchte. Die Deckung sah besser aus, als sie war.
+das Budget mit Übertrag) auf demselben Konto denselben Euro beanspruchte. Die Deckung sah besser aus, als sie war.
 
 | Anspruch | in Höhe von | warum |
 |---|---|---|
-| Rücklage mit Konto, beide Sorten | ihr Stand, wenn positiv: die Raten bis heute minus dem, was sie seit ihrem Fundfenster über die Kategorie gefunden hat (je Sorte gezählt wie in `../ruecklagen/CLAUDE.md`) | das soll beisammen sein — was sie schon getragen hat, ist vom Konto weg |
+| Rücklage mit Konto | ihr Stand, wenn positiv: die Raten bis zum Vormonat minus dem, was sie seit ihrem Fundfenster über die Kategorie gefunden hat (`../ruecklagen/CLAUDE.md`) | das soll beisammen sein — was sie schon getragen hat, ist vom Konto weg |
+| Budget mit Übertrag, mit Konto | sein Stand, wenn positiv: was sich bis zum laufenden Monat angesammelt hat, minus was es getragen hat (`../budgets/CLAUDE.md`) | sein Rest verfällt nicht, er liegt auf dem Konto und ist verplant |
 | monatliches Budget | **keiner** | sein Rest verfällt und bleibt einfach auf dem Konto, ohne Kommentar |
 
-**Seit Migration 81 ist die Rücklage der einzige Anspruch.** Bis dahin war der Rest eines
-aufbauenden Budgets der zweite (`Anspruchsart` `budget`); das Budget ist jetzt selbst eine
-Rücklage, die weiterläuft, und `Anspruch` trägt keine Art mehr. Wer einen Anspruch einer
-anderen Sache einführt, braucht sie wieder.
+**Zwei Dinge haben einen Anspruch, und `Anspruch` trägt trotzdem keine Art.** Die Rechnung
+behandelt beide gleich; zusammengetragen werden sie an einer Stelle
+(`application/kontobelegung.ts`), die auch sagt, wie jeder heisst. Von Migration 81 bis 90
+war die Rücklage der einzige Anspruch, weil das Budget mit Übertrag selbst eine war.
 
 Dieselbe Belegung steht an weiteren Stellen, jede liest sie und rechnet nicht selbst:
 in der Übersicht unter „Was da ist" je Kontoklasse (`bilanzJeKlasse`) und in der
-Rücklagen-Deckung. Den Satz „auf dem Konto fehlen …" am aufbauenden Budget im Bereich
-Budgets gibt es mit Migration 81 nicht mehr; was einer Rücklage fehlt, zeigt die Liste
-der Rücklagen.
+Rücklagen-Deckung. Was einer Rücklage fehlt, zeigt die Liste der Rücklagen; am Budget
+mit Übertrag steht im Bereich Budgets kein solcher Satz.
 
 Seit 2026-11-15 liest sie eine vierte: die Reichweite im Ausblick der Analyse
 (`core/reichweite.ts`, „Wie lange reicht es ohne Einnahmen?"). Ihr Zähler ist Stand
@@ -39,11 +39,11 @@ dort in Worten), die Reichweite rechnet das Minus mit — ein Dispo, der sie nic
 verschwiege genau das, wonach die Karte fragt.
 
 Seit 2026-11-16 liest sie eine fünfte: die Karte „Wo das Geld liegt" im Bereich Rücklagen
-(`application/ruecklagen/geldJeKonto.ts`) — jedes Konto mit einem Anspruch auf einem
-Blatt, mit derselben Tabelle wie „Gebunden auf …" (`ui/bausteine/BelegungTabelle`). Und
+(`application/ruecklagen/geldJeKonto.ts`) — jedes Konto, auf dem eine Rücklage etwas
+beansprucht, auf einem Blatt, mit derselben Tabelle wie „Gebunden auf …" (`ui/bausteine/BelegungTabelle`). Und
 die Kennzahlen des Bereichs (Soll, Tatsächlich da, Deckung) zählen über
-`ruecklagenDeckung` alle Rücklagen in EINER Liste — seit Migration 81 auch die früheren
-aufbauenden Budgets.
+`ruecklagenDeckung` alle Rücklagen in EINER Liste. Die Budgets mit Übertrag zählen dort
+nicht; ihr Anspruch geht nur in die Verteilung des Kontostands ein.
 
 **Seit Paket 3 des Umbaus (ADR-0006) sinkt der Anspruch einer Rücklage um ihre gefundenen
 Entnahmen** (`anspruchAm`, `ruecklagenEntnahmenAus`). Vorher fand eine Rücklage von Hand
@@ -199,8 +199,8 @@ Drei Dinge, die dabei Entscheidungen sind und keine Rechenschritte:
   gehen 400 ab". Gleichmässig zu verteilen ist die neutrale Annahme — nicht die
   schlimmste (alles am Monatsanfang), nicht die beste (alles am Ende). Im laufenden Monat
   zählt nur der noch offene REST: was schon ausgegeben wurde, steht bereits im Kontostand.
-- **Eine Rücklage, die weiterläuft, zählt nicht mit** (bis Migration 81 das aufbauende
-  Budget). Ihre Rate wird nicht ausgegeben, sie bleibt
+- **Ein Budget mit Übertrag zählt nicht mit** (bis Migration 81 das aufbauende
+  Budget). Sein Betrag wird nicht ausgegeben, er bleibt
   liegen — sie mitzurechnen hiesse, Geld abfliessen zu lassen, das auf dem Konto bleibt.
 - **Eine geplante Umbuchung wirkt auf BEIDEN Konten**, als Abfluss und als Zufluss. Nur
   die eine Seite zu rechnen liesse ausgerechnet das Rücklagenkonto nach Handlungsbedarf

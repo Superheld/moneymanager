@@ -40,6 +40,21 @@
 // und zwar nur für die Rücklagen, die frühere aufbauende Budgets sind; gerechnet wird
 // dabei nichts, was der neue Code nicht selbst rechnet.
 //
+// **Seit Migration 90 ist das frühere aufbauende Budget wieder ein Budget** (Art
+// `uebertrag`), mit eigener Rechnung im Bereich Budgets. Die Probe rechnet deshalb jeden
+// Bestand so, wie die Kette 81 → 90 ihn hinterlässt, und beim Spielstand mit der echten
+// SQL beider Migrationen. Zwei Dinge hat der Umbau mit Absicht geändert, und nur für
+// diese beiden stellt der Leseweg die Form von davor wieder her (`ergebnisInAlterForm`,
+// `deckungInAlterForm`):
+//
+//   • Das Budget mit Übertrag steht in der Ergebnisrechnung in der Zeile der Budgets
+//     statt bei den Rücklagen. Die Probe stellt seine Posten zurück und verschiebt die
+//     Summen der beiden Zeilen und der Stufe „nach Alltag" um genau diese Posten. Jeder
+//     Posten selbst, das Ergebnis, die Hochrechnung und die Überleitung werden unverändert
+//     verglichen.
+//   • Die Deckung der Rücklagen zählt die Budgets mit Übertrag nicht mehr mit. Die Probe
+//     zählt ihre Ansprüche wieder dazu, um die Summen von damals zu vergleichen.
+//
 // Die Erwartung neu schreiben hiesse, die Zusage aufzugeben. Erzeugt wurde sie auf dem
 // alten Stand (`PROBE_SCHREIBEN=1` in der Fassung von `fdfd44c`); diese Fassung kann sie
 // nicht mehr schreiben.
@@ -51,18 +66,19 @@ import initSqlJs, { type Database, type SqlJsStatic } from "sql.js";
 import {
   budgetStand,
   ergebnisbasis,
-  kontobelegung,
   monatsAusblicke,
   monatsErgebnis,
   realerKontostand,
-  ruecklagenAnsprueche,
-  ruecklagenart,
+  uebertragEntnahmenAus,
   ruecklagenDeckung,
-  ruecklagenstand,
+  uebertragStand,
+  uebertragZugefuehrtBis,
+  type Anspruch,
   type Budget,
   type Zustaendigkeitssicht,
   type Einordnung,
   type ErgebnisPosten,
+  type ErgebnisZeile,
   type IstBuchung,
   type Kategorie,
   type MonatsErgebnis,
@@ -71,7 +87,7 @@ import {
   type Zahlungskonto,
   type Zahlungsregel,
 } from "./core";
-import { anspruchsbestand, belegungssicht } from "./application/kontobelegung";
+import { anspruchsbestand, belegungssicht, uebertragAnspruecheAus } from "./application/kontobelegung";
 import { MIGRATIONS } from "./adapters/persistence/migrations";
 import { seedEinspielen } from "./testwerkzeug/seedDaten";
 import { pluginApi } from "./testwerkzeug/harness";
@@ -90,12 +106,12 @@ vi.mock("./adapters/persistence/db", () => ({ getDb: async () => halter.lesen() 
 
 const ERWARTUNG = new URL("./umstellungsprobe.erwartet.json", import.meta.url);
 
-/** Ein Bestand, wie die Rechnung ihn liest — seit Migration 81. */
+/** Ein Bestand, wie die Rechnung ihn liest — seit Migration 90. */
 interface Bestand {
   readonly regeln: readonly Zahlungsregel[];
-  /** Die monatlichen Budgets. */
+  /** Die Budgets, beide Arten. */
   readonly budgets: readonly Budget[];
-  /** Die laufenden Rücklagen (`RuecklagenRepository.alle()`), beide Sorten. */
+  /** Die laufenden Rücklagen (`RuecklagenRepository.alle()`). */
   readonly ruecklagen: readonly Ruecklage[];
   /** Die beendeten (`RuecklagenRepository.beendete()`). */
   readonly beendete: readonly Ruecklage[];
@@ -108,14 +124,14 @@ interface Bestand {
   /**
    * In welcher Reihenfolge die Budgets VOR Migration 81 standen, aufbauende eingeschlossen
    * — die Liste der Budgetstände in der Erwartung folgt ihr. Fehlt sie, erst die
-   * monatlichen, dann die fortlaufenden Rücklagen (so liest ein Bestand aus der Datenbank
-   * sie, weil das aufbauende Budget zuletzt angelegt war).
+   * monatlichen, dann die mit Übertrag (im Spielstand war das aufbauende Budget zuletzt
+   * angelegt).
    */
   readonly budgetreihenfolge?: readonly string[];
 }
 
 /** Ein Budget, wie es VOR Migration 81 aussah — mit der zweiten Art. */
-type AltBudget = Omit<Budget, "art"> & { readonly art: "monatlich" | "aufbauend" };
+type AltBudget = Omit<Budget, "art" | "kontoId"> & { readonly art: "monatlich" | "aufbauend"; readonly kontoId: string };
 
 /** Ein Bestand von VOR Migration 81. */
 type AltBestand = Omit<Bestand, "budgets" | "budgetreihenfolge"> & { readonly budgets: readonly AltBudget[] };
@@ -134,36 +150,28 @@ function monateAb(von: string, anzahl: number): string[] {
 }
 
 /**
- * Ein Bestand von vor Migration 81 so, wie Migration 81 ihn überführt — dieselben Regeln
- * wie ihre SQL: Rücklage mit der Id des Budgets, `fortlaufend`, `findet_ab` leer,
- * Bezeichnung = Name der Kategorie, Beginn = Start (sonst der erste Betragsmonat), Konto
- * nur, wenn es das Konto gibt, die Betragsreihe als Ratenreihe.
+ * Ein Bestand von vor Migration 81 so, wie die Migrationen 81 und 90 ihn hinterlassen —
+ * dieselben Regeln wie ihre SQL: aus dem aufbauenden Budget wird (über die Rücklage, die
+ * weiterlief) ein Budget mit Übertrag mit derselben Id, ohne Tragebeginn und ohne eigenen
+ * Namen (es hiess wie seine Kategorie), Start = Start des Budgets (sonst der erste
+ * Betragsmonat), Konto nur, wenn es das Konto gibt, die Betragsreihe unverändert.
  */
-function ueberfuehrt81(alt: AltBestand): Bestand {
-  const kategorie = new Map(alt.kategorien.map((k) => [k.id, k]));
+function ueberfuehrt(alt: AltBestand): Bestand {
   const konten = new Set(alt.konten.map((k) => k.id));
-  const fruehere = alt.budgets
-    .filter((b) => b.art === "aufbauend")
-    .map((b): Ruecklage => ({
-      id: b.id,
-      bezeichnung: kategorie.get(b.kategorieId)?.name ?? "Rücklage",
-      beginn: b.start ?? `${b.betraege[0].abMonat}-01`,
-      kategorieId: kategorie.has(b.kategorieId) ? b.kategorieId : undefined,
-      kontoId: konten.has(b.kontoId) ? b.kontoId : undefined,
-      art: "fortlaufend",
-      raten: b.betraege,
-    }));
   return {
     ...alt,
-    budgets: alt.budgets.filter((b) => b.art === "monatlich").map((b) => ({ ...b, art: "monatlich" as const })),
-    ruecklagen: [...fruehere, ...alt.ruecklagen],
+    budgets: alt.budgets.map((b): Budget =>
+      b.art === "monatlich"
+        ? { ...b, art: "monatlich" }
+        : { ...b, art: "uebertrag", start: b.start ?? `${b.betraege[0].abMonat}-01`, kontoId: konten.has(b.kontoId) ? b.kontoId : undefined },
+    ),
     budgetreihenfolge: alt.budgets.map((b) => b.id),
   };
 }
 
-/** Die Ids der Rücklagen, die frühere aufbauende Budgets sind: die fortlaufenden. */
+/** Die Ids der früheren aufbauenden Budgets: die Budgets mit Übertrag. */
 function fruehereBudgets(b: Bestand): Set<string> {
-  return new Set(b.ruecklagen.filter((r) => ruecklagenart(r) === "fortlaufend").map((r) => r.id));
+  return new Set(b.budgets.filter((x) => x.art === "uebertrag").map((x) => x.id));
 }
 
 /** Die Einordnung eines Anteils, in einer Form, die vor und nach der Umstellung dasselbe sagt. */
@@ -172,25 +180,46 @@ function einordnungKurz(x: Einordnung): string {
   const traeger =
     art === "laufend"
       ? `laufend:${x.budgetId}`
-      : art === "ruecklage"
-        ? `ruecklage:${x.ruecklageId ?? "ausgebucht"}`
-        : art;
+      : art === "uebertrag"
+        ? `ruecklage:${x.budgetId}`
+        : art === "ruecklage"
+          ? `ruecklage:${x.ruecklageId ?? "ausgebucht"}`
+          : art;
   return `${x.buchung.id}#${x.anteil}=${traeger}`;
 }
 
-/**
- * Ein Posten der Ergebnisrechnung in der Form von vor Migration 81: der eines früheren
- * aufbauenden Budgets trug dessen Id als Schlüssel und als `budgetId`, keine Bezeichnung
- * (die Oberfläche löste die Kategorie auf) und keine `ruecklageId`.
- */
-function postenInAlterForm(p: ErgebnisPosten, fruehere: ReadonlySet<string>): ErgebnisPosten {
-  if (!p.ruecklageId || !fruehere.has(p.ruecklageId) || !p.schluessel.startsWith("ruecklage:")) return p;
-  const { ruecklageId, ...rest } = p;
-  return { ...rest, schluessel: ruecklageId, bezeichnung: "", budgetId: ruecklageId };
-}
+const summe = (werte: readonly number[]): number => werte.reduce((s, w) => s + w, 0);
 
-function ergebnisInAlterForm(m: MonatsErgebnis, fruehere: ReadonlySet<string>): MonatsErgebnis {
-  return { ...m, zeilen: m.zeilen.map((z) => ({ ...z, posten: z.posten.map((p) => postenInAlterForm(p, fruehere)) })) };
+/**
+ * Ein Monat der Ergebnisrechnung in der Form von vor Migration 90: die Posten der Budgets
+ * mit Übertrag stehen wieder in der Zeile der Rücklagen (`abschreibungen`) — zwischen den
+ * abgeschlossenen Zyklen und den laufenden Rücklagen, nach Plan sortiert, wie die Zeile
+ * damals gebaut wurde. Die Summen der beiden Zeilen und der Stufe „nach Alltag" wandern um
+ * genau diese Posten mit; am Posten selbst fällt nur die Marke `uebertrag` weg.
+ */
+function ergebnisInAlterForm(m: MonatsErgebnis): MonatsErgebnis {
+  const laufend = m.zeilen.find((z) => z.id === "laufend");
+  const verschoben = (laufend?.posten ?? []).filter((p) => p.uebertrag).map(({ uebertrag: _u, ...p }): ErgebnisPosten => p);
+  if (verschoben.length === 0) return m;
+  const plan = summe(verschoben.map((p) => p.plan));
+  const ist = summe(verschoben.map((p) => p.ist ?? 0));
+  const um = (z: { plan: number; ist: number | null }, vz: 1 | -1) => ({ plan: z.plan + vz * plan, ist: z.ist == null ? null : z.ist + vz * ist });
+
+  const alt = m.zeilen.find((z) => z.id === "abschreibungen");
+  const zyklen = (alt?.posten ?? []).filter((p) => p.schluessel.startsWith("zyklus:"));
+  const uebrige = (alt?.posten ?? []).filter((p) => !p.schluessel.startsWith("zyklus:"));
+  const abschreibungen: ErgebnisZeile = {
+    id: "abschreibungen",
+    ...um(alt ?? { plan: 0, ist: m.zukunft ? null : 0 }, 1),
+    posten: [...zyklen, ...verschoben, ...uebrige].sort((a, b) => a.plan - b.plan),
+  };
+  const zeilen = m.zeilen
+    .filter((z) => z.id !== "abschreibungen")
+    .map((z): ErgebnisZeile => (z.id === "laufend" ? { ...z, ...um(z, -1), posten: z.posten.filter((p) => !p.uebertrag) } : z));
+  // Die Zeile steht nach „ungeplant" bzw., wenn es die nicht gibt, nach den Budgets.
+  const nach = zeilen.some((z) => z.id === "ungeplant") ? "ungeplant" : "laufend";
+  const stelle = zeilen.findIndex((z) => z.id === nach) + 1;
+  return { ...m, zeilen: [...zeilen.slice(0, stelle), abschreibungen, ...zeilen.slice(stelle)], nachAlltag: um(m.nachAlltag, -1) };
 }
 
 /** Alles, was die Probe festhält — Buchungsobjekte als ihre ID, sonst roh. */
@@ -221,12 +250,12 @@ function rechnen(b: Bestand, f: Fenster): unknown {
   };
   const bestand = anspruchsbestand(sicht);
   const staende = new Map(b.konten.map((k) => [k.id, realerKontostand(k, [...b.ist])]));
-  const jeId = new Map(b.ruecklagen.map((r) => [r.id, r]));
   const budgetJeId = new Map(b.budgets.map((x) => [x.id, x]));
-  const reihenfolge = b.budgetreihenfolge ?? [...b.budgets.map((x) => x.id), ...fruehere];
+  const reihenfolge = b.budgetreihenfolge ?? [...b.budgets.filter((x) => x.art === "monatlich").map((x) => x.id), ...fruehere];
+  const getragen = uebertragEntnahmenAus(sicht);
 
   const roh = {
-    ergebnis: f.monate.map((m) => ergebnisInAlterForm(monatsErgebnis(basis, `${m}-01`), fruehere)),
+    ergebnis: f.monate.map((m) => ergebnisInAlterForm(monatsErgebnis(basis, `${m}-01`))),
     einordnung: basis.einordnungen.map(einordnungKurz),
     belegung: f.stichtage.map((am) => ({
       am,
@@ -235,38 +264,36 @@ function rechnen(b: Bestand, f: Fenster): unknown {
       ),
     })),
     deckung: f.stichtage.map((am) => {
-      const d = ruecklagenDeckung(b.ruecklagen, am, staende, bestand);
-      // Die Rücklagen über die Kategorie standen als eigene Liste da: ihre Posten der
-      // Kontobelegung, in deren Reihenfolge. Dieselbe Belegung, nur ausgewählt.
-      const ueberKategorie = [...kontobelegung(staende, ruecklagenAnsprueche(b.ruecklagen, am, bestand)).values()].flatMap((k) =>
+      const weitere = uebertragAnspruecheAus(sicht, am);
+      const d = ruecklagenDeckung(b.ruecklagen, am, staende, bestand, weitere);
+      // Die Budgets mit Übertrag standen als eigene Liste da („über die Kategorie"): ihre
+      // Posten der Kontobelegung, in deren Reihenfolge. Dieselbe Belegung, nur ausgewählt.
+      const ueberKategorie = [...belegungssicht({ konten: b.konten, buchungen: [...b.ist], ruecklagen: b.ruecklagen, sicht }, am).jeKonto.values()].flatMap((k) =>
         k.posten.filter((p) => fruehere.has(p.id)).map((p) => ({ art: "budget", ...p })),
       );
       return {
         am,
-        ...d,
-        posten: d.posten
-          .filter((p) => !fruehere.has(p.ruecklage.id))
-          .map((p) => ({ id: p.ruecklage.id, soll: p.soll, tatsaechlich: p.tatsaechlich })),
+        ...deckungInAlterForm(d, b, getragen, weitere, ueberKategorie, am),
+        posten: d.posten.map((p) => ({ id: p.ruecklage.id, soll: p.soll, tatsaechlich: p.tatsaechlich })),
         ueberKategorie,
       };
     }),
-    // Der Stand eines früheren aufbauenden Budgets ist der Stand seiner Rücklage: Raten
-    // bis zum Monat (der laufende zählt mit), Entnahmen bis Monatsende — `budgetStand`
-    // für das aufbauende Budget rechnete genau das (Teil C des Entwurfs).
+    // Der Stand eines Budgets mit Übertrag: zugeführt bis zum Monat (der laufende zählt
+    // mit), Ausgaben bis Monatsende — `budgetStand` für das aufbauende Budget rechnete
+    // genau das (Teil C des Entwurfs).
     budgetstaende: f.stichtage.flatMap((am) =>
       reihenfolge.map((id) => {
-        const budget = budgetJeId.get(id);
-        if (budget) return { am, id, ...budgetStand(sicht, budget, am) };
-        const r = jeId.get(id) as Ruecklage;
-        const s = ruecklagenstand(r, b.ausbuchungen, bestand.entnahmen?.get(id) ?? [], am);
-        return { am, id, rahmen: s.raten, verbraucht: s.entnahmen, rest: s.stand };
+        const budget = budgetJeId.get(id) as Budget;
+        if (budget.art === "monatlich") return { am, id, ...budgetStand(sicht, budget, am) };
+        const rahmen = uebertragZugefuehrtBis(budget, am.slice(0, 7));
+        const rest = uebertragStand(budget, getragen.get(id) ?? [], am);
+        return { am, id, rahmen, verbraucht: rahmen - rest, rest };
       }),
     ),
     ausblick: monatsAusblicke(
       {
         regeln: b.regeln,
         budgets: b.budgets,
-        ruecklagen: b.ruecklagen,
         ist: b.ist,
         kategorien: b.kategorien,
         vertragsBuchungen: sicht.vertragsBuchungen,
@@ -278,6 +305,35 @@ function rechnen(b: Bestand, f: Fenster): unknown {
   return JSON.parse(
     JSON.stringify(roh, (schluessel, wert) => (schluessel === "buchung" && wert && typeof wert === "object" ? wert.id : wert)),
   );
+}
+
+/**
+ * Die Summen der Deckung in der Form von vor Migration 90, als die Budgets mit Übertrag
+ * (damals Rücklagen, die weiterliefen) mitzählten: ihr Stand über null zum Soll, mit
+ * Konto auch zum Soll mit Konto, und was die Kontobelegung ihnen zuteilt zum Tatsächlichen.
+ * Der Grad nach derselben Formel wie in `ruecklagenDeckung`.
+ */
+function deckungInAlterForm(
+  d: ReturnType<typeof ruecklagenDeckung>,
+  b: Bestand,
+  getragen: ReadonlyMap<string, readonly { datum: string; betrag: number }[]>,
+  weitere: readonly Anspruch[],
+  ueberKategorie: readonly { id: string; gedeckt: number }[],
+  am: string,
+) {
+  const uebertrag = b.budgets.filter((x) => x.art === "uebertrag");
+  const soll = d.soll + summe(uebertrag.map((x) => Math.max(0, uebertragStand(x, getragen.get(x.id) ?? [], am))));
+  const sollMitKonto = d.sollMitKonto + summe(weitere.map((a) => a.betrag));
+  const tatsaechlich = d.tatsaechlich + summe(ueberKategorie.map((p) => p.gedeckt));
+  const alle = [...b.ruecklagen, ...uebertrag];
+  return {
+    ...d,
+    soll,
+    sollMitKonto,
+    tatsaechlich,
+    grad: sollMitKonto > 0 ? Math.round((tatsaechlich / sollMitKonto) * 100) : 100,
+    nurRechnung: alle.length > 0 && alle.every((x) => !x.kontoId),
+  };
 }
 
 // ------------------------------------------------------------------ Bestand A
@@ -322,10 +378,10 @@ function bestandA(): AltBestand {
     { id: "b-markt", kategorieId: "k-markt", kontoId: "giro", art: "monatlich", start: "2024-01-01", betraege: [{ abMonat: "2024-01", betrag: 30000 }] },
   ];
   const ruecklagen: Ruecklage[] = [
-    { id: "r-ziel", bezeichnung: "Lindqvist", ziel: 120000, fristMonate: 24, beginn: "2024-03-10", kategorieId: "k-geraete", kontoId: "tagesgeld", art: "abschliessend" },
-    { id: "r-frei", bezeichnung: "Moorbeck", rate: 4000, beginn: "2024-05-01", kategorieId: "k-geraete", kontoId: "tagesgeld", art: "abschliessend" },
-    { id: "r-garten", bezeichnung: "Hasselrot", rate: 2500, beginn: "2024-01-20", kategorieId: "k-garten", kontoId: "sparen", art: "abschliessend" },
-    { id: "r-ohne", bezeichnung: "Querfurt", ziel: 50000, fristMonate: 10, beginn: "2025-01-05", art: "abschliessend" },
+    { id: "r-ziel", bezeichnung: "Lindqvist", ziel: 120000, fristMonate: 24, beginn: "2024-03-10", kategorieId: "k-geraete", kontoId: "tagesgeld" },
+    { id: "r-frei", bezeichnung: "Moorbeck", rate: 4000, beginn: "2024-05-01", kategorieId: "k-geraete", kontoId: "tagesgeld" },
+    { id: "r-garten", bezeichnung: "Hasselrot", rate: 2500, beginn: "2024-01-20", kategorieId: "k-garten", kontoId: "sparen" },
+    { id: "r-ohne", bezeichnung: "Querfurt", ziel: 50000, fristMonate: 10, beginn: "2025-01-05" },
   ];
   const zufall = wuerfel(161120);
   const ist: IstBuchung[] = [];
@@ -403,14 +459,14 @@ function bestandB(): AltBestand {
     { id: "b-sonst", kategorieId: "k-sonst", kontoId: "giro", art: "monatlich", start: "2024-01-01", betraege: [{ abMonat: "2024-01", betrag: 15000 }] },
   ];
   const ruecklagen: Ruecklage[] = [
-    { id: "r-tv", bezeichnung: "Wendhorst", ziel: 90000, fristMonate: 18, beginn: "2025-06-12", kategorieId: "k-technik", kontoId: "tagesgeld", art: "abschliessend" },
-    { id: "r-rad", bezeichnung: "Ilsabek", ziel: 40000, fristMonate: 10, beginn: "2025-09-03", kategorieId: "k-technik", kontoId: "tagesgeld", art: "abschliessend" },
-    { id: "r-doppel", bezeichnung: "Kronsfeld", ziel: 30000, fristMonate: 6, beginn: "2025-04-01", kontoId: "giro", art: "abschliessend" },
-    { id: "r-rel", bezeichnung: "Ostendal", rate: 2000, beginn: "2025-03-01", kategorieId: "k-technik", art: "abschliessend" },
-    { id: "r-laeuft", bezeichnung: "Brakholm", rate: 3000, beginn: "2024-02-01", kategorieId: "k-sonst", kontoId: "tagesgeld", art: "abschliessend" },
+    { id: "r-tv", bezeichnung: "Wendhorst", ziel: 90000, fristMonate: 18, beginn: "2025-06-12", kategorieId: "k-technik", kontoId: "tagesgeld" },
+    { id: "r-rad", bezeichnung: "Ilsabek", ziel: 40000, fristMonate: 10, beginn: "2025-09-03", kategorieId: "k-technik", kontoId: "tagesgeld" },
+    { id: "r-doppel", bezeichnung: "Kronsfeld", ziel: 30000, fristMonate: 6, beginn: "2025-04-01", kontoId: "giro" },
+    { id: "r-rel", bezeichnung: "Ostendal", rate: 2000, beginn: "2025-03-01", kategorieId: "k-technik" },
+    { id: "r-laeuft", bezeichnung: "Brakholm", rate: 3000, beginn: "2024-02-01", kategorieId: "k-sonst", kontoId: "tagesgeld" },
   ];
   const beendete: Ruecklage[] = [
-    { id: "r-reise", bezeichnung: "Sandvoss", rate: 5000, beginn: "2024-08-01", beendetAm: "2025-10-20", kategorieId: "k-reise", kontoId: "tagesgeld", art: "abschliessend" },
+    { id: "r-reise", bezeichnung: "Sandvoss", rate: 5000, beginn: "2024-08-01", beendetAm: "2025-10-20", kategorieId: "k-reise", kontoId: "tagesgeld" },
   ];
   const zyklus = (id: string, r: Ruecklage, datum: string, mehr: Partial<Ruecklagenzyklus>): Ruecklagenzyklus => ({
     id, ruecklageId: r.id, bezeichnung: r.bezeichnung, kategorieId: r.kategorieId, datum, ...mehr,
@@ -482,14 +538,6 @@ const FENSTER_C: Fenster = {
 };
 
 /**
- * Die Rücklagen, die der Spielstand seit Paket 4 ZUSÄTZLICH trägt — eine allein an ihrer
- * Kategorie, eine zweite an `kat-anschaffungen` (`seedDaten.ts`). Die Erwartung stammt
- * vom Spielstand davor; mit ihnen wäre es ein anderer Bestand, nicht derselbe nach einer
- * Migration. Sie werden deshalb herausgenommen, bevor gerechnet wird.
- */
-const NEU_IM_SPIELSTAND = ["rue-5", "rue-6"];
-
-/**
  * Die Fälle des Rücklagen-Umbaus, die der Spielstand seit Paket 5 trägt
  * (`ruecklagenFaelle` in `seedDaten.ts`): Rücklagen, ihre Buchungen, Abschlüsse und
  * Ausbuchungen, ein Budget, ein Konto und die Zuordnungen. Aus demselben Grund wie oben
@@ -508,7 +556,7 @@ function neueFaelleEntfernen(db: Database): void {
   db.run("DELETE FROM zahlungskonto WHERE id LIKE 'konto-fall-%'");
 }
 
-/** Die Rücklage, die im Spielstand das frühere aufbauende Budget ist. */
+/** Das Budget mit Übertrag, das im Spielstand das frühere aufbauende Budget ist. */
 const FRUEHERES_BUDGET = "budget-anschaffung";
 
 let SQL: SqlJsStatic;
@@ -544,10 +592,14 @@ function migrationen(db: Database, filter: (version: number) => boolean): void {
 
 /**
  * Der Spielstand, wie er VOR Paket 4 aussah, in einer Datenbank, die bis einschliesslich
- * `bis` migriert ist: die Rücklagen, die seither dazukamen, sind weg, und das frühere
- * aufbauende Budget steht wieder als Budget in `budget` und `budget_betrag` — mit dem
- * Start, der Kategorie, dem Konto und der Reihe, die der Spielstand heute der Rücklage
- * gibt. Daraus macht Migration 81 genau die Rücklage, die der Spielstand heute schreibt.
+ * `bis` migriert ist: was seither dazukam, ist weg, und das frühere aufbauende Budget
+ * trägt wieder die Art `aufbauend` — mit dem Start, der Kategorie, dem Konto und der
+ * Reihe, die der Spielstand heute dem Budget mit Übertrag gibt. Daraus machen die
+ * Migrationen 81 und 90 genau das Budget, das der Spielstand heute schreibt.
+ *
+ * Die beiden Spalten, die Migration 90 am Budget anlegt, stehen schon vor dem Einspielen
+ * da (`spalten90`): der Spielstand von heute schreibt sie. Ihr Datenumbau läuft später,
+ * an seiner Stelle in der Kette (`daten90`).
  *
  * Dazu das Schema ab Migration 83 (Verrechnungskonto und Vorsorgeziel am Depot): der
  * Spielstand von heute schreibt in diese Spalten, und ohne sie liesse er sich nicht
@@ -556,22 +608,24 @@ function migrationen(db: Database, filter: (version: number) => boolean): void {
 function alterSpielstand(bis: number): Database {
   const db = new SQL.Database();
   migrationen(db, (v) => v <= bis || NUR_SCHEMA_DANACH.has(v));
+  spalten90(db);
   seedEinspielen(db, STICHTAG);
   neueFaelleEntfernen(db);
-  db.run(
-    `INSERT INTO budget (id, kategorie_id, konto_id, art, start)
-       SELECT id, kategorie_id, konto_id, 'aufbauend', beginn FROM ruecklage WHERE id = ?`,
-    [FRUEHERES_BUDGET],
-  );
-  db.run(
-    "INSERT INTO budget_betrag (budget_id, ab_monat, betrag) SELECT ruecklage_id, ab_monat, betrag FROM ruecklage_rate WHERE ruecklage_id = ?",
-    [FRUEHERES_BUDGET],
-  );
-  for (const id of [FRUEHERES_BUDGET, ...NEU_IM_SPIELSTAND]) {
-    db.run("DELETE FROM ruecklage_rate WHERE ruecklage_id = ?", [id]);
-    db.run("DELETE FROM ruecklage WHERE id = ?", [id]);
-  }
+  db.run("UPDATE budget SET art = 'aufbauend' WHERE id = ?", [FRUEHERES_BUDGET]);
   return db;
+}
+
+const SQL_90 = MIGRATIONS.find((m) => m.version === 90)!.sql;
+const legtSpalteAn = (sql: string) => sql.trimStart().startsWith("ALTER TABLE");
+
+/** Nur das Schema von Migration 90: die beiden Spalten am Budget. */
+function spalten90(db: Database): void {
+  for (const sql of SQL_90.filter(legtSpalteAn)) db.run(sql);
+}
+
+/** Der Datenumbau von Migration 90, mit ihrer echten SQL — die Spalten stehen schon. */
+function daten90(db: Database): void {
+  for (const sql of SQL_90.filter((s) => !legtSpalteAn(s))) db.run(sql);
 }
 
 /**
@@ -614,11 +668,10 @@ async function bestandAus(db: Database): Promise<Bestand> {
   ]);
   const vertragJeBuchung = new Map<string, string>();
   for (const z of zuordnungen) if (z.vertragId) vertragJeBuchung.set(z.istbuchungId, z.vertragId);
-  const neu = new Set(NEU_IM_SPIELSTAND);
   return {
     regeln: regeln.map(regelInAlterForm),
     budgets,
-    ruecklagen: ruecklagen.filter((r) => !neu.has(r.id)),
+    ruecklagen,
     beendete,
     ausbuchungen,
     ist,
@@ -643,7 +696,7 @@ function migriert80(b: AltBestand, umstellung: string): AltBestand {
       ...r,
       rate: frei ? undefined : r.rate,
       raten: frei ? [{ abMonat: r.beginn.slice(0, 7), betrag: r.rate as number }] : r.raten,
-      findetAb: !beendet && r.kategorieId && (r.art ?? "abschliessend") === "abschliessend" && !r.findetAb ? umstellung : r.findetAb,
+      findetAb: !beendet && r.kategorieId && !r.findetAb ? umstellung : r.findetAb,
     };
   };
   return { ...b, ruecklagen: b.ruecklagen.map((r) => umstellen(r, false)), beendete: b.beendete.map((r) => umstellen(r, true)) };
@@ -658,31 +711,38 @@ describe("Probe der Umstellung: vergangene Monate tragen dieselben Zahlen", () =
     ["B", bestandB, FENSTER_B, "2026-01-15"],
   ];
   for (const [name, bauen, fenster, umstellung] of faelle) {
-    it(`Bestand ${name}, wie er vor Migration 80 dastand — überführt wie von Migration 81`, () => {
-      expect(rechnen(ueberfuehrt81(bauen()), fenster)).toEqual(erwartung[name]);
+    it(`Bestand ${name}, wie er vor Migration 80 dastand — überführt wie von Migration 81 und 90`, () => {
+      expect(rechnen(ueberfuehrt(bauen()), fenster)).toEqual(erwartung[name]);
     });
-    it(`Bestand ${name}, wie Migration 80 und 81 ihn hinterlassen`, () => {
-      expect(rechnen(ueberfuehrt81(migriert80(bauen(), umstellung)), fenster)).toEqual(erwartung[name]);
+    it(`Bestand ${name}, wie Migration 80, 81 und 90 ihn hinterlassen`, () => {
+      expect(rechnen(ueberfuehrt(migriert80(bauen(), umstellung)), fenster)).toEqual(erwartung[name]);
     });
   }
 
-  it("Spielstand von vor Migration 80, mit Migration 81 überführt", async () => {
+  it("Spielstand von vor Migration 80, mit Migration 81 und 90 überführt", async () => {
     const db = alterSpielstand(79);
     migrationen(db, (v) => v === 81);
+    daten90(db);
     expect(rechnen(await bestandAus(db), FENSTER_C)).toEqual(erwartung.C);
   });
 
-  it("Spielstand nach Migration 80 und 81", async () => {
+  it("Spielstand nach Migration 80, 81 und 90", async () => {
     const db = alterSpielstand(79);
     migrationen(db, (v) => v === 80 || v === 81);
+    // Zwischenstand nach 81: das aufbauende Budget ist eine Rücklage, die weiterläuft.
+    expect(db.exec("SELECT art, findet_ab FROM ruecklage WHERE id = ?", [FRUEHERES_BUDGET])[0].values).toEqual([["fortlaufend", null]]);
+    daten90(db);
     const b = await bestandAus(db);
     // Der Tag der Umstellung ist der echte heutige; er liegt nach jeder Buchung des
-    // Spielstands. Ein Fundfenster bekommen nur die abschliessenden; das frühere Budget
-    // findet „ohne Anfang".
-    const abschliessend = b.ruecklagen.filter((r) => ruecklagenart(r) === "abschliessend");
-    expect(abschliessend.every((r) => !!r.findetAb && r.findetAb > HEUTE_SEED)).toBe(true);
-    expect(b.ruecklagen.find((r) => r.id === FRUEHERES_BUDGET)).toMatchObject({ art: "fortlaufend", findetAb: undefined });
-    expect(b.budgets.map((x) => x.id)).not.toContain(FRUEHERES_BUDGET);
+    // Spielstands. Ein Fundfenster bekommt jede Rücklage; das frühere Budget ist wieder
+    // ein Budget, mit derselben Id, und trägt „ohne Anfang".
+    expect(b.ruecklagen.every((r) => !!r.findetAb && r.findetAb > HEUTE_SEED)).toBe(true);
+    expect(b.ruecklagen.map((r) => r.id)).not.toContain(FRUEHERES_BUDGET);
+    const budget = b.budgets.find((x) => x.id === FRUEHERES_BUDGET);
+    expect(budget).toMatchObject({ art: "uebertrag" });
+    expect(budget?.traegtAb).toBeUndefined();
+    expect(budget?.bezeichnung).toBeUndefined();
+    expect(db.exec("SELECT COUNT(*) FROM ruecklage_rate WHERE ruecklage_id = ?", [FRUEHERES_BUDGET])[0].values).toEqual([[0]]);
     expect(rechnen(b, FENSTER_C)).toEqual(erwartung.C);
   });
 

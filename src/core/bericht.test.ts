@@ -109,10 +109,9 @@ describe("Ein Jahr — die Summe seiner Monate", () => {
       { id: "r-lohn", bezeichnung: "Ohlert", betrag: 250000, rhythmus: "monatlich", startdatum: "2025-01-27", charakter: "Ertrag", kategorieId: "lohn", vertragId: "v-lohn" },
       { id: "r-beitrag", bezeichnung: "Vibora", betrag: -72000, rhythmus: "jaehrlich", startdatum: "2025-07-04", charakter: "Aufwand", kategorieId: "beitrag", vertragId: "v-beitrag" },
     ],
-    budgets: [],
+    // Ein Budget mit Übertrag — bis Migration 81 ein aufbauendes Budget.
+    budgets: [{ id: "b-topf", kategorieId: "topf", kontoId: "giro", art: "uebertrag", start: "2025-01-01", betraege: [{ abMonat: "2025-01", betrag: 5000 }] }],
     ruecklagen: [
-      // Läuft weiter — bis Migration 81 ein aufbauendes Budget.
-      { id: "b-topf", bezeichnung: "Topf", kategorieId: "topf", kontoId: "giro", art: "fortlaufend", beginn: "2025-01-01", raten: [{ abMonat: "2025-01", betrag: 5000 }] },
       { id: "rl", bezeichnung: "Kesselmann", rate: 8000, beginn: "2025-01-01" },
     ],
     ausbuchungen: [],
@@ -148,8 +147,9 @@ describe("Ein Jahr — die Summe seiner Monate", () => {
     expect(v.zeilen.find((z) => z.id === "einnahmen")!.wert.jetzt).toBe(12 * 250000);
     // Sechs Zwölftel des Beitrags fallen in dieses Jahr.
     expect(v.zeilen.find((z) => z.id === "fixkosten")!.wert.jetzt).toBe(-36000);
-    // Rücklagen beider Sorten, in einer Zeile: 80 + 50 je Monat.
-    expect(v.zeilen.find((z) => z.id === "abschreibungen")!.wert.jetzt).toBe(-12 * (8000 + 5000));
+    // Die Rücklage mit 80 je Monat in ihrer Zeile, das Budget mit Übertrag (50) bei den Budgets.
+    expect(v.zeilen.find((z) => z.id === "abschreibungen")!.wert.jetzt).toBe(-12 * 8000);
+    expect(v.zeilen.find((z) => z.id === "laufend")!.wert.jetzt).toBe(-12 * 5000);
     // Ohne Vergleich gibt es keine zweite Zahl — und keine Null an ihrer Stelle.
     expect(v.ergebnis.vorher).toBeNull();
     expect(v.ergebnis.veraenderung).toBeNull();
@@ -167,7 +167,7 @@ describe("Ein Jahr — die Summe seiner Monate", () => {
   it("zeigt eine Zeile, die es nur im Zeitraum davor gab", () => {
     const ohneRuecklage = monatsErgebnis(ergebnisbasis({ ...e, ruecklagen: [], budgets: [] }), "2025-07-01");
     const v = ergebnisVergleich([ohneRuecklage], [monate[5]]);
-    expect(v.zeilen.find((z) => z.id === "abschreibungen")!.wert).toEqual({ jetzt: 0, vorher: -13000, veraenderung: 13000 });
+    expect(v.zeilen.find((z) => z.id === "abschreibungen")!.wert).toEqual({ jetzt: 0, vorher: -8000, veraenderung: 8000 });
   });
 
   it("rechnet die Kennzahlen des Jahres über dieselben Monate", () => {

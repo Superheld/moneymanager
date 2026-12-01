@@ -17,7 +17,7 @@ import type { PillVariante } from "../bausteine/Pill";
 /**
  * Die Farbe folgt der Frage „kostet das den Monat?", nicht der Art einzeln:
  * grün, was hereinkommt; Akzent, was nur den Ort wechselt; kräftiger Rahmen, was schon
- * vorher bezahlt wurde (Rücklage). Alles, was den Monat als Kosten trifft, bleibt
+ * vorher bezahlt wurde (Rücklage, Budget mit Übertrag). Alles, was den Monat als Kosten trifft, bleibt
  * neutral — auch „Ungeplant": es ist eine Auskunft und keine Mahnung, und eine
  * Warnfarbe an jeder zweiten Zeile läse nach einer Woche niemand mehr. Was auf eine
  * Zuordnung wartet, trägt den gestrichelten Rahmen des Geplanten: es ist noch offen.
@@ -27,6 +27,8 @@ const VARIANTE: Record<Einordnungsart, PillVariante> = {
   fixkosten: "neutral",
   laufend: "neutral",
   ungeplant: "neutral",
+  // Wie die Rücklage: bezahlt aus dem, was sich angesammelt hat.
+  uebertrag: "ist",
   ruecklage: "ist",
   vorsorge: "um",
   umbuchung: "um",

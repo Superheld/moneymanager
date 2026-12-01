@@ -184,6 +184,8 @@ describe("Migrationen — frische Anwendung der ganzen Kette", () => {
     // v89 — die Buchung des Kaufs und ihre Spalte am Abschluss
     expect(spalten(db, "ruecklage")).toContain("kauf_buchung_id");
     expect(spalten(db, "ruecklage_ausbuchung")).toContain("zyklus_kauf_buchung_id");
+    // v90 — Name und Tragebeginn am Budget mit Übertrag
+    expect(spalten(db, "budget")).toEqual(expect.arrayContaining(["bezeichnung", "traegt_ab"]));
     // v23 — der Vertrag trägt die Kategorie, an der die Kategorisierungs-Kette hängt
     expect(spalten(db, "vertrag")).toContain("kategorie_id");
     // v9/v10/v11/v13
@@ -2484,6 +2486,130 @@ describe("Vertragsende statt Vertragsstatus (v85/v86)", () => {
     expect(zeile(db, "SELECT ende FROM vertrag WHERE id = 'v-anders'")).toEqual(["2030-01-31"]);
     apply(db, 85, 86);
     expect(spalten(db, "vertrag")).not.toContain("status");
+    db.close();
+  });
+});
+
+describe("Migration 90 — das Budget mit Übertrag ist wieder ein Budget", () => {
+  /**
+   * Ein Bestand nach v89 mit Rücklagen, die weiterlaufen, in jeder Lage: eine, die wie
+   * ihre Kategorie heisst (so hinterliess sie v81), eine mit eigenem Namen, Fundfenster
+   * und verschwundenem Konto, eine mit Ziel, eine zweite an derselben Kategorie, eine
+   * neben einem monatlichen Budget — dazu eine, die abgeschlossen wird, und zwei
+   * ausdrückliche Zuordnungen.
+   */
+  function vor90(fremdschluessel = false): Database {
+    const db = new SQL.Database();
+    apply(db, 0, 89);
+    db.run(
+      `INSERT INTO kategorie (id, name, default_charakter) VALUES
+         ('kat-a','Tellwick','Aufwand'), ('kat-b','Ombrast','Aufwand'), ('kat-c','Quelvin','Aufwand'),
+         ('kat-d','Fennel','Aufwand'), ('kat-e','Ruhnau','Aufwand')`,
+    );
+    db.run("INSERT INTO zahlungskonto (id, bezeichnung, typ, inhaber_ids) VALUES ('k-tg','Tagesgeld','Tagesgeld','[]'), ('k-giro','Girokonto','Giro','[]')");
+    db.run("INSERT INTO budget (id, kategorie_id, konto_id, art, start) VALUES ('b-monat','kat-d','k-giro','monatlich','2025-01-01')");
+    db.run("INSERT INTO budget_betrag (budget_id, ab_monat, betrag) VALUES ('b-monat','2025-01',30000)");
+    db.run(
+      `INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, beginn, kategorie_id, konto_id, art, findet_ab) VALUES
+         ('r-eins','Tellwick',NULL,NULL,'2025-03-17','kat-a','k-tg','fortlaufend',NULL),
+         ('r-name','Hofseite',NULL,NULL,'2025-06-01','kat-b',${fremdschluessel ? "NULL" : "'k-geloescht'"},'fortlaufend','2025-06-01'),
+         ('r-ziel','Sandvoss',60000,12,'2025-02-01','kat-c','k-tg','fortlaufend',NULL),
+         ('r-zweite','Brakholm',NULL,NULL,'2025-08-01','kat-a','k-tg','fortlaufend','2025-08-01'),
+         ('r-neben','Kronsfeld',NULL,NULL,'2025-04-01','kat-d','k-tg','fortlaufend',NULL),
+         ('r-normal','Ostendal',90000,18,'2025-05-01','kat-e','k-tg','abschliessend','2025-05-01')`,
+    );
+    db.run(
+      `INSERT INTO ruecklage_rate (ruecklage_id, ab_monat, betrag) VALUES
+         ('r-eins','2025-03',8000), ('r-eins','2025-09',9500), ('r-name','2025-06',4000),
+         ('r-zweite','2025-08',2000), ('r-neben','2025-04',1500)`,
+    );
+    db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, charakter, quelle) VALUES ('bu-1','2025-09-03',-5000,'k-giro','Aufwand','manuell'), ('bu-2','2025-09-04',-7000,'k-giro','Aufwand','manuell')");
+    db.run("INSERT INTO ruecklage_zuordnung (istbuchung_id, kategorie_id, ruecklage_id) VALUES ('bu-1','kat-a','r-eins'), ('bu-2','kat-a','r-zweite')");
+    // Wie die App: erst nach dem Einspielen an, damit ein CASCADE beim Abräumen auffiele.
+    if (fremdschluessel) db.run("PRAGMA foreign_keys = ON");
+    return db;
+  }
+  const zeilen = (db: Database, sql: string) => db.exec(sql)[0]?.values ?? [];
+  const budgets = (db: Database) => zeilen(db, "SELECT id, kategorie_id, konto_id, art, start, bezeichnung, traegt_ab FROM budget ORDER BY id");
+
+  it("überführt die Rücklage, die weiterläuft, mit derselben Id als Budget mit Übertrag", () => {
+    const db = vor90();
+    apply(db, 89, 90);
+    expect(budgets(db)).toEqual([
+      ["b-monat", "kat-d", "k-giro", "monatlich", "2025-01-01", null, null],
+      // Hiess wie ihre Kategorie: kein eigener Name. Ohne Fundanfang: trägt ohne Anfang.
+      // Der Start ist der Beginn auf den Tag.
+      ["r-eins", "kat-a", "k-tg", "uebertrag", "2025-03-17", null, null],
+      // Der eigene Name und das Fundfenster kommen mit; das verschwundene Konto nicht.
+      ["r-name", "kat-b", null, "uebertrag", "2025-06-01", "Hofseite", "2025-06-01"],
+    ]);
+    expect(zeilen(db, "SELECT budget_id, ab_monat, betrag FROM budget_betrag WHERE budget_id LIKE 'r-%' ORDER BY budget_id, ab_monat")).toEqual([
+      ["r-eins", "2025-03", 8000],
+      ["r-eins", "2025-09", 9500],
+      ["r-name", "2025-06", 4000],
+    ]);
+    // Abgeräumt: die Rücklage und ihre Raten.
+    expect(zeilen(db, "SELECT COUNT(*) FROM ruecklage WHERE id IN ('r-eins','r-name')")).toEqual([[0]]);
+    expect(zeilen(db, "SELECT COUNT(*) FROM ruecklage_rate WHERE ruecklage_id IN ('r-eins','r-name')")).toEqual([[0]]);
+    db.close();
+  });
+
+  it("lässt als Rücklage stehen, was kein Budget sein kann — und macht daraus eine, die abgeschlossen wird", () => {
+    const db = vor90();
+    apply(db, 89, 90);
+    expect(zeilen(db, "SELECT id, art, findet_ab, ziel FROM ruecklage ORDER BY id")).toEqual([
+      // Neben einem monatlichen Budget: je Kategorie ein Budget. „Ohne Anfang" bleibt es
+      // über einen Tag vor jeder Buchung.
+      ["r-neben", "abschliessend", "1900-01-01", null],
+      // War schon eine, die abgeschlossen wird: unberührt.
+      ["r-normal", "abschliessend", "2025-05-01", 90000],
+      // Mit Ziel: ein Budget hat keins.
+      ["r-ziel", "abschliessend", "1900-01-01", 60000],
+      // Die zweite an derselben Kategorie — die frühere ist das Budget geworden. Ihr
+      // Fundfenster bleibt, wie es war.
+      ["r-zweite", "abschliessend", "2025-08-01", null],
+    ]);
+    // Ihre Raten bleiben, wo sie sind.
+    expect(zeilen(db, "SELECT ruecklage_id, betrag FROM ruecklage_rate ORDER BY ruecklage_id")).toEqual([["r-neben", 1500], ["r-zweite", 2000]]);
+    expect(zeilen(db, "SELECT COUNT(*) FROM ruecklage WHERE art = 'fortlaufend'")).toEqual([[0]]);
+    db.close();
+  });
+
+  it("macht aus der Zuordnung zu einer überführten „keine Rücklage“ und lässt die anderen stehen", () => {
+    for (const fremdschluessel of [false, true]) {
+      const db = vor90(fremdschluessel);
+      // Wie die Schemasitzung der App: die Prüfung ist während der Migration aus.
+      db.run("PRAGMA foreign_keys = OFF");
+      apply(db, 89, 90);
+      if (fremdschluessel) db.run("PRAGMA foreign_keys = ON");
+      expect(zeilen(db, "SELECT istbuchung_id, kategorie_id, ruecklage_id FROM ruecklage_zuordnung ORDER BY istbuchung_id")).toEqual([
+        ["bu-1", "kat-a", null],
+        ["bu-2", "kat-a", "r-zweite"],
+      ]);
+      // Kein Verweis zeigt danach ins Leere.
+      expect(zeilen(db, "PRAGMA foreign_key_check")).toEqual([]);
+      db.close();
+    }
+  });
+
+  it("ist wiederholbar: ein zweiter Lauf ändert nichts", () => {
+    const db = vor90();
+    apply(db, 89, 90);
+    const stand = () => [budgets(db), zeilen(db, "SELECT * FROM budget_betrag ORDER BY 1, 2"), zeilen(db, "SELECT id, art, findet_ab FROM ruecklage ORDER BY id"), zeilen(db, "SELECT * FROM ruecklage_rate ORDER BY 1, 2"), zeilen(db, "SELECT * FROM ruecklage_zuordnung ORDER BY 1")];
+    const vorher = stand();
+    apply(db, 89, 90);
+    expect(stand()).toEqual(vorher);
+    db.close();
+  });
+
+  it("rührt einen Bestand ohne solche Rücklagen nicht an", () => {
+    const db = new SQL.Database();
+    apply(db, 0, 89);
+    db.run("INSERT INTO kategorie (id, name, default_charakter) VALUES ('kat-e','Ruhnau','Aufwand')");
+    db.run("INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, beginn, kategorie_id, art, findet_ab) VALUES ('r-normal','Ostendal',90000,18,'2025-05-01','kat-e','abschliessend',NULL)");
+    apply(db, 89, 90);
+    expect(zeilen(db, "SELECT id, art, findet_ab FROM ruecklage")).toEqual([["r-normal", "abschliessend", null]]);
+    expect(zeilen(db, "SELECT COUNT(*) FROM budget")).toEqual([[0]]);
     db.close();
   });
 });

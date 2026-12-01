@@ -27,7 +27,6 @@ import i18n from "../../../i18n/i18n";
 import { KontenScreen } from "./KontenScreen";
 import { sqliteLedgerRepository as ledgerRepo } from "../../persistence/sqliteLedgerRepository";
 import { sqliteBudgetRepository as budgetRepo } from "../../persistence/sqliteBudgetRepository";
-import { sqliteRuecklagenRepository as ruecklagenRepo } from "../../persistence/sqliteRuecklagenRepository";
 import {
   sqliteKategorieRepository as kategorieRepo,
   sqliteZahlungskontoRepository as kontoRepo,
@@ -44,7 +43,7 @@ beforeEach(() => {
 });
 
 /**
- * Ein Konto, ein monatliches und ein aufbauendes Budget, ein Vertrag — und je eine
+ * Ein Konto, ein monatliches Budget und eines mit Übertrag, ein Vertrag — und je eine
  * Buchung, die genau eine der Einordnungen trifft.
  */
 async function bestand() {
@@ -57,11 +56,11 @@ async function bestand() {
     id: "bu-m", kategorieId: "kat-m", kontoId: "kt", art: "monatlich", start: "2026-01-01",
     betraege: [{ abMonat: "2026-01", betrag: 20000 }],
   });
-  // Läuft weiter — bis Migration 81 ein aufbauendes Budget; sein Name ist der der Kategorie.
-  await ruecklagenRepo.speichern({
-    id: "bu-t", bezeichnung: "Vorhaben Nordseite", kategorieId: "kat-t", kontoId: "kt", art: "fortlaufend", beginn: "2026-01-01",
+  // Ein Budget mit Übertrag — bis Migration 81 ein aufbauendes Budget; es heisst wie seine Kategorie.
+  await budgetRepo.speichern({
+    id: "bu-t", kategorieId: "kat-t", kontoId: "kt", art: "uebertrag", start: "2026-01-01",
+    betraege: [{ abMonat: "2026-01", betrag: 5000 }],
   });
-  await ruecklagenRepo.rateSpeichern("bu-t", { abMonat: "2026-01", betrag: 5000 });
   await vertragRepo.speichern({
     id: "v1", anbieter: "Halvern", beginn: "2026-01-01",
     verlaengerung: "automatisch", verlaengerungMonate: 1,
@@ -102,7 +101,7 @@ describe("Einordnung im Kontoauszug", () => {
     // Die Rücklage steht mit NAMEN da — „aus Budget" allein liesse offen, aus
     // welchem, und genau das will man an der Zeile wissen.
     expect(
-      (await zeileVon("Anzahlung Ohlert")).getByText(pille("ruecklageBenannt", { budget: "Vorhaben Nordseite" })),
+      (await zeileVon("Anzahlung Ohlert")).getByText(pille("uebertrag", { budget: "Vorhaben Nordseite" })),
     ).toBeInTheDocument();
   });
 
@@ -132,7 +131,7 @@ describe("Einordnung im Kontoauszug", () => {
 
     const zeile = await zeileVon("Sammelposten Tarnow");
     expect(zeile.getByText(pille("laufend"))).toBeInTheDocument();
-    expect(zeile.getByText(pille("ruecklageBenannt", { budget: "Vorhaben Nordseite" }))).toBeInTheDocument();
+    expect(zeile.getByText(pille("uebertrag", { budget: "Vorhaben Nordseite" }))).toBeInTheDocument();
   });
 
   it("nennt die Umbuchung genau EINMAL in der Zeile", async () => {
@@ -172,14 +171,14 @@ describe("Einordnung im Buchungsdialog", () => {
     expect(abschnitt.getByText(i18n.t("einordnung.grund.fixkosten", { vertrag: "Halvern" }))).toBeInTheDocument();
   });
 
-  it("erklärt bei der Entnahme aus einer Rücklage, die weiterläuft, dass sie den Monat nicht noch einmal kostet", async () => {
+  it("erklärt bei der Ausgabe aus einem Budget mit Übertrag, dass sie den Monat nicht noch einmal kostet", async () => {
     await bestand();
     const nutzer = userEvent.setup();
     rendere(<KontenScreen onNavigate={() => {}} />);
 
     const abschnitt = await einordnungImDialog(nutzer, "Anzahlung Ohlert");
     expect(
-      abschnitt.getByText(i18n.t("einordnung.grund.ruecklageBenannt", { budget: "Vorhaben Nordseite" })),
+      abschnitt.getByText(i18n.t("einordnung.grund.uebertrag", { budget: "Vorhaben Nordseite" })),
     ).toBeInTheDocument();
   });
 

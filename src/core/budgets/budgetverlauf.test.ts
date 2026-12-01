@@ -6,14 +6,13 @@
 import { describe, it, expect } from "vitest";
 import { euroZuCent } from "../basis/geld";
 import { budgetStand as standDesBudgets, type Budget } from "./budget";
-import { ruecklagenEntnahmenAus, type Zustaendigkeitssicht } from "../zustaendigkeit";
+import { uebertragEntnahmenAus, type Zustaendigkeitssicht } from "../zustaendigkeit";
 import { verlaufsfenster, type Fortschreibungsmonat } from "../fortschreibung";
 import {
   budgetFortschreibung as fortschreibungDesBudgets,
   budgetMonatsstand as monatsstandDesBudgets,
 } from "./budgetverlauf";
-import type { Ruecklage } from "../ruecklagen/ruecklage";
-import { ruecklagenFortschreibung, ruecklagenstand } from "../ruecklagen/topf";
+import { uebertragFortschreibung, uebertragStand } from "./uebertrag";
 import type { IstBuchung } from "../buchung/istbuchung";
 import type { Kategorie } from "../kategorien/kategorie";
 
@@ -24,22 +23,20 @@ const BAUM: Kategorie[] = [
 ];
 
 /**
- * Ein Budget, wie es VOR Migration 81 aussah — mit der zweiten Art. Seit der Migration ist
- * ein aufbauendes eine Rücklage, die weiterläuft, und ihre Fortschreibung rechnet
- * `ruecklagenFortschreibung`. Die Fälle unten bleiben dieselben; die drei Helfer darunter
- * fragen je Art die Rechnung, die heute dafür gilt. So prüft diese Datei, dass die
- * Fortschreibung der Rücklage dasselbe sagt wie die des aufbauenden Budgets davor.
+ * Ein Budget, wie es VOR Migration 81 aussah — mit der zweiten Art `aufbauend`. Seit
+ * Migration 90 ist das ein Budget mit Übertrag, und seine Fortschreibung rechnet
+ * `uebertragFortschreibung`. Die Fälle unten sind dieselben geblieben; die drei Helfer
+ * darunter fragen je Art die Rechnung, die heute dafür gilt. So prüft diese Datei, dass
+ * die Fortschreibung des Budgets mit Übertrag dasselbe sagt wie die des aufbauenden davor.
  */
 type TestBudget = Omit<Budget, "art"> & { readonly art: "monatlich" | "aufbauend" };
 
-/** So überführt Migration 81 ein aufbauendes Budget. */
-const alsRuecklage = (b: TestBudget): Ruecklage => ({
-  id: b.id, bezeichnung: "", beginn: b.start, kategorieId: b.kategorieId, kontoId: b.kontoId, art: "fortlaufend", raten: b.betraege,
-});
+/** So überführen die Migrationen 81 und 90 ein aufbauendes Budget: ohne Tragebeginn. */
+const alsUebertrag = (b: TestBudget): Budget => ({ ...b, art: b.art === "monatlich" ? "monatlich" : "uebertrag" });
 
 function budgetFortschreibung(s: Zustaendigkeitssicht, b: TestBudget, von: string, bis: string): Fortschreibungsmonat[] {
   if (b.art === "monatlich") return fortschreibungDesBudgets(s, b as Budget, von, bis);
-  return ruecklagenFortschreibung(alsRuecklage(b), [], ruecklagenEntnahmenAus(s).get(b.id) ?? [], von, bis);
+  return uebertragFortschreibung(alsUebertrag(b), uebertragEntnahmenAus(s).get(b.id) ?? [], von, bis);
 }
 
 function budgetMonatsstand(s: Zustaendigkeitssicht, b: TestBudget, am: string): Fortschreibungsmonat {
@@ -50,7 +47,7 @@ function budgetMonatsstand(s: Zustaendigkeitssicht, b: TestBudget, am: string): 
 
 function budgetStand(s: Zustaendigkeitssicht, b: TestBudget, am: string): { rest: number } {
   if (b.art === "monatlich") return standDesBudgets(s, b as Budget, am);
-  return { rest: ruecklagenstand(alsRuecklage(b), [], ruecklagenEntnahmenAus(s).get(b.id) ?? [], am).stand };
+  return { rest: uebertragStand(alsUebertrag(b), uebertragEntnahmenAus(s).get(b.id) ?? [], am) };
 }
 
 /** Wie in `budget.test.ts`: `betragProMonat` wird zur Reihe mit einer Version. */
@@ -77,9 +74,8 @@ function sicht(buchungen: readonly IstBuchung[], budgets: readonly TestBudget[])
   return {
     buchungen,
     kategorien: BAUM,
-    budgets: budgets.filter((b) => b.art === "monatlich") as Budget[],
+    budgets: budgets.map(alsUebertrag),
     vertragsBuchungen: new Set(),
-    ruecklagen: budgets.filter((b) => b.art === "aufbauend").map(alsRuecklage),
   };
 }
 
@@ -123,7 +119,7 @@ describe("budgetFortschreibung, monatlich", () => {
   });
 });
 
-describe("ruecklagenFortschreibung — wie das aufbauende Budget davor", () => {
+describe("uebertragFortschreibung — wie das aufbauende Budget davor", () => {
   const b = budget({ betragProMonat: euroZuCent(50), start: "2026-01-01" });
 
   it("nimmt den Rest in den Folgemonat mit", () => {

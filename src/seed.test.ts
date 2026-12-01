@@ -42,7 +42,7 @@ import { sqliteUmsatzRepository } from "./adapters/persistence/sqliteImportRepos
 import { sqliteEinstellungenRepository } from "./adapters/persistence/sqliteEinstellungenRepository";
 import { abschlussvorschau, ruecklagenLaden, ruecklagenVerlauf, ruecklagenWertverlust, type Ruecklagensicht } from "./application/ruecklagen/ruecklagensichten";
 import { geldJeKontoLaden } from "./application/ruecklagen/geldJeKonto";
-import { ruecklagenvorschlaegeLaden } from "./application/ruecklagen/ruecklagenvorschlaege";
+import { uebertragvorschlaegeLaden } from "./application/budgets/uebertragvorschlaege";
 import { budgetbereichLaden, budgetuebersichtLaden } from "./application/budgets/budgetsichten";
 
 // Fuer die Faelle, die den Spielstand durch die USE-CASES lesen statt per SQL: `getDb`
@@ -163,32 +163,30 @@ describe("Spielstand", () => {
     }
   });
 
-  it("traegt die Ruecklagen in beiden Sorten und mit beiden Faellen an einer Kategorie", () => {
-    // Die Ruecklagen von Hand von davor stehen da wie vor Migration 80 (abschliessend, ohne
-    // Fundfenster, die Rate noch in `rate`) — die Umstellungsprobe misst an ihnen. Daneben
-    // das fruehere aufbauende Budget, wie Migration 81 es hinterlaesst, und die beiden
-    // Faelle aus ADR-0006: eine Ruecklage allein an ihrer Kategorie, zwei an derselben.
+  it("traegt Budgets beider Arten und Ruecklagen, zwei davon an derselben Kategorie", () => {
+    // Die Ruecklagen von Hand von davor stehen da wie vor Migration 80 (ohne Fundfenster,
+    // die Rate noch in `rate`) — die Umstellungsprobe misst an ihnen. Daneben das fruehere
+    // aufbauende Budget, wie die Migrationen 81 und 90 es hinterlassen: ein Budget mit
+    // Uebertrag ohne Tragebeginn und ohne eigenen Namen.
     const db = mitSeed();
-    expect(zahl(db, "SELECT COUNT(*) FROM budget WHERE art <> 'monatlich'")).toBe(0);
+    expect(zahl(db, "SELECT COUNT(*) FROM ruecklage WHERE art <> 'abschliessend'")).toBe(0);
     expect(
-      zahl(db, "SELECT COUNT(*) FROM ruecklage WHERE id = 'budget-anschaffung' AND art = 'fortlaufend' AND findet_ab IS NULL"),
+      zahl(db, "SELECT COUNT(*) FROM budget WHERE id = 'budget-anschaffung' AND art = 'uebertrag' AND traegt_ab IS NULL AND bezeichnung IS NULL"),
     ).toBe(1);
-    expect(zahl(db, "SELECT COUNT(*) FROM ruecklage_rate WHERE ruecklage_id = 'budget-anschaffung'")).toBe(1);
-    // Allein: an `kat-mobilitaet` haengt genau eine.
-    expect(zahl(db, "SELECT COUNT(*) FROM ruecklage WHERE kategorie_id = 'kat-mobilitaet'")).toBe(1);
-    // Zwei an derselben, die beide finden: die fortlaufende ohne Anfang und eine mit Fundfenster.
-    expect(
-      zahl(
-        db,
-        "SELECT COUNT(*) FROM ruecklage WHERE kategorie_id = 'kat-anschaffungen' AND (findet_ab IS NOT NULL OR art = 'fortlaufend')",
-      ),
-    ).toBe(2);
+    expect(zahl(db, "SELECT COUNT(*) FROM budget_betrag WHERE budget_id = 'budget-anschaffung'")).toBe(1);
+    // Die in der App angelegten tragen ab ihrem Start; eines hat einen eigenen Namen.
+    expect(zahl(db, "SELECT COUNT(*) FROM budget WHERE art = 'uebertrag' AND traegt_ab = start")).toBeGreaterThanOrEqual(3);
+    expect(zahl(db, "SELECT COUNT(*) FROM budget WHERE art = 'uebertrag' AND bezeichnung = 'Fahrzeug' AND kategorie_id = 'kat-mobilitaet'")).toBe(1);
+    // Je Kategorie hoechstens ein Budget.
+    expect(zahl(db, "SELECT COUNT(*) FROM (SELECT kategorie_id FROM budget GROUP BY kategorie_id HAVING COUNT(*) > 1)")).toBe(0);
+    // Zwei Ruecklagen an derselben Kategorie, die beide finden.
+    expect(zahl(db, "SELECT COUNT(*) FROM ruecklage WHERE kategorie_id = 'kat-sport' AND findet_ab IS NOT NULL")).toBe(2);
     // Bis Paket 5 stand hier 0: der Spielstand hatte keine Zuordnung. Seit den Faellen zum
     // Durchspielen (`ruecklagenFaelle`) sind es genau die beiden ausdruecklichen
-    // Entscheidungen an `kat-anschaffungen` — eine Ruecklage und „keine". Mehr soll es
+    // Entscheidungen an `kat-sport` — eine Ruecklage und „keine". Mehr soll es
     // dort nicht sein: alles andere dort soll warten. Dazu seit 2026-11-22 eine Ausgabe,
     // die einer Ruecklage ausserhalb ihrer Kategorie zugeordnet ist (`rue-fall-fernseher`).
-    expect(zahl(db, "SELECT COUNT(*) FROM ruecklage_zuordnung WHERE kategorie_id = 'kat-anschaffungen'")).toBe(2);
+    expect(zahl(db, "SELECT COUNT(*) FROM ruecklage_zuordnung WHERE kategorie_id = 'kat-sport'")).toBe(2);
     expect(zahl(db, "SELECT COUNT(*) FROM ruecklage_zuordnung")).toBe(3);
   });
 
@@ -802,11 +800,13 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
 
   it("laesst mindestens drei Buchungen auf eine Zuordnung warten — und zwei sind entschieden", async () => {
     const s = await laden();
-    const anAnschaffungen = s.wartend.filter((w) => w.kategorieId === "kat-anschaffungen");
-    expect(anAnschaffungen.length).toBeGreaterThanOrEqual(3);
-    // Die beiden entschiedenen stehen NICHT auf der Karte: eine traegt `rue-6`, eine keine.
-    const zuordnungen = (await sqliteRuecklagenzuordnungRepository.alle()).filter((z) => z.kategorieId === "kat-anschaffungen");
-    expect(zuordnungen.map((z) => z.ruecklageId ?? null).sort()).toEqual([null, "rue-6"].sort());
+    const anSport = s.wartend.filter((w) => w.kategorieId === "kat-sport");
+    expect(anSport).toHaveLength(3);
+    // An der Kategorie eines Budgets wartet nichts: dort traegt das Budget.
+    expect(s.wartend.some((w) => w.kategorieId === "kat-anschaffungen")).toBe(false);
+    // Die beiden entschiedenen stehen NICHT auf der Karte: eine traegt das Rennrad, eine keine.
+    const zuordnungen = (await sqliteRuecklagenzuordnungRepository.alle()).filter((z) => z.kategorieId === "kat-sport");
+    expect(zuordnungen.map((z) => z.ruecklageId ?? null).sort()).toEqual([null, "rue-fall-rennrad"].sort());
     const wartend = new Set(s.wartend.map((w) => w.buchungId));
     for (const z of zuordnungen) expect(wartend.has(z.istbuchungId), z.istbuchungId).toBe(false);
   });
@@ -849,20 +849,19 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
     expect(s.zeilen.some((z) => z.ruecklage.id === "rue-fall-fest")).toBe(false);
   });
 
-  // Seit 2026-11-30 stehen die, die weiterlaufen, im Bereich Budgets (Budget mit
-  // Uebertrag) und nicht mehr in der Liste der Ruecklagen — gelesen wird deshalb dort.
-  it("hat eine, die weiterlaeuft und im Minus steht, und eine gut gefuellte — als Budgets mit Uebertrag", async () => {
-    const s = await laden();
-    expect(s.zeilen.some((z) => z.art === "fortlaufend")).toBe(false);
+  it("hat ein Budget mit Uebertrag im Minus, ein gut gefuelltes und eines mit eigenem Namen", async () => {
+    halter.setzen(pluginApi(mitSeed()));
     const { uebertrag } = await budgetuebersichtLaden(deps, HEUTE);
     const stand = (id: string) => {
-      const u = uebertrag.find((x) => x.ruecklage.id === id);
+      const u = uebertrag.find((x) => x.budget.id === id);
       expect(u, id).toBeDefined();
       return u!;
     };
-    expect(stand("rue-fall-instandhaltung").rest).toBeLessThan(0);
-    const voll = stand("rue-fall-beitraege");
+    expect(stand("budget-fall-instandhaltung").rest).toBeLessThan(0);
+    const voll = stand("budget-fall-beitraege");
     expect(voll.rest).toBeGreaterThan(voll.proMonat * 6);
+    expect(stand("budget-fall-fahrzeug").name).toBe("Fahrzeug");
+    expect(stand("budget-anschaffung").name).toBe(stand("budget-anschaffung").kategorieName);
   });
 
   it("fuehrt den Altbestand ohne Kategorie mit Ausbuchung und verknuepfter Buchung", async () => {
@@ -878,7 +877,7 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
 
   it("schlaegt fuer Finanzen eine Ruecklage vor und fuer Familie & Kinder ein Budget", async () => {
     halter.setzen(pluginApi(mitSeed()));
-    const ruecklagen = await ruecklagenvorschlaegeLaden(deps, HEUTE);
+    const ruecklagen = await uebertragvorschlaegeLaden(deps, HEUTE);
     expect(ruecklagen.map((v) => v.kategorieId)).toContain("kat-finanzen");
     const budgets = (await budgetbereichLaden(deps, HEUTE)).vorschlaege;
     expect(budgets.map((v) => v.kategorieId)).toContain("kat-familie-kinder");
@@ -899,11 +898,14 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
     expect(geld.ohneKonto.map((r) => r.id)).toContain("rue-fall-geschenke");
   });
 
-  it("zaehlt ein Budget auf der Hauptkategorie ohne die Ruecklage darunter", async () => {
+  it("zaehlt ein Budget auf der Hauptkategorie ohne das Budget mit Uebertrag darunter", async () => {
     halter.setzen(pluginApi(mitSeed()));
-    const { staende } = await budgetuebersichtLaden(deps, HEUTE);
+    const { staende, kategoriezeilen } = await budgetuebersichtLaden(deps, HEUTE);
     const gesundheit = staende.find((s) => s.budget.id === "budget-fall-gesundheit");
-    expect(gesundheit?.abgezogen).toContain("Behandlungen");
+    expect(gesundheit).toBeDefined();
+    const zeile = kategoriezeilen.find((z) => z.kategorieId === "kat-gesundheit");
+    expect(zeile?.ohne).toContain("Arzt & Apotheke");
+    expect(kategoriezeilen.find((z) => z.kategorieId === "kat-arzt-apotheke")?.traeger).toMatchObject({ art: "uebertrag", budgetId: "budget-fall-behandlung", eigen: true });
   });
 
   it("ordnet eine Ausgabe einer Ruecklage ausserhalb ihrer Kategorie zu — das Budget dort zaehlt sie nicht", async () => {

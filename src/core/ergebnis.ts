@@ -35,13 +35,19 @@
 //     − laufende Kosten − Ungeplantes             = was der Alltag übrig lässt
 //     − Rücklagen − Vorsorge − Tilgung            = Ergebnis
 //
-// „Rücklagen" ist EINE Zeile (seit 2026-11-15) für jede Rücklage — seit Migration 81 auch
-// die früheren aufbauenden Budgets, die jetzt Rücklagen der Sorte `fortlaufend` sind. Alle
-// rechnen über dieselben Bausteine (`ruecklagen/topf.ts`). Die Posten: einer je laufender
+// „Rücklagen" ist EINE Zeile (seit 2026-11-15) für jede Rücklage. Alle rechnen über
+// dieselben Bausteine (`ruecklagen/topf.ts`). Die Posten: einer je laufender
 // Rücklage und einer je abgeschlossenem Zyklus —
 // zusammengeführt HIER, damit Monatskarten, Kostensicht, Bericht, Reichweite und
 // Kennzahlen dieselbe Zeile lesen und keine Sicht selbst addiert. Die Zeilen-ID bleibt
 // `abschreibungen`.
+//
+// **Das Budget mit Übertrag steht in der Zeile der Budgets** (`laufend`, seit Migration
+// 90): es ist ein Budget, und es steht, wo Budgets stehen. Es kostet dort seinen Betrag
+// und, wenn es überzogen wird, das Ungedeckte dazu (`budgets/uebertrag.ts`) — nicht die
+// einzelne Ausgabe; die steht am Posten (`entnahme`) und in der Überleitung. Von Migration
+// 81 bis 90 war es eine Rücklage und stand in der Zeile darunter: die Summe jedes Monats
+// ist dieselbe geblieben, „was der Alltag übrig lässt" ist um seine Kosten kleiner.
 //
 // Die Tilgung steht unten und nicht als blosse Verwendung des Überschusses — aus
 // demselben Grund wie die Vorsorge (`core/CLAUDE.md`): sonst sähe ein Monat, in dem
@@ -60,9 +66,9 @@
 //     Ausbuchung ihren Zyklus kennt (seit Migration 76). Bei älteren ist der Stand
 //     von damals nicht mehr zu rechnen; ihr Kauf gilt als gedeckt.
 //   • Zwei bekannte Befunde werden bewusst NACHGEBILDET und nicht behoben (Teil B des
-//     Entwurfs zu ADR-0006): eine Kategoriebuchung VOR dem Beginn einer fortlaufenden
-//     Rücklage (früher: dem Start eines aufbauenden Budgets) ist eine Entnahme und kostet
-//     nichts; ein Kauf, den zwei Ausbuchungen nennen,
+//     Entwurfs zu ADR-0006): eine Kategoriebuchung VOR dem Start eines Budgets mit
+//     Übertrag, das „ohne Anfang" trägt (die früheren aufbauenden), ist eine Entnahme und
+//     kostet nichts; ein Kauf, den zwei Ausbuchungen nennen,
 //     zählt in beiden als ungedeckt. Beides hält `ergebnis.test.ts` fest.
 
 import type { Cent } from "./basis/geld";
@@ -71,11 +77,12 @@ import { RHYTHMUS_MONATE, type Zahlungsregel } from "./basis/zahlungsregel";
 import type { IstBuchung } from "./buchung/istbuchung";
 import { projiziereRegel } from "./buchung/projektion";
 import { zufuehrungIm, type Budget } from "./budgets/budget";
+import { uebertragKosten, uebertragZufuehrungIm, type Budgetentnahme } from "./budgets/uebertrag";
 import { einordnen, type Einordnung, type Einordnungskontext } from "./einordnung";
 import type { Kategorie } from "./kategorien/kategorie";
 import { istVorsorgekonto, type Zahlungskonto } from "./konten/konto";
 import type { Ruecklage, Ruecklagenzyklus } from "./ruecklagen/ruecklage";
-import { entnahmeIm, ruecklagenart, zyklenpostenIm, type Ruecklagenentnahme, type Zyklusposten } from "./ruecklagen/topf";
+import { entnahmeIm, zyklenpostenIm, type Ruecklagenentnahme, type Zyklusposten } from "./ruecklagen/topf";
 import type { Ruecklagenzuordnung } from "./ruecklagen/zuordnung";
 import { tilgungIm } from "./vermoegen/tilgung";
 import { wirdGefuehrt, type VermoegensEingabe } from "./vermoegen/vermoegen";
@@ -124,6 +131,12 @@ export interface ErgebnisPosten {
    */
   readonly entnahme?: Cent;
   /**
+   * Ein Budget mit Übertrag: `ist` sind seine Kosten nach der max-Regel (der Betrag, und
+   * was darüber hinaus ungedeckt war), nicht die Ausgaben des Monats — die stehen in
+   * `entnahme`.
+   */
+  readonly uebertrag?: true;
+  /**
    * Beim Vorsorgeziel: was im Monat tatsächlich in die Vorsorge ging, vorzeichenbehaftet
    * wie die Buchungen (abgehend negativ). Die Kosten sind die Rate; das hier ist die
    * Gegenseite auf dem Konto, und ob beides übereinstimmt, ist genau die Frage, die
@@ -149,9 +162,10 @@ export type UeberleitungId = "raten" | "entnahmen" | "periodisierung" | "zufuehr
 /**
  * Vom Ergebnis zur Änderung der Kontostände.
  *
- *   raten          + Raten der Töpfe, Rücklagen und des Vorsorgeziels: Kosten, aber
- *                    nicht abgeflossen
- *   entnahmen      − was aus Töpfen und Rücklagen bezahlt wurde: abgeflossen, keine Kosten
+ *   raten          + Raten der Rücklagen und des Vorsorgeziels und die Kosten der Budgets
+ *                    mit Übertrag: Kosten, aber nicht abgeflossen
+ *   entnahmen      − was aus Rücklagen und Budgets mit Übertrag bezahlt wurde:
+ *                    abgeflossen, keine Kosten
  *   periodisierung ± Fixkosten: bezahlt minus auf den Monat entfallend
  *   zufuehrung     − was in die Vorsorge ging, solange ein Ziel die Rate stellt:
  *                    abgeflossen, aber nicht die Kosten (die waren die Rate)
@@ -309,6 +323,8 @@ export interface Ergebnisbasis {
   readonly einordnungen: readonly Einordnung[];
   /** Je Rücklage die Anteile, die sie trägt. */
   readonly entnahmen: ReadonlyMap<string, readonly Ruecklagenentnahme[]>;
+  /** Je Budget mit Übertrag die Anteile, die es trägt. */
+  readonly uebertragEntnahmen: ReadonlyMap<string, readonly Budgetentnahme[]>;
   /**
    * Buchungs-ID → Kauf, für die Käufe, die eine alte Ausbuchung nennt und die die
    * Einordnung als Entnahme führt. Der Betrag ist der der ganzen Buchung — so hat die
@@ -339,6 +355,7 @@ export function ergebnisbasis(eingabe: ErgebnisEingabe): Ergebnisbasis {
     vorsorgeKonten: kontext.vorsorgeKonten,
     einordnungen,
     entnahmen: ruecklagenEntnahmen(einordnungen),
+    uebertragEntnahmen: uebertragEntnahmen(einordnungen),
     altkaeufe: new Map(
       einordnungen
         .filter((x) => x.ausgebucht)
@@ -367,10 +384,22 @@ export function ruecklagenEntnahmen(einordnungen: readonly Einordnung[]): Map<st
   return raus;
 }
 
+/** Je Budget mit Übertrag die Anteile, die es trägt — vorzeichenbehaftet wie die Buchung. */
+export function uebertragEntnahmen(einordnungen: readonly Einordnung[]): Map<string, Budgetentnahme[]> {
+  const raus = new Map<string, Budgetentnahme[]>();
+  for (const x of einordnungen) {
+    if (x.art !== "uebertrag" || !x.budgetId) continue;
+    const e = { datum: x.buchung.datum, betrag: x.betrag };
+    const liste = raus.get(x.budgetId);
+    if (liste) liste.push(e);
+    else raus.set(x.budgetId, [e]);
+  }
+  return raus;
+}
+
 /**
- * Die Posten der Zeile „Rücklagen" — in der Reihenfolge, in der sie vor der Umstellung
- * entstanden: die abgeschlossenen Zyklen (je Ausbuchung), die fortlaufenden Rücklagen
- * (bis Migration 81 die aufbauenden Budgets), die abschliessenden.
+ * Die Posten der Zeile „Rücklagen": die abgeschlossenen Zyklen (je Ausbuchung), dann die
+ * laufenden Rücklagen.
  *
  *   • Ein abgeschlossener Zyklus mit Geschichte kostet je Monat, was seine Regel sagt —
  *     die alte, wenn eine Ausbuchung mit verknüpfter Buchung ihn abgeschlossen hat, sonst
@@ -381,7 +410,6 @@ export function ruecklagenEntnahmen(einordnungen: readonly Einordnung[]): Map<st
  */
 function ruecklagenposten(basis: Ergebnisbasis, monat: string, von: string, bis: string, zukunft: boolean): ErgebnisPosten[] {
   const e = basis.eingabe;
-  const imMonat = (x: Einordnung) => x.buchung.datum >= von && x.buchung.datum < bis;
   const entnahmenVon = (id: string) => basis.entnahmen.get(id) ?? [];
 
   // Je Rücklage EINMAL die Zyklen gerechnet; die Posten der abgeschlossenen werden über
@@ -428,33 +456,7 @@ function ruecklagenposten(basis: Ergebnisbasis, monat: string, von: string, bis:
         }];
       });
 
-  // Die fortlaufenden vor den abschliessenden — so standen sie vor Migration 81 (damals als
-  // aufbauende Budgets), und bei gleicher Rate entscheidet die Reihenfolge die Anzeige.
-  // Ihre Entnahme ist ALLES, was sie im Monat getragen hat, auch vor ihrem Beginn: so
-  // zeigte der Posten des aufbauenden Budgets den bekannten Befund (eine Kategoriebuchung
-  // vor dem Start ist eine Entnahme, die nichts kostet), und er wird nachgebildet.
-  const fortlaufendePosten = e.ruecklagen
-    .filter((r) => ruecklagenart(r) === "fortlaufend")
-    .map((r): ErgebnisPosten => {
-      const p = laufend.get(r.id);
-      const entnahme = summe(
-        basis.einordnungen.filter((x) => x.art === "ruecklage" && x.ruecklageId === r.id && imMonat(x)).map((x) => x.betrag),
-      );
-      return {
-        schluessel: `ruecklage:${r.id}`,
-        bezeichnung: r.bezeichnung,
-        ruecklageId: r.id,
-        kategorieId: r.kategorieId,
-        plan: -(p?.rate ?? 0) || 0,
-        ist: zukunft ? null : -(p?.kosten ?? 0) || 0,
-        status: zukunft ? "offen" : "gebucht",
-        entnahme: zukunft ? undefined : entnahme,
-      };
-    })
-    .filter((p) => p.plan !== 0 || (p.ist ?? 0) !== 0 || (p.entnahme ?? 0) !== 0);
-
   const laufendePosten = e.ruecklagen
-    .filter((r) => ruecklagenart(r) !== "fortlaufend")
     .map((r): ErgebnisPosten => {
       const p = laufend.get(r.id);
       // Die Rate und nicht die blosse Monatsrate: vor dem Beginn steht nichts, und eine
@@ -474,7 +476,7 @@ function ruecklagenposten(basis: Ergebnisbasis, monat: string, von: string, bis:
     })
     .filter((p) => p.plan !== 0 || (p.ist ?? 0) !== 0 || (p.entnahme ?? 0) !== 0);
 
-  return [...zyklusPosten, ...fortlaufendePosten, ...laufendePosten].sort((a, b) => a.plan - b.plan);
+  return [...zyklusPosten, ...laufendePosten].sort((a, b) => a.plan - b.plan);
 }
 
 const summe = (werte: readonly Cent[]): Cent => werte.reduce((s, w) => s + w, 0);
@@ -577,8 +579,24 @@ export function monatsErgebnis(basis: Ergebnisbasis, monatAb: string, optionen: 
   const laufendeKosten = zeile(
     "laufend",
     e.budgets
-      .filter((b) => b.art === "monatlich")
       .map((b): ErgebnisPosten => {
+        if (b.art === "uebertrag") {
+          // Die Entnahme ist ALLES, was es im Monat getragen hat, auch vor seinem Start:
+          // so zeigte der Posten des aufbauenden Budgets den bekannten Befund (Kopf), und
+          // er wird nachgebildet.
+          const entnahme = summe(derArt("uebertrag").filter((x) => x.budgetId === b.id).map((x) => x.betrag));
+          return {
+            schluessel: b.id,
+            bezeichnung: b.bezeichnung ?? "",
+            kategorieId: b.kategorieId,
+            budgetId: b.id,
+            plan: -uebertragZufuehrungIm(b, monat) || 0,
+            ist: zukunft ? null : -uebertragKosten(b, basis.uebertragEntnahmen.get(b.id) ?? [], monat) || 0,
+            status: zukunft ? "offen" : "gebucht",
+            entnahme: zukunft ? undefined : entnahme,
+            uebertrag: true,
+          };
+        }
         const ist = zukunft ? null : summe(derArt("laufend").filter((x) => x.budgetId === b.id).map((x) => x.betrag));
         return {
           schluessel: b.id,
@@ -590,10 +608,12 @@ export function monatsErgebnis(basis: Ergebnisbasis, monatAb: string, optionen: 
           status: ist == null || ist === 0 ? "offen" : "gebucht",
         };
       })
-      .filter((p) => p.plan !== 0 || (p.ist ?? 0) !== 0)
+      .filter((p) => p.plan !== 0 || (p.ist ?? 0) !== 0 || (p.entnahme ?? 0) !== 0)
       .sort((a, b) => a.plan - b.plan),
     zukunft,
   );
+  // Was die Budgets mit Übertrag den Monat kosten — Kosten ohne Abfluss, wie eine Rate.
+  const uebertragKostenIst = summe(laufendeKosten.posten.filter((p) => p.uebertrag).map((p) => p.ist ?? 0));
 
   const abschreibungen = zeile(
     "abschreibungen",
@@ -640,8 +660,8 @@ export function monatsErgebnis(basis: Ergebnisbasis, monatAb: string, optionen: 
     ueberleitung: zukunft
       ? undefined
       : ueberleitung(ergebnis.ist ?? 0, {
-          raten: -((abschreibungen.ist ?? 0) + (mitZiel ? vorsorge.ist ?? 0 : 0)) || 0,
-          entnahmen: summe(derArt("ruecklage").map((x) => x.betrag)),
+          raten: -((abschreibungen.ist ?? 0) + uebertragKostenIst + (mitZiel ? vorsorge.ist ?? 0 : 0)) || 0,
+          entnahmen: summe([...derArt("ruecklage"), ...derArt("uebertrag")].map((x) => x.betrag)),
           // Gegen die Verträge VOR der Teilung: die Tilgung ist mit der Rate vom Konto
           // gegangen, sie ist kein Unterschied zwischen Kosten und Auszahlung.
           periodisierung: summe(derArt("fixkosten").map((x) => x.betrag)) - (fixkostenGesamt.ist ?? 0) || 0,
@@ -864,7 +884,7 @@ function regelZeile(
  *     als ausgegeben, bis der Monat das Gegenteil zeigt; ist es schon überzogen, zählt
  *     die Überziehung. Wer den Rest als gespart rechnet, gibt ihn in Gedanken zweimal
  *     aus.
- *   • **Alles andere** (Rücklagen, aufbauende Budgets, die Rate eines Vorsorgeziels,
+ *   • **Alles andere** (Rücklagen, Budgets mit Übertrag, die Rate eines Vorsorgeziels,
  *     Ungeplantes) — das Ist. Die Raten stehen schon mit dem ganzen Monat da, ob
  *     überwiesen oder nicht, und Ungeplantes lässt sich nicht vorhersagen: geschätzt
  *     wird hier nichts.
@@ -878,7 +898,7 @@ export function hochrechnung(zeilen: readonly ErgebnisZeile[]): Cent {
   for (const z of zeilen) {
     for (const p of z.posten) {
       if (p.ist == null) erwartet += p.plan;
-      else if (z.id === "laufend") erwartet += Math.min(p.plan, p.ist);
+      else if (z.id === "laufend" && !p.uebertrag) erwartet += Math.min(p.plan, p.ist);
       else if (p.status === "offen" && VERTRAGSZEILEN.has(z.id)) erwartet += p.plan;
       else erwartet += p.ist;
     }

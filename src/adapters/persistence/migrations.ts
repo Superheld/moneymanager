@@ -2697,4 +2697,88 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE ruecklage_ausbuchung ADD COLUMN zyklus_kauf_buchung_id TEXT REFERENCES ist_buchung(id) ON DELETE SET NULL`,
     ],
   },
+  {
+    version: 90, // Das Budget mit Uebertrag ist wieder ein Budget: die Ruecklagen, die weiterlaufen, ziehen um
+    sql: [
+      // Migration 81 hatte aus dem aufbauenden Budget eine Ruecklage gemacht, die
+      // weiterlaeuft. Fuer den Nutzer ist es ein Budget geblieben — eines fuer
+      // Unregelmaessiges —, und zwei Bereiche zaehlten seither dieselbe Sache. Jetzt steht
+      // es wieder in `budget` (Art `uebertrag`) und rechnet dort; die Ruecklage kennt nur
+      // noch, was abgeschlossen wird.
+      //
+      // Zwei Spalten braucht das Budget dafuer, beide leer an jedem monatlichen:
+      //   • `bezeichnung` — ein Name, den die Ruecklage trug und der NICHT der Name ihrer
+      //     Kategorie ist. Ein Budget heisst sonst wie seine Kategorie; der eigene Name
+      //     wird ueberfuehrt und nicht weggenommen.
+      //   • `traegt_ab`   — ab welchem Tag es die Ausgaben seiner Kategorie traegt, aus
+      //     `findet_ab`. Leer heisst „ohne Anfang", wie bei den frueheren aufbauenden.
+      `ALTER TABLE budget ADD COLUMN bezeichnung TEXT`,
+      `ALTER TABLE budget ADD COLUMN traegt_ab TEXT`,
+      // Ueberfuehrt wird, was ein Budget SEIN KANN: eine laufende Ruecklage mit Kategorie
+      // und freier Rate, ohne Abschluss in ihrer Geschichte, an deren Kategorie kein
+      // Budget haengt und keine fruehere, die weiterlaeuft (je Kategorie gibt es ein
+      // Budget). Mit DERSELBEN Id, damit ein Verweis sein Ziel wiederfindet. `start` ist
+      // der Beginn auf den Tag: ab ihm zaehlen Betraege und Ausgaben, wie vorher.
+      // Das Konto nur, wenn es das Konto noch gibt (wie in v81).
+      `INSERT OR IGNORE INTO budget (id, kategorie_id, konto_id, art, start, bezeichnung, traegt_ab)
+         SELECT r.id, k.id, z.id, 'uebertrag', r.beginn,
+                CASE WHEN r.bezeichnung = k.name THEN NULL ELSE r.bezeichnung END,
+                r.findet_ab
+           FROM ruecklage r
+           JOIN kategorie k ON k.id = r.kategorie_id
+           LEFT JOIN zahlungskonto z ON z.id = r.konto_id
+          WHERE r.art = 'fortlaufend' AND r.beendet_am IS NULL
+            AND IFNULL(r.ziel, 0) = 0 AND IFNULL(r.frist_monate, 0) = 0
+            AND IFNULL(r.anfangsbestand, 0) = 0
+            AND EXISTS (SELECT 1 FROM ruecklage_rate x WHERE x.ruecklage_id = r.id)
+            AND NOT EXISTS (SELECT 1 FROM ruecklage_ausbuchung a WHERE a.ruecklage_id = r.id)
+            AND NOT EXISTS (SELECT 1 FROM budget b WHERE b.kategorie_id = r.kategorie_id AND b.id <> r.id)
+            AND NOT EXISTS (SELECT 1 FROM ruecklage f
+                             WHERE f.art = 'fortlaufend' AND f.kategorie_id = r.kategorie_id AND f.id <> r.id
+                               AND (f.beginn < r.beginn OR (f.beginn = r.beginn AND f.id < r.id)))`,
+      // Die Ratenreihe wird die Betragsreihe — Zeile fuer Zeile, mit ihrem Monat. Nur fuer
+      // ein Budget, das die Ruecklage wirklich ist (beide stehen noch nebeneinander).
+      `INSERT OR IGNORE INTO budget_betrag (budget_id, ab_monat, betrag)
+         SELECT x.ruecklage_id, x.ab_monat, x.betrag
+           FROM ruecklage_rate x
+           JOIN ruecklage r ON r.id = x.ruecklage_id AND r.art = 'fortlaufend'
+           JOIN budget b ON b.id = r.id AND b.art = 'uebertrag'`,
+      // Eine ausdrueckliche Zuordnung zu einer ueberfuehrten sagt jetzt „keine Ruecklage":
+      // der Anteil geht dann an den Ruecklagen vorbei zum naechsten Budget hinauf, und das
+      // ist das Budget, das sie geworden ist. Geloescht, wartete er wieder auf die uebrigen
+      // Ruecklagen an seiner Kategorie. (In der Schemasitzung sind die Fremdschluessel aus;
+      // ein CASCADE naehme die Zeile sonst beim Abraeumen unten mit.)
+      `UPDATE ruecklage_zuordnung SET ruecklage_id = NULL
+        WHERE ruecklage_id IN (SELECT r.id FROM ruecklage r
+                                 JOIN budget b ON b.id = r.id AND b.art = 'uebertrag'
+                                WHERE r.art = 'fortlaufend')`,
+      // Abgeraeumt wird nur, was je Zeile geprueft ueberfuehrt ist — erst die Raten mit
+      // ihrem Gegenstueck, dann die Ruecklage, wenn keine ihrer Raten uebrig ist.
+      `DELETE FROM ruecklage_rate
+        WHERE ruecklage_id IN (SELECT r.id FROM ruecklage r
+                                 JOIN budget b ON b.id = r.id AND b.art = 'uebertrag'
+                                WHERE r.art = 'fortlaufend')
+          AND EXISTS (SELECT 1 FROM budget_betrag y
+                       WHERE y.budget_id = ruecklage_rate.ruecklage_id
+                         AND y.ab_monat = ruecklage_rate.ab_monat
+                         AND y.betrag = ruecklage_rate.betrag)`,
+      `DELETE FROM ruecklage
+        WHERE art = 'fortlaufend'
+          AND EXISTS (SELECT 1 FROM budget b WHERE b.id = ruecklage.id AND b.art = 'uebertrag')
+          AND NOT EXISTS (SELECT 1 FROM ruecklage_rate x WHERE x.ruecklage_id = ruecklage.id)`,
+      // Was kein Budget sein kann (mit Ziel, eine zweite an derselben Kategorie, eine
+      // neben einem Budget), bleibt eine Ruecklage und wird eine, die abgeschlossen wird
+      // — eine andere Sorte gibt es nicht mehr. Ihre Kategorie traegt sie weiter wie
+      // bisher: wo `findet_ab` leer „ohne Anfang" hiess, steht jetzt ein Tag vor jeder
+      // Buchung, denn leer heisst bei dieser Sorte „findet nichts". Die Kosten jedes
+      // Monats bleiben dieselben (beide Sorten rechnen die max-Regel); ihr STAND zaehlt
+      // die Rate eines Monats kuenftig erst ab dem Folgemonat.
+      `UPDATE ruecklage SET findet_ab = '1900-01-01'
+        WHERE art = 'fortlaufend' AND findet_ab IS NULL
+          AND NOT EXISTS (SELECT 1 FROM budget b WHERE b.id = ruecklage.id)`,
+      `UPDATE ruecklage SET art = 'abschliessend'
+        WHERE art = 'fortlaufend'
+          AND NOT EXISTS (SELECT 1 FROM budget b WHERE b.id = ruecklage.id)`,
+    ],
+  },
 ];

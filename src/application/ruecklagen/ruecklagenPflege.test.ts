@@ -161,25 +161,23 @@ describe("ruecklageAktualisieren", () => {
   it("legt eine neue Rücklage mit Kategorie so an, dass sie ab ihrem Beginn findet", async () => {
     const { repo } = memRuecklagen();
     const r = await ruecklageAnlegen(repo, { ...mitZiel, kategorieId: "k-hamstede" });
-    expect(r.art).toBe("abschliessend");
     expect(r.findetAb).toBe("2024-01-01");
   });
 
-  it("behält Sorte und Fundfenster beim Bearbeiten", async () => {
+  it("behält das Fundfenster beim Bearbeiten", async () => {
     // Vorher fiel ein gesetztes `findetAb` beim ersten Speichern auf leer — die
     // Rücklage fand danach nichts mehr über ihre Kategorie.
     const { repo, daten } = memRuecklagen();
-    daten.push({ id: "r-tolk", bezeichnung: "Tolkemit", ziel: 60000, fristMonate: 12, beginn: "2024-01-01", kategorieId: "k-tolk", art: "abschliessend", findetAb: "2026-11-16", raten: [] });
+    daten.push({ id: "r-tolk", bezeichnung: "Tolkemit", ziel: 60000, fristMonate: 12, beginn: "2024-01-01", kategorieId: "k-tolk", findetAb: "2026-11-16", raten: [] });
     const nachher = await ruecklageAktualisieren(repo, "r-tolk", { ...mitZiel, bezeichnung: "Tolkemit neu", kategorieId: "k-tolk" }, "2027-02-03");
     expect(nachher.findetAb).toBe("2026-11-16");
-    expect(nachher.art).toBe("abschliessend");
     expect(daten[0].findetAb).toBe("2026-11-16");
   });
 
   it("lässt eine nachgetragene Kategorie erst ab heute finden", async () => {
     // Der Altfall: eine Rücklage von Hand ohne Kategorie aus der Zeit vor Paket 4.
     const { repo, daten } = memRuecklagen();
-    daten.push({ id: "r-alt", bezeichnung: "Ruhnke", ziel: 60000, fristMonate: 120, beginn: "2024-01-01", art: "abschliessend", raten: [] });
+    daten.push({ id: "r-alt", bezeichnung: "Ruhnke", ziel: 60000, fristMonate: 120, beginn: "2024-01-01", raten: [] });
     const nachher = await ruecklageAktualisieren(repo, "r-alt", { ...mitZiel, kategorieId: "k-ruhn" }, "2026-12-04");
     expect(nachher.findetAb).toBe("2026-12-04");
   });
@@ -192,24 +190,17 @@ describe("ruecklageAktualisieren", () => {
 
   it("lässt einen Altfall ohne Kategorie stehen, verlangt sie aber beim Speichern", async () => {
     const { repo, daten } = memRuecklagen();
-    const alt: Ruecklage = { id: "r-alt", bezeichnung: "Quelvin", rate: 3000, raten: [{ abMonat: "2024-01", betrag: 3000 }], beginn: "2024-01-01", art: "abschliessend" };
+    const alt: Ruecklage = { id: "r-alt", bezeichnung: "Quelvin", rate: 3000, raten: [{ abMonat: "2024-01", betrag: 3000 }], beginn: "2024-01-01" };
     daten.push(alt);
     await expect(ruecklageAktualisieren(repo, "r-alt", { ...frei, kategorieId: undefined }, "2026-12-04")).rejects.toThrow("ruecklage.kategorieFehlt");
     // Nichts geschrieben: die Rücklage steht da, wie sie war.
     expect(daten[0]).toEqual(alt);
   });
 
-  it("legt eine Rücklage an, die weiterläuft — mit Fundfenster ab ihrem Beginn", async () => {
+  it("legt eine freie Rücklage mit ihrer Rate als erste Zeile der Reihe an", async () => {
     const { repo } = memRuecklagen();
-    const r = await ruecklageAnlegen(repo, { ...frei, art: "fortlaufend" });
-    expect(r).toMatchObject({ art: "fortlaufend", findetAb: "2024-01-01", raten: [{ abMonat: "2024-01", betrag: 5000 }] });
-  });
-
-  it("behält die Sorte beim Bearbeiten, auch wenn die Eingabe eine andere nennt", async () => {
-    const { repo } = memRuecklagen();
-    const r = await ruecklageAnlegen(repo, { ...frei, art: "fortlaufend" });
-    const nachher = await ruecklageAktualisieren(repo, r.id, { ...frei, art: "abschliessend" }, "2026-12-04");
-    expect(nachher.art).toBe("fortlaufend");
+    const r = await ruecklageAnlegen(repo, { ...frei });
+    expect(r).toMatchObject({ findetAb: "2024-01-01", raten: [{ abMonat: "2024-01", betrag: 5000 }] });
   });
 
   it("lässt eine geänderte Rate ab dem gewählten Monat gelten — wie beim Budgetbetrag", async () => {
@@ -375,21 +366,13 @@ describe("ruecklageAusbuchen", () => {
 describe("ruecklageRateLoeschen", () => {
   it("entfernt eine Version, aber nie die letzte", async () => {
     const { repo, daten } = memRuecklagen();
-    daten.push({ id: "r-zwei", bezeichnung: "Ombrast", beginn: "2024-01-01", kategorieId: "k", art: "fortlaufend", raten: [{ abMonat: "2024-01", betrag: 3000 }, { abMonat: "2025-01", betrag: 4000 }] });
+    daten.push({ id: "r-zwei", bezeichnung: "Ombrast", beginn: "2024-01-01", kategorieId: "k", raten: [{ abMonat: "2024-01", betrag: 3000 }, { abMonat: "2025-01", betrag: 4000 }] });
     await ruecklageRateLoeschen(repo, "r-zwei", "2025-01");
     daten[0] = { ...daten[0], raten: [{ abMonat: "2024-01", betrag: 3000 }] };
     await expect(ruecklageRateLoeschen(repo, "r-zwei", "2024-01")).rejects.toThrow("ruecklage.letzteRate");
   });
 });
 
-describe("ruecklageAusbuchen an einer, die weiterläuft", () => {
-  it("weist es ab — sie beginnt nie neu", async () => {
-    const { repo } = memRuecklagen();
-    const r = await ruecklageAnlegen(repo, { ...frei, art: "fortlaufend" });
-    const ledger = { alle: async () => [], speichern: async () => {} } as unknown as LedgerPort;
-    await expect(ruecklageAusbuchen(repo, ledger, altfall(r), { datum: "2026-05-01" })).rejects.toThrow("ruecklage.laeuftWeiter");
-  });
-});
 
 describe("ruecklageLoeschen", () => {
   it("entfernt die Rücklage", async () => {
@@ -405,7 +388,7 @@ describe("Kauf und Nutzungsdauer (Migration 82, nur für die Anzeige)", () => {
 
   it("speichert alle drei an einer Rücklage, die abgeschlossen wird — das Kaufdatum darf vor dem Beginn liegen", async () => {
     const { repo, daten } = memRuecklagen();
-    await ruecklageAnlegen(repo, { ...mitZiel, ...kauf, art: "abschliessend" });
+    await ruecklageAnlegen(repo, { ...mitZiel, ...kauf });
     expect(daten[0].kauf).toEqual({ datum: "2024-03-15", preis: 120000, nutzungsdauerMonate: 60 });
     // Ziel, Frist und Beginn bleiben, was sie sind — gerechnet wird mit dem Kauf nichts.
     expect(daten[0]).toMatchObject({ ziel: 60000, fristMonate: 120, beginn: "2024-01-01" });
@@ -500,16 +483,14 @@ describe("Kauf und Nutzungsdauer (Migration 82, nur für die Anzeige)", () => {
     await expect(ruecklageAusbuchen(repo, memLedger().ledger, r, { datum: "2026-06-04" })).rejects.toThrow("ruecklage.abschliessenStattAusbuchen");
   });
 
-  it("weist einen Wertverlust ohne Kaufangaben ab, und einen an einer Rücklage, die weiterläuft", async () => {
+  it("weist einen Wertverlust ohne Kaufangaben ab", async () => {
     const { repo } = memRuecklagen();
     await expect(ruecklageAnlegen(repo, { ...mitZiel, gruppe: "wertverlust" })).rejects.toThrow("ruecklage.wertverlustOhneKauf");
-    await expect(ruecklageAnlegen(repo, { ...frei, art: "fortlaufend", gruppe: "wertverlust" })).rejects.toThrow("ruecklage.wertverlustNurAbschliessend");
   });
 
-  it("weist eine halbe Angabe ab, eine an einer Rücklage, die weiterläuft, und unsinnige Werte", async () => {
+  it("weist eine halbe Angabe ab und unsinnige Werte", async () => {
     const { repo } = memRuecklagen();
     await expect(ruecklageAnlegen(repo, { ...mitZiel, kaufDatum: "2024-03-15" })).rejects.toThrow("ruecklage.kaufUnvollstaendig");
-    await expect(ruecklageAnlegen(repo, { ...frei, ...kauf, art: "fortlaufend" })).rejects.toThrow("ruecklage.kaufNurAbschliessend");
     await expect(ruecklageAnlegen(repo, { ...mitZiel, ...kauf, kaufDatum: "15.03.2024" })).rejects.toThrow("ruecklage.datumUngueltig");
     await expect(ruecklageAnlegen(repo, { ...mitZiel, ...kauf, kaufPreis: -5 })).rejects.toThrow("ruecklage.kaufpreisGroesserNull");
     await expect(ruecklageAnlegen(repo, { ...mitZiel, ...kauf, kaufPreis: 10.5 })).rejects.toThrow("ruecklage.kaufpreisGroesserNull");

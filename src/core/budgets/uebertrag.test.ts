@@ -1,11 +1,13 @@
 // Das Budget mit Übertrag: Stand, Kosten und Fortschreibung an festen Beispielen — und die
-// Probe, dass es Monat für Monat dasselbe rechnet wie die Rücklage, die weiterläuft, aus
-// der es überführt wird. Reine Funktionen, keine Uhr; alle Werte erfunden.
+// Äquivalenz gegen die Regel des aufbauenden Budgets von vor Migration 81, aus dem es über
+// die Migrationen 81 und 90 geworden ist. Reine Funktionen, keine Uhr; alle Werte erfunden.
 
 import { describe, expect, it } from "vitest";
 import type { Budget } from "./budget";
 import {
   ersterUebertragsmonat,
+  traegtAm,
+  uebertragAnsprueche,
   uebertragFortschreibung,
   uebertragKosten,
   uebertragStand,
@@ -13,8 +15,10 @@ import {
   uebertragZugefuehrtBis,
   type Budgetentnahme,
 } from "./uebertrag";
-import type { Ruecklage } from "../ruecklagen/ruecklage";
-import { ruecklagenFortschreibung, ruecklagenstand, zyklen, zyklusKosten } from "../ruecklagen/topf";
+import { addMonate, parseIso, toIso } from "../basis/datum";
+import type { IstBuchung } from "../buchung/istbuchung";
+import { ergebnisbasis, monatsErgebnis, type ErgebnisEingabe } from "../ergebnis";
+import type { Kategorie } from "../kategorien/kategorie";
 
 const budget = (teil: Partial<Budget> = {}): Budget => ({
   id: "b", kategorieId: "kat", kontoId: "k", art: "uebertrag", start: "2026-01-01",
@@ -110,31 +114,157 @@ describe("Budget mit Übertrag — Fortschreibung", () => {
   });
 });
 
-/**
- * Die Probe für die Überführung: ein Budget mit Übertrag, gebaut aus einer Rücklage, die
- * weiterläuft (Start = Beginn, Beträge = Raten), ergibt in jedem Monat dieselbe Zahl —
- * Stand, Kosten und Fortschreibung. Sie fällt weg, sobald es die Sorte nicht mehr gibt.
- */
-describe("Budget mit Übertrag — rechnet wie die Rücklage, aus der es überführt wird", () => {
-  const faelle: { name: string; beginn: string; raten: { abMonat: string; betrag: number }[]; entnahmen: Budgetentnahme[] }[] = [
-    { name: "gleichmässig, zwei Ausgaben", beginn: "2026-01-01", raten: [{ abMonat: "2026-01", betrag: 10000 }], entnahmen: [aus("2026-05-12", 250), aus("2026-07-03", 400)] },
-    { name: "überzogen und wieder gefüllt", beginn: "2026-01-15", raten: [{ abMonat: "2026-01", betrag: 5000 }], entnahmen: [aus("2026-02-02", 420), aus("2026-09-30", 10)] },
-    { name: "geänderter Betrag, Erstattung", beginn: "2026-02-20", raten: [{ abMonat: "2026-02", betrag: 4000 }, { abMonat: "2026-06", betrag: 9000 }], entnahmen: [aus("2026-03-01", 75), { datum: "2026-03-09", betrag: 2500 }, aus("2026-08-31", 300)] },
-    { name: "Ausgaben vor dem Beginn", beginn: "2026-04-10", raten: [{ abMonat: "2026-04", betrag: 6000 }], entnahmen: [aus("2026-03-20", 90), aus("2026-04-05", 40), aus("2026-04-10", 15)] },
-    { name: "Rate gilt erst nach dem Beginn", beginn: "2026-01-01", raten: [{ abMonat: "2026-03", betrag: 7000 }], entnahmen: [aus("2026-02-11", 60)] },
-  ];
-  const monate = ["2025-12", "2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10"];
+/** Ein aufbauendes Budget, wie es vor Migration 81 aussah — nur, was seine Regel braucht. */
+interface AltesBudget {
+  readonly id: string;
+  readonly kategorieId: string;
+  readonly start: string;
+  readonly betraege: readonly { abMonat: string; betrag: number }[];
+}
 
-  for (const f of faelle) {
-    it(f.name, () => {
-      const r: Ruecklage = { id: "x", bezeichnung: "x", art: "fortlaufend", kategorieId: "kat", beginn: f.beginn, raten: f.raten };
-      const b = budget({ start: f.beginn, betraege: f.raten });
-      const zyklus = zyklen(r, [])[0];
-      for (const m of monate) {
-        expect(uebertragKosten(b, f.entnahmen, m), `Kosten ${m}`).toBe(zyklusKosten(zyklus, f.entnahmen, m));
-        expect(uebertragStand(b, f.entnahmen, `${m}-15`), `Stand ${m}`).toBe(ruecklagenstand(r, [], f.entnahmen, `${m}-15`).stand);
+/**
+ * Die Regel des aufbauenden Budgets, wie sie bis Paket 3 in `ergebnis.ts` stand — als
+ * Abschrift festgehalten, damit die Äquivalenz unten gegen die Rechnung VON DAVOR prüft.
+ * Der Rahmen wie damals `budgetRahmen`: aufsummiert ab dem späteren von Start und erster
+ * Betragsversion. Nicht ändern: sie ist der Massstab, nicht die Rechnung.
+ */
+function topfKostenVorher(budget: AltesBudget, entnahmen: readonly Budgetentnahme[], monat: string): number {
+  const naechster = (m: string) => toIso(addMonate(parseIso(`${m}-01`), 1)).slice(0, 7);
+  const betragIm = (m: string) => {
+    let treffer = 0;
+    for (const v of budget.betraege) {
+      if (v.abMonat > m) break;
+      treffer = v.betrag;
+    }
+    return treffer;
+  };
+  const erster = budget.start.slice(0, 7) > budget.betraege[0].abMonat ? budget.start.slice(0, 7) : budget.betraege[0].abMonat;
+  const rahmen = (bis: string) => {
+    let s = 0;
+    for (let m = erster; m <= bis; m = naechster(m)) s += betragIm(m);
+    return s;
+  };
+  const monatsende = `${naechster(monat)}-01`;
+  const monatsanfang = `${monat}-01`;
+  const vormonat = toIso(addMonate(parseIso(monatsanfang), -1)).slice(0, 7);
+  const ausgabenBis = (bis: string) =>
+    -entnahmen.filter((x) => x.datum >= budget.start && x.datum < bis).reduce((s, x) => s + x.betrag, 0);
+  const kostenBis = (m: string, bis: string) => Math.max(rahmen(m), ausgabenBis(bis));
+  return kostenBis(monat, monatsende) - kostenBis(vormonat, monatsanfang);
+}
+
+
+/**
+ * Die Äquivalenz gegen die Rechnung VON DAVOR: das Budget mit Übertrag ist das frühere
+ * aufbauende Budget (bis Migration 81), dazwischen war es eine Rücklage, die weiterlief
+ * (81 bis 90). Seine Kosten müssen Monat für Monat nach der Regel von damals aufgehen —
+ * gegen die Abschrift `topfKostenVorher`, über die Einordnung und über die
+ * Ergebnisrechnung selbst. Bis Migration 90 stand dieser Block in
+ * `../ruecklagen/topf.test.ts`; die Probe über ganze Bestände ist
+ * `src/umstellungsprobe.test.ts`.
+ */
+describe("Äquivalenz: Budgets mit Übertrag gegen das topfKosten von davor", () => {
+  const kategorien: Kategorie[] = [
+    { id: "reise", name: "Reise", defaultCharakter: "Aufwand" },
+    { id: "flug", name: "Flug", elternId: "reise", defaultCharakter: "Aufwand" },
+    { id: "werkstatt", name: "Werkstatt", defaultCharakter: "Aufwand" },
+    { id: "markt", name: "Markt", defaultCharakter: "Aufwand" },
+  ];
+  /** So standen sie vor Migration 81 da. */
+  const vorher: AltesBudget[] = [
+    // Ein Dach mit eingebettetem monatlichem Budget und einer Betragsänderung.
+    { id: "b-reise", kategorieId: "reise", start: "2025-03-01",
+      betraege: [{ abMonat: "2025-03", betrag: 10000 }, { abMonat: "2025-09", betrag: 15000 }] },
+    // Startet mitten im Monat und mit einer Betragsversion, die vor dem Start liegt.
+    { id: "b-werkstatt", kategorieId: "werkstatt", start: "2025-05-17", betraege: [{ abMonat: "2025-02", betrag: 4000 }] },
+  ];
+  /** Wie die Migrationen 81 und 90 sie hinterlassen: dieselbe Id, ohne Tragebeginn. */
+  const alsBudget = (b: AltesBudget): Budget => ({ id: b.id, kategorieId: b.kategorieId, kontoId: "tg", art: "uebertrag", start: b.start, betraege: b.betraege });
+  const budgets: Budget[] = [
+    { id: "b-flug", kategorieId: "flug", kontoId: "giro", art: "monatlich", start: "2025-01-01", betraege: [{ abMonat: "2025-01", betrag: 5000 }] },
+    ...vorher.map(alsBudget),
+  ];
+  let nr = 0;
+  const buchung = (datum: string, betrag: number, over: Partial<IstBuchung> = {}): IstBuchung =>
+    ({ id: `t${++nr}`, datum, betrag, kontoId: "giro", charakter: "Aufwand", quelle: "manuell", ...over });
+  const ist: IstBuchung[] = [
+    buchung("2025-02-20", -9000, { kategorieId: "reise" }), // vor dem Start: Entnahme, kostet nichts
+    buchung("2025-05-03", -25000, { kategorieId: "reise" }),
+    buchung("2025-06-11", -70000, { kategorieId: "reise" }), // überzieht
+    buchung("2025-07-01", 12000, { kategorieId: "reise" }), // Erstattung im Minus
+    buchung("2025-07-15", -8000, { kategorieId: "flug" }), // gehört dem Unterbudget
+    buchung("2025-11-30", -30000, { kategorieId: "reise" }),
+    buchung("2025-05-17", -3000, { kategorieId: "werkstatt" }), // am Starttag
+    buchung("2025-05-16", -1000, { kategorieId: "werkstatt" }), // einen Tag davor
+    buchung("2025-08-09", -20000, { kategorieId: "werkstatt" }),
+    buchung("2025-08-10", -5000, { kategorieId: "werkstatt", budgetrelevant: false }), // aus den Budgets genommen
+    buchung("2025-09-01", -4000, { kategorieId: "markt" }),
+  ];
+  const eingabe: ErgebnisEingabe = {
+    regeln: [], budgets, ruecklagen: [], ausbuchungen: [], ruecklagenzuordnungen: [], ist, kategorien, konten: [],
+    vertragJeBuchung: new Map(),
+    // Weit in der Zukunft: jeder geprüfte Monat ist vergangen und hat ein Ist.
+    heute: "2031-01-01",
+  };
+  const basis = ergebnisbasis(eingabe);
+  const entnahmenVon = (id: string): readonly Budgetentnahme[] => basis.uebertragEntnahmen.get(id) ?? [];
+  const monate = (von: string, anzahl: number): string[] => {
+    const [j, m] = von.split("-").map(Number);
+    return Array.from({ length: anzahl }, (_, i) => {
+      const n = j * 12 + (m - 1) + i;
+      return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
+    });
+  };
+
+  for (const b of vorher) {
+    it(`kostet für ${b.id} jeden Monat dasselbe`, () => {
+      for (const m of monate("2025-01", 18)) {
+        const damals = topfKostenVorher(b, entnahmenVon(b.id), m);
+        expect(uebertragKosten(alsBudget(b), entnahmenVon(b.id), m), m).toBe(damals);
+        // Und über die Ergebnisrechnung selbst: der Posten steht in der Zeile der Budgets.
+        const zeile = monatsErgebnis(basis, `${m}-01`).zeilen.find((z) => z.id === "laufend");
+        const posten = zeile?.posten.find((p) => p.budgetId === b.id);
+        expect(-(posten?.ist ?? 0) || 0, m).toBe(damals);
       }
-      expect(uebertragFortschreibung(b, f.entnahmen, "2025-12", "2026-10")).toEqual(ruecklagenFortschreibung(r, [], f.entnahmen, "2025-12", "2026-10"));
     });
   }
+
+  it("ordnet wie vorher: das Unterbudget trägt seine Kategorie, nicht budgetrelevant ist ungeplant", () => {
+    const art = (id: string) => basis.einordnungen.filter((x) => x.buchung.id === id).map((x) => (x.art === "uebertrag" || x.art === "laufend" ? `${x.art}:${x.budgetId}` : x.art));
+    expect(art(ist[0].id)).toEqual(["uebertrag:b-reise"]);
+    expect(art(ist[4].id)).toEqual(["laufend:b-flug"]);
+    expect(art(ist[9].id)).toEqual(["ungeplant"]);
+    expect(art(ist[10].id)).toEqual(["ungeplant"]);
+  });
+
+  it("zählt ohne `start` ab dem ersten Betragsmonat — wie Migration 81 es überführt hat", () => {
+    // Ein aufbauendes Budget ohne `start` (nur in einer von Hand geänderten Datei) bekam
+    // von Migration 81 den ersten Betragsmonat als Beginn. Vor der Umstellung kosteten
+    // seine Ausgaben nie etwas; seither zählen sie ab dort — die eine benannte Abweichung
+    // (Teil B des Entwurfs zu ADR-0006, Abschnitt 5).
+    const b: Budget = { id: "b-ohne", kategorieId: "k-o", art: "uebertrag", start: "2025-03-01", betraege: [{ abMonat: "2025-03", betrag: 5000 }] };
+    const entnahmen = [{ datum: "2025-04-10", betrag: -20000 }];
+    expect(uebertragKosten(b, entnahmen, "2025-03")).toBe(5000);
+    expect(uebertragKosten(b, entnahmen, "2025-04")).toBe(15000);
+  });
+});
+
+describe("Budget mit Übertrag — wann es trägt und was es beansprucht", () => {
+  it("trägt ohne Tragebeginn zu jedem Datum, mit einem erst ab dort", () => {
+    expect(traegtAm(budget(), "1999-01-01")).toBe(true);
+    expect(traegtAm(budget({ traegtAb: "2026-03-01" }), "2026-02-28")).toBe(false);
+    expect(traegtAm(budget({ traegtAb: "2026-03-01" }), "2026-03-01")).toBe(true);
+  });
+
+  it("beansprucht seinen Stand über null auf seinem Konto — ohne Konto und im Minus nichts", () => {
+    const a = budget({ id: "a" });
+    const minus = budget({ id: "m" });
+    const ohne = budget({ id: "o", kontoId: undefined });
+    const monatlich = budget({ id: "x", art: "monatlich" });
+    const entnahmen = new Map([["a", [aus("2026-02-10", 50)]], ["m", [aus("2026-02-10", 900)]]]);
+    expect(uebertragAnsprueche([a, minus, ohne, monatlich], entnahmen, "2026-03-15")).toEqual([
+      { id: "a", kontoId: "k", betrag: 25000 },
+      { id: "m", kontoId: "k", betrag: 0 },
+    ]);
+  });
 });

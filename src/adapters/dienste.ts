@@ -30,12 +30,6 @@ import {
 } from "../application/budgets/budgetAnlegen";
 import { budgetvorschlagIgnorieren } from "../application/budgets/budgetvorschlaege";
 import {
-  uebertragsbudgetBetragLoeschen as uebertragsbudgetBetragLoeschenUseCase,
-  uebertragsbudgetLoeschen as uebertragsbudgetLoeschenUseCase,
-  uebertragsbudgetSpeichern as uebertragsbudgetSpeichernUseCase,
-  type UebertragsbudgetEingabe,
-} from "../application/budgets/uebertragsbudget";
-import {
   abrufAusfuehren,
   type Abrufergebnis,
 } from "../application/abrufAusfuehren";
@@ -103,10 +97,10 @@ import { ruecklagenLaden, type Ruecklagensicht } from "../application/ruecklagen
 import { kontobelegungLaden, type Belegungssicht } from "../application/kontobelegung";
 import { geldJeKontoLaden, type GeldJeKonto } from "../application/ruecklagen/geldJeKonto";
 import {
-  ruecklagenvorschlaegeLaden,
-  ruecklagenvorschlagIgnorieren,
-} from "../application/ruecklagen/ruecklagenvorschlaege";
-import type { Ruecklagenvorschlag } from "../core";
+  uebertragvorschlaegeLaden,
+  uebertragvorschlagIgnorieren,
+} from "../application/budgets/uebertragvorschlaege";
+import type { Uebertragvorschlag } from "../core";
 import { depotsLaden, type Depotdaten } from "../application/depot/depotsichten";
 import { vermoegenLaden, type Vermoegenssicht } from "../application/vermoegen/vermoegensichten";
 import {
@@ -333,24 +327,6 @@ export function budgetBetragLoeschen(budgetId: string, abMonat: string): Promise
 
 export function budgetAnlegen(eingabe: BudgetEingabe, id?: string) {
   return budgetAnlegenUseCase(sqliteBudgetRepository, eingabe, id, sqliteRuecklagenRepository);
-}
-
-/** Ein Budget mit Übertrag anlegen (ohne `id`) oder ändern — gespeichert als Rücklage, die weiterläuft. */
-export function uebertragsbudgetSpeichern(eingabe: UebertragsbudgetEingabe, heute: string, id?: string) {
-  return uebertragsbudgetSpeichernUseCase(
-    { ruecklagenRepo: sqliteRuecklagenRepository, budgetRepo: sqliteBudgetRepository, kategorieRepo: sqliteKategorieRepository },
-    eingabe,
-    heute,
-    id,
-  );
-}
-
-export function uebertragsbudgetBetragLoeschen(id: string, abMonat: string): Promise<void> {
-  return uebertragsbudgetBetragLoeschenUseCase(sqliteRuecklagenRepository, id, abMonat);
-}
-
-export function uebertragsbudgetLoeschen(id: string): Promise<void> {
-  return uebertragsbudgetLoeschenUseCase(sqliteRuecklagenRepository, id);
 }
 
 /** Einen Budgetvorschlag verwerfen — nur im Bereich Budgets. */
@@ -736,17 +712,17 @@ export function ruecklagen(heute: string): Promise<Ruecklagensicht> {
   return ruecklagenLaden(RUECKLAGEN_DEPS, heute);
 }
 
-/** Wofür sich nach den bisherigen Ausgaben eine Rücklage lohnt — ohne die verworfenen. */
-export function ruecklagenvorschlaege(heute: string): Promise<Ruecklagenvorschlag[]> {
-  return ruecklagenvorschlaegeLaden({ ...RUECKLAGEN_DEPS, einstellungenRepo: sqliteEinstellungenRepository }, heute);
+/** Wofür sich nach den bisherigen Ausgaben ein Budget mit Übertrag lohnt — ohne die verworfenen. */
+export function uebertragvorschlaege(heute: string): Promise<Uebertragvorschlag[]> {
+  return uebertragvorschlaegeLaden({ ...RUECKLAGEN_DEPS, einstellungenRepo: sqliteEinstellungenRepository }, heute);
 }
 
-/** Einen Rücklagenvorschlag verwerfen — nur im Bereich Rücklagen. */
-export function ruecklagenvorschlagVerwerfen(kategorieId: string): Promise<void> {
-  return ruecklagenvorschlagIgnorieren(sqliteEinstellungenRepository, kategorieId);
+/** Den Vorschlag eines Budgets mit Übertrag verwerfen — die monatlichen Vorschläge berührt das nicht. */
+export function uebertragvorschlagVerwerfen(kategorieId: string): Promise<void> {
+  return uebertragvorschlagIgnorieren(sqliteEinstellungenRepository, kategorieId);
 }
 
-/** Wem das Geld auf jedem Konto gehört — die Rücklagen beider Sorten, anteilig gedeckt. */
+/** Wem das Geld auf jedem Konto gehört — Rücklagen und Budgets mit Übertrag, anteilig gedeckt. */
 export function kontobelegung(heute: string): Promise<Belegungssicht> {
   return kontobelegungLaden(RUECKLAGEN_DEPS, heute);
 }

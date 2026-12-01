@@ -9,7 +9,6 @@
 
 import type { Kategorie } from "../kategorien/kategorie";
 import type { Ruecklage } from "./ruecklage";
-import { ruecklagenart } from "./topf";
 
 /**
  * Eine ausdrückliche Zuordnung: welche Rücklage einen Anteil einer Buchung trägt (seit
@@ -32,18 +31,13 @@ export interface Ruecklagenzuordnung {
 /**
  * Trägt die Rücklage ihre Kategorie an diesem Tag?
  *
- * Nur in ihrem Fenster [`findetAb`, `beendetAm`]. Fehlt `findetAb`, unterscheidet die
- * Sorte: eine `abschliessend`e findet dann gar nichts über die Kategorie (eine Rücklage
- * von Hand vor der Umstellung), eine `fortlaufend`e gilt „ohne Anfang" — so behandelt die
- * Einordnung heute ein aufbauendes Budget, auch VOR seinem Start. Dass eine solche
- * Buchung dann Entnahme ist und trotzdem nichts kostet (die Kosten zählen erst ab
- * `beginn`), ist ein bekannter Befund und wird bewusst nachgebildet, nicht behoben.
+ * Nur in ihrem Fenster [`findetAb`, `beendetAm`]. Fehlt `findetAb`, findet sie gar nichts
+ * über die Kategorie (eine Rücklage von Hand vor der Umstellung).
  */
 export function findetAm(r: Ruecklage, datum: string): boolean {
   if (!r.kategorieId) return false;
   if (r.beendetAm && datum > r.beendetAm) return false;
-  if (r.findetAb) return datum >= r.findetAb;
-  return ruecklagenart(r) === "fortlaufend";
+  return !!r.findetAb && datum >= r.findetAb;
 }
 
 /**
@@ -76,7 +70,7 @@ export function waehlbareRuecklagen(
 
 /**
  * Die Rücklagen, denen ein Anteil AUSSERHALB ihrer Kategorie zugeordnet werden darf (seit
- * 2026-11-22, Nachtrag zu ADR-0006): jede, die abgeschlossen wird, noch läuft, eine
+ * 2026-11-22, Nachtrag zu ADR-0006): jede, die noch läuft, eine
  * Kategorie hat und nicht schon über `waehlbareRuecklagen` zur Wahl steht — und deren
  * laufender Zyklus am Tag der Buchung schon begonnen hat. Nach Name.
  *
@@ -85,12 +79,10 @@ export function waehlbareRuecklagen(
  * hängt. Die Zuordnung gewinnt in `zustaendigkeit` ohnehin vor allem anderen; gesperrt
  * war bis dahin nur die Wahl.
  *
- * Drei Grenzen, alle konservativ:
+ * Zwei Grenzen, beide konservativ (eine dritte — nur was abgeschlossen wird — ist mit
+ * Migration 90 gegenstandslos: was weiterläuft, ist ein Budget mit Übertrag und steht
+ * hier gar nicht zur Wahl):
  *
- *   • **Nur `abschliessend`.** Eine Rücklage, die weiterläuft, trägt eine Art von Ausgaben
- *     auf Dauer (Reparaturen) und findet sie über ihre Kategorie; einzelne Käufe von
- *     woanders hineinzuziehen, machte ihren Stand zu einer Sammlung von Ausnahmen, die
- *     niemand mehr nachvollzieht. Wer das will, hängt sie an eine höhere Kategorie.
  *   • **Nicht vor ihrem Beginn.** Eine Entnahme vor dem Beginn des laufenden Zyklus zählt
  *     in keinem Zyklus (`imFenster` in `topf.ts`): die Einordnung führte sie als Entnahme,
  *     und kosten würde sie nirgends — der Monat sähe besser aus, als er war.
@@ -104,7 +96,7 @@ export function fremdeRuecklagen(
 ): Ruecklage[] {
   const eigene = new Set(waehlbareRuecklagen(kategorien, ruecklagen, kategorieId).map((r) => r.id));
   return ruecklagen
-    .filter((r) => !r.beendetAm && !!r.kategorieId && ruecklagenart(r) === "abschliessend")
+    .filter((r) => !r.beendetAm && !!r.kategorieId)
     .filter((r) => !eigene.has(r.id) && r.beginn <= datum)
     .sort((a, b) => a.bezeichnung.localeCompare(b.bezeichnung));
 }
