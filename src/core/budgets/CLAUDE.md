@@ -119,30 +119,61 @@ Zwei weitere Folgen der beiden Arten:
 - **Die Verschachtelung gilt für beide Arten und gegen Rücklagen** (unten): was unter
   einem Budget einen eigenen Träger hat, nimmt ihm seine Buchungen ab (`zustaendigkeit`).
   Die Übersicht nennt eine Rücklage darunter an der Zeile des Budgets („ohne Rücklage
-  Urlaub", `abgezogen` am `Budgetstand`), der Bereich Budgets zeigt jeden Träger als
-  eigene Zeile.
+  Urlaub", `abgezogen` am `Budgetstand`). Der Bereich Budgets nennt am Dach nur die
+  KATEGORIE, die es nicht trägt („ohne Urlaub"), und zeigt ein Budget darunter als eigene
+  Zeile — eine Rücklage nennt er nicht (unten).
 
 ## Die Liste zeigt Kategorien, nicht Budgets (seit 2026-11-29)
 
 Die Zeilen des Bereichs sind ALLE Ausgabenkategorien in Baumordnung, und an jeder steht,
-wer sie trägt: ein Budget (monatlich oder mit Übertrag), eine Rücklage oder niemand (`kategoriezeilen` in
-`application/budgets/budgetsichten.ts`, gezeichnet von `ui/budgets/KategorienListe.tsx`).
-Vorher waren die Budgets die Zeilen, und was ein Dach nicht trägt, stand als Halbsatz
-daran — welche Kategorie wohin gehört und wofür gar nichts gilt, war nicht abzulesen.
+welches Budget sie trägt (monatlich oder mit Übertrag) oder dass keines gilt
+(`kategoriezeilen` in `application/budgets/budgetsichten.ts`, gezeichnet von
+`ui/budgets/KategorienListe.tsx`). Vorher waren die Budgets die Zeilen, und was ein Dach
+nicht trägt, stand als Halbsatz daran — welche Kategorie wohin gehört und wofür gar
+nichts gilt, war nicht abzulesen.
 
-Drei Dinge daran sind Entscheidung:
+**Es ist trotzdem eine Budgetübersicht, keine Kategorienübersicht** (seit 2026-12-01):
+geplant wird hier ein Budget anhand der Kategorien. Zwei Tage lang stand an jeder Zeile
+der ganze Aufwand der Kategorie, darunter „davon Vertrag", und eine Rücklage stand als
+Träger in der Zeile, mit eigenem Filter und eigener Marke. Beides beantwortet „was ist
+auf dieser Kategorie los" — eine Frage der Analyse. Wer ein Budget plant, braucht die
+Zahl, gegen die es zählt, und eine Summe mit einem Abzug daneben muss er erst umrechnen.
+
+Daraus folgt für alles, was der Bereich neben einem Budget zeigt:
+
+- **Eine Zahl ist, was gegen ein Budget zählt oder zählen WÜRDE** (`budgetwirksam` am
+  `Kategorientraeger`, `core/zustaendigkeit.ts`): Aufwand ohne Vertragsraten, ohne das,
+  was eine Rücklage trägt (über ihre Kategorie, per Zuordnung, als Kauf eines
+  Wertverlusts, wartend auf eine Zuordnung), und ohne das, was von Hand aus den Budgets
+  genommen ist (`budgetrelevant`). An einer Zeile mit Budget ist das sein Verbrauch samt
+  dem der Budgets darunter; an einer ohne die Zahl, die ein dort angelegtes Budget zeigte.
+- **Verträge und Rücklagen kommen nicht vor** — weder als Betrag noch als Angabe, Pille,
+  Spalte oder Filter. Die Kategorie einer Rücklage steht da wie jede ohne Budget; nur der
+  Knopf zum Anlegen fehlt dort (`anlegbar`), weil `budgetAnlegen` es abwiese.
+- **Dasselbe gilt für die beiden Vorschlagskarten**: „bisher / Monat" ist der Betrag ohne
+  Vertragsraten (`steuerbar` am Vorschlag), eine Spalte „davon Vertrag" gibt es nicht.
+  Der Vorschlag selbst rechnet wie zuvor.
+- **Zwei Stellen bleiben, und beide sind Einschränkungen, keine Auskunft über Verträge
+  oder Rücklagen:** der Untertitel der Karte sagt, WAS die Zahlen zählen, und „ohne …" am
+  Dach nennt die Kategorien, die es nicht trägt. Ohne die zweite wäre der Verbrauch eines
+  Dachs kleiner als die Zahlen der Zeilen unter ihm, und nichts sagte warum.
+
+Drei Dinge an der Liste sind Entscheidung:
 
 - **Der Träger kommt aus der einen `zustaendigkeit`**, nicht aus einer zweiten Regel:
   `kategorientraeger` (`core/zustaendigkeit.ts`) fragt sie mit einer Buchung, die es nicht
   gibt, damit keine Zuordnung und kein Kauf greift. So sagt die Liste dasselbe wie die
-  Rechnung — auch beim Fundfenster einer Rücklage.
-- **„Ausgegeben" und „getragen" sind zwei Zahlen.** Ausgegeben ist der Aufwand der
-  Kategorie samt allem darunter; getragen ist der Teil, den der Träger DIESER Zeile nimmt.
-  Der Unterschied ist die Auskunft: ein Unterbudget, eine Rücklage darunter, eine
-  ausdrückliche Zuordnung — und die Vertragsraten, die kein Budget misst und die deshalb
-  eigens dastehen (`vertraglich`).
+  Rechnung — auch beim Fundfenster einer Rücklage, die dem Dach ihre Kategorie abnimmt.
+- **„Zählt" und „getragen" sind zwei Zahlen.** Die erste ist, was auf der Kategorie samt
+  allem darunter gegen ein Budget zählt; getragen ist der Teil, den das Budget DIESER
+  Zeile nimmt. Sie unterscheiden sich nur, wo darunter ein eigenes Budget hängt — dann
+  steht „davon in diesem Budget" an der Zeile.
 - **Die Linie am Rand ist Zeichnung**, sie folgt aus der Reihenfolge der sichtbaren
   Zeilen und liegt deshalb in der Oberfläche. Was eine Zeile trägt, entscheidet sie nicht.
+  **Sie ist das einzige Zeichen dafür, was zusammengehört.** Bis 2026-12-01 hob zusätzlich
+  der Zeiger die Zeilen eines Budgets hervor und dämpfte alle anderen; beim langsamen
+  Überfahren wechselte das von Zeile zu Zeile, mehrere Hauptkategorien wirkten zugleich
+  markiert, und die Liste wurde unruhiger statt klarer.
 
 Der leere Bereich (kein einziges Budget) zeigt weiter den Einstieg und nicht die Liste.
 

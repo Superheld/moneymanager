@@ -43,7 +43,7 @@ ein Baustein; was einer benutzt, gehört in dessen Ordner** — auch wenn es all
 |---|---|
 | `uebersicht/` | „wie stehe ich gerade da": Monatskarten, Budgets, Was da ist, Depotstand (Regeln in `uebersicht/CLAUDE.md`) |
 | `analyse/` | „wie war es über einen Zeitraum": Register Verlauf, Kategorien, Ausblick, Planrechnung, Befunde, Depot, Bericht |
-| `budgets/` | Budgets, monatlich und mit Übertrag: die Liste aller Kategorien (`KategorienListe`), Dialog, Verlauf, Vorschläge für beide Arten (`UebertragVorschlaege`) |
+| `budgets/` | Budgets, monatlich und mit Übertrag: die Budgetliste nach Kategorien (`KategorienListe` — nur was gegen ein Budget zählt, ohne Verträge und Rücklagen), Dialog, Verlauf, Vorschläge für beide Arten (`UebertragVorschlaege`) |
 | `ruecklagen/` | Rücklagen in Reitern und zwei Gruppen (Wertverluste, Sparraten; `StandLinie`) und ihr Verlauf (`RuecklageVerlauf`), Abschliessen (`AbschlussDialog`), „Wartet auf Zuordnung" (`WartetKarte`), Fluss, Tacho, „Wo das Geld liegt" (je Konto, `GeldJeKontoKarte`) |
 | `vermoegen/` | Nettovermögen mit Verlauf, die Vorsorge mit dem, was für sie zählt, die Depots mit Verrechnungskonto, Vermögenswerte und Schulden als Werte zum Stichtag |
 | `vertraege/` | Verträge und ihre Erkennung |

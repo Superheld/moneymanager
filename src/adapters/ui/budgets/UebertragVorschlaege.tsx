@@ -50,16 +50,9 @@ export function UebertragVorschlaege({
             key: "bisher",
             label: `${t("budgets.uebertragVorschlaege.spalteBisher")} ${geld.symbol}`,
             align: "right",
-            sortValue: (v: Uebertragvorschlag) => v.proMonat,
-            render: (v: Uebertragvorschlag) => geld.format(v.proMonat),
-          },
-          {
-            // Was ein Vertrag abbucht, zählt kein Budget — der Abzug steht deshalb da.
-            key: "vertrag",
-            label: `${t("budgets.uebertragVorschlaege.spalteVertraglich")} ${geld.symbol}`,
-            align: "right",
-            sortValue: (v: Uebertragvorschlag) => v.vertragsanteil,
-            render: (v: Uebertragvorschlag) => (v.vertragsanteil > 0 ? geld.format(-v.vertragsanteil) : "—"),
+            // Ohne die Vertragsraten, wie in der Karte der monatlichen: kein Budget zählt sie.
+            sortValue: (v: Uebertragvorschlag) => v.steuerbar,
+            render: (v: Uebertragvorschlag) => geld.format(v.steuerbar),
           },
           {
             key: "vorschlag",

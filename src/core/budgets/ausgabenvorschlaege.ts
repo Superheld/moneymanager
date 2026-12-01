@@ -49,6 +49,12 @@ interface Ausgabenvorschlag {
   readonly name: string;
   /** Davon vertraglich gebunden (Buchungen, die zu einem Vertrag gehören), im Monat. */
   readonly vertragsanteil: Cent;
+  /**
+   * Was die Kategorie im Monat OHNE ihre Vertragsraten gekostet hat: `proMonat` −
+   * `vertragsanteil`, ungerundet. Die Zahl, die die Karten als „bisher" zeigen — dort
+   * steht nur, was ein Budget misst, nicht die Summe mit einem Abzug daneben.
+   */
+  readonly steuerbar: Cent;
   /** Der steuerbare Teil, auf 10 Einheiten gerundet: Rahmen bzw. Rate. */
   readonly vorschlag: Cent;
   /** In wie vielen Monaten überhaupt etwas ausgegeben wurde. */
@@ -267,6 +273,7 @@ export function ausgabenvorschlaege(
       name: e.name,
       proMonat,
       vertragsanteil: vertragProMonat,
+      steuerbar,
       vorschlag: gerundet(steuerbar),
       monate: belegte,
     };

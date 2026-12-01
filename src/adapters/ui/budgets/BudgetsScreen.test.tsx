@@ -24,6 +24,9 @@ import { klickbareZeile, auswahlWaehlen, frischeDb, pluginApi, rendere, sqlLaden
 import { BudgetsScreen } from "./BudgetsScreen";
 import { sqliteBudgetRepository } from "../../persistence/sqliteBudgetRepository";
 import { sqliteLedgerRepository } from "../../persistence/sqliteLedgerRepository";
+import { sqliteRuecklagenRepository } from "../../persistence/sqliteRuecklagenRepository";
+import { sqliteVertragRepository } from "../../persistence/sqliteVertragRepository";
+import { sqliteVertragszuordnungRepository } from "../../persistence/sqliteVertragZuordnungRepositories";
 import { sqliteUmsatzRepository } from "../../persistence/sqliteImportRepositories";
 import {
   sqliteKategorieRepository,
@@ -141,6 +144,97 @@ describe("BudgetsScreen", () => {
     await screen.findByText(/Lebensmittel/);
     // 400,00 Rahmen − 150,00 verbraucht = 250,00 Rest.
     await waitFor(() => expect(document.body.textContent).toMatch(/250,00/));
+  });
+
+  /**
+   * Eine Budgetübersicht, keine Kategorienübersicht: an jeder Zeile steht nur, was gegen
+   * ein Budget zählt oder zählen würde. Bis 2026-12-01 stand die ganze Ausgabe da, mit
+   * „davon Vertrag" darunter und der Rücklage als Träger.
+   */
+  it("zeigt je Kategorie nur, was gegen ein Budget zählt — ohne Vertrag, ohne Rücklage", async () => {
+    await stammdatenBasis();
+    await sqliteKategorieRepository.speichern({ id: "frei", name: "Freizeit", defaultCharakter: "Aufwand" });
+    await sqliteKategorieRepository.speichern({ id: "sport", name: "Sport", elternId: "frei", defaultCharakter: "Aufwand" });
+    await sqliteKategorieRepository.speichern({ id: "reise", name: "Reisen", elternId: "frei", defaultCharakter: "Aufwand" });
+    await sqliteKategorieRepository.speichern({ id: "haus", name: "Haushalt", defaultCharakter: "Aufwand" });
+    await sqliteBudgetRepository.speichern({
+      id: "b1", kategorieId: "frei", kontoId: "k1", betraege: [{ abMonat: "2026-01", betrag: 30000 }], art: "monatlich", start: "2026-01-01",
+    });
+    await sqliteRuecklagenRepository.speichern({
+      id: "r1", bezeichnung: "Velmarun", kategorieId: "reise", beginn: "2026-01-01", findetAb: "2026-01-01",
+      raten: [{ abMonat: "2026-01", betrag: 5000 }],
+    });
+    await sqliteVertragRepository.speichern({
+      id: "v1", anbieter: "Ohlert", beginn: "2026-01-01",
+      verlaengerung: "automatisch", verlaengerungMonate: 1, mindestlaufzeitMonate: 1, kuendigungsfristMonate: 1,
+    });
+    const tag = (t: string) => `${monatVersetzt(0)}-${t}`;
+    const ausgabe = (id: string, kategorieId: string, betrag: number) =>
+      sqliteLedgerRepository.speichern({ id, datum: tag("03"), betrag, kontoId: "k1", charakter: "Aufwand", quelle: "manuell", kategorieId });
+    await ausgabe("frei-1", "sport", -4700);
+    await ausgabe("rate-1", "sport", -3100);
+    await ausgabe("reise-1", "reise", -52300);
+    await ausgabe("haus-1", "haus", -1900);
+    await ausgabe("rate-2", "haus", -6600);
+    await sqliteVertragszuordnungRepository.speichern({ istbuchungId: "rate-1", vertragId: "v1", herkunft: "manuell" });
+    await sqliteVertragszuordnungRepository.speichern({ istbuchungId: "rate-2", vertragId: "v1", herkunft: "manuell" });
+
+    rendere(<BudgetsScreen />);
+    const zeile = async (name: string) => (await screen.findByText(name)).closest("[role=row]")!;
+    const liste = (await zeile("Freizeit")).closest("[role=table]")!;
+
+    // Mit Budget: die freie Ausgabe, sonst nichts — nicht die Rate, nicht die Reise.
+    expect((await zeile("Sport")).textContent).toMatch(/47,00/);
+    expect((await zeile("Freizeit")).textContent).toMatch(/47,00/);
+    // Ohne Budget: was ein Budget hier zählte.
+    expect((await zeile("Haushalt")).textContent).toMatch(/19,00/);
+    expect((await zeile("Haushalt")).textContent).toContain(i18n.t("budgets.liste.niemand"));
+    // Die Kategorie der Rücklage steht da wie jede ohne Budget — mit null, ohne ihren
+    // Namen, und ohne Knopf: ein Budget an dieser Stelle wiese `budgetAnlegen` ab.
+    const reisen = await zeile("Reisen");
+    expect(reisen.textContent).toContain(i18n.t("budgets.liste.niemand"));
+    expect(reisen.textContent).toMatch(/0,00/);
+    expect(within(reisen as HTMLElement).queryByRole("button")).toBeNull();
+    expect(within(await zeile("Haushalt") as HTMLElement).getByRole("button", { name: i18n.t("budgets.liste.anlegenHier", { name: "Haushalt" }) })).toBeInTheDocument();
+
+    // Kein Betrag einer Vertragsrate, keiner der Rücklage, kein Wort über beide.
+    for (const fremd of ["31,00", "66,00", "78,00", "85,00", "523,00", "570,00", "Velmarun", "Ohlert"]) {
+      expect(liste.textContent, fremd).not.toContain(fremd);
+    }
+    expect(liste.textContent).not.toContain(i18n.t("ruecklagen.ruecklage"));
+    // Und kein Filter dafür.
+    expect(within(screen.getByRole("group", { name: i18n.t("budgets.liste.filter") })).getAllByRole("button")).toHaveLength(4);
+  });
+
+  /**
+   * Was zusammengehört, zeigt die Schiene am Rand — und nur sie. Die Hervorhebung unter
+   * dem Zeiger (Zeilen desselben Budgets hell, der Rest gedämpft) wechselte beim
+   * langsamen Überfahren von Zeile zu Zeile und las sich als Flackern.
+   */
+  it("verändert keine Zeile, wenn der Zeiger darüberfährt oder der Fokus hineingeht", async () => {
+    await stammdatenBasis();
+    await sqliteKategorieRepository.speichern({ id: "frei", name: "Freizeit", defaultCharakter: "Aufwand" });
+    await sqliteKategorieRepository.speichern({ id: "sport", name: "Sport", elternId: "frei", defaultCharakter: "Aufwand" });
+    await sqliteKategorieRepository.speichern({ id: "haus", name: "Haushalt", defaultCharakter: "Aufwand" });
+    await sqliteBudgetRepository.speichern({
+      id: "b1", kategorieId: "frei", kontoId: "k1", betraege: [{ abMonat: "2026-01", betrag: 30000 }], art: "monatlich", start: "2026-01-01",
+    });
+
+    const nutzer = userEvent.setup();
+    rendere(<BudgetsScreen />);
+    const dach = (await screen.findByText("Freizeit")).closest("[role=row]") as HTMLElement;
+    const zeilen = () => [...dach.closest("[role=table]")!.querySelectorAll("[role=row]")].map((z) => z.className);
+    const vorher = zeilen();
+
+    await nutzer.hover(dach);
+    expect(zeilen()).toEqual(vorher);
+    await nutzer.hover(screen.getByText("Haushalt"));
+    expect(zeilen()).toEqual(vorher);
+    dach.focus();
+    expect(zeilen()).toEqual(vorher);
+    // Die Schiene steht trotzdem: am Dach und an der Zeile darunter.
+    expect(dach.querySelector(".kliste-strich")).not.toBeNull();
+    expect(screen.getByText("Sport").closest("[role=row]")!.querySelector(".kliste-strich")).not.toBeNull();
   });
 
   it("legt unter Budgets ein monatliches an — ohne Wahl der Art", async () => {

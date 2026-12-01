@@ -1,14 +1,23 @@
-// Die Liste des Bereichs Budgets: ALLE Ausgabenkategorien, und an jeder steht, wer sie
-// trägt — ein Budget, eine Rücklage oder niemand.
+// Die Liste des Bereichs Budgets: ALLE Ausgabenkategorien, und an jeder steht, welches
+// Budget sie trägt — oder dass keines gilt.
 //
 // Bis 2026-11-29 waren die Budgets die Zeilen. Was ein Dach nicht trägt, stand als
-// Halbsatz daran („ohne Rücklage Urlaub"), und wofür gar nichts gilt, stand nirgends.
-// Umgedreht ist beides abzulesen, ohne dass jemand rechnen muss.
+// Halbsatz daran, und wofür gar nichts gilt, stand nirgends. Umgedreht ist beides
+// abzulesen, ohne dass jemand rechnen muss.
 //
-// Sie rechnet nichts: Träger, Beträge und Baumordnung kommen fertig aus
+// Es ist eine BUDGETübersicht, keine Kategorienübersicht (seit 2026-12-01): die Zahl an
+// einer Zeile ist, was gegen ein Budget zählt oder zählen würde. Vertragszahlungen und
+// was eine Rücklage trägt, kommen weder als Betrag noch als Angabe vor — vorher stand
+// „davon Vertrag" unter der Summe und die Rücklage als Träger in der Zeile.
+//
+// Sie rechnet nichts: Budget, Beträge und Baumordnung kommen fertig aus
 // `kategoriezeilen` (Anwendungsschicht). Hier entsteht nur die SCHIENE am linken Rand —
 // der Strich, der zeigt, wie weit ein Budget reicht — und die ist reine Zeichnung: sie
 // folgt aus der Reihenfolge der sichtbaren Zeilen.
+//
+// Die Schiene ist das EINE Zeichen dafür, was zusammengehört. Bis 2026-12-01 hob
+// zusätzlich der Zeiger die Zeilen eines Budgets hervor und dämpfte die übrigen; beim
+// langsamen Überfahren wechselte das von Zeile zu Zeile und las sich als Flackern.
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -19,7 +28,7 @@ import { IconButton, IconLeiste } from "../bausteine/IconButton";
 import { Umschalter } from "../bausteine/Umschalter";
 import { useGeld } from "../bausteine/einstellungenKontext";
 
-type Filter = "alle" | "budget" | "uebertrag" | "ruecklage" | "niemand";
+type Filter = "alle" | "budget" | "uebertrag" | "niemand";
 
 /**
  * Was an einer Zeile hängt und sich öffnen, ändern und löschen lässt: ein monatliches
@@ -38,21 +47,20 @@ export function listenbudgetId(b: Listenbudget): string {
 /** Ein Stück Schiene in einer Zeile: in welcher Spalte (Tiefe des Budgets) und welche Form. */
 interface Schienenstueck {
   readonly spalte: number;
-  /** `kopf`: von der Mitte abwärts · `mit`: durch · `ende`: bis zur Mitte · `fremd`: blass durch eine Zeile, die jemand anders trägt. */
+  /** `kopf`: von der Mitte abwärts · `mit`: durch · `ende`: bis zur Mitte · `fremd`: blass durch eine Zeile, die dieses Budget nicht trägt. */
   readonly form: "kopf" | "mit" | "ende" | "fremd";
 }
 
-/** Woran zwei Zeilen als „derselbe Träger" erkannt werden — für das Hervorheben. */
+/** Woran zwei Zeilen als „dasselbe Budget" erkannt werden — für die Schiene. */
 function traegerSchluessel(z: Kategoriezeile): string | null {
   if (z.traeger.art === "budget") return `b:${z.traeger.budgetId}`;
   if (z.traeger.art === "uebertrag") return `u:${z.traeger.budgetId}`;
-  if (z.traeger.art === "ruecklage") return `r:${z.traeger.ruecklageIds.join(",")}`;
   return null;
 }
 
 /**
  * Die Schiene je Zeile. Ein Budget beginnt an seiner Kategorie und reicht bis zur
- * letzten Zeile darunter, die es trägt; eine Zeile dazwischen, die jemand anders trägt,
+ * letzten Zeile darunter, die es trägt; eine Zeile dazwischen, die es nicht trägt,
  * bekommt den Strich blass — dort ist die Lücke, um die es geht.
  */
 function schienen(zeilen: readonly Kategoriezeile[]): Schienenstueck[][] {
@@ -115,8 +123,6 @@ export function KategorienListe({
   // Geschütztes Leerzeichen: in der schmalen Spalte bräche sonst das Währungszeichen allein um.
   const betrag = (c: number) => `${geld.format(c)}\u00a0${geld.symbol}`;
   const [filter, setFilter] = useState<Filter>("alle");
-  /** Der Träger unter dem Zeiger: was er trägt, bleibt stehen, der Rest tritt zurück. */
-  const [hervor, setHervor] = useState<string | null>(null);
 
   const sichtbar = useMemo(() => gefiltert(zeilen, filter), [zeilen, filter]);
   const schiene = useMemo(() => schienen(sichtbar), [sichtbar]);
@@ -133,7 +139,6 @@ export function KategorienListe({
           { wert: "alle", text: t("budgets.liste.filterAlle") },
           { wert: "budget", text: t("budgets.liste.filterBudget") },
           { wert: "uebertrag", text: t("budgets.liste.filterUebertrag") },
-          { wert: "ruecklage", text: t("budgets.liste.filterRuecklage") },
           { wert: "niemand", text: t("budgets.liste.filterNiemand") },
         ]}
         style={{ marginBottom: "var(--sp-3)" }}
@@ -150,7 +155,6 @@ export function KategorienListe({
         {sichtbar.length === 0 && <div className="muted" style={{ padding: "var(--sp-3) 0" }}>{t("budgets.liste.filterLeer")}</div>}
         {sichtbar.map((z, i) => {
           const tr = z.traeger;
-          const schluessel = traegerSchluessel(z);
           // Das Budget an dieser Zeile, gleich welcher Sorte — Balken und Knöpfe lesen nur `monat` und `rest`.
           const budget: Listenbudget | undefined = z.stand
             ? { art: "monatlich", stand: z.stand }
@@ -161,11 +165,9 @@ export function KategorienListe({
             "kliste-zeile",
             z.tiefe === 0 ? "kliste-haupt" : "",
             stand ? "kliste-klickbar" : "",
-            hervor && schluessel === hervor ? "kliste-an" : "",
-            hervor && schluessel !== hervor ? "kliste-aus" : "",
             budget && listenbudgetId(budget) === offen ? "kliste-offen" : "",
           ].filter(Boolean).join(" ");
-          const marke = tr.art === "budget" || tr.art === "uebertrag" ? (tr.eigen ? tr.art : null) : tr.art;
+          const marke = tr.art === "niemand" ? tr.art : tr.eigen ? tr.art : null;
           return (
             <div
               key={z.kategorieId}
@@ -174,10 +176,6 @@ export function KategorienListe({
               tabIndex={budget ? 0 : undefined}
               onClick={budget ? () => onZeile(budget) : undefined}
               onKeyDown={budget ? (e) => { if (e.key === "Enter" && e.target === e.currentTarget) onZeile(budget); } : undefined}
-              onMouseEnter={() => setHervor(schluessel)}
-              onMouseLeave={() => setHervor(null)}
-              onFocus={() => setHervor(schluessel)}
-              onBlur={() => setHervor(null)}
             >
               <span className="kliste-schiene" aria-hidden="true">
                 {schiene[i]!.map((s) => (
@@ -201,8 +199,6 @@ export function KategorienListe({
                   </>
                 )}
                 {(tr.art === "budget" || tr.art === "uebertrag") && !tr.eigen && t("budgets.liste.gehoertZu", { name: tr.name })}
-                {tr.art === "ruecklage" && tr.eigen && <b>{t("budgets.liste.ruecklage", { count: tr.namen.length, namen: tr.namen.join(", ") })}</b>}
-                {tr.art === "ruecklage" && !tr.eigen && t("budgets.liste.gehoertZuRuecklage", { count: tr.namen.length, namen: tr.namen.join(", ") })}
                 {tr.art === "niemand" && t("budgets.liste.niemand")}
               </span>
               <span role="cell" className="kliste-mess">
@@ -240,12 +236,13 @@ export function KategorienListe({
                   </span>
                 )}
               </span>
-              <span role="cell" className={z.ausgegeben === 0 ? "kliste-betrag kliste-null num" : "kliste-betrag num"}>
-                {betrag(z.ausgegeben)}
-                {stand && z.getragen !== z.ausgegeben && (
+              <span role="cell" className={z.budgetwirksam === 0 ? "kliste-betrag kliste-null num" : "kliste-betrag num"}>
+                {betrag(z.budgetwirksam)}
+                {/* Nur wo darunter ein eigenes Budget hängt: die Summe der Zeile zählt
+                    dann mehr, als ihr Balken zeigt. */}
+                {stand && z.getragen !== z.budgetwirksam && (
                   <small>{t("budgets.liste.davonBudget", { betrag: betrag(z.getragen) })}</small>
                 )}
-                {z.vertraglich !== 0 && <small>{t("budgets.liste.davonVertrag", { betrag: betrag(z.vertraglich) })}</small>}
               </span>
               {/* Ein Klick auf ein Zeilen-Icon darf nicht zusätzlich den Verlauf umschalten. */}
               <span role="cell" className="kliste-tun" onClick={(e) => e.stopPropagation()}>
@@ -255,9 +252,7 @@ export function KategorienListe({
                       <IconButton icon="bearbeiten" label={t("budgets.bearbeiten")} onClick={() => onBearbeiten(budget)} />
                       <IconButton icon="loeschen" ton="gefahr" label={t("budgets.loeschen")} onClick={() => onLoeschen(budget)} />
                     </>
-                  ) : !(tr.art === "ruecklage" && tr.eigen) ? (
-                    // An der Kategorie einer Rücklage selbst gibt es kein Budget
-                    // (`budget.kategorieHatRuecklage`); darunter schon.
+                  ) : z.anlegbar ? (
                     <IconButton icon="neu" label={t("budgets.liste.anlegenHier", { name: z.name })} onClick={() => onAnlegen(z.kategorieId)} />
                   ) : null}
                 </IconLeiste>
@@ -270,7 +265,6 @@ export function KategorienListe({
         <span><i className="kliste-marke kliste-marke-budget" />{t("budgets.liste.legendeBudget")}</span>
         <span><i className="kliste-marke kliste-marke-uebertrag" />{t("budgets.liste.legendeUebertrag")}</span>
         <span><i className="kliste-strich kliste-strich-legende" />{t("budgets.liste.legendeMit")}</span>
-        <span><i className="kliste-marke kliste-marke-ruecklage" />{t("budgets.liste.legendeRuecklage")}</span>
         <span><i className="kliste-marke kliste-marke-niemand" />{t("budgets.liste.legendeNiemand")}</span>
       </div>
     </div>

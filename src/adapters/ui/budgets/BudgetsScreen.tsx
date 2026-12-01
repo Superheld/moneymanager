@@ -10,7 +10,7 @@
 // Die Verschachtelung gilt weiter: ein Budget auf einer Unterkategorie nimmt dem Dach
 // seinen Verbrauch weg (core/budget), eine Rücklage darunter ebenso. Damit man das SIEHT,
 // ist die Liste seit 2026-11-29 keine Liste der Budgets mehr, sondern eine aller
-// Ausgabenkategorien, und an jeder steht, wer sie trägt (`KategorienListe`).
+// Ausgabenkategorien, und an jeder steht, welches Budget sie trägt (`KategorienListe`).
 //
 // Die Kennzahlen stehen als eigene Reihe ÜBER den Karten, nicht darin — wie auf der
 // Übersicht. In der Karte konkurrierten sie mit der Tabelle um dieselbe Fläche.
@@ -314,17 +314,11 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
                 key: "median",
                 label: `${t("budgets.spalteBisher")} ${geld.symbol}`,
                 align: "right",
-                sortValue: (v: Budgetvorschlag) => v.proMonat,
-                render: (v: Budgetvorschlag) => geld.format(v.proMonat),
-              },
-              {
-                // Was der Vertrag abbucht, steuert kein Budget — deshalb steht der Abzug
-                // in der Tabelle und nicht nur im Ergebnis.
-                key: "vertrag",
-                label: `${t("budgets.spalteVertraglich")} ${geld.symbol}`,
-                align: "right",
-                sortValue: (v: Budgetvorschlag) => v.vertragsanteil,
-                render: (v: Budgetvorschlag) => (v.vertragsanteil > 0 ? geld.format(-v.vertragsanteil) : "—"),
+                // OHNE die Vertragsraten: was ein Vertrag abbucht, steuert kein Budget, und
+                // die Karte zeigt nur, wogegen eines zählte. Bis 2026-12-01 stand hier die
+                // ganze Summe und daneben eine Spalte „davon Vertrag".
+                sortValue: (v: Budgetvorschlag) => v.steuerbar,
+                render: (v: Budgetvorschlag) => geld.format(v.steuerbar),
               },
               {
                 key: "vorschlag",
