@@ -226,6 +226,53 @@ describe("ErgebnisKarten", () => {
     expect(within(august).getByText("−588,00")).toBeInTheDocument();
   });
 
+  /**
+   * Summe und Liste der Zeile „Rücklagen" kommen aus derselben Menge: die Zeile summiert
+   * ihre Posten, und einen Posten bekommt jede Rücklage, die den Monat etwas kostet.
+   *
+   * Der Fall dahinter: jemand führt elf Rücklagen und zählt unter der Zeile acht. Die
+   * Summe stimmt trotzdem — die drei übrigen kosten diesen Monat nichts (Ziel erreicht,
+   * noch nicht begonnen) und stehen deshalb nicht da. Der Test hält beide Hälften fest:
+   * keine Rücklage mit Rate fehlt in der Liste, und keine ohne Rate steckt in der Summe.
+   */
+  it("listet unter den Rücklagen jede, die zur Summe beiträgt — und nur die", async () => {
+    const nutzer = userEvent.setup();
+    const kosten: [Ruecklage, string][] = [
+      [{ id: "g1", bezeichnung: "Haldenmoor", ziel: 120000, fristMonate: 100, beginn: "2025-03-01", kategorieId: "urlaub" }, "−12,00"],
+      [{ id: "g2", bezeichnung: "Brackwede", ziel: 240000, fristMonate: 60, beginn: "2025-06-01", kategorieId: "wohnen" }, "−40,00"],
+      [{ id: "g3", bezeichnung: "Stellwerk", ziel: 90000, fristMonate: 36, beginn: "2026-02-01" }, "−25,00"],
+      [{ id: "g4", bezeichnung: "Lindhorst", rate: 1500, beginn: "2024-09-01" }, "−15,00"],
+      [{ id: "g5", bezeichnung: "Querfeld", rate: 3300, beginn: "2026-01-01", kategorieId: "lebenshaltung" }, "−33,00"],
+      [{ id: "g6", bezeichnung: "Mittelgrund", ziel: 60000, fristMonate: 120, beginn: "2024-01-01" }, "−5,00"],
+      [{ id: "g7", bezeichnung: "Ostkamp", ziel: 480000, fristMonate: 48, beginn: "2026-08-01" }, "−100,00"],
+      [{ id: "g8", bezeichnung: "Rehwinkel", rate: 700, beginn: "2025-11-01" }, "−7,00"],
+    ];
+    const ohneKosten: Ruecklage[] = [
+      // Frist um, Ziel erreicht: bindet nichts mehr, bis sie abgeschlossen wird.
+      { id: "g9", bezeichnung: "Altenbruch", ziel: 60000, fristMonate: 12, beginn: "2024-01-01" },
+      { id: "g10", bezeichnung: "Felsenau", ziel: 30000, fristMonate: 6, beginn: "2025-01-01" },
+      // Beginnt erst nach den drei gezeigten Monaten.
+      { id: "g11", bezeichnung: "Nordlage", ziel: 120000, fristMonate: 12, beginn: "2026-12-01" },
+    ];
+    rendere(<ErgebnisKarten {...props({ ruecklagen: [...kosten.map(([r]) => r), ...ohneKosten] })} />);
+    const august = await karte("August 2026");
+
+    // 12 + 40 + 25 + 15 + 33 + 5 + 100 + 7 — in „bisher" wie in „geplant".
+    const zeile = within(august).getByText(text("ergebnis.zeile.abschreibungen")).closest("[aria-expanded]") as HTMLElement;
+    expect(zeile.textContent).toMatch(/−237,00.*−237,00/);
+
+    await nutzer.click(zeile);
+    for (const [r, betrag] of kosten) {
+      // Der Name trägt sich selbst als `title`; seine Zeile ist das Element darüber.
+      expect(within(august).getByTitle(r.bezeichnung).parentElement!.textContent).toContain(betrag);
+    }
+    for (const r of ohneKosten) expect(within(august).queryByTitle(r.bezeichnung)).not.toBeInTheDocument();
+    // Genau acht Posten stehen im Dokument — keiner wird zusammengefasst oder gekappt.
+    // (Der Scrollbereich der Fläche ist eine Höhe, kein Zeilendeckel: siehe `aufklappen.ts`.)
+    const flaeche = within(august).getByTitle("Haldenmoor").parentElement!.parentElement!;
+    expect(flaeche.children).toHaveLength(8);
+  });
+
   it("zeigt an einem Budget mit Übertrag den Betrag als Kosten und die Entnahme daneben", async () => {
     const nutzer = userEvent.setup();
     // Bis Migration 81 ein aufbauendes Budget.

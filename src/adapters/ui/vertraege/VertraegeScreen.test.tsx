@@ -50,6 +50,8 @@ const heute = new Date();
 const tagVor = (n: number) =>
   new Date(heute.getTime() - n * 86_400_000).toISOString().slice(0, 10);
 const tagNach = (n: number) => tagVor(-n);
+/** Ein ISO-Datum, wie die deutsche Oberfläche es mit Jahr zeigt (`useDatum().mitJahr`). */
+const datumDe = (iso: string) => iso.split("-").reverse().join(".");
 
 /** Legt `n` monatliche Abbuchungen samt zugehöriger Umsätze an. */
 async function monatsreihe(praefix: string, gegenpartei: string, betrag: number, n = 12) {
@@ -1501,7 +1503,10 @@ describe("VertraegeScreen — Kündigen", () => {
     });
 
     rendere(<VertraegeScreen />);
-    expect(await screen.findByText(i18n.t("vertraege.beendet"))).toBeInTheDocument();
+    // Er steht unter „Beendet", mit dem Tag seines Endes.
+    const beendet = await screen.findByTestId("beendete-vertraege");
+    expect(within(beendet).getByText("Vibora GmbH")).toBeInTheDocument();
+    expect(within(beendet).getByText(i18n.t("vertraege.beendetZum", { datum: datumDe(tagVor(1)) }))).toBeInTheDocument();
     await waitFor(async () => {
       expect(await sqliteVertragszuordnungRepository.alle()).toHaveLength(12);
     });
@@ -1535,5 +1540,91 @@ describe("VertraegeScreen — Kündigen", () => {
     expect((await sqliteZahlungsregelRepository.alle())[0].vertragsende).toBe(tagNach(60));
     // In der Liste steht er danach als gekündigt — mit Datum, weil er bis dahin noch zahlt.
     expect(await screen.findByText(/gekündigt zum/i)).toBeInTheDocument();
+    // Und zwar bei den laufenden: sein Ende steht noch aus.
+    expect(screen.queryByTestId("beendete-vertraege")).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * Laufende und beendete Verträge stehen getrennt. Die Grenze ist die des Kerns
+ * (`vertragsstatus`): beendet ist, wessen Ende vorbei ist — ein Ende in der Zukunft
+ * lässt den Vertrag bis dahin laufen.
+ */
+describe("VertraegeScreen — beendete Verträge", () => {
+  async function vertrag(id: string, anbieter: string, betrag: number, ende?: string) {
+    await sqliteVertragRepository.speichern({
+      id, anbieter, beginn: "2025-01-01", verlaengerung: "keine", ...(ende ? { ende } : {}),
+    });
+    await planzahlungSpeichern({
+      id: `r-${id}`, bezeichnung: anbieter, betrag, rhythmus: "monatlich",
+      startdatum: "2025-01-10", charakter: "Aufwand", kontoId: "k1", vertragId: id,
+    });
+  }
+  /** Die Anbieter einer Tabelle, in der Reihenfolge ihrer Zeilen. */
+  const anbieterIn = (el: Element, namen: string[]) =>
+    [...el.querySelectorAll("tbody tr")]
+      .map((tr) => namen.find((n) => (tr.querySelector("td")?.textContent ?? "").startsWith(n)))
+      .filter(Boolean);
+  const kennzahl = (schluessel: string) =>
+    within(document.querySelector(".kpis") as HTMLElement).getByText(i18n.t(schluessel)).parentElement!.textContent ?? "";
+
+  it("stellt beendete in eine eigene Karte unter die laufenden und zählt oben nur laufende", async () => {
+    await konto();
+    await vertrag("l", "Kesselmann", -4000);
+    // Gekündigt, das Ende steht noch aus: läuft bis dahin und zahlt bis dahin.
+    await vertrag("g", "Durrenbach", -2500, tagNach(45));
+    await vertrag("b1", "Tannwald", -9000, tagVor(200));
+    await vertrag("b2", "Elsterwerk", -1000, tagVor(20));
+    const namen = ["Kesselmann", "Durrenbach", "Tannwald", "Elsterwerk"];
+
+    rendere(<VertraegeScreen />);
+    const beendet = await screen.findByTestId("beendete-vertraege");
+    // Zuletzt beendet zuerst.
+    expect(anbieterIn(beendet, namen)).toEqual(["Elsterwerk", "Tannwald"]);
+    expect(screen.getByText(i18n.t("vertraege.beendeteTitel", { count: 2 }))).toBeInTheDocument();
+
+    // Die Liste darüber trägt nur die laufenden — der teuerste Vertrag des Bestands ist
+    // beendet und steht dort nicht mehr an erster Stelle.
+    const tabellen = [...document.querySelectorAll("table")];
+    const laufend = tabellen.find((x) => !beendet.contains(x))!;
+    expect(anbieterIn(laufend, namen)).toEqual(["Kesselmann", "Durrenbach"]);
+
+    // Anzahl und Fixkosten meinen dieselbe Menge: zwei Verträge, 40,00 + 25,00.
+    expect(kennzahl("vertraege.kpiAnzahl")).toMatch(/2/);
+    expect(kennzahl("vertraege.kpiFixkosten")).toMatch(/65,00/);
+  });
+
+  it("zeigt die Karte nicht, solange kein Vertrag beendet ist", async () => {
+    await konto();
+    await vertrag("l", "Marbeck", -3000);
+    await vertrag("g", "Selkenhof", -1200, tagNach(10));
+
+    rendere(<VertraegeScreen />);
+    await screen.findByText("Marbeck");
+    expect(screen.queryByTestId("beendete-vertraege")).not.toBeInTheDocument();
+  });
+
+  it("zeigt auch die Zahlungen eines beendeten Vertrags auf einen Klick", async () => {
+    await konto();
+    await vertrag("l", "Ruthenau", -3000);
+    await vertrag("b", "Wiedbrook", -1800, tagVor(30));
+
+    const nutzer = userEvent.setup();
+    rendere(<VertraegeScreen />);
+    const beendet = await screen.findByTestId("beendete-vertraege");
+    await nutzer.click(within(beendet).getByText("Wiedbrook"));
+    expect(await screen.findByText(i18n.t("vertraege.zahlungenTitel", { anbieter: "Wiedbrook" }))).toBeInTheDocument();
+  });
+
+  it("lässt die Liste der laufenden weg, wenn alle Verträge beendet sind", async () => {
+    await konto();
+    await vertrag("b", "Hollerbusch", -2200, tagVor(5));
+
+    rendere(<VertraegeScreen />);
+    const beendet = await screen.findByTestId("beendete-vertraege");
+    expect(within(beendet).getByText("Hollerbusch")).toBeInTheDocument();
+    // Der Umschalter der Ansichten gehört zur Liste der laufenden.
+    expect(screen.queryByText(i18n.t("vertraege.ansicht.turnus"))).not.toBeInTheDocument();
+    expect(kennzahl("vertraege.kpiAnzahl")).toMatch(/0/);
   });
 });

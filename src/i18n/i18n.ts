@@ -2666,7 +2666,9 @@ const de = {
     zusammenKuendigungsfrist: "Frist {{monate}} Monate",
     zusammenKeineVerlaengerung: "keine Verlängerung",
     gekuendigtZum: "gekündigt zum {{datum}}",
-    beendet: "beendet",
+    beendetZum: "beendet zum {{datum}}",
+    beendeteTitel: "Beendet ({{count}})",
+    beendeteUntertitel: "Zählen in keiner Summe mehr. Ihre Zahlungen bleiben zugeordnet.",
     regel: {
       spanneAnpassen: "Betragsspanne auf {{von}} bis {{bis}} setzen — dann fallen keine Zahlungen mehr durch",
       abschnitt: "Erkennung",
@@ -5429,7 +5431,9 @@ const en: typeof de = {
     zusammenKuendigungsfrist: "notice {{monate}} months",
     zusammenKeineVerlaengerung: "no renewal",
     gekuendigtZum: "cancelled as of {{datum}}",
-    beendet: "ended",
+    beendetZum: "ended {{datum}}",
+    beendeteTitel: "Ended ({{count}})",
+    beendeteUntertitel: "No longer counted in any total. Their payments stay matched.",
     regel: {
       spanneAnpassen: "Set the amount range to {{von}} – {{bis}} so no payments fall through",
       abschnitt: "Matching",
