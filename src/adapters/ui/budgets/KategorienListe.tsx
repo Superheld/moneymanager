@@ -24,7 +24,7 @@ type Filter = "alle" | "budget" | "uebertrag" | "ruecklage" | "niemand";
 /**
  * Was an einer Zeile hängt und sich öffnen, ändern und löschen lässt: ein monatliches
  * Budget oder eines mit Übertrag. Beide sind für den Nutzer Budgets und teilen Zeile,
- * Balken und Knöpfe; verschieden ist, woher ihr Stand kommt (`Uebertragstand`).
+ * Balken und Knöpfe; verschieden ist, wie ihr Stand rechnet (`Uebertragstand`).
  */
 export type Listenbudget =
   | { readonly art: "monatlich"; readonly stand: Budgetstand }
@@ -32,7 +32,7 @@ export type Listenbudget =
 
 /** Ein Schlüssel je Budget über beide Sorten — für „welcher Verlauf ist offen". */
 export function listenbudgetId(b: Listenbudget): string {
-  return b.art === "monatlich" ? `b:${b.stand.budget.id}` : `u:${b.stand.ruecklage.id}`;
+  return b.art === "monatlich" ? `b:${b.stand.budget.id}` : `u:${b.stand.budget.id}`;
 }
 
 /** Ein Stück Schiene in einer Zeile: in welcher Spalte (Tiefe des Budgets) und welche Form. */
@@ -45,7 +45,7 @@ interface Schienenstueck {
 /** Woran zwei Zeilen als „derselbe Träger" erkannt werden — für das Hervorheben. */
 function traegerSchluessel(z: Kategoriezeile): string | null {
   if (z.traeger.art === "budget") return `b:${z.traeger.budgetId}`;
-  if (z.traeger.art === "uebertrag") return `u:${z.traeger.ruecklageId}`;
+  if (z.traeger.art === "uebertrag") return `u:${z.traeger.budgetId}`;
   if (z.traeger.art === "ruecklage") return `r:${z.traeger.ruecklageIds.join(",")}`;
   return null;
 }

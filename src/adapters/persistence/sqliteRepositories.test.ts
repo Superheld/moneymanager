@@ -241,6 +241,8 @@ describe("Budget-Repository", () => {
     expect(alle.map((b) => b.id)).toEqual(["b1"]);
     expect(warnung).toHaveBeenCalledWith(expect.any(String), ["b2"]);
     warnung.mockRestore();
+    expect(alle[0].bezeichnung).toBeUndefined();
+    expect(alle[0].traegtAb).toBeUndefined();
 
     const monatlich = alle.find((b) => b.id === "b1");
     // Aufsteigend — `betragImMonat` verlässt sich darauf.
@@ -288,6 +290,24 @@ describe("Budget-Repository", () => {
 
     const b = (await budgetRepository.alle()).find((x) => x.id === "b10");
     expect(b?.betraege).toEqual([]);
+  });
+
+  // Migration 90: die zweite Art, mit Name und Tragebeginn — und ohne Konto.
+  it("schreibt ein Budget mit Übertrag samt Name und Tragebeginn und liest es zurück", async () => {
+    const b = {
+      id: "b-ueb", kategorieId: "k1", art: "uebertrag" as const, start: "2026-03-17",
+      bezeichnung: "Hofseite", traegtAb: "2026-03-17", betraege: [{ abMonat: "2026-03", betrag: 5000 }],
+    };
+    await budgetRepository.speichern(b);
+    const [gelesen] = await budgetRepository.alle();
+    expect(gelesen).toEqual(b);
+    expect("kontoId" in gelesen && gelesen.kontoId !== undefined).toBe(false);
+    // Beim nächsten Speichern ohne die beiden Angaben sind sie weg — wie am Aggregat.
+    await budgetRepository.speichern({ ...b, bezeichnung: undefined, traegtAb: undefined, kontoId: "giro" });
+    const [danach] = await budgetRepository.alle();
+    expect(danach).toMatchObject({ art: "uebertrag", kontoId: "giro" });
+    expect(danach.bezeichnung).toBeUndefined();
+    expect(danach.traegtAb).toBeUndefined();
   });
 
   it("löscht ein Budget", async () => {
@@ -460,11 +480,11 @@ describe("Rücklagen-Repository", () => {
   });
 
   it("speichert Kauf und Nutzungsdauer und nimmt sie beim nächsten Speichern ohne wieder weg (Migration 82)", async () => {
-    const r = { id: "g1", bezeichnung: "Wellmers", beginn: "2026-01-01", ziel: 120000, fristMonate: 36, art: "abschliessend" as const };
+    const r = { id: "g1", bezeichnung: "Wellmers", beginn: "2026-01-01", ziel: 120000, fristMonate: 36 };
     await ruecklagenRepository.speichern({ ...r, kauf: { datum: "2024-03-15", preis: 120000, nutzungsdauerMonate: 60 } });
     expect((await ruecklagenRepository.alle())[0].kauf).toEqual({ datum: "2024-03-15", preis: 120000, nutzungsdauerMonate: 60 });
     // Die anderen Felder bleiben, wie sie waren.
-    expect((await ruecklagenRepository.alle())[0]).toMatchObject({ ziel: 120000, fristMonate: 36, art: "abschliessend" });
+    expect((await ruecklagenRepository.alle())[0]).toMatchObject({ ziel: 120000, fristMonate: 36 });
     await ruecklagenRepository.speichern(r);
     expect((await ruecklagenRepository.alle())[0].kauf).toBeUndefined();
   });
@@ -533,32 +553,32 @@ describe("Rücklagen-Repository", () => {
     expect(a.istbuchungId).toBe("b1");
   });
 
-  // Migration 79: Sorte, Fundfenster und Reihe kommen mit, und eine Rücklage, die sie
-  // nicht nennt, liest sich wie jede bisherige.
-  it("liefert ohne Angabe die Sorte abschliessend, kein Fundfenster und eine leere Reihe", async () => {
+  // Migration 79: Fundfenster und Reihe kommen mit, und eine Rücklage, die sie nicht
+  // nennt, liest sich wie jede bisherige.
+  it("liefert ohne Angabe kein Fundfenster und eine leere Reihe", async () => {
     await ruecklagenRepository.speichern({ id: "s1", bezeichnung: "Halvorsen", beginn: "2025-01-01", rate: 3000 });
     const [r] = await ruecklagenRepository.alle();
-    expect(r.art).toBe("abschliessend");
     expect(r.findetAb).toBeUndefined();
     expect(r.raten).toEqual([]);
   });
 
-  it("schreibt Sorte und Fundfenster und liest sie zurück", async () => {
-    await ruecklagenRepository.speichern({
-      id: "s2", bezeichnung: "Wennemann", beginn: "2025-01-01", rate: 3000, art: "fortlaufend", findetAb: "2025-04-01",
-    });
+  it("schreibt das Fundfenster und liest es zurück", async () => {
+    await ruecklagenRepository.speichern({ id: "s2", bezeichnung: "Wennemann", beginn: "2025-01-01", rate: 3000, findetAb: "2025-04-01" });
     const [r] = await ruecklagenRepository.alle();
-    expect(r).toMatchObject({ art: "fortlaufend", findetAb: "2025-04-01" });
+    expect(r).toMatchObject({ findetAb: "2025-04-01" });
   });
 
-  // Der Fall, für den `art` über COALESCE geschrieben wird: `ruecklageAktualisieren` baut
-  // die Rücklage aus der Eingabe neu und kennt die Sorte nicht. Sie darf dabei nicht still
-  // auf die Vorgabe zurückfallen.
-  it("behält die Sorte, wenn ein Aufrufer sie nicht nennt", async () => {
-    await ruecklagenRepository.speichern({ id: "s3", bezeichnung: "Krusenbaum", beginn: "2025-01-01", rate: 3000, art: "fortlaufend" });
-    await ruecklagenRepository.speichern({ id: "s3", bezeichnung: "Krusenbaum neu", beginn: "2025-01-01", rate: 3500 });
-    const [r] = await ruecklagenRepository.alle();
-    expect(r).toMatchObject({ bezeichnung: "Krusenbaum neu", art: "fortlaufend" });
+  // Seit Migration 90 gibt es die Sorte „läuft weiter" nicht mehr. Steht trotzdem eine da,
+  // hat die Migration sie nicht abräumen können: sie wird nicht gelesen (ihr Budget steht
+  // schon bei den Budgets, sie zählte sonst zweimal) und laut gemeldet.
+  it("liest eine stehengebliebene Rücklage der früheren Sorte nicht und meldet sie", async () => {
+    await ruecklagenRepository.speichern({ id: "s3", bezeichnung: "Krusenbaum", beginn: "2025-01-01", rate: 3000 });
+    const db = halter.lesen() as { execute: (sql: string, werte?: unknown[]) => Promise<unknown> };
+    await db.execute("INSERT INTO ruecklage (id, bezeichnung, beginn, art) VALUES ($1, $2, $3, $4)", ["s-alt", "Tellwick", "2025-01-01", "fortlaufend"]);
+    const warnung = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await ruecklagenRepository.alle()).map((r) => r.id)).toEqual(["s3"]);
+    expect(warnung).toHaveBeenCalledWith(expect.any(String), ["s-alt"]);
+    warnung.mockRestore();
   });
 
   it("führt die Reihe der Raten über ihren eigenen Weg, aufsteigend nach Monat", async () => {

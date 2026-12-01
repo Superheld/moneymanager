@@ -12,7 +12,7 @@ import { budgetBuchungen, type Budget } from "../budgets/budget";
 import { einordnen } from "../einordnung";
 import { einordnungskontext, ergebnisbasis, monatsErgebnis, type ErgebnisEingabe } from "../ergebnis";
 import type { Kategorie } from "../kategorien/kategorie";
-import { ruecklagenAnteile, ruecklagenEntnahmenAus, zustaendigkeit, type Zustaendigkeitssicht } from "../zustaendigkeit";
+import { gebundeneAnteile, ruecklagenEntnahmenAus, zustaendigkeit, type Zustaendigkeitssicht } from "../zustaendigkeit";
 import type { Ruecklage, Ruecklagenzyklus } from "./ruecklage";
 import { abschliessen, ruecklagenstand } from "./topf";
 
@@ -27,7 +27,7 @@ const anderes: IstBuchung = { id: "b-anderes", datum: "2026-05-12", betrag: -300
 
 /** Ein Wertverlust OHNE Kategorie: 1.200,00 am 10.05.2026, hält 60 Monate, angelegt am Kauftag. */
 const wv: Ruecklage = {
-  id: "r-wv", bezeichnung: "Tönnhusen", beginn: "2026-05-10", art: "abschliessend", gruppe: "wertverlust",
+  id: "r-wv", bezeichnung: "Tönnhusen", beginn: "2026-05-10", gruppe: "wertverlust",
   ziel: 120000, fristMonate: 60, findetAb: "2026-05-10",
   kauf: { datum: "2026-05-10", preis: 120000, nutzungsdauerMonate: 60, buchungId: "b-kauf" },
 };
@@ -55,7 +55,7 @@ describe("die Buchung des Kaufs gehört dem Wertverlust", () => {
     expect(budgetBuchungen(s, geraete, "2026-05-01", "2026-06-01").map((p) => p.buchung.id)).toEqual(["b-anderes"]);
     expect(ruecklagenEntnahmenAus(s).get("r-wv")).toBeUndefined();
     // Für einen Vorschlag gilt sie als schon getragen.
-    expect(ruecklagenAnteile(s).has("b-kauf#0")).toBe(true);
+    expect(gebundeneAnteile(s).has("b-kauf#0")).toBe(true);
   });
 
   it("der Stand sinkt nicht um den Kaufpreis — er misst, was die Sache verloren hat", () => {

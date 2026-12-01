@@ -37,12 +37,14 @@ function budget(id: string, kategorieId: string, art: Budget["art"]): Budget {
   };
 }
 
-const BUDGETS: Budget[] = [budget("bu-m", "kat-m", "monatlich")];
-
-/** Die früheren aufbauenden Budgets, wie Migration 81 sie hinterlässt: Name = Kategorie. */
-const WEITERLAUFEND: Ruecklage[] = [
-  { id: "bu-t", bezeichnung: "Vorhaben Nordseite", kategorieId: "kat-t", kontoId: "giro", art: "fortlaufend", beginn: "2026-01-01", raten: [{ abMonat: "2026-01", betrag: 10000 }] },
-  { id: "bu-t2", bezeichnung: "Vorhaben Südseite", kategorieId: "kat-t2", kontoId: "giro", art: "fortlaufend", beginn: "2026-01-01", raten: [{ abMonat: "2026-01", betrag: 10000 }] },
+/**
+ * Ein monatliches Budget und zwei mit Übertrag — das erste heisst wie seine Kategorie, das
+ * zweite trägt einen eigenen Namen aus der Zeit, als es eine Rücklage war.
+ */
+const BUDGETS: Budget[] = [
+  budget("bu-m", "kat-m", "monatlich"),
+  budget("bu-t", "kat-t", "uebertrag"),
+  { ...budget("bu-t2", "kat-t2", "uebertrag"), bezeichnung: "Hofseite" },
 ];
 
 const VERTRAG = { id: "v1", anbieter: "Ohlert", beginn: "2026-01-01", verlaengerung: "keine", status: "aktiv" } as unknown as Vertrag;
@@ -56,16 +58,27 @@ function buchung(over: Partial<IstBuchung> = {}): IstBuchung {
 
 function sicht(buchungen: IstBuchung[], over: Partial<EinordnungssichtEingabe> = {}) {
   return einordnungJeBuchung({
-    buchungen, kategorien: KATEGORIEN, budgets: BUDGETS, konten: KONTEN, ausbuchungen: [], ruecklagen: WEITERLAUFEND, beendete: [], ruecklagenzuordnungen: [],
+    buchungen, kategorien: KATEGORIEN, budgets: BUDGETS, konten: KONTEN, ausbuchungen: [], ruecklagen: [], beendete: [], ruecklagenzuordnungen: [],
     zuordnungen: [], vertraege: [VERTRAG], ...over,
   });
 }
 
 describe("einordnungJeBuchung", () => {
-  it("nennt bei einer Entnahme aus einer Rücklage, die weiterläuft, ihren Namen", () => {
+  it("nennt bei einer Ausgabe aus einem Budget mit Übertrag dessen Namen", () => {
     const e = sicht([buchung({ kategorieId: "kat-t" })]);
     expect(e.get("b1")).toEqual([
-      { art: "ruecklage", budgetName: "Vorhaben Nordseite", vertragsname: undefined, intern: false, ruecklageId: "bu-t" },
+      { art: "uebertrag", budgetName: "Vorhaben Nordseite", vertragsname: undefined, intern: false },
+    ]);
+  });
+
+  it("nennt bei einer Entnahme aus einer Rücklage ihre Bezeichnung", () => {
+    const ruecklage: Ruecklage = { id: "r-tolk", bezeichnung: "Tolkemit", kategorieId: "kat-frei", beginn: "2026-01-01", findetAb: "2026-01-01", raten: [{ abMonat: "2026-01", betrag: 10000 }] };
+    const e = sicht([buchung({ kategorieId: "kat-frei" })], {
+      ruecklagen: [ruecklage],
+      kategorien: [...KATEGORIEN, { id: "kat-frei", name: "Vorhaben Westseite", defaultCharakter: "Aufwand" }],
+    });
+    expect(e.get("b1")).toEqual([
+      { art: "ruecklage", budgetName: "Tolkemit", vertragsname: undefined, intern: false, ruecklageId: "r-tolk" },
     ]);
   });
 
@@ -117,7 +130,7 @@ describe("einordnungJeBuchung", () => {
       ],
     });
     const e = sicht([geteilt]);
-    expect(e.get("b1")!.map((x) => x.art)).toEqual(["laufend", "ruecklage", "ungeplant"]);
+    expect(e.get("b1")!.map((x) => x.art)).toEqual(["laufend", "uebertrag", "ungeplant"]);
   });
 
   it("fasst Anteile mit derselben Art und demselben Budget zusammen, trennt aber zwei Töpfe", () => {
@@ -130,7 +143,7 @@ describe("einordnungJeBuchung", () => {
       ],
     });
     const e = sicht([geteilt]);
-    expect(e.get("b1")!.map((x) => x.budgetName)).toEqual(["Vorhaben Nordseite", "Vorhaben Südseite"]);
+    expect(e.get("b1")!.map((x) => x.budgetName)).toEqual(["Vorhaben Nordseite", "Hofseite"]);
   });
 
   it("nennt den Kauf, für den eine Rücklage ausgebucht wurde, eine Entnahme", () => {

@@ -104,7 +104,7 @@ describe("ruecklagenGeschichte", () => {
     // Frei 60,00 im Monat seit Januar an `geraete`, abgeschlossen am 10.05. → Raten Januar
     // bis April 240,00, getragen 90,00 → frei 150,00.
     const r: Ruecklage = {
-      id: "r-ab", bezeichnung: "Plimsaro", beginn: "2026-05-10", kategorieId: "geraete", art: "abschliessend",
+      id: "r-ab", bezeichnung: "Plimsaro", beginn: "2026-05-10", kategorieId: "geraete",
       findetAb: "2026-01-01", raten: [{ abMonat: "2026-01", betrag: 6000 }],
     };
     const abschluss: RuecklagenAusbuchung = {

@@ -103,3 +103,33 @@ describe("budgetAnlegen neben einer Rücklage", () => {
     await expect(budgetAnlegen(repo, eingabe({ kategorieId: "kat1" }), anderes.id, ruecklagen)).rejects.toThrow();
   });
 });
+
+describe("budgetAnlegen — das Budget mit Übertrag", () => {
+  it("legt es mit seiner Art an, ohne Konto, und lässt es seine Kategorie ab dem Start tragen", async () => {
+    const repo = memRepo();
+    const b = await budgetAnlegen(repo, eingabe({ art: "uebertrag", kontoId: undefined }));
+    expect(b).toMatchObject({ art: "uebertrag", start: "2026-08-01", traegtAb: "2026-08-01", betraege: [{ abMonat: "2026-08", betrag: 35000 }] });
+    expect(b.kontoId).toBeUndefined();
+    // Ein monatliches verlangt das Konto weiter.
+    await expect(budgetAnlegen(repo, eingabe({ kategorieId: "kat2", kontoId: undefined }))).rejects.toThrow("konto.waehlen");
+  });
+
+  it("behält beim Bearbeiten Art, Start, Tragebeginn und Namen — und ergänzt die Betragsreihe", async () => {
+    const repo = memRepo();
+    // Wie Migration 90 es hinterlässt: ohne Tragebeginn, mit eigenem Namen, Start mitten im Monat.
+    repo.daten.push({ id: "b-alt", kategorieId: "kat1", kontoId: "tg", art: "uebertrag", start: "2025-03-17", bezeichnung: "Hofseite", betraege: [{ abMonat: "2025-03", betrag: 4000 }] });
+    const b = await budgetAnlegen(repo, eingabe({ art: "monatlich", kontoId: "", betragProMonat: 6000, start: "2026-08-19", abMonat: "2026-08" }), "b-alt");
+    expect(b).toMatchObject({ art: "uebertrag", start: "2025-03-17", bezeichnung: "Hofseite" });
+    expect(b.traegtAb).toBeUndefined();
+    expect(b.kontoId).toBeUndefined();
+    expect(b.betraege).toEqual([{ abMonat: "2025-03", betrag: 4000 }, { abMonat: "2026-08", betrag: 6000 }]);
+  });
+
+  it("gilt wie jedes Budget: eines je Kategorie, keines an der Kategorie einer Rücklage", async () => {
+    const repo = memRepo();
+    await budgetAnlegen(repo, eingabe());
+    await expect(budgetAnlegen(repo, eingabe({ art: "uebertrag" }))).rejects.toThrow("budget.existiert");
+    const ruecklagen = { alle: async () => [{ id: "r", bezeichnung: "Tolkemit", beginn: "2026-01-01", kategorieId: "kat3" }] } as unknown as RuecklagenRepository;
+    await expect(budgetAnlegen(repo, eingabe({ art: "uebertrag", kategorieId: "kat3" }), undefined, ruecklagen)).rejects.toThrow("budget.kategorieHatRuecklage");
+  });
+});

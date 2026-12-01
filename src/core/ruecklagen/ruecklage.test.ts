@@ -139,11 +139,14 @@ describe("ruecklagenDeckung", () => {
   // Konto beansprucht denselben Euro. Ohne den zweiten Anspruch wäre die erste hier voll
   // gedeckt — obwohl die Hälfte des Geldes der zweiten gehört.
   it("teilt das Konto mit fremden Ansprüchen, statt es der Rücklage allein zu geben", () => {
-    const zweite: Ruecklage = { id: "r-zwei", bezeichnung: "Ombrast", kategorieId: "kat", kontoId: "k1", art: "fortlaufend", beginn: "2026-02-01", raten: [{ abMonat: "2026-02", betrag: euroZuCent(120) }] };
-    const items = [{ ...auto, kontoId: "k1" }, zweite];
-    const d = ruecklagenDeckung(items, "2026-07-01", stand({ k1: euroZuCent(720) }));
+    // Der zweite Anspruch gehört keiner Rücklage (ein Budget mit Übertrag auf demselben
+    // Konto): er geht in die Verteilung ein, aber in keine Summe der Deckung.
+    const d = ruecklagenDeckung([{ ...auto, kontoId: "k1" }], "2026-07-01", stand({ k1: euroZuCent(720) }), {}, [
+      { id: "b-fremd", kontoId: "k1", betrag: euroZuCent(720) },
+    ]);
+    expect(d.posten).toHaveLength(1);
     expect(d.posten[0].tatsaechlich).toBe(euroZuCent(360));
-    expect(d.grad).toBe(50);
+    expect(d).toMatchObject({ soll: euroZuCent(720), sollMitKonto: euroZuCent(720), tatsaechlich: euroZuCent(360), grad: 50 });
   });
 });
 
@@ -228,75 +231,38 @@ describe("zyklusUngedeckt", () => {
   });
 });
 
-/**
- * Seit Migration 81 stehen beide Sorten in EINER Liste. Eine Rücklage, die weiterläuft (das
- * frühere aufbauende Budget), hat ihren Stand über null als Soll — die Rate des laufenden
- * Monats zählt mit —, gedeckt ist, was die Belegung ihr zuteilt.
- */
-describe("ruecklagenDeckung über beide Sorten", () => {
+describe("ruecklagenDeckung, ruecklagenKonten und ruecklagenBedarf", () => {
   const stand = (eintraege: Record<string, number>) => new Map(Object.entries(eintraege));
-  const weiter: Ruecklage = { id: "b-kat", bezeichnung: "Quelvin", kategorieId: "kat", kontoId: "k2", art: "fortlaufend", beginn: "2026-01-01", raten: [{ abMonat: "2026-01", betrag: euroZuCent(50) }] };
-  const entnahmen = new Map([["b-kat", [{ datum: "2026-03-04", betrag: euroZuCent(-50) }]]]);
-
-  it("zählt den Stand einer, die weiterläuft, in Soll, Gedecktes und Grad", () => {
-    // Wird abgeschlossen: 720,00 Soll auf k1, voll da. Läuft weiter: Januar bis Juli 350,00
-    // minus 50,00 gefunden = 300,00 auf k2, 100,00 da.
-    const d = ruecklagenDeckung(
-      [{ ...auto, kontoId: "k1" }, weiter],
-      "2026-07-01",
-      stand({ k1: euroZuCent(720), k2: euroZuCent(100) }),
-      { entnahmen },
-    );
-    expect(d.soll).toBe(euroZuCent(1020));
-    expect(d.sollMitKonto).toBe(euroZuCent(1020));
-    expect(d.tatsaechlich).toBe(euroZuCent(820));
-    expect(d.grad).toBe(80);
-    expect(d.posten.map((p) => [p.ruecklage.id, p.soll, p.tatsaechlich])).toEqual([
-      ["auto", euroZuCent(720), euroZuCent(720)],
-      ["b-kat", euroZuCent(300), euroZuCent(100)],
-    ]);
-  });
+  const frei: Ruecklage = { id: "r-frei", bezeichnung: "Quelvin", kategorieId: "kat", kontoId: "k2", beginn: "2026-01-01", findetAb: "2026-01-01", raten: [{ abMonat: "2026-01", betrag: euroZuCent(50) }] };
+  const konten = [
+    { id: "giro", bezeichnung: "Giro", typ: "Giro" as const, klasse: "liquide" as const, inhaberIds: [], saldo: 0 },
+    { id: "spar", bezeichnung: "Spar", typ: "Tagesgeld" as const, klasse: "sparen" as const, inhaberIds: [], saldo: 0 },
+  ];
 
   it("lässt einen Stand von null oder darunter aus — er beansprucht nichts", () => {
-    const minus = new Map([["b-kat", [{ datum: "2026-03-04", betrag: euroZuCent(-900) }]]]);
-    const d = ruecklagenDeckung([weiter], "2026-07-01", stand({ k2: euroZuCent(100) }), { entnahmen: minus });
+    const minus = new Map([["r-frei", [{ datum: "2026-03-04", betrag: euroZuCent(-900) }]]]);
+    const d = ruecklagenDeckung([frei], "2026-07-01", stand({ k2: euroZuCent(100) }), { entnahmen: minus });
     expect(d).toMatchObject({ soll: 0, tatsaechlich: 0, grad: 100 });
     expect(d.posten[0]).toMatchObject({ soll: 0, tatsaechlich: 0 });
   });
 
   it("nennt die Lage nur Rechnung, wenn keine Rücklage ein Konto hat", () => {
     expect(ruecklagenDeckung([auto], "2026-07-01", stand({})).nurRechnung).toBe(true);
-    expect(ruecklagenDeckung([auto, weiter], "2026-07-01", stand({})).nurRechnung).toBe(false);
+    expect(ruecklagenDeckung([auto, frei], "2026-07-01", stand({})).nurRechnung).toBe(false);
     expect(ruecklagenDeckung([{ ...auto, kontoId: "k1" }], "2026-07-01", stand({})).nurRechnung).toBe(false);
     expect(ruecklagenDeckung([], "2026-07-01", stand({})).nurRechnung).toBe(false);
   });
-});
 
-describe("ruecklagenKonten und ruecklagenBedarf mit Rücklagen, die weiterlaufen", () => {
-  const konten = [
-    { id: "giro", bezeichnung: "Giro", typ: "Giro" as const, klasse: "liquide" as const, inhaberIds: [], saldo: 0 },
-    { id: "spar", bezeichnung: "Spar", typ: "Tagesgeld" as const, klasse: "sparen" as const, inhaberIds: [], saldo: 0 },
-  ];
-  const weiter = (over: Partial<Ruecklage> = {}): Ruecklage => ({
-    id: "b", bezeichnung: "Tellwick", kategorieId: "kat", kontoId: "spar", art: "fortlaufend", beginn: "2026-01-01",
-    raten: [{ abMonat: "2026-01", betrag: euroZuCent(30) }, { abMonat: "2026-06", betrag: euroZuCent(40) }],
-    ...over,
+  it("zählt das Konto jeder Rücklage zu den Rücklagenkonten, gleich welcher Klasse", () => {
+    expect([...ruecklagenKonten(konten, [{ kontoId: "spar" }])]).toEqual(["spar"]);
+    expect([...ruecklagenKonten(konten, [{ kontoId: "giro" }])]).toEqual(["giro"]);
+    expect([...ruecklagenKonten(konten, [{}])]).toEqual([]);
   });
 
-  it("nimmt das nicht liquide Konto einer, die weiterläuft, dazu, das liquide nicht", () => {
-    expect([...ruecklagenKonten(konten, [weiter()])]).toEqual(["spar"]);
-    // Auf dem Girokonto zählte sonst jedes Gehalt als Eingang in die Rücklagen.
-    expect([...ruecklagenKonten(konten, [weiter({ kontoId: "giro" })])]).toEqual([]);
-    // Eine, die abgeschlossen wird, nennt ihr Konto eigens dafür — gleich welcher Klasse.
-    expect([...ruecklagenKonten(konten, [weiter({ kontoId: "giro", art: "abschliessend" })])]).toEqual(["giro"]);
-  });
-
-  it("zählt im Bedarf die Rate des Monats beider Sorten", () => {
-    // 120,00 im Monat (Auto, wird abgeschlossen) + 40,00 ab Juni (läuft weiter).
-    expect(ruecklagenBedarf([auto, weiter()], "2026-06")).toBe(euroZuCent(160));
-    expect(ruecklagenBedarf([auto, weiter()], "2026-05")).toBe(euroZuCent(150));
-    // Vor dem Beginn legt sie noch nichts zurück.
-    expect(ruecklagenBedarf([weiter({ beginn: "2026-08-01" })], "2026-07")).toBe(0);
+  it("zählt im Bedarf die Rate des Monats jeder Rücklage", () => {
+    const mitReihe: Ruecklage = { ...frei, raten: [{ abMonat: "2026-01", betrag: euroZuCent(30) }, { abMonat: "2026-06", betrag: euroZuCent(40) }] };
+    // 120,00 im Monat (Auto, mit Ziel) + 40,00 (die freie Rate, wie sie zuletzt gilt).
+    expect(ruecklagenBedarf([auto, mitReihe], "2026-06")).toBe(euroZuCent(160));
   });
 });
 

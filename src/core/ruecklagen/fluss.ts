@@ -102,9 +102,8 @@ function monatsanteil(r: Zahlungsregel): Cent {
  * Rücklage über die Kategorie je Monat verschieden sein kann (Betragsreihe), gilt für
  * `bedarf` der Monat, in dem das Fenster BEGINNT.
  *
- * `ruecklagen` sind alle laufenden, beide Sorten: seit 2026-11-16 zählen die früheren
- * aufbauenden Budgets (heute die fortlaufenden) zum Bedarf, und ihre nicht liquiden
- * Konten zu den Rücklagenkonten (`ruecklagenKonten`).
+ * `ruecklagen` sind alle laufenden. Die Budgets mit Übertrag zählen seit Migration 90
+ * weder zum Bedarf noch ihre Konten zu den Rücklagenkonten (`ruecklagenKonten`).
  */
 export function ruecklagenfluss(
   buchungen: readonly IstBuchung[],

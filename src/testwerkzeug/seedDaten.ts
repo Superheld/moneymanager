@@ -261,10 +261,20 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
       art: "monatlich",
       betraege: [{ ab: monat(-MONATE), betrag: 18000 }],
     },
+    // Das Budget MIT UEBERTRAG an `kat-anschaffungen` — bis Migration 81 ein aufbauendes
+    // Budget, von 81 bis 90 eine Ruecklage, die weiterlief, mit derselben Id. Es steht so
+    // da, wie die beiden Migrationen es hinterlassen: ohne Tragebeginn („ohne Anfang") und
+    // ohne eigenen Namen. Es liegt auf dem Tagesgeld und nicht auf dem Giro: was sich
+    // ansammelt, soll auch dort liegen, wo es hingehoert. Die Umstellungsprobe
+    // (`src/umstellungsprobe.test.ts`) misst an ihm.
+    {
+      id: "budget-anschaffung",
+      kategorie: "kat-anschaffungen",
+      konto: "konto-tagesgeld",
+      art: "uebertrag",
+      betraege: [{ ab: monat(-MONATE), betrag: 15000 }],
+    },
   ];
-  // Bis Migration 81 stand hier ein drittes, AUFBAUENDES Budget an `kat-anschaffungen`. Es
-  // ist jetzt eine Ruecklage, die weiterlaeuft (unten, `budget-anschaffung`) — mit derselben
-  // Id und denselben Werten, die Migration 81 aus ihm macht.
   for (const b of budgets) {
     setzen("INSERT INTO budget (id, kategorie_id, konto_id, art, start) VALUES (?, ?, ?, ?, ?)", [
       b.id,
@@ -356,36 +366,6 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
       "INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, art, findet_ab) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [r.id, r.bezeichnung, r.ziel, r.frist, r.rate, tagIn(-MONATE - 12, 10), "kat-anschaffungen", "konto-tagesgeld", "abschliessend", null],
     );
-  }
-
-  // Die Ruecklagen, die WEITERLAUFEN, und die beiden Faelle, die man mit ihnen sehen soll:
-  //
-  //  • `budget-anschaffung` ist das fruehere aufbauende Budget, so wie Migration 81 es
-  //    hinterlaesst: fortlaufend, `findet_ab` leer („ohne Anfang"), Bezeichnung = Name der
-  //    Kategorie, die Betragsreihe als Ratenreihe. Es liegt auf dem Tagesgeld und nicht auf
-  //    dem Giro: was sich ansammelt, soll auch dort liegen, wo es hingehoert.
-  //  • `rue-5` haengt ALLEIN an ihrer Kategorie und findet dort jede Ausgabe von selbst,
-  //    angelegt wie ueber die App (findet ab ihrem Beginn).
-  //  • `rue-6` haengt zusammen mit `budget-anschaffung` an `kat-anschaffungen` und findet
-  //    ab ihrem Beginn vor zwei Monaten: seither WARTET dort jede Buchung auf eine
-  //    Zuordnung, davor gehoert sie dem frueheren Budget allein.
-  //
-  // `rue-5` und `rue-6` sind mit Paket 4 dazugekommen. Die Umstellungsprobe
-  // (`src/umstellungsprobe.test.ts`) nimmt sie heraus: ihre Erwartung stammt vom
-  // Spielstand davor.
-  const weiterlaufend = [
-    { id: "budget-anschaffung", bezeichnung: "Anschaffungen", kategorie: "kat-anschaffungen", art: "fortlaufend", ziel: null, frist: null, beginn: tagIn(-MONATE, 1), findetAb: null, rate: 15000, rateAb: monat(-MONATE) },
-    { id: "rue-5", bezeichnung: "Fahrzeug", kategorie: "kat-mobilitaet", art: "fortlaufend", ziel: null, frist: null, beginn: tagIn(-6, 1), findetAb: tagIn(-6, 1), rate: 6000, rateAb: monat(-6) },
-    { id: "rue-6", bezeichnung: "Sofa", kategorie: "kat-anschaffungen", art: "abschliessend", ziel: 90000, frist: 12, beginn: tagIn(-2, 1), findetAb: tagIn(-2, 1), rate: null, rateAb: null },
-  ];
-  for (const r of weiterlaufend) {
-    setzen(
-      "INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, art, findet_ab) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [r.id, r.bezeichnung, r.ziel, r.frist, null, r.beginn, r.kategorie, "konto-tagesgeld", r.art, r.findetAb],
-    );
-    if (r.rate && r.rateAb) {
-      setzen("INSERT INTO ruecklage_rate (ruecklage_id, ab_monat, betrag) VALUES (?, ?, ?)", [r.id, r.rateAb, r.rate]);
-    }
   }
 
   // ------------------------------------------------------------ Depot
@@ -1262,17 +1242,28 @@ function ruecklagenFaelle(
   /** Eine Ruecklage so, wie die App sie anlegt — mit Kategorie, findet ab ihrem Beginn. */
   const ruecklage = (r: {
     id: string; bezeichnung: string; kategorie: string | null; konto: string | null;
-    art: "fortlaufend" | "abschliessend"; beginn: string; findetAb: string | null;
+    beginn: string; findetAb: string | null;
     ziel?: number; frist?: number; rate?: number; rateAb?: string; beendetAm?: string;
   }) => {
     setzen(
       "INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, art, findet_ab, beendet_am) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [r.id, r.bezeichnung, r.ziel ?? null, r.frist ?? null, null, r.beginn, r.kategorie, r.konto, r.art, r.findetAb, r.beendetAm ?? null],
+      [r.id, r.bezeichnung, r.ziel ?? null, r.frist ?? null, null, r.beginn, r.kategorie, r.konto, "abschliessend", r.findetAb, r.beendetAm ?? null],
     );
     // Die freie Rate steht seit Migration 80 in der Reihe, nie in `rate`.
     if (r.rate != null && r.rateAb) {
       setzen("INSERT INTO ruecklage_rate (ruecklage_id, ab_monat, betrag) VALUES (?, ?, ?)", [r.id, r.rateAb, r.rate]);
     }
+  };
+
+  /**
+   * Ein Budget mit Uebertrag so, wie die App es anlegt: es traegt seine Kategorie ab
+   * seinem Start (`traegt_ab`), und sein Betrag gilt ab dem Startmonat.
+   */
+  const uebertragsbudget = (b: { id: string; kategorie: string; konto: string | null; start: string; betrag: number; bezeichnung?: string }) => {
+    setzen("INSERT INTO budget (id, kategorie_id, konto_id, art, start, bezeichnung, traegt_ab) VALUES (?, ?, ?, ?, ?, ?, ?)", [
+      b.id, b.kategorie, b.konto, "uebertrag", b.start, b.bezeichnung ?? null, b.start,
+    ]);
+    setzen("INSERT INTO budget_betrag (budget_id, ab_monat, betrag) VALUES (?, ?, ?)", [b.id, b.start.slice(0, 7), b.betrag]);
   };
 
   /**
@@ -1286,24 +1277,34 @@ function ruecklagenFaelle(
       [a.id, a.ruecklage, a.datum, 0, null, null, a.zyklusBeginn, a.ziel ?? null, a.frist ?? null, null],
     );
 
-  // (1) Wartet auf Zuordnung. An `kat-anschaffungen` haengen schon zwei Ruecklagen, die
-  // beide finden (`budget-anschaffung` und `rue-6`, oben) — jede Buchung dort seit dem
-  // Beginn von `rue-6` wartet. Fuenf eigene, damit die Karte nicht am Wuerfel haengt: drei
-  // bleiben offen, eine ist ausdruecklich `rue-6` zugeordnet, eine ausdruecklich keiner.
-  buchung(tagIn(-2, 6), -24900, "konto-giro", "kat-anschaffungen", "Harlinde Versand Bestellung");
-  buchung(tagIn(-2, 19), -8700, "konto-kk", "kat-anschaffungen", "Morwitz Handel Ersatzteil");
-  buchung(tagIn(-1, 11), -15400, "konto-giro", "kat-anschaffungen", "Quendt Lager Neuanschaffung");
-  const zugeordnet = buchung(tagIn(-1, 4), -42000, "konto-giro", "kat-anschaffungen", "Ostrup Handel Polstermoebel");
-  const keine = buchung(tagIn(-2, 23), -6900, "konto-kk", "kat-anschaffungen", "Feldwiek Handel Zubehoer");
-  setzen("INSERT INTO ruecklage_zuordnung (istbuchung_id, kategorie_id, ruecklage_id) VALUES (?, ?, ?)", [zugeordnet, "kat-anschaffungen", "rue-6"]);
-  setzen("INSERT INTO ruecklage_zuordnung (istbuchung_id, kategorie_id, ruecklage_id) VALUES (?, ?, ?)", [keine, "kat-anschaffungen", null]);
+  // (1) Wartet auf Zuordnung. An `kat-sport` haengen zwei Ruecklagen, die beide seit zwei
+  // Monaten finden — jede Buchung dort wartet seither. Fuenf eigene, damit die Karte nicht
+  // am Wuerfel haengt: drei bleiben offen, eine ist ausdruecklich dem Rennrad zugeordnet,
+  // eine ausdruecklich keiner. (Bis Migration 90 stand der Fall an `kat-anschaffungen`,
+  // neben der Ruecklage, die weiterlief; sie ist jetzt ein Budget, und an der Kategorie
+  // eines Budgets wartet nichts — dort traegt das Budget.)
+  ruecklage({
+    id: "rue-fall-rennrad", bezeichnung: "Rennrad", kategorie: "kat-sport", konto: "konto-tagesgeld",
+    beginn: tagIn(-2, 1), findetAb: tagIn(-2, 1), ziel: 90000, frist: 12,
+  });
+  ruecklage({
+    id: "rue-fall-lager", bezeichnung: "Trainingslager", kategorie: "kat-sport", konto: "konto-tagesgeld",
+    beginn: tagIn(-2, 1), findetAb: tagIn(-2, 1), rate: 3000, rateAb: monat(-2),
+  });
+  buchung(tagIn(-2, 6), -24900, "konto-giro", "kat-sport", "Harlinde Versand Bestellung");
+  buchung(tagIn(-2, 19), -8700, "konto-kk", "kat-sport", "Morwitz Handel Ersatzteil");
+  buchung(tagIn(-1, 11), -15400, "konto-giro", "kat-sport", "Quendt Lager Neuanschaffung");
+  const zugeordnet = buchung(tagIn(-1, 4), -42000, "konto-giro", "kat-sport", "Ostrup Handel Rahmen");
+  const keine = buchung(tagIn(-2, 23), -6900, "konto-kk", "kat-sport", "Feldwiek Handel Zubehoer");
+  setzen("INSERT INTO ruecklage_zuordnung (istbuchung_id, kategorie_id, ruecklage_id) VALUES (?, ?, ?)", [zugeordnet, "kat-sport", "rue-fall-rennrad"]);
+  setzen("INSERT INTO ruecklage_zuordnung (istbuchung_id, kategorie_id, ruecklage_id) VALUES (?, ?, ?)", [keine, "kat-sport", null]);
 
   // (2) Abschliessen mit Rest: eine Reise, zehn Monate angespart, in den letzten zwei
   // Monaten fuenf Ausgaben — zusammen weniger als angespart. Liegt auf dem zweiten
   // Tagesgeld und traegt dort den groessten Anspruch.
   ruecklage({
     id: "rue-fall-reise", bezeichnung: "Sommerreise", kategorie: "kat-reisen-urlaub", konto: "konto-fall-tagesgeld",
-    art: "abschliessend", beginn: tagIn(-10, 1), findetAb: tagIn(-10, 1), ziel: 240000, frist: 12,
+    beginn: tagIn(-10, 1), findetAb: tagIn(-10, 1), ziel: 240000, frist: 12,
   });
   buchung(tagIn(-2, 3), -38000, "konto-giro", "kat-reisen-urlaub", "Quellbrink Unterkunft");
   buchung(tagIn(-2, 14), -24000, "konto-kk", "kat-reisen-urlaub", "Annstedt Anreise");
@@ -1314,7 +1315,7 @@ function ruecklagenFaelle(
   // (3) Abschliessen im Minus: das Geraet kam teurer und frueher als geplant.
   ruecklage({
     id: "rue-fall-kamera", bezeichnung: "Kamera", kategorie: "kat-elektronik", konto: "konto-tagesgeld",
-    art: "abschliessend", beginn: tagIn(-4, 1), findetAb: tagIn(-4, 1), ziel: 60000, frist: 10,
+    beginn: tagIn(-4, 1), findetAb: tagIn(-4, 1), ziel: 60000, frist: 10,
   });
   buchung(tagIn(-1, 18), -54900, "konto-giro", "kat-elektronik", "Brakwede Handel Geraet");
   buchung(tagIn(-1, 21), -4990, "konto-kk", "kat-elektronik", "Brakwede Handel Zubehoer");
@@ -1325,7 +1326,7 @@ function ruecklagenFaelle(
   // Ohne Konto — der Fall „Ohne Konto" auf der Karte „Wo das Geld liegt".
   ruecklage({
     id: "rue-fall-geschenke", bezeichnung: "Geschenke", kategorie: "kat-geschenke", konto: null,
-    art: "abschliessend", beginn: tagIn(-5, 25), findetAb: tagIn(-15, 1), ziel: 36000, frist: 12,
+    beginn: tagIn(-5, 25), findetAb: tagIn(-15, 1), ziel: 36000, frist: 12,
   });
   buchung(tagIn(-6, 9), -8500, "konto-giro", "kat-geschenke", "Lindhoff Handel Geschenk");
   buchung(tagIn(-5, 4), -11200, "konto-kk", "kat-geschenke", "Veltrup Versand Geschenk");
@@ -1336,7 +1337,7 @@ function ruecklagenFaelle(
   // nur noch in der Geschichte, mit der Pille „beendet".
   ruecklage({
     id: "rue-fall-fest", bezeichnung: "Familienfest", kategorie: "kat-veranstaltungen", konto: "konto-fall-tagesgeld",
-    art: "abschliessend", beginn: tagIn(-12, 1), findetAb: tagIn(-12, 1), rate: 10000, rateAb: monat(-12),
+    beginn: tagIn(-12, 1), findetAb: tagIn(-12, 1), rate: 10000, rateAb: monat(-12),
     beendetAm: tagIn(-4, 26),
   });
   buchung(tagIn(-4, 6), -42000, "konto-giro", "kat-veranstaltungen", "Grevemoor Saal Miete");
@@ -1344,20 +1345,17 @@ function ruecklagenFaelle(
   buchung(tagIn(-4, 20), -9000, "konto-kk", "kat-veranstaltungen", "Ruhland Druck Einladungen");
   abschluss({ id: "abschluss-fall-fest", ruecklage: "rue-fall-fest", datum: tagIn(-4, 26), zyklusBeginn: tagIn(-12, 1) });
 
-  // (5a) Laeuft weiter und steht im Minus: eine teure Reparatur, bevor genug da war.
-  ruecklage({
-    id: "rue-fall-instandhaltung", bezeichnung: "Instandhaltung", kategorie: "kat-instandhaltung", konto: "konto-tagesgeld",
-    art: "fortlaufend", beginn: tagIn(-8, 1), findetAb: tagIn(-8, 1), rate: 5000, rateAb: monat(-8),
-  });
+  // (5a) Ein Budget mit Uebertrag im Minus: eine teure Reparatur, bevor genug da war.
+  uebertragsbudget({ id: "budget-fall-instandhaltung", kategorie: "kat-instandhaltung", konto: "konto-tagesgeld", start: tagIn(-8, 1), betrag: 5000 });
   buchung(tagIn(-5, 7), -12000, "konto-giro", "kat-instandhaltung", "Kornhaas Dienst Wartung");
   buchung(tagIn(-1, 16), -78000, "konto-giro", "kat-instandhaltung", "Wilmerdinck Dienst Reparatur");
 
-  // (5b) Laeuft weiter und ist gut gefuellt: einmal im Jahr eine Zahlung, sonst wird
-  // angespart. Liegt mit der Reise auf dem zweiten Tagesgeld.
-  ruecklage({
-    id: "rue-fall-beitraege", bezeichnung: "Beitraege", kategorie: "kat-mitgliedschaften", konto: "konto-fall-tagesgeld",
-    art: "fortlaufend", beginn: tagIn(-16, 1), findetAb: tagIn(-16, 1), rate: 4000, rateAb: monat(-16),
-  });
+  // (5b) Ein Budget mit Uebertrag, gut gefuellt: einmal im Jahr eine Zahlung, sonst
+  // sammelt es sich an. Liegt mit der Reise auf dem zweiten Tagesgeld.
+  uebertragsbudget({ id: "budget-fall-beitraege", kategorie: "kat-mitgliedschaften", konto: "konto-fall-tagesgeld", start: tagIn(-16, 1), betrag: 4000 });
+  // (5c) Eines mit eigenem Namen, wie es aus der Zeit als Ruecklage uebrig ist, allein an
+  // seiner Kategorie; es traegt die Ausgaben dort seit einem halben Jahr.
+  uebertragsbudget({ id: "budget-fall-fahrzeug", kategorie: "kat-mobilitaet", konto: "konto-tagesgeld", start: tagIn(-6, 1), betrag: 6000, bezeichnung: "Fahrzeug" });
   buchung(tagIn(-12, 15), -21000, "konto-giro", "kat-mitgliedschaften", "Oberkamp Verein Jahresbeitrag");
 
   // (6) Altbestand ohne Kategorie: vor der Umstellung mit Kauf ausgebucht, wie
@@ -1366,7 +1364,7 @@ function ruecklagenFaelle(
   // Angesparten, die Geschichte zeigt „ungedeckt".
   ruecklage({
     id: "rue-fall-kueche", bezeichnung: "Kuechenmaschine", kategorie: null, konto: "konto-tagesgeld",
-    art: "abschliessend", beginn: tagIn(-7, 12), findetAb: null, ziel: 48000, frist: 12,
+    beginn: tagIn(-7, 12), findetAb: null, ziel: 48000, frist: 12,
   });
   const kauf = buchung(tagIn(-7, 12), -43900, "konto-giro", "kat-haushalt", "Sandmeyer Handel Geraet", false);
   setzen(
@@ -1388,17 +1386,14 @@ function ruecklagenFaelle(
     buchung(tagIn(-(11 - i), 4 + 2 * i), -betrag, i % 2 === 0 ? "konto-giro" : "konto-kk", "kat-schule-lernen", schulnamen[i % 3]);
   });
 
-  // (9) Ein monatliches Budget auf der Hauptkategorie „Gesundheit", darunter eine
-  // Ruecklage auf „Arzt & Apotheke": sie nimmt dem Budget ihre Buchungen ab, und das
-  // Budget sagt es an seiner Zeile („ohne Ruecklage …").
+  // (9) Ein monatliches Budget auf der Hauptkategorie „Gesundheit", darunter ein Budget
+  // mit Uebertrag auf „Arzt & Apotheke": es nimmt dem Dach seine Buchungen ab, und das
+  // Dach sagt es an seiner Zeile („ohne Arzt & Apotheke").
   setzen("INSERT INTO budget (id, kategorie_id, konto_id, art, start) VALUES (?, ?, ?, ?, ?)", [
     "budget-fall-gesundheit", "kat-gesundheit", "konto-giro", "monatlich", tagIn(-9, 1),
   ]);
   setzen("INSERT INTO budget_betrag (budget_id, ab_monat, betrag) VALUES (?, ?, ?)", ["budget-fall-gesundheit", monat(-9), 9000]);
-  ruecklage({
-    id: "rue-fall-behandlung", bezeichnung: "Behandlungen", kategorie: "kat-arzt-apotheke", konto: "konto-tagesgeld",
-    art: "fortlaufend", beginn: tagIn(-9, 1), findetAb: tagIn(-9, 1), rate: 4000, rateAb: monat(-9),
-  });
+  uebertragsbudget({ id: "budget-fall-behandlung", kategorie: "kat-arzt-apotheke", konto: "konto-tagesgeld", start: tagIn(-9, 1), betrag: 4000 });
   buchung(tagIn(-6, 11), -18500, "konto-giro", "kat-arzt-apotheke", "Steinforth Praxis Rechnung");
   buchung(tagIn(-2, 8), -9200, "konto-giro", "kat-arzt-apotheke", "Steinforth Praxis Rechnung");
 
@@ -1409,7 +1404,7 @@ function ruecklagenFaelle(
   // des Abschnitts, damit die Nummern der Buchungen davor bleiben.
   ruecklage({
     id: "rue-fall-fernseher", bezeichnung: "Fernseher", kategorie: "kat-haushalt", konto: "konto-tagesgeld",
-    art: "abschliessend", beginn: tagIn(-6, 1), findetAb: tagIn(-6, 1), ziel: 108000, frist: 36,
+    beginn: tagIn(-6, 1), findetAb: tagIn(-6, 1), ziel: 108000, frist: 36,
   });
   const fremd = buchung(tagIn(-1, 9), -8900, "konto-giro", "kat-freizeit-hobby", "Wendorff Handel Halterung");
   setzen("INSERT INTO ruecklage_zuordnung (istbuchung_id, kategorie_id, ruecklage_id) VALUES (?, ?, ?)", [fremd, "kat-freizeit-hobby", "rue-fall-fernseher"]);

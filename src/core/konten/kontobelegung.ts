@@ -27,13 +27,13 @@ import type { Klassenstand, Kontoklasse } from "./konto";
 /**
  * Ein Anspruch auf Geld, das auf einem bestimmten Konto liegen soll.
  *
- * Seit Migration 81 hat ihn nur noch eine Rücklage — der Rest eines aufbauenden Budgets
- * war bis dahin die zweite Art (`Anspruchsart` `budget`); das Budget ist jetzt selbst
- * eine Rücklage. Ein Feld für die Art gibt es deshalb nicht mehr. Wer einen Anspruch
- * einer anderen Sache einführt, braucht es wieder.
+ * Zwei Dinge haben einen: eine Rücklage (ihr Stand über null) und ein Budget mit Übertrag
+ * (was sich dort angesammelt hat). Ein Feld für die Art gibt es nicht — die Rechnung
+ * behandelt beide gleich, und wie ein Anspruch heisst, sagt, wer ihn zusammenträgt
+ * (`Belegungssicht.namen` der Anwendung).
  */
 export interface Anspruch {
-  /** Id der Rücklage. */
+  /** Id der Rücklage bzw. des Budgets. */
   readonly id: string;
   readonly kontoId: string;
   /** Was beansprucht wird, POSITIV. Ein Anspruch von 0 oder darunter ist keiner. */

@@ -1,11 +1,9 @@
-// Was aus einem Budget herausgerechnet ist — seit Migration 81 über die Zuständigkeit
-// (`herausgerechnet`), nicht mehr über die zweite Art eines Budgets. Bis dahin trennte
-// `nachArtGetrennt` die Stände in monatliche und aufbauende und las daraus, was ein Dach
-// verliert; das aufbauende ist inzwischen eine Rücklage und steht in keinem Budgetbaum.
+// Was aus einem Budget herausgerechnet ist (`herausgerechnet` der Zuständigkeit), und die
+// Liste „alle Kategorien, und wer sie trägt" — mit beiden Arten von Budgets und Rücklagen.
 
 import { describe, expect, it } from "vitest";
 import type { Budget, Zustaendigkeitssicht, Kategorie, Ruecklage } from "../../core";
-import { budgetstaende, kategoriezeilen } from "./budgetsichten";
+import { budgetstaende, kategoriezeilen, uebertragstaende, uebertragVerlauf } from "./budgetsichten";
 
 const kategorien: Kategorie[] = [
   { id: "freizeit", name: "Freizeit", defaultCharakter: "Aufwand" },
@@ -19,7 +17,7 @@ const budget = (id: string, kategorieId: string): Budget => ({
 });
 
 const ruecklage = (over: Partial<Ruecklage> & { id: string; kategorieId: string }): Ruecklage => ({
-  bezeichnung: over.id, beginn: "2026-01-01", art: "fortlaufend", raten: [{ abMonat: "2026-01", betrag: 5000 }], ...over,
+  bezeichnung: over.id, beginn: "2026-01-01", findetAb: "2026-01-01", raten: [{ abMonat: "2026-01", betrag: 5000 }], ...over,
 });
 
 const sicht = (budgets: Budget[], ruecklagen: Ruecklage[]): Zustaendigkeitssicht => ({
@@ -34,8 +32,8 @@ describe("budgetstaende — was eine Rücklage darunter dem Budget abnimmt", () 
   });
 
   it("nennt eine Rücklage erst, wenn ihr Fundfenster den Tag enthält", () => {
-    const spaeter = ruecklage({ id: "Ombrast", kategorieId: "urlaub", art: "abschliessend", findetAb: "2026-06-01" });
-    const ohne = ruecklage({ id: "Quelvin", kategorieId: "kino", art: "abschliessend" });
+    const spaeter = ruecklage({ id: "Ombrast", kategorieId: "urlaub", findetAb: "2026-06-01" });
+    const ohne = ruecklage({ id: "Quelvin", kategorieId: "kino", findetAb: undefined });
     const b = [budget("b-freizeit", "freizeit")];
     expect(budgetstaende(sicht(b, [spaeter, ohne]), "2026-03-15")[0].abgezogen).toBeUndefined();
     expect(budgetstaende(sicht(b, [spaeter, ohne]), "2026-07-15")[0].abgezogen).toEqual(["Ombrast"]);
@@ -87,5 +85,49 @@ describe("kategoriezeilen — alle Kategorien, und wer sie trägt", () => {
   it("lässt eine Einnahmenkategorie weg, solange nichts an ihr hängt", () => {
     const s: Zustaendigkeitssicht = { ...sicht([], []), kategorien: [...kategorien, { id: "lohn", name: "Lohn", defaultCharakter: "Ertrag" }] };
     expect(kategoriezeilen(s, [], "2026-03-15").some((x) => x.name === "Lohn")).toBe(false);
+  });
+});
+
+describe("das Budget mit Übertrag — ein eigener Stand, kein monatlicher", () => {
+  const mitUebertrag = (id: string, kategorieId: string, over: Partial<Budget> = {}): Budget => ({
+    id, kategorieId, art: "uebertrag", start: "2026-01-01", betraege: [{ abMonat: "2026-01", betrag: 5000 }], ...over,
+  });
+  const ausgabe = (id: string, datum: string, betrag: number, kategorieId: string) =>
+    ({ id, datum, betrag, kontoId: "giro", kategorieId, charakter: "Aufwand" as const, quelle: "manuell" as const });
+  const mit = (budgets: Budget[], buchungen = [ausgabe("a", "2026-02-10", -3000, "urlaub")]): Zustaendigkeitssicht => ({ ...sicht(budgets, []), buchungen });
+
+  it("rechnet Übertrag + Betrag − Ausgaben = Rest und heisst wie seine Kategorie", () => {
+    const [u] = uebertragstaende(mit([mitUebertrag("b-urlaub", "urlaub")]), "2026-03-15");
+    // Januar und Februar je 50, im Februar 30 ausgegeben: 70 gehen mit in den März.
+    expect(u.monat).toMatchObject({ uebertrag: 7000, zufuehrung: 5000, verfuegbar: 12000, verbraucht: 0, rest: 12000 });
+    expect(u).toMatchObject({ name: "Urlaub", kategorieName: "Urlaub", proMonat: 5000, rest: 12000 });
+  });
+
+  it("zeigt einen eigenen Namen aus der Zeit als Rücklage, und steht vor seinem Start mit Nullen da", () => {
+    const [u] = uebertragstaende(mit([mitUebertrag("b-urlaub", "urlaub", { bezeichnung: "Sommerhaus", start: "2026-06-01", betraege: [{ abMonat: "2026-06", betrag: 5000 }] })], []), "2026-03-15");
+    expect(u.name).toBe("Sommerhaus");
+    expect(u).toMatchObject({ proMonat: 0, rest: 0 });
+    expect(u.monat).toMatchObject({ uebertrag: 0, verfuegbar: 0 });
+  });
+
+  it("steht nicht unter den monatlichen Ständen, nimmt dem Dach aber seine Kategorie ab", () => {
+    const s = mit([budget("b-freizeit", "freizeit"), mitUebertrag("b-urlaub", "urlaub")], [ausgabe("a", "2026-03-10", -3000, "urlaub"), ausgabe("b", "2026-03-11", -1000, "kino")]);
+    const staende = budgetstaende(s, "2026-03-15");
+    expect(staende.map((x) => x.budget.id)).toEqual(["b-freizeit"]);
+    expect(staende[0].verbraucht).toBe(1000);
+    const z = kategoriezeilen(s, staende, "2026-03-15", uebertragstaende(s, "2026-03-15"));
+    expect(z.find((x) => x.name === "Urlaub")).toMatchObject({ traeger: { art: "uebertrag", budgetId: "b-urlaub", name: "Urlaub", eigen: true }, getragen: 3000 });
+    expect(z.find((x) => x.name === "Urlaub")?.uebertrag?.budget.id).toBe("b-urlaub");
+    expect(z.find((x) => x.name === "Freizeit")?.ohne).toEqual(["Urlaub"]);
+  });
+
+  it("schreibt den Verlauf Monat für Monat fort", () => {
+    const b = mitUebertrag("b-urlaub", "urlaub");
+    const reihe = uebertragVerlauf(mit([b]), b, "2026-03-15", 3);
+    expect(reihe.map((m) => [m.monat, m.uebertrag, m.verbraucht, m.rest])).toEqual([
+      ["2026-01", 0, 0, 5000],
+      ["2026-02", 5000, 3000, 7000],
+      ["2026-03", 7000, 0, 12000],
+    ]);
   });
 });

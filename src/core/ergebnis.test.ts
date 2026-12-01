@@ -75,16 +75,13 @@ function regel(over: Partial<Zahlungsregel>): Zahlungsregel {
 }
 
 /**
- * Eine Rücklage, die weiterläuft — so, wie Migration 81 ein aufbauendes Budget überführt
- * (Kategorie, Konto, Start, eine Rate ab dem Startmonat). Die Fälle unten waren bis dahin
- * aufbauende Budgets und rechnen jetzt als diese Rücklage.
+ * Ein Budget mit Übertrag — so, wie die Migrationen 81 und 90 ein aufbauendes Budget
+ * hinterlassen (Kategorie, Konto, Start, ein Betrag ab dem Startmonat, ohne Tragebeginn).
+ * Die Fälle unten waren bis Migration 81 aufbauende Budgets.
  */
-function weiterlaufend(over: { id: string; kategorieId: string; rate: number; start?: string }): Ruecklage {
+function weiterlaufend(over: { id: string; kategorieId: string; rate: number; start?: string }): Budget {
   const start = over.start ?? "2025-01-01";
-  return {
-    id: over.id, bezeichnung: over.kategorieId, beginn: start, kategorieId: over.kategorieId, kontoId: "giro",
-    art: "fortlaufend", raten: [{ abMonat: start.slice(0, 7), betrag: over.rate }],
-  };
+  return { id: over.id, kategorieId: over.kategorieId, kontoId: "giro", art: "uebertrag", start, betraege: [{ abMonat: start.slice(0, 7), betrag: over.rate }] };
 }
 
 function budget(over: Partial<Budget> & { rate: number }): Budget {
@@ -284,78 +281,82 @@ describe("Planrechnung — der Plan über zwölf Monate, Verträge anteilig", ()
   });
 });
 
-describe("Die Rücklage, die weiterläuft (früher das aufbauende Budget) — in der Zeile der Rücklagen", () => {
+describe("Das Budget mit Übertrag (früher das aufbauende Budget) — in der Zeile der Budgets", () => {
   const topf = weiterlaufend({ id: "reise", kategorieId: "reise", rate: 10000, start: "2025-01-01" });
 
   it("kostet die Rate, auch wenn im Monat viel entnommen wird", () => {
     // Zwölf Raten bis Dezember = 1.200; im Dezember gehen 1.200 raus.
-    const e = eingabe({ ruecklagen: [topf], ist: [ist("2025-12-05", -120000, { kategorieId: "flug" })] });
+    const e = eingabe({ budgets: [topf], ist: [ist("2025-12-05", -120000, { kategorieId: "flug" })] });
     const r = erwarteAufgang(e, "2025-12");
-    expect(zeile(r, "abschreibungen")?.ist).toBe(-10000);
-    expect(zeile(r, "abschreibungen")?.posten[0].entnahme).toBe(-120000);
+    expect(zeile(r, "laufend")?.ist).toBe(-10000);
+    expect(zeile(r, "laufend")?.posten[0].entnahme).toBe(-120000);
     expect(posten(r, "raten")).toBe(10000);
     expect(posten(r, "entnahmen")).toBe(-120000);
   });
 
   it("kostet die Rate in einem Monat ohne Entnahme", () => {
-    const r = erwarteAufgang(eingabe({ ruecklagen: [topf] }), "2025-05");
-    expect(zeile(r, "abschreibungen")?.ist).toBe(-10000);
+    const r = erwarteAufgang(eingabe({ budgets: [topf] }), "2025-05");
+    expect(zeile(r, "laufend")?.ist).toBe(-10000);
     expect(r.ueberleitung?.kontoaenderung).toBe(0);
   });
 
   it("rechnet das Ungedeckte zu den Kosten des Monats", () => {
     // Bis Juni sind 600 im Topf, entnommen werden 900: 300 sind ungedeckt.
-    const e = eingabe({ ruecklagen: [topf], ist: [ist("2025-06-20", -90000, { kategorieId: "reise" })] });
+    const e = eingabe({ budgets: [topf], ist: [ist("2025-06-20", -90000, { kategorieId: "reise" })] });
     const r = erwarteAufgang(e, "2025-06");
-    expect(zeile(r, "abschreibungen")?.ist).toBe(-40000);
+    expect(zeile(r, "laufend")?.ist).toBe(-40000);
   });
 
   it("zählt die Rate nicht noch einmal, solange sie nur das Loch füllt", () => {
-    const e = eingabe({ ruecklagen: [topf], ist: [ist("2025-06-20", -90000, { kategorieId: "reise" })] });
-    expect(zeile(erwarteAufgang(e, "2025-07"), "abschreibungen")?.ist ?? 0).toBe(0);
-    expect(zeile(erwarteAufgang(e, "2025-08"), "abschreibungen")?.ist ?? 0).toBe(0);
+    const e = eingabe({ budgets: [topf], ist: [ist("2025-06-20", -90000, { kategorieId: "reise" })] });
+    expect(zeile(erwarteAufgang(e, "2025-07"), "laufend")?.ist ?? 0).toBe(0);
+    expect(zeile(erwarteAufgang(e, "2025-08"), "laufend")?.ist ?? 0).toBe(0);
     // Ende September ist das Loch gefüllt (900 Raten gegen 900 Ausgaben), ab Oktober
     // kostet der Topf wieder seine Rate.
-    expect(zeile(erwarteAufgang(e, "2025-10"), "abschreibungen")?.ist).toBe(-10000);
+    expect(zeile(erwarteAufgang(e, "2025-10"), "laufend")?.ist).toBe(-10000);
   });
 
   it("kostet über die ganze Zeit nie weniger als ausgegeben und nie weniger als die Raten", () => {
-    const e = eingabe({ ruecklagen: [topf], ist: [ist("2025-06-20", -90000, { kategorieId: "reise" })] });
+    const e = eingabe({ budgets: [topf], ist: [ist("2025-06-20", -90000, { kategorieId: "reise" })] });
     const monate = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"];
-    const gesamt = monate.reduce((s, m) => s + (zeile(rechne(e, `2025-${m}`), "abschreibungen")?.ist ?? 0), 0);
+    const gesamt = monate.reduce((s, m) => s + (zeile(rechne(e, `2025-${m}`), "laufend")?.ist ?? 0), 0);
     expect(gesamt).toBe(-120000);
   });
 });
 
-describe("Rücklagen beider Sorten — EINE Zeile", () => {
-  // Seit 2026-11-15 heissen beide in der Oberfläche „Rücklagen"; die Ergebnisrechnung
-  // führt sie deshalb in einer Zeile. Jeder Posten rechnet weiter nach seiner Regel —
-  // die Probe hier ist, dass die Zeile die Summe beider ist und am Ergebnis nichts rückt.
+describe("Budget mit Übertrag und Rücklage — zwei Zeilen, ein Ergebnis", () => {
+  // Von 2026-11-15 bis Migration 90 standen beide in EINER Zeile („Rücklagen"). Seit 90
+  // steht das Budget mit Übertrag bei den Budgets; jeder Posten rechnet weiter nach
+  // seiner Regel, und am Ergebnis und an der Überleitung rückt nichts.
   const topf = weiterlaufend({ id: "ferien", kategorieId: "ferien", rate: 7000, start: "2025-01-01" });
   const geraet: Ruecklage = { id: "g", bezeichnung: "Gerät", ziel: 96000, fristMonate: 96, beginn: "2025-01-01" };
   const entnahme = ist("2025-06-20", -90000, { kategorieId: "ferien" });
 
-  it("ist die Summe aus beiden Rücklagen", () => {
-    const nurTopf = rechne(eingabe({ ruecklagen: [topf], ist: [entnahme] }), "2025-06");
-    const nurRuecklage = rechne(eingabe({ ruecklagen: [geraet], ist: [entnahme] }), "2025-06");
-    const beide = erwarteAufgang(eingabe({ ruecklagen: [topf, geraet], ist: [entnahme] }), "2025-06");
-
-    const z = zeile(beide, "abschreibungen")!;
-    expect(z.posten.map((p) => p.ruecklageId).sort()).toEqual(["ferien", "g"]);
-    expect(z.ist).toBe((zeile(nurTopf, "abschreibungen")?.ist ?? 0) + (zeile(nurRuecklage, "abschreibungen")?.ist ?? 0));
-    expect(z.plan).toBe((zeile(nurTopf, "abschreibungen")?.plan ?? 0) + (zeile(nurRuecklage, "abschreibungen")?.plan ?? 0));
-    expect(beide.zeilen.map((x) => x.id)).not.toContain("wagnisse");
+  it("führt jedes in seiner Zeile", () => {
+    const beide = erwarteAufgang(eingabe({ budgets: [topf], ruecklagen: [geraet], ist: [entnahme] }), "2025-06");
+    expect(zeile(beide, "laufend")!.posten.map((p) => [p.budgetId, p.uebertrag, p.entnahme])).toEqual([["ferien", true, -90000]]);
+    expect(zeile(beide, "abschreibungen")!.posten.map((p) => p.ruecklageId)).toEqual(["g"]);
   });
 
   it("lässt Ergebnis und Überleitung unverändert", () => {
-    const beide = erwarteAufgang(eingabe({ ruecklagen: [topf, geraet], ist: [entnahme] }), "2025-06");
-    // Von Hand gerechnet: Rate des Topfs 70, bis Juni 420 angespart gegen 900 Ausgaben —
-    // der Monat kostet 70 + 410 (bis Mai 350 angespart, also max(420, 900) − max(350, 0)
-    // = 550); die Rücklage kostet 10. Zusammen 560.
-    expect(zeile(beide, "abschreibungen")?.ist).toBe(-56000);
+    const beide = erwarteAufgang(eingabe({ budgets: [topf], ruecklagen: [geraet], ist: [entnahme] }), "2025-06");
+    // Von Hand gerechnet: Betrag des Budgets 70, bis Juni 420 angesammelt gegen 900
+    // Ausgaben — der Monat kostet 70 + 480 (bis Mai 350 angesammelt, also max(420, 900) −
+    // max(350, 0) = 550); die Rücklage kostet 10. Zusammen 560.
+    expect(zeile(beide, "laufend")?.ist).toBe(-55000);
+    expect(zeile(beide, "abschreibungen")?.ist).toBe(-1000);
+    expect(beide.nachAlltag.ist).toBe(-55000);
     expect(beide.ergebnis.ist).toBe(-56000);
     expect(posten(beide, "raten")).toBe(56000);
     expect(posten(beide, "entnahmen")).toBe(-90000);
+  });
+
+  it("rechnet in der Hochrechnung die Kosten des Budgets mit Übertrag, nicht das Grössere aus Betrag und Kosten", () => {
+    // Ein Monat nach der Überziehung kostet es nichts (der Betrag füllt nur das Loch):
+    // ein monatliches Budget gälte dann als ausgegeben, dieses nicht.
+    const r = rechne(eingabe({ budgets: [topf], ist: [entnahme], heute: "2025-07-15" }), "2025-07");
+    expect(zeile(r, "laufend")).toMatchObject({ plan: -7000, ist: 0 });
+    expect(r.erwartet).toBe(0);
   });
 });
 
@@ -732,8 +733,9 @@ describe("die Stufen", () => {
       ],
       budgets: [
         budget({ id: "alltag", rate: 70000 }),
+        weiterlaufend({ id: "reise", kategorieId: "reise", rate: 20000 }),
       ],
-      ruecklagen: [weiterlaufend({ id: "reise", kategorieId: "reise", rate: 20000 }), { id: "g", bezeichnung: "Gerät", rate: 15000, beginn: "2025-01-01" }],
+      ruecklagen: [{ id: "g", bezeichnung: "Gerät", rate: 15000, beginn: "2025-01-01" }],
       ist: [gehalt, beitrag, ist("2025-06-07", -45000, { kategorieId: "markt" }), ist("2025-06-09", -3000, { kategorieId: "haushalt" })],
       vertragJeBuchung: new Map([
         [gehalt.id, "v-gehalt"],
@@ -742,7 +744,8 @@ describe("die Stufen", () => {
     });
     const r = erwarteAufgang(e, "2025-06");
     expect(r.nachPflichten).toEqual({ plan: 295000, ist: 295000 });
-    expect(r.nachAlltag).toEqual({ plan: 225000, ist: 247000 });
+    // Das Budget mit Übertrag (200) steht bei den Budgets und damit vor dieser Stufe.
+    expect(r.nachAlltag).toEqual({ plan: 205000, ist: 227000 });
     expect(r.ergebnis).toEqual({ plan: 190000, ist: 212000 });
   });
 
@@ -763,13 +766,12 @@ describe("Einordnung", () => {
       ],
     });
     const e = eingabe({
-      budgets: [budget({ id: "alltag", rate: 70000 })],
-      ruecklagen: [weiterlaufend({ id: "reise", kategorieId: "reise", rate: 20000 })],
+      budgets: [budget({ id: "alltag", rate: 70000 }), weiterlaufend({ id: "reise", kategorieId: "reise", rate: 20000 })],
       ist: [b],
     });
     expect(einordnen(e.ist, einordnungskontext(e)).map((x) => [x.art, x.budgetId ?? x.ruecklageId, x.betrag])).toEqual([
       ["laufend", "alltag", -3000],
-      ["ruecklage", "reise", -2000],
+      ["uebertrag", "reise", -2000],
     ]);
   });
 
@@ -790,8 +792,9 @@ describe("Kennzahlen über mehrere Monate", () => {
       regeln: [regel({ id: "miete", bezeichnung: "Ohlert", betrag: -100000, rhythmus: "monatlich", startdatum: "2025-01-03", vertragId: "v-miete" })],
       budgets: [
         budget({ id: "alltag", rate: 50000 }),
+        weiterlaufend({ id: "reise", kategorieId: "reise", rate: 20000 }),
       ],
-      ruecklagen: [weiterlaufend({ id: "reise", kategorieId: "reise", rate: 20000 }), ruecklage({ rate: 10000 })],
+      ruecklagen: [ruecklage({ rate: 10000 })],
       ...over,
     });
   const monat = (m: string, gehalt: number) => {
@@ -808,13 +811,15 @@ describe("Kennzahlen über mehrere Monate", () => {
     const e = haushalt({ ist: [...a.buchungen, ...b.buchungen], vertragJeBuchung: new Map([a.vertrag, b.vertrag]) });
     const monate = [rechne(e, "2025-05"), rechne(e, "2025-06")];
 
-    // Je Monat: 1000 fix + 400 Alltag + 100 Rücklage + 200 Topf.
+    // Je Monat: 1000 fix + 400 Alltag + 200 Budget mit Übertrag + 100 Rücklage.
     expect(monate.map(monatsKosten)).toEqual([170000, 170000]);
     const k = ergebnisKennzahlen(monate);
     expect(k).toMatchObject({ monate: 2, kostenJeMonat: 170000, ergebnisJeMonat: 30000 });
     // Über die Summen: 2000 von 4000 — nicht das Mittel aus einem Drittel und dem Ganzen.
     expect(k.fixkostenquote).toBeCloseTo(0.5, 10);
-    expect(k.sparquote).toBeCloseTo(60000 / 400000, 10);
+    // Gespart ist die Rücklage (100 je Monat). Das Budget mit Übertrag zählt seit
+    // Migration 90 nicht mehr dazu: es steht bei den Budgets, als Kosten des Alltags.
+    expect(k.sparquote).toBeCloseTo(20000 / 400000, 10);
   });
 
   it("nennt ohne Einnahmen keine Quote statt einer Null", () => {

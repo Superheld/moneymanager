@@ -125,13 +125,13 @@ describe("Budgets — Vorschläge für Unregelmäßiges", () => {
 
     await nutzer.click(screen.getByRole("button", { name: i18n.t("budgets.speichern") }));
     await waitFor(async () => {
-      const [r] = await sqliteRuecklagenRepository.alle();
-      // Gespeichert als Rücklage, die weiterläuft, benannt nach ihrer Kategorie.
-      expect(r).toMatchObject({ bezeichnung: "Feldhaus", kategorieId: "feldhaus", art: "fortlaufend" });
-      expect(r?.raten?.map((x) => x.betrag)).toEqual([10000]);
+      const [b] = await sqliteBudgetRepository.alle();
+      // Gespeichert als Budget mit Übertrag an seiner Kategorie.
+      expect(b).toMatchObject({ kategorieId: "feldhaus", art: "uebertrag" });
+      expect(b?.betraege.map((x) => x.betrag)).toEqual([10000]);
     });
-    // Ein monatliches Budget entsteht dabei nicht, der Vorschlag ist weg, und die Zeile steht in der Liste.
-    expect(await sqliteBudgetRepository.alle()).toEqual([]);
+    // Eine Rücklage entsteht dabei nicht, der Vorschlag ist weg, und die Zeile steht in der Liste.
+    expect(await sqliteRuecklagenRepository.alle()).toEqual([]);
     await waitFor(() => expect(screen.queryByText(TITEL())).not.toBeInTheDocument());
     const zeile = (await screen.findAllByText("Feldhaus"))[0].closest("[role=row]")!;
     expect(zeile.textContent).toContain(i18n.t("budgets.liste.uebertragMarke"));

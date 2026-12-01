@@ -2,20 +2,15 @@
 // gegen die Rechnung VON DAVOR: ihre Zusage ist, dass sie auf den Daten vor der Umstellung
 // dasselbe ergeben wie das, was sie ersetzt haben. Geprüft Monat für Monat, nicht an einer
 // Summe — eine Summe gleicht Verschiebungen zwischen Monaten aus, und genau die darf es
-// nicht geben. Die alte Regel des aufbauenden Budgets steht dafür unten als festgehaltene
-// Abschrift (`topfKostenVorher`); die Ergebnisrechnung rechnet seit Paket 3 selbst über
-// diese Bausteine, und ein Vergleich mit ihr allein wäre einer mit sich selbst. Die Probe
-// über ganze Bestände steht in `src/umstellungsprobe.test.ts`.
+// nicht geben. Die Probe über ganze Bestände steht in `src/umstellungsprobe.test.ts`; die
+// Äquivalenz des früheren aufbauenden Budgets (seit Migration 90 das Budget mit Übertrag)
+// gegen seine alte Regel steht bei ihm, in `../budgets/uebertrag.test.ts`.
 //
 // Alle Beträge erfunden, die Namen gelten je Testfall.
 
 import { describe, expect, it } from "vitest";
 import type { IstBuchung } from "../buchung/istbuchung";
-import type { Budget } from "../budgets/budget";
-import { addMonate, parseIso, toIso } from "../basis/datum";
-import { einordnen } from "../einordnung";
-import { einordnungskontext, ergebnisbasis, monatsErgebnis, type ErgebnisEingabe } from "../ergebnis";
-import type { Kategorie } from "../kategorien/kategorie";
+import { ergebnisbasis, monatsErgebnis, type ErgebnisEingabe } from "../ergebnis";
 import { sollRuecklage, type Ruecklage, type Ruecklagenzyklus } from "./ruecklage";
 import {
   abschliessen,
@@ -46,19 +41,6 @@ function buchung(datum: string, betrag: number, over: Partial<IstBuchung> = {}):
 
 const entnahme = (datum: string, betrag: number): Ruecklagenentnahme => ({ datum, betrag });
 
-/** Ein aufbauendes Budget so, wie Migration 81 es als Rücklage hinterlässt. */
-function alsRuecklage(b: { id: string; kategorieId: string; start: string; betraege: readonly { abMonat: string; betrag: number }[] }): Ruecklage {
-  return {
-    id: b.id,
-    bezeichnung: "",
-    beginn: b.start,
-    kategorieId: b.kategorieId,
-    kontoId: "tg",
-    art: "fortlaufend",
-    raten: b.betraege,
-  };
-}
-
 /** Die Eingabe der Ergebnisrechnung mit allem leer, was der Fall nicht braucht. */
 function eingabe(teil: Partial<ErgebnisEingabe>): ErgebnisEingabe {
   return {
@@ -86,7 +68,7 @@ function heutigeKosten(e: ErgebnisEingabe, monat: string, passt: (p: { schluesse
 
 describe("Zahlenbeispiele des Entwurfs", () => {
   const ziel1200: Ruecklage = { id: "r-ziel", bezeichnung: "Mahlberg", ziel: 120000, fristMonate: 12, beginn: "2026-01-01" };
-  const urlaub = (art: Ruecklage["art"]): Ruecklage => ({ id: "r-frei", bezeichnung: "Sauerbier", rate: 10000, beginn: "2026-01-01", art });
+  const urlaub = (): Ruecklage => ({ id: "r-frei", bezeichnung: "Sauerbier", rate: 10000, beginn: "2026-01-01" });
   const urlaubsEntnahmen = [entnahme("2026-05-12", -25000), entnahme("2026-07-08", -40000)];
 
   it("teilt eine Rücklage am Abschluss in zwei Zyklen, und die Rate des Abschlussmonats gehört dem neuen", () => {
@@ -129,19 +111,15 @@ describe("Zahlenbeispiele des Entwurfs", () => {
     expect(monate("2026-01", 5).map((m) => rateIm(z, m))).toEqual([5000, 5000, 5000, 8000, 8000]);
   });
 
-  it("nennt den Stand am 20.07. je Sorte wie heute", () => {
-    // Im Entwurf (Teil A) steht nur die erste Zeile: dort zählte der laufende Monat für
-    // beide Sorten mit. Teil B rechnet jede Sorte wie heute, und Urlaub ist abschliessend.
-    expect(ruecklagenstand(urlaub("fortlaufend"), [], urlaubsEntnahmen, "2026-07-20")).toEqual({
-      raten: 70000, entnahmen: 65000, stand: 5000,
-    });
-    expect(ruecklagenstand(urlaub("abschliessend"), [], urlaubsEntnahmen, "2026-07-20")).toEqual({
+  it("nennt den Stand am 20.07.: die Rate des laufenden Monats zählt noch nicht mit", () => {
+    // Ein Budget mit Übertrag zählt sie mit (`budgets/uebertrag.test.ts`, dasselbe Beispiel: 50).
+    expect(ruecklagenstand(urlaub(), [], urlaubsEntnahmen, "2026-07-20")).toEqual({
       raten: 60000, entnahmen: 65000, stand: -5000,
     });
   });
 
   it("kostet je Monat nach der max-Regel", () => {
-    const [z] = zyklen(urlaub("fortlaufend"), []);
+    const [z] = zyklen(urlaub(), []);
     const mitAugust = [...urlaubsEntnahmen, entnahme("2026-08-10", -30000)];
     expect(zyklusKosten(z, mitAugust, "2026-07")).toBe(10000);
     expect(zyklusKosten(z, mitAugust, "2026-08")).toBe(25000); // Rate plus 150 ungedeckt
@@ -153,7 +131,7 @@ describe("Zahlenbeispiele des Entwurfs", () => {
   });
 
   it("schliesst mit Rest ab: der Rest wird frei, die Raten bleiben, was sie waren", () => {
-    const r = urlaub("abschliessend");
+    const r = urlaub();
     const a = abschliessen(r, [], [entnahme("2026-05-12", -25000), entnahme("2026-06-02", -20000)], "2026-07-20", "ende");
     expect(a).toMatchObject({ raten: 60000, entnahmen: 45000, rest: 15000, frei: 15000, ungedeckt: 0 });
     expect(a.ruecklage.beendetAm).toBe("2026-07-20");
@@ -161,7 +139,7 @@ describe("Zahlenbeispiele des Entwurfs", () => {
   });
 
   it("schliesst mit Minus ab: das Ungedeckte hat seinen Monat schon gekostet", () => {
-    const r = urlaub("abschliessend");
+    const r = urlaub();
     const weg = [...urlaubsEntnahmen, entnahme("2026-08-10", -30000)];
     const a = abschliessen(r, [], weg, "2026-08-20", "neu");
     expect(a).toMatchObject({ raten: 70000, entnahmen: 95000, rest: 0, frei: 0, ungedeckt: 25000 });
@@ -188,125 +166,6 @@ describe("Zahlenbeispiele des Entwurfs", () => {
     // Ohne Geschichte kostet der Zyklus nichts, und der Kauf gilt als gedeckt.
     const [unbekannt] = zyklen({ ...ziel1200, beginn: "2026-07-15" }, [{ id: "a-alt", ruecklageId: "r-ziel", datum: "2026-07-15", istbuchungId: "kauf" }]);
     expect(altabschlussKosten(unbekannt, kauf, "2026-09")).toBe(0);
-  });
-});
-
-// ------------------------------------------------------------------ Äquivalenz (a)
-//
-// Seit Migration 81 gibt es das aufbauende Budget nicht mehr; es ist eine Rücklage, die
-// weiterläuft. Ihre Kosten müssen trotzdem nach der Regel von davor aufgehen — gegen die
-// Abschrift `topfKostenVorher`, die das aufbauende Budget aus seinen eigenen Feldern
-// rechnet (Start, Betragsreihe), so wie es bis Paket 3 in `ergebnis.ts` stand.
-
-describe("Äquivalenz: frühere aufbauende Budgets gegen das topfKosten von davor", () => {
-  const kategorien: Kategorie[] = [
-    { id: "reise", name: "Reise", defaultCharakter: "Aufwand" },
-    { id: "flug", name: "Flug", elternId: "reise", defaultCharakter: "Aufwand" },
-    { id: "werkstatt", name: "Werkstatt", defaultCharakter: "Aufwand" },
-    { id: "markt", name: "Markt", defaultCharakter: "Aufwand" },
-  ];
-  /** So standen sie vor Migration 81 da. */
-  const vorher: AltesBudget[] = [
-    // Ein Dach mit eingebettetem monatlichem Budget und einer Betragsänderung.
-    { id: "b-reise", kategorieId: "reise", start: "2025-03-01",
-      betraege: [{ abMonat: "2025-03", betrag: 10000 }, { abMonat: "2025-09", betrag: 15000 }] },
-    // Startet mitten im Monat und mit einer Betragsversion, die vor dem Start liegt.
-    { id: "b-werkstatt", kategorieId: "werkstatt", start: "2025-05-17", betraege: [{ abMonat: "2025-02", betrag: 4000 }] },
-  ];
-  const budgets: Budget[] = [
-    { id: "b-flug", kategorieId: "flug", kontoId: "giro", art: "monatlich", start: "2025-01-01", betraege: [{ abMonat: "2025-01", betrag: 5000 }] },
-  ];
-  const ruecklagen = vorher.map(alsRuecklage);
-  const ist: IstBuchung[] = [
-    buchung("2025-02-20", -9000, { kategorieId: "reise" }), // vor dem Start: Entnahme, kostet nichts
-    buchung("2025-05-03", -25000, { kategorieId: "reise" }),
-    buchung("2025-06-11", -70000, { kategorieId: "reise" }), // überzieht
-    buchung("2025-07-01", 12000, { kategorieId: "reise" }), // Erstattung im Minus
-    buchung("2025-07-15", -8000, { kategorieId: "flug" }), // gehört dem Unterbudget
-    buchung("2025-11-30", -30000, { kategorieId: "reise" }),
-    buchung("2025-05-17", -3000, { kategorieId: "werkstatt" }), // am Starttag
-    buchung("2025-05-16", -1000, { kategorieId: "werkstatt" }), // einen Tag davor
-    buchung("2025-08-09", -20000, { kategorieId: "werkstatt" }),
-    buchung("2025-08-10", -5000, { kategorieId: "werkstatt", budgetrelevant: false }), // aus den Budgets genommen
-    buchung("2025-09-01", -4000, { kategorieId: "markt" }),
-  ];
-  const kontext = einordnungskontext({ kategorien, budgets, konten: [], vertragJeBuchung: new Map(), ausbuchungen: [], ruecklagen, ruecklagenzuordnungen: [] });
-  const einordnungen = einordnen(ist, kontext);
-  const entnahmenVon = (id: string): Ruecklagenentnahme[] =>
-    einordnungen.filter((x) => x.art === "ruecklage" && x.ruecklageId === id).map((x) => ({ datum: x.buchung.datum, betrag: x.betrag }));
-
-  for (const b of vorher) {
-    it(`kostet für ${b.id} jeden Monat dasselbe`, () => {
-      const r = alsRuecklage(b);
-      const [z] = zyklen(r, []);
-      for (const m of monate("2025-01", 18)) {
-        const heute = topfKostenVorher(b, entnahmenVon(b.id), m);
-        expect(zyklusKosten(z, entnahmenVon(b.id), m), m).toBe(heute);
-        expect(ruecklagenKostenIm(r, [], entnahmenVon(b.id), m).kosten, m).toBe(heute);
-        // Und über die Ergebnisrechnung selbst, Posten für Posten.
-        expect(heutigeKosten(eingabe({ budgets, ruecklagen, ist, kategorien }), m, (p) => p.ruecklageId === b.id), m).toBe(heute);
-      }
-    });
-  }
-
-  it("ordnet wie vorher: das Unterbudget trägt seine Kategorie, nicht budgetrelevant ist ungeplant", () => {
-    const art = (id: string) => einordnungen.filter((x) => x.buchung.id === id).map((x) => x.art === "ruecklage" ? `ruecklage:${x.ruecklageId}` : x.art === "laufend" ? `laufend:${x.budgetId}` : x.art);
-    expect(art(ist[0].id)).toEqual(["ruecklage:b-reise"]);
-    expect(art(ist[4].id)).toEqual(["laufend:b-flug"]);
-    expect(art(ist[9].id)).toEqual(["ungeplant"]);
-    expect(art(ist[10].id)).toEqual(["ungeplant"]);
-  });
-});
-
-/** Ein aufbauendes Budget, wie es vor Migration 81 aussah — nur, was seine Regel braucht. */
-interface AltesBudget {
-  readonly id: string;
-  readonly kategorieId: string;
-  readonly start: string;
-  readonly betraege: readonly { abMonat: string; betrag: number }[];
-}
-
-/**
- * Die Regel des aufbauenden Budgets, wie sie bis Paket 3 in `ergebnis.ts` stand — als
- * Abschrift festgehalten, damit die Äquivalenz oben gegen die Rechnung VON DAVOR prüft.
- * Der Rahmen wie damals `budgetRahmen`: aufsummiert ab dem späteren von Start und erster
- * Betragsversion. Nicht ändern: sie ist der Massstab, nicht die Rechnung.
- */
-function topfKostenVorher(budget: AltesBudget, entnahmen: readonly Ruecklagenentnahme[], monat: string): number {
-  const naechster = (m: string) => toIso(addMonate(parseIso(`${m}-01`), 1)).slice(0, 7);
-  const betragIm = (m: string) => {
-    let treffer = 0;
-    for (const v of budget.betraege) {
-      if (v.abMonat > m) break;
-      treffer = v.betrag;
-    }
-    return treffer;
-  };
-  const erster = budget.start.slice(0, 7) > budget.betraege[0].abMonat ? budget.start.slice(0, 7) : budget.betraege[0].abMonat;
-  const rahmen = (bis: string) => {
-    let s = 0;
-    for (let m = erster; m <= bis; m = naechster(m)) s += betragIm(m);
-    return s;
-  };
-  const monatsende = `${naechster(monat)}-01`;
-  const monatsanfang = `${monat}-01`;
-  const vormonat = toIso(addMonate(parseIso(monatsanfang), -1)).slice(0, 7);
-  const ausgabenBis = (bis: string) =>
-    -entnahmen.filter((x) => x.datum >= budget.start && x.datum < bis).reduce((s, x) => s + x.betrag, 0);
-  const kostenBis = (m: string, bis: string) => Math.max(rahmen(m), ausgabenBis(bis));
-  return kostenBis(monat, monatsende) - kostenBis(vormonat, monatsanfang);
-}
-
-describe("eine Rücklage, die weiterläuft, mit Beginn im ersten Betragsmonat", () => {
-  it("kostet ab dort die Rate und das Ungedeckte", () => {
-    // So überführt Migration 81 ein aufbauendes Budget ohne `start` (nur in einer von
-    // Hand geänderten Datei). Vor der Umstellung kosteten seine Ausgaben nie etwas
-    // (`datum >= undefined`); jetzt zählen sie ab dem ersten Betragsmonat — die eine
-    // benannte Abweichung (Teil B des Entwurfs, Abschnitt 5).
-    const r: Ruecklage = { id: "r-ohne", bezeichnung: "Tellwick", beginn: "2025-03-01", kategorieId: "k-o", art: "fortlaufend", raten: [{ abMonat: "2025-03", betrag: 5000 }] };
-    const entnahmen = [{ datum: "2025-04-10", betrag: -20000 }];
-    expect(ruecklagenKostenIm(r, [], entnahmen, "2025-03").kosten).toBe(5000);
-    expect(ruecklagenKostenIm(r, [], entnahmen, "2025-04").kosten).toBe(15000);
   });
 });
 

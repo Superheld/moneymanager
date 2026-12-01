@@ -45,9 +45,10 @@ Zahlungsspuren und Verträge; in einem Ordner stünde der Baum mit über der Buc
 Direkt in `src/application/` bleibt, was keinem Bereich gehört: `index.ts` (Fassade zur UI), `ports.ts`
 (die Interfaces, von 76 Stellen benutzt), `bootstrap.ts`, `einstellungen.ts` und die
 querliegenden Sichten `uebersicht.ts` und `analysesichten.ts` — die rechnen absichtlich über
-mehrere Bereiche. Dazu `ausgabenvorschlaege.ts`: es lädt die Vorschläge für Budgets UND
-Rücklagen in einem Zug, damit beide Bereiche dieselbe Einstufung sehen; was je Bereich
-verworfen ist, filtern `budgets/budgetvorschlaege.ts` und `ruecklagen/ruecklagenvorschlaege.ts`.
+mehrere Bereiche. Dazu `ausgabenvorschlaege.ts`: es lädt die Vorschläge für beide Arten von Budgets in
+einem Zug, damit keine Kategorie in beiden Listen steht; was je Liste verworfen ist,
+filtern `budgets/budgetvorschlaege.ts` und `budgets/uebertragvorschlaege.ts`. (Es liegt
+noch hier, weil die zweite Liste bis Migration 90 dem Bereich Rücklagen gehörte.)
 Und `abrufAusfuehren.ts`, die Klammer um einen Bankabruf: es holt über `fints/` und schickt
 das Ergebnis durch Import, Buchung, Verträge und Depot. `fints/` steht in der Rangfolge
 unter allen vieren und darf sie nicht kennen — die Orchestrierung über sie gehört deshalb

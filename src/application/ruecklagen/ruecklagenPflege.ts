@@ -2,9 +2,9 @@
 // ist eine Rechnung und kein eigenes Sparvehikel. Wo das Geld liegt, sagt `kontoId`, und
 // der Abgleich passiert beim Anzeigen.
 //
-// Seit Paket 4 des Umbaus (ADR-0006) gibt es EINE Pflege für beide Sorten — die Rücklage,
-// die weiterläuft (`fortlaufend`, bis Migration 81 das aufbauende Budget), und die, die
-// abgeschlossen wird (`abschliessend`). Drei Regeln gelten für beide:
+// Jede Rücklage wird abgeschlossen. Von Paket 4 des Umbaus (ADR-0006) bis Migration 90
+// pflegte diese Datei auch die Rücklage, die weiterläuft; sie ist seither ein Budget mit
+// Übertrag und wird im Bereich Budgets angelegt. Zwei Regeln:
 //
 //   • **Die Kategorie ist Pflicht für eine Sparrate** — beim Anlegen und bei jedem
 //     Speichern. Eine ohne Kategorie aus der Zeit davor bleibt gültig und rechnet wie
@@ -13,17 +13,12 @@
 //     Sache, und ihm gehört die Buchung ihres Kaufs (`Kaufangabe.buchungId`).
 //   • **Ziel mit Frist ODER Rate**, nie beides. Die Rate ist eine Reihe mit dem Monat, ab
 //     dem sie gilt — wie der Budgetbetrag: eine Änderung schreibt die Vergangenheit nicht um.
-//   • **Die Sorte steht mit dem Anlegen fest.** Sie entscheidet, ob `findet_ab` leer
-//     „ohne Anfang" oder „findet nichts" heisst, und wie der Stand eines Monats zählt; ein
-//     Wechsel änderte vergangene Monate. Eine Rücklage, die nicht mehr weiterlaufen soll,
-//     ist eine neue Frage — sie gehört ins Abschliessen (`ruecklageAbschliessen`), nicht
-//     in diesen Dialog.
 
-import { FachlicherFehler, freieRate, hatZiel, istCent, ruecklagengruppe, wertverlustplan, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagenart, type Ruecklagengruppe } from "../../core";
+import { FachlicherFehler, freieRate, hatZiel, istCent, ruecklagengruppe, wertverlustplan, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagengruppe } from "../../core";
 import type { BudgetRepository, LedgerPort, RuecklagenAusbuchung, RuecklagenRepository } from "../ports";
 
 /**
- * Darf an dieser Kategorie eine Rücklage hängen? Nicht an der eines MONATLICHEN Budgets:
+ * Darf an dieser Kategorie eine Rücklage hängen? Nicht an der eines Budgets, gleich welcher Art:
  * dort gewinnt das Budget (`zustaendigkeit`), und die Rücklage fände nie etwas von selbst.
  * Wer beides will, nimmt eine Unterkategorie (Teil B des Entwurfs zu ADR-0006,
  * Abschnitt 5). Ein Altfall bleibt stehen, wie er ist — geprüft wird nur, wo eine
@@ -35,7 +30,7 @@ import type { BudgetRepository, LedgerPort, RuecklagenAusbuchung, RuecklagenRepo
 async function kategoriePruefen(budgetRepo: BudgetRepository | undefined, kategorieId: string | undefined): Promise<void> {
   if (!budgetRepo || !kategorieId) return;
   const budgets = await budgetRepo.alle();
-  if (budgets.some((b) => b.art === "monatlich" && b.kategorieId === kategorieId)) {
+  if (budgets.some((b) => b.kategorieId === kategorieId)) {
     throw new FachlicherFehler("ruecklage.kategorieHatBudget");
   }
 }
@@ -58,8 +53,6 @@ export interface RuecklagenEingabe {
   kategorieId?: string;
   /** Zahlungskonto, auf dem die Rücklage tatsächlich liegt. */
   kontoId?: string;
-  /** Die Sorte; nur beim Anlegen gelesen, Vorgabe `abschliessend`. */
-  art?: Ruecklagenart;
   /**
    * Kauf und Nutzungsdauer des Gegenstands, den sie ersetzen soll (seit Migration 82) —
    * alle drei oder keins, nur bei einer, die abgeschlossen wird (`kaufPruefen`). Nur für
@@ -87,20 +80,15 @@ export interface RuecklagenEingabe {
 /**
  * Prüft Kauf und Nutzungsdauer und baut daraus die Angabe an der Rücklage.
  *
- * **Nur bei einer, die abgeschlossen wird** — konservativ entschieden (2026-11-22). Eine,
- * die abgeschlossen wird, steht für EINEN Gegenstand (je Gegenstand eine Rücklage,
- * ADR-0006); mit dem Kauf schliesst man sie ab und beginnt neu. Eine, die weiterläuft,
- * trägt eine Art von Ausgaben auf Dauer (Reparaturen) — ein Kaufdatum hätte dort keinen
- * Gegenstand, an dem es hängt, und der Wertverlust stiege nur bis zu einem Tag, nach dem
- * die Rücklage ohne Ende weiterläuft.
+ * Eine Rücklage steht für EINEN Gegenstand (je Gegenstand eine Rücklage, ADR-0006); mit
+ * dem Kauf schliesst man sie ab und beginnt neu.
  */
-function kaufPruefen(e: RuecklagenEingabe, art: Ruecklagenart): Kaufangabe | undefined {
+function kaufPruefen(e: RuecklagenEingabe): Kaufangabe | undefined {
   const datum = e.kaufDatum?.trim() || undefined;
   const preis = e.kaufPreis || undefined;
   const monate = e.nutzungsdauerMonate == null || Number.isNaN(e.nutzungsdauerMonate) ? undefined : Math.round(Number(e.nutzungsdauerMonate)) || undefined;
   if (datum == null && preis == null && monate == null) return undefined;
   if (datum == null || preis == null || monate == null) throw new FachlicherFehler("ruecklage.kaufUnvollstaendig");
-  if (art !== "abschliessend") throw new FachlicherFehler("ruecklage.kaufNurAbschliessend");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) throw new FachlicherFehler("ruecklage.datumUngueltig");
   if (!(preis > 0) || !istCent(preis)) throw new FachlicherFehler("ruecklage.kaufpreisGroesserNull");
   if (!(monate > 0)) throw new FachlicherFehler("ruecklage.nutzungsdauerGroesserNull");
@@ -143,9 +131,8 @@ async function kaufbuchungPruefen(
  * Ein Wertverlust steht für EINE Sache: er wird abgeschlossen, und er misst am Kaufpreis —
  * ohne Kauf und Nutzungsdauer hätte er nichts, woran er misst.
  */
-function gruppePruefen(gruppe: Ruecklagengruppe, art: Ruecklagenart, kauf: Kaufangabe | undefined): Ruecklagengruppe {
+function gruppePruefen(gruppe: Ruecklagengruppe, kauf: Kaufangabe | undefined): Ruecklagengruppe {
   if (gruppe !== "wertverlust") return "sparrate";
-  if (art !== "abschliessend") throw new FachlicherFehler("ruecklage.wertverlustNurAbschliessend");
   if (!kauf) throw new FachlicherFehler("ruecklage.wertverlustOhneKauf");
   return "wertverlust";
 }
@@ -205,9 +192,9 @@ type Wertverlustvorgabe = ReturnType<typeof wertverlustplan>;
  * Der Plan eines Wertverlusts, gerechnet auf den Beginn der Rücklage — `undefined` bei
  * einer Sparrate. Geprüft wird die Art dabei mit (`gruppePruefen`).
  */
-function planFuer(e: RuecklagenEingabe, gruppe: Ruecklagengruppe, art: Ruecklagenart): { gruppe: Ruecklagengruppe; kauf: Kaufangabe | undefined; plan?: Wertverlustvorgabe } {
-  const roh = kaufPruefen(e, art);
-  const geprueft = gruppePruefen(gruppe, art, roh);
+function planFuer(e: RuecklagenEingabe, gruppe: Ruecklagengruppe): { gruppe: Ruecklagengruppe; kauf: Kaufangabe | undefined; plan?: Wertverlustvorgabe } {
+  const roh = kaufPruefen(e);
+  const geprueft = gruppePruefen(gruppe, roh);
   // An einer Sparrate ruhen die Kaufangaben; die Buchung des Kaufs ruht nicht mit — sie
   // wirkt nur an einem Wertverlust, und eine ruhende Verknüpfung sähe niemand mehr.
   const kauf = roh && geprueft !== "wertverlust" ? { datum: roh.datum, preis: roh.preis, nutzungsdauerMonate: roh.nutzungsdauerMonate } : roh;
@@ -217,11 +204,8 @@ function planFuer(e: RuecklagenEingabe, gruppe: Ruecklagengruppe, art: Ruecklage
 }
 
 /**
- * Legt eine Rücklage an, in der gewählten Sorte (ohne Angabe `abschliessend`). Mit ihrer
- * Kategorie findet sie ihre Ausgaben ab ihrem Beginn — eine neue Rücklage hat keine
- * Vergangenheit, die sich verschieben könnte. Das gilt auch für eine, die weiterläuft:
- * „ohne Anfang" (`findet_ab` leer) haben nur die früheren aufbauenden Budgets, weil es
- * für sie vorher galt.
+ * Legt eine Rücklage an. Mit ihrer Kategorie findet sie ihre Ausgaben ab ihrem Beginn —
+ * eine neue Rücklage hat keine Vergangenheit, die sich verschieben könnte.
  *
  * Die freie Rate steht seit Migration 80 in der Reihe, nicht in `rate`: die erste Zeile
  * gilt ab dem Monat des Beginns.
@@ -232,14 +216,13 @@ export async function ruecklageAnlegen(
   budgetRepo?: BudgetRepository,
   ledger?: LedgerPort,
 ): Promise<Ruecklage> {
-  const w = planFuer(e, e.gruppe ?? "sparrate", e.art ?? "abschliessend");
+  const w = planFuer(e, e.gruppe ?? "sparrate");
   const gebaut = baue(e, crypto.randomUUID(), w.plan);
   await kaufbuchungPruefen(repo, ledger, w.kauf?.buchungId, undefined);
   await kategoriePruefen(budgetRepo, gebaut.kategorieId);
   const r: Ruecklage = {
     ...gebaut,
     rate: undefined,
-    art: e.art ?? "abschliessend",
     kauf: w.kauf,
     gruppe: w.gruppe,
     findetAb: gebaut.beginn,
@@ -278,7 +261,7 @@ export async function ruecklageAktualisieren(
   // Ein Wertverlust wird bei JEDEM Speichern auf seinen Beginn neu gerechnet: Anfangsbestand,
   // Ziel und Frist folgen aus Wert, Stichtag und Haltbarkeit. Wer auf Sparrate stellt,
   // verliert den Anfangsbestand — er gehörte der Sache, nicht der Rate.
-  const w = planFuer(e, e.gruppe ?? vorher?.gruppe ?? "sparrate", vorher?.art ?? "abschliessend");
+  const w = planFuer(e, e.gruppe ?? vorher?.gruppe ?? "sparrate");
   const gebaut = baue(e, ruecklageId, w.plan);
   await kaufbuchungPruefen(repo, ledger, w.kauf?.buchungId, vorher);
   if (gebaut.kategorieId !== vorher?.kategorieId) await kategoriePruefen(budgetRepo, gebaut.kategorieId);
@@ -302,7 +285,6 @@ export async function ruecklageAktualisieren(
   const r: Ruecklage = {
     ...gebaut,
     rate: undefined,
-    art: vorher?.art ?? "abschliessend",
     kauf: w.kauf,
     gruppe: w.gruppe,
     findetAb,
@@ -379,10 +361,6 @@ export async function ruecklageAusbuchen(
   ruecklage: Ruecklage,
   e: AusbuchenEingabe,
 ): Promise<Ruecklage | null> {
-  // Eine Rücklage, die weiterläuft, wird nie ausgebucht: sie trägt ihre Ausgaben über die
-  // Kategorie und beginnt nie neu (bis Migration 81 war sie das aufbauende Budget, das
-  // es auch nicht gab).
-  if (ruecklage.art === "fortlaufend") throw new FachlicherFehler("ruecklage.laeuftWeiter");
   // Eine Rücklage MIT Kategorie hat ihre Ausgaben schon gefunden; sie wird abgeschlossen
   // (`ruecklageAbschliessen`), nicht mit einer Buchung ausgebucht. Verknüpfte man hier
   // eine Buchung ihrer Kategorie, zählte dieselbe Ausgabe nach der alten Regel UND über

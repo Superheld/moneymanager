@@ -16,7 +16,6 @@ import {
   budgetzeilenImMonat,
   budgetVerlauf,
   uebertragVerlauf,
-  uebertragzeilenImMonat,
   type Zustaendigkeitssicht,
   type IstBuchung,
   type Zeilenkontext,
@@ -52,9 +51,9 @@ export function BudgetVerlauf({ sicht, budget, heute, zeilenkontext, onSchliesse
   const { t } = useTranslation();
   const geld = useGeld();
 
-  const name = budget.art === "monatlich" ? budget.stand.kategorieName : budget.stand.ruecklage.bezeichnung;
+  const name = budget.art === "monatlich" ? budget.stand.kategorieName : budget.stand.name;
   const monate = useMemo(
-    () => budget.art === "monatlich" ? budgetVerlauf(sicht, budget.stand.budget, heute, 12) : uebertragVerlauf(sicht, budget.stand.ruecklage, heute, 12),
+    () => budget.art === "monatlich" ? budgetVerlauf(sicht, budget.stand.budget, heute, 12) : uebertragVerlauf(sicht, budget.stand.budget, heute, 12),
     [sicht, budget, heute],
   );
   /**
@@ -76,9 +75,7 @@ export function BudgetVerlauf({ sicht, budget, heute, zeilenkontext, onSchliesse
   const monat = monate[Math.min(gewaehlt, monate.length - 1)];
 
   const zeilen = useMemo(
-    () => !monat ? []
-      : budget.art === "monatlich" ? budgetzeilenImMonat(sicht, budget.stand.budget, monat, zeilenkontext)
-      : uebertragzeilenImMonat(sicht, budget.stand.ruecklage, monat, zeilenkontext),
+    () => (!monat ? [] : budgetzeilenImMonat(sicht, budget.stand.budget, monat, zeilenkontext)),
     [sicht, budget, monat, zeilenkontext],
   );
 

@@ -12,7 +12,7 @@ const KATEGORIEN: Kategorie[] = [{ id: "k-zubr", name: "Zubrako", defaultCharakt
 
 /** Frei 80,00 im Monat seit Februar an `k-zubr`. */
 const FREI: Ruecklage = {
-  id: "r-fenr", bezeichnung: "Fenrovik", art: "abschliessend", beginn: "2026-02-01", findetAb: "2026-02-01",
+  id: "r-fenr", bezeichnung: "Fenrovik", beginn: "2026-02-01", findetAb: "2026-02-01",
   kategorieId: "k-zubr", raten: [{ abMonat: "2026-02", betrag: 8000 }],
 };
 /** Mit Ziel 960,00 in 12 Monaten seit Februar an `k-zubr`. */
@@ -77,7 +77,7 @@ describe("ruecklageAbschliessen", () => {
 
   it("schliesst einen Wertverlust ohne Kategorie ab und hält die Buchung seines Kaufs fest", async () => {
     const wv: Ruecklage = {
-      id: "r-toen", bezeichnung: "Tönnhusen", art: "abschliessend", gruppe: "wertverlust", beginn: "2026-02-01", findetAb: "2026-02-01",
+      id: "r-toen", bezeichnung: "Tönnhusen", gruppe: "wertverlust", beginn: "2026-02-01", findetAb: "2026-02-01",
       ziel: 120000, fristMonate: 60, kauf: { datum: "2026-02-01", preis: 120000, nutzungsdauerMonate: 60, buchungId: "b-kauf" },
     };
     const { deps, daten, aufgezeichnet } = aufbau(wv, [{ ...ausgabe("b-kauf", "2026-02-01", -120000), kategorieId: undefined }]);
@@ -90,8 +90,6 @@ describe("ruecklageAbschliessen", () => {
   });
 
   it("weist ab, was nicht abgeschlossen wird", async () => {
-    const weiter = aufbau({ ...FREI, art: "fortlaufend" });
-    await expect(ruecklageAbschliessen(weiter.deps, "r-fenr", { datum: "2026-05-10", folge: "ende" }, "2026-05-12")).rejects.toThrow("ruecklage.laeuftWeiterAbschluss");
     const ohne = aufbau({ ...FREI, kategorieId: undefined });
     await expect(ruecklageAbschliessen(ohne.deps, "r-fenr", { datum: "2026-05-10", folge: "ende" }, "2026-05-12")).rejects.toThrow("ruecklage.ohneKategorie");
     const { deps, aufgezeichnet } = aufbau(FREI);

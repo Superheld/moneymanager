@@ -1,15 +1,15 @@
 // Eine Rücklage als Folge von Zyklen — die Rechenbausteine für „eine Rücklage" (ADR-0006).
 //
 // Seit Paket 3 des Umbaus (Migration 80) rechnet die Ergebnisrechnung jede Rücklage über
-// diese Bausteine — seit Migration 81 auch die früheren aufbauenden Budgets, die jetzt
-// Rücklagen der Sorte `fortlaufend` sind. `topf.test.ts` hält fest, dass sie auf den
-// Daten von davor DASSELBE ergeben wie die Rechnung von davor, und
-// `src/umstellungsprobe.test.ts` prüft es Zahl für Zahl an ganzen Beständen.
+// diese Bausteine. `topf.test.ts` hält fest, dass sie auf den Daten von davor DASSELBE
+// ergeben wie die Rechnung von davor, und `src/umstellungsprobe.test.ts` prüft es Zahl
+// für Zahl an ganzen Beständen. Von Migration 81 bis 90 rechnete hier auch die Rücklage,
+// die weiterläuft; sie ist seit 90 ein Budget mit Übertrag und rechnet in
+// `budgets/uebertrag.ts`.
 //
 // Das Bild dahinter: eine Rücklage legt Monat für Monat ihre Rate zurück und trägt die
-// Ausgaben, die zu ihr gehören. Eine `fortlaufend`e tut das für immer, eine
-// `abschliessend`e, bis der Nutzer sie abschliesst — danach beginnt sie bei null (oder
-// endet). Jedes Stück zwischen zwei Abschlüssen ist ein ZYKLUS, und jeder Zyklus rechnet
+// Ausgaben, die zu ihr gehören, bis der Nutzer sie abschliesst — danach beginnt sie bei
+// null (oder endet). Jedes Stück zwischen zwei Abschlüssen ist ein ZYKLUS, und jeder Zyklus rechnet
 // für sich:
 //
 //     Kosten bis M = max(Σ Raten bis M, Σ Entnahmen bis Ende M)
@@ -22,12 +22,7 @@
 import { addMonate, addTage, parseIso, toIso } from "../basis/datum";
 import type { Cent } from "../basis/geld";
 import type { Fortschreibungsmonat } from "../fortschreibung";
-import { hatGeschichte, ruecklagengruppe, type Ruecklage, type Ruecklagenart, type Ruecklagenrate, type Ruecklagenzyklus } from "./ruecklage";
-
-/** Die Sorte einer Rücklage; ohne Angabe `abschliessend`, wie jede vor Migration 79. */
-export function ruecklagenart(r: Pick<Ruecklage, "art">): Ruecklagenart {
-  return r.art ?? "abschliessend";
-}
+import { hatGeschichte, ruecklagengruppe, type Ruecklage, type Ruecklagenrate, type Ruecklagenzyklus } from "./ruecklage";
 
 /**
  * Eine Ausgabe, die eine Rücklage trägt — vorzeichenbehaftet wie die Buchung (Abfluss
@@ -53,7 +48,6 @@ export interface Ruecklagenentnahme {
  */
 export interface Zyklus {
   readonly ruecklageId: string;
-  readonly art: Ruecklagenart;
   /**
    * Der erste Tag (ISO). Fehlt er, ist die Geschichte unbekannt (eine Ausbuchung von vor
    * Migration 76): der Zyklus kostet dann nichts und trägt nichts — erfunden wird nichts.
@@ -117,7 +111,6 @@ function laufendeRaten(r: Ruecklage): readonly Ruecklagenrate[] {
  * Raten Januar bis Juni; Zyklus 2 ab 15.07., offen.
  */
 export function zyklen(r: Ruecklage, abschluesse: readonly Ruecklagenzyklus[]): Zyklus[] {
-  const art = ruecklagenart(r);
   const eigene = abschluesse
     .filter((a) => a.ruecklageId === r.id)
     .sort((a, b) => a.datum.localeCompare(b.datum) || a.id.localeCompare(b.id));
@@ -125,7 +118,7 @@ export function zyklen(r: Ruecklage, abschluesse: readonly Ruecklagenzyklus[]): 
   const raus: Zyklus[] = [];
   let letztesEnde: string | undefined;
   for (const a of eigene) {
-    raus.push(abgeschlossenerZyklus(a, art, r.raten ?? [], letztesEnde));
+    raus.push(abgeschlossenerZyklus(a, r.raten ?? [], letztesEnde));
     letztesEnde = a.datum;
   }
 
@@ -133,7 +126,6 @@ export function zyklen(r: Ruecklage, abschluesse: readonly Ruecklagenzyklus[]): 
     const mitZiel = zyklusHatZiel({ ziel: r.ziel, fristMonate: r.fristMonate });
     raus.push({
       ruecklageId: r.id,
-      art,
       beginn: r.beginn,
       entnahmenAb: letztesEnde ? spaeter(r.beginn, tagDanach(letztesEnde)) : r.beginn,
       ziel: mitZiel ? r.ziel : undefined,
@@ -152,7 +144,6 @@ export function zyklen(r: Ruecklage, abschluesse: readonly Ruecklagenzyklus[]): 
  */
 export function abgeschlossenerZyklus(
   a: Ruecklagenzyklus,
-  art: Ruecklagenart = "abschliessend",
   reihe: readonly Ruecklagenrate[] = [],
   letztesEnde?: string,
 ): Zyklus {
@@ -166,7 +157,6 @@ export function abgeschlossenerZyklus(
         : reihe;
   return {
     ruecklageId: a.ruecklageId,
-    art,
     beginn: bekannt ? a.zyklusBeginn : undefined,
     ende: a.datum,
     entnahmenAb: bekannt
@@ -422,18 +412,12 @@ export interface Ruecklagenstand {
  * Der Stand einer Rücklage am Tag `am`, im Zyklus, in dem der Tag liegt. Er darf negativ
  * sein — wird mehr gebraucht, als da war, läuft sie ins Minus.
  *
- * **Je Sorte wie heute** (Teil B des Entwurfs, Abschnitt 5), und das ist der Grund für
- * die zwei Zweige:
- *
- *   • `fortlaufend` wie heute das aufbauende Budget (`budgetStand`): die Rate des
- *     laufenden Monats zählt mit, und Entnahmen bis zum Ende dieses Monats.
- *   • `abschliessend` wie heute die Rücklage von Hand (`sollRuecklage`): Raten erst ab
- *     dem Folgemonat, Entnahmen bis einschliesslich `am`.
- *
- * Die Ergebnisrechnung berührt das nicht — beide belasten den Monat mit seiner Rate.
+ * Die Rate eines Monats zählt erst ab dem Folgemonat (`sollRuecklage`), Entnahmen bis
+ * einschliesslich `am`. Ein Budget mit Übertrag zählt anders — der Betrag des laufenden
+ * Monats steht dort am Ersten zur Verfügung (`budgets/uebertrag.ts`).
  *
  * Beispiel, frei 100 je Monat ab Januar, Entnahmen 250 im Mai und 400 im Juli, am 20.07.:
- * fortlaufend Raten 700, Entnahmen 650, Stand 50; abschliessend Raten 600, Stand −50.
+ * Raten 600, Entnahmen 650, Stand −50.
  */
 export function ruecklagenstand(
   r: Ruecklage,
@@ -444,21 +428,18 @@ export function ruecklagenstand(
   const z = zyklusAm(zyklen(r, abschluesse), am);
   if (!z) return { raten: 0, entnahmen: 0, stand: 0 };
   const monat = monatVon(am);
-  const fortlaufend = z.art === "fortlaufend";
-  const raten = ratenBis(z, fortlaufend ? monat : monatVerschoben(monat, -1));
-  const weg = entnommen(z, entnahmen, fortlaufend ? ersterTag(monatVerschoben(monat, 1)) : tagDanach(am));
+  const raten = ratenBis(z, monatVerschoben(monat, -1));
+  const weg = entnommen(z, entnahmen, tagDanach(am));
   return { raten, entnahmen: weg, stand: raten - weg };
 }
 
 /**
  * Eine Rücklage Monat für Monat: Übertrag aus dem Vormonat, plus was in diesem Monat
- * zurückgelegt wurde, minus was sie getragen hat, ergibt den Rest — die Fortschreibung,
- * die bis Migration 81 das aufbauende Budget hatte (`budgetFortschreibung`), jetzt für
- * JEDE Rücklage und in derselben Form (`Fortschreibungsmonat`).
+ * zurückgelegt wurde, minus was sie getragen hat, ergibt den Rest — in derselben Form wie
+ * die Fortschreibung eines Budgets (`Fortschreibungsmonat`).
  *
- * Der Rest am Ende eines Monats ist der Stand am letzten Tag (`ruecklagenstand`), je
- * Sorte wie dort: bei einer abschliessenden kommt die Rate eines Monats erst im Folgemonat
- * dazu. Was „in diesem Monat zurückgelegt" heisst, ist deshalb der Zuwachs dieses Stands
+ * Der Rest am Ende eines Monats ist der Stand am letzten Tag (`ruecklagenstand`): die
+ * Rate eines Monats kommt erst im Folgemonat dazu. Was „in diesem Monat zurückgelegt" heisst, ist deshalb der Zuwachs dieses Stands
  * und nicht stur die Rate des Monats — sonst ginge der Rest nicht auf den Stand auf, der
  * daneben in der Liste steht.
  *
@@ -483,10 +464,9 @@ export function ruecklagenFortschreibung(
   // Ein Zyklus ohne bekannte Geschichte trägt nichts und kostet nichts (`Zyklus.beginn`).
   const zs = zyklen(r, abschluesse).filter((z): z is Zyklus & { beginn: string } => !!z.beginn);
   if (zs.length === 0) return [];
-  const fortlaufend = ruecklagenart(r) === "fortlaufend";
-  // Raten und Entnahmen eines Zyklus bis zum Ende von `m`, je Sorte wie `ruecklagenstand`.
+  // Raten und Entnahmen eines Zyklus bis zum Ende von `m`, wie `ruecklagenstand`.
   // Ein abgeschlossener wächst nach seinem Ende nicht mehr (`ratenBis`, `imFenster`).
-  const raten = (z: Zyklus, m: string) => ratenBis(z, fortlaufend ? m : monatVerschoben(m, -1));
+  const raten = (z: Zyklus, m: string) => ratenBis(z, monatVerschoben(m, -1));
   const weg = (z: Zyklus, m: string) => entnommen(z, entnahmen, ersterTag(monatVerschoben(m, 1)));
   // Ein Zyklus zählt in `m`, wenn er bis dahin begonnen hat und nicht vorher abgeschlossen ist.
   const zaehlt = (z: Zyklus & { beginn: string }, m: string) => monatVon(z.beginn) <= m && (!z.ende || monatVon(z.ende) >= m);
@@ -601,8 +581,7 @@ export interface Abschluss {
  * gekostet, und beim Abschliessen passiert damit nichts weiter.
  *
  * `folge` entscheidet der Nutzer: `neu` beginnt am Abschlusstag von vorn (mit Ziel auf
- * Wunsch mit neuem Ziel), `ende` beendet die Rücklage. Ob eine `fortlaufend`e überhaupt
- * abgeschlossen werden darf, entscheidet der Use-Case, nicht diese Rechnung.
+ * Wunsch mit neuem Ziel), `ende` beendet die Rücklage.
  *
  * Die festgehaltene Rate (`zyklusRate`) steht nur da, solange die Reihe leer ist: mit
  * einer Reihe kommt die Rate eines abgeschlossenen Zyklus von dort (`zyklen`).

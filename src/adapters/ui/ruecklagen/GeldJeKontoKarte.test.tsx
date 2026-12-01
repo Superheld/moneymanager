@@ -18,6 +18,7 @@ import { frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/h
 import { planzahlungSpeichern } from "../../../testwerkzeug/planzahlung";
 import { RuecklagenScreen } from "./RuecklagenScreen";
 import { sqliteRuecklagenRepository } from "../../persistence/sqliteRuecklagenRepository";
+import { sqliteBudgetRepository } from "../../persistence/sqliteBudgetRepository";
 import { sqliteKategorieRepository, sqliteZahlungskontoRepository } from "../../persistence/sqliteStammdatenRepositories";
 
 let db: Database;
@@ -48,9 +49,13 @@ async function bestand() {
   await sqliteKategorieRepository.speichern({ id: "kat-q", name: "Rubrik Q", defaultCharakter: "Aufwand" });
   await sqliteRuecklagenRepository.speichern({ id: "r-kalmbach", bezeichnung: "Kalmbach", rate: 10000, beginn: monatsanfang(3), kontoId: "tg" });
   await sqliteRuecklagenRepository.speichern({ id: "r-wendhausen", bezeichnung: "Wendhausen", rate: 2000, beginn: monatsanfang(2) });
-  // Läuft weiter — bis Migration 81 ein aufbauendes Budget.
-  await sqliteRuecklagenRepository.speichern({ id: "b-q", bezeichnung: "Rubrik Q", kategorieId: "kat-q", kontoId: "spar", art: "fortlaufend", beginn: monatsanfang(0) });
-  await sqliteRuecklagenRepository.rateSpeichern("b-q", { abMonat: monatsanfang(0).slice(0, 7), betrag: 30000 });
+  await sqliteRuecklagenRepository.speichern({ id: "r-ostend", bezeichnung: "Ostend", rate: 5000, beginn: monatsanfang(2), kontoId: "spar" });
+  // Ein Budget mit Übertrag auf demselben Sparkonto: es teilt sich das Geld dort mit der
+  // Rücklage, zählt aber in keiner Kennzahl dieses Bereichs.
+  await sqliteBudgetRepository.speichern({
+    id: "b-q", kategorieId: "kat-q", kontoId: "spar", art: "uebertrag", start: monatsanfang(0),
+    betraege: [{ abMonat: monatsanfang(0).slice(0, 7), betrag: 30000 }],
+  });
 }
 
 /** Die Karte zu einem Titel — der Titel sitzt drei Ebenen unter ihrer Fläche. */
@@ -64,21 +69,22 @@ async function reiter(id: string): Promise<void> {
   await userEvent.click(await screen.findByRole("tab", { name: i18n.t(`ruecklagen.register.${id}`) }));
 }
 
-describe("Rücklagen — Kennzahlen über beide Formen", () => {
-  it("zählt die Rücklage über die Kategorie in Soll, Gedecktes, Deckung und Bedarf", async () => {
+describe("Rücklagen — Kennzahlen", () => {
+  it("zählt nur Rücklagen in Soll, Gedecktes, Deckung und Bedarf — das Budget mit Übertrag nicht", async () => {
     await bestand();
     rendere(<RuecklagenScreen />);
     const stand = await karte(i18n.t("ruecklagen.standTitel"));
-    // Soll: 300,00 + 40,00 (von Hand) + 300,00 (Rest über die Kategorie) = 640,00.
-    await waitFor(() => expect(stand.textContent).toMatch(/640,00/));
-    // Da: 300,00 auf dem Tagesgeld + 100,00 auf dem Sparkonto. Deckung 400 / 600 → 67 %.
-    expect(stand.textContent).toMatch(/400,00/);
-    expect(stand.textContent).toMatch(/67/);
-    // Bedarf diesen Monat: 100,00 + 20,00 + 300,00 — in der Zeile oben und im Reiter daneben.
-    expect(stand.textContent).toMatch(/420,00/);
+    // Soll: 300,00 + 40,00 (ohne Konto) + 100,00 = 440,00 — ohne die 300,00 des Budgets.
+    await waitFor(() => expect(stand.textContent).toMatch(/440,00/));
+    // Da: 300,00 auf dem Tagesgeld + 25,00 auf dem Sparkonto (dort liegen 100,00, und
+    // beansprucht sind 400,00: ein Viertel ist gedeckt). Deckung 325 / 400 → 81 %.
+    expect(stand.textContent).toMatch(/325,00/);
+    expect(stand.textContent).toMatch(/81/);
+    // Bedarf diesen Monat: 100,00 + 20,00 + 50,00 — in der Zeile oben und im Reiter daneben.
+    expect(stand.textContent).toMatch(/170,00/);
     await reiter("geld");
     const fluss = await karte(i18n.t("ruecklagen.flussTitel"));
-    expect(fluss.textContent).toMatch(/420,00/);
+    expect(fluss.textContent).toMatch(/170,00/);
   });
 
   it("nennt unter den drei Zahlen den Vertrag, der die Rücklagen füllt", async () => {
@@ -97,13 +103,14 @@ describe("Rücklagen — Kennzahlen über beide Formen", () => {
     expect(fluss.textContent).toMatch(/250,00/);
   });
 
-  // Seit 2026-11-30 steht eine, die weiterläuft, im Bereich Budgets. Gibt es NUR solche,
-  // ist die Liste der Rücklagen leer, und die Kennzahlen darüber stehen nicht da.
-  it("zeigt den leeren Bereich, wenn es nur Rücklagen gibt, die weiterlaufen", async () => {
+  // Ein Budget mit Übertrag ist keine Rücklage. Gibt es NUR solche, ist der Bereich leer.
+  it("zeigt den leeren Bereich, wenn es nur Budgets mit Übertrag gibt", async () => {
     await sqliteZahlungskontoRepository.speichern({ id: "spar", bezeichnung: "Sparkonto", typ: "Tagesgeld", klasse: "sparen", inhaberIds: [], saldo: 50000 });
     await sqliteKategorieRepository.speichern({ id: "kat-z", name: "Rubrik Z", defaultCharakter: "Aufwand" });
-    await sqliteRuecklagenRepository.speichern({ id: "b-z", bezeichnung: "Rubrik Z", kategorieId: "kat-z", kontoId: "spar", art: "fortlaufend", beginn: monatsanfang(0) });
-    await sqliteRuecklagenRepository.rateSpeichern("b-z", { abMonat: monatsanfang(0).slice(0, 7), betrag: 12000 });
+    await sqliteBudgetRepository.speichern({
+      id: "b-z", kategorieId: "kat-z", kontoId: "spar", art: "uebertrag", start: monatsanfang(0),
+      betraege: [{ abMonat: monatsanfang(0).slice(0, 7), betrag: 12000 }],
+    });
     rendere(<RuecklagenScreen />);
     expect(await screen.findByText(i18n.t("ruecklagen.leerErklaerung"))).toBeInTheDocument();
     expect(screen.queryByText(i18n.t("ruecklagen.standTitel"))).not.toBeInTheDocument();
@@ -112,7 +119,7 @@ describe("Rücklagen — Kennzahlen über beide Formen", () => {
 });
 
 describe("Rücklagen — Wo das Geld liegt", () => {
-  it("zeigt je Konto die Rücklagen beider Formen, was gedeckt ist und was fehlt", async () => {
+  it("zeigt je Konto alles, was dort gebunden ist, was gedeckt ist und was fehlt", async () => {
     await bestand();
     rendere(<RuecklagenScreen />);
     await reiter("geld");
@@ -125,11 +132,13 @@ describe("Rücklagen — Wo das Geld liegt", () => {
     expect(within(tg).getAllByRole("columnheader")).toHaveLength(2);
 
     const spar = screen.getByRole("region", { name: "Sparkonto" });
+    // Die Rücklage und das Budget mit Übertrag, das sich das Konto mit ihr teilt.
+    expect(spar.textContent).toContain("Ostend");
     expect(spar.textContent).toContain("Rubrik Q");
     expect(within(spar).getAllByRole("columnheader").map((h) => h.textContent)).toContainEqual(expect.stringContaining(i18n.t("konten.belegung.spalteGedeckt")));
-    // Es fehlen 200,00 — der Satz aus dem Kontoauszug.
-    expect(spar.textContent).toMatch(/200,00/);
-    expect(spar.textContent).toMatch(/33 %/);
+    // Es fehlen 300,00 — der Satz aus dem Kontoauszug.
+    expect(spar.textContent).toMatch(/300,00/);
+    expect(spar.textContent).toMatch(/25 %/);
   });
 
   it("nennt eine Rücklage ohne Konto und öffnet sie zum Bearbeiten", async () => {

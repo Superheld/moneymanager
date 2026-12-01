@@ -29,16 +29,17 @@
 //        b. nicht budgetrelevant → Entnahme, WENN für die Buchung vor der Umstellung
 //           eine Rücklage ausgebucht wurde; sonst ungeplant;
 //        c. der nächste Vorfahr der Kategorie mit einem Träger: ein monatliches Budget
-//           (laufende Kosten) oder EINE Rücklage, deren Fundfenster den
+//           (laufende Kosten), ein Budget mit Übertrag, das an dem Tag trägt (`uebertrag`
+//           — der Anteil geht vom Angesammelten ab), oder EINE Rücklage, deren Fundfenster den
 //           Tag enthält (Entnahme), MEHRERE solche Rücklagen (ungeplant, bis jemand
 //           zuordnet — `wartetAuf`);
 //        d. sonst ungeplant.
 //
-// **Eine Art `ruecklage` für beide Formen** (seit Paket 3). Bis dahin hiess die Entnahme
-// aus einem aufbauenden Budget `topf` und die aus einer Rücklage von Hand `ruecklage`;
-// für den Nutzer ist es dieselbe Sache, und die Ergebnisrechnung rechnet sie inzwischen
-// nach denselben Bausteinen. Woher sie kommt, sagt `ruecklageId` — seit Migration 81 auch
-// für das frühere aufbauende Budget, das jetzt selbst eine Rücklage ist.
+// **Budget mit Übertrag und Rücklage sind zwei Arten** (`uebertrag`, `ruecklage`; seit
+// Migration 90). Von Paket 3 bis dahin hiessen beide `ruecklage`, weil das Budget mit
+// Übertrag selbst eine Rücklage war; davor hiess seine Entnahme `topf`. Für die Rechnung
+// sind sie verwandt — beide kosten ihre Rate und nicht die Ausgabe —, aber jedes rechnet
+// in seinem Bereich und steht in seiner Zeile der Ergebnisrechnung.
 //
 // **Schritt b fragt nach der AUSBUCHUNG, nicht nach `budgetrelevant` allein.** Das Feld
 // sagt „zählt in kein Budget" und wird beim Ausbuchen gesetzt — aber auch von Hand.
@@ -66,6 +67,8 @@ export type Einordnungsart =
   | "einnahme"
   | "fixkosten"
   | "laufend"
+  /** Ein Budget mit Übertrag trägt den Anteil (`budgetId`): er kostet nicht seinen Monat, sondern geht vom Angesammelten ab. */
+  | "uebertrag"
   | "ruecklage"
   | "vorsorge"
   | "umbuchung"
@@ -80,7 +83,7 @@ export interface Einordnung {
   /** Vorzeichenbehaftet wie die Buchung (Abfluss negativ). */
   readonly betrag: Cent;
   readonly art: Einordnungsart;
-  /** Bei `laufend`: das monatliche Budget. */
+  /** Bei `laufend` das monatliche Budget, bei `uebertrag` das Budget mit Übertrag. */
   readonly budgetId?: string;
   /**
    * Bei `ruecklage`: die Rücklage, die den Anteil trägt. Fehlt bei einer Entnahme über
@@ -114,7 +117,7 @@ export interface Einordnung {
 
 export interface Einordnungskontext {
   readonly kategorien: readonly Kategorie[];
-  /** Die Budgets — seit Migration 81 nur noch monatliche. */
+  /** Die Budgets, beide Arten. */
   readonly budgets: readonly Budget[];
   /**
    * Buchungs-ID → Vertrags-ID, nur für zugeordnete Buchungen. Pflichtfeld aus demselben
@@ -185,6 +188,8 @@ export function einordner(kontext: Einordnungskontext): (b: IstBuchung) => Einor
       switch (z.art) {
         case "laufend":
           return { ...basis, art: "laufend", budgetId: z.budgetId };
+        case "uebertrag":
+          return { ...basis, art: "uebertrag", budgetId: z.budgetId };
         case "ruecklage":
           return { ...basis, art: "ruecklage", ruecklageId: z.ruecklageId };
         case "kauf":

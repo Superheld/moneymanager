@@ -11,13 +11,30 @@ mitgeht (Reparaturen). Beim Anlegen wählst du „monatlich" oder „mit Übertr
 Liste trägt es einen Punkt mit Ring und die Marke „mit Übertrag"; der Balken zeigt, was
 diesen Monat zur Verfügung steht, und ein Strich trennt den Übertrag vom Betrag dieses
 Monats. Ein eigener Filter zeigt nur diese Budgets, ein Klick auf die Zeile den Verlauf.
-Was bisher als Rücklage „läuft weiter" geführt wurde, steht jetzt dort — mit demselben
-Stand; gerechnet wird nichts anders.
 
-**Geändert:** Der Bereich Rücklagen zeigt nur noch, was abgeschlossen wird: Sparziele und
-Wertverluste. Die Vorschläge für Unregelmäßiges stehen jetzt im Bereich Budgets, in einer
-eigenen Karte. Die Kennzahlen des Bereichs Rücklagen zählen die Budgets mit Übertrag
-weiter mit, weil ihr Geld auf denselben Konten liegt.
+**Geändert:** Was bisher als Rücklage „läuft weiter" geführt wurde, ist jetzt ein Budget
+mit Übertrag — mit demselben Stand, demselben Namen, demselben Konto und allen bisherigen
+Beträgen. Beim ersten Start nach dem Update zieht es von selbst um. Vier Dinge sehen
+danach anders aus:
+
+- In den Monatskarten, im Bericht und in der Planrechnung steht es in der Zeile
+  „Budgets" statt in der Zeile „Rücklagen" — auch in vergangenen Monaten. Was ein Monat
+  insgesamt kostet und was am Ende bleibt, ist dasselbe; die Zwischensumme „nach dem
+  Alltag" ist um seinen Betrag kleiner, und die Sparquote zählt ihn nicht mehr mit.
+- Der Bereich Rücklagen zeigt nur noch Sparziele und Wertverluste, und seine Kennzahlen
+  (Soll, Deckung, Bedarf) zählen nur noch sie. „Wo das Geld liegt" nennt ein Budget mit
+  Übertrag weiter, wenn es sich ein Konto mit einer Rücklage teilt.
+- Hängen ein Budget mit Übertrag und eine Rücklage an derselben Kategorie, trägt das
+  Budget die Ausgaben dort; eine Buchung wartet dann nicht mehr auf eine Zuordnung. Was
+  du einer Rücklage ausdrücklich zugeordnet hast, bleibt bei ihr.
+- Im Kontoauszug heißt eine solche Ausgabe „aus Budget …" statt „aus Rücklage …".
+
+Eine Rücklage „läuft weiter" mit Ziel und Frist, eine zweite an derselben Kategorie und
+eine an der Kategorie eines Budgets können kein Budget werden. Sie bleiben Rücklagen und
+lassen sich jetzt abschließen.
+
+**Geändert:** Die Vorschläge für Unregelmäßiges stehen im Bereich Budgets, in einer
+eigenen Karte, und legen ein Budget mit Übertrag an.
 
 **Behoben:** Eine Rücklage mit Ziel zeigt nach Ablauf ihrer Frist keine Rate mehr. Liste
 und „Bedarf" nannten sie weiter, obwohl der Monat längst nichts mehr dafür kostete. Das

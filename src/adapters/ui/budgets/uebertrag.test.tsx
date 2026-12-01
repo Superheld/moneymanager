@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-// Das Budget mit Übertrag im Bereich Budgets (seit 2026-11-30): seine Zeile in der Liste,
-// sein Verlauf und der Dialog — gespeichert als Rücklage, die weiterläuft. Von der
+// Das Budget mit Übertrag im Bereich Budgets: seine Zeile in der Liste, sein Verlauf und
+// der Dialog — gespeichert als Budget der Art `uebertrag` (seit Migration 90). Von der
 // Oberfläche bis ins Schema; alle Werte erfunden.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +17,7 @@ vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
 import { auswahlWaehlen, frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import { BudgetsScreen } from "./BudgetsScreen";
-import { sqliteRuecklagenRepository } from "../../persistence/sqliteRuecklagenRepository";
+import { sqliteBudgetRepository } from "../../persistence/sqliteBudgetRepository";
 import { sqliteLedgerRepository } from "../../persistence/sqliteLedgerRepository";
 import { sqliteKategorieRepository, sqliteZahlungskontoRepository } from "../../persistence/sqliteStammdatenRepositories";
 
@@ -37,15 +37,18 @@ function monatVersetzt(n: number): string {
 }
 
 /**
- * „Tellwick": 100,00 im Monat seit zwei Monaten, an der Kategorie „Werkstatt"; im Vormonat
+ * „Tellwick" (ein eigener Name aus der Zeit als Rücklage): 100,00 im Monat seit zwei
+ * Monaten, an der Kategorie „Werkstatt"; im Vormonat
  * hat es eine Buchung über 30,00 getragen → heute 270,00 (3 × 100,00 − 30,00), davon
  * 170,00 Übertrag aus dem Vormonat.
  */
 async function bestand() {
   await sqliteZahlungskontoRepository.speichern({ id: "tg", bezeichnung: "Tagesgeld", typ: "Tagesgeld", klasse: "ruecklage", inhaberIds: [], saldo: 500000 });
   await sqliteKategorieRepository.speichern({ id: "kat-t", name: "Werkstatt", defaultCharakter: "Aufwand" });
-  await sqliteRuecklagenRepository.speichern({ id: "r-t", bezeichnung: "Tellwick", kategorieId: "kat-t", kontoId: "tg", art: "fortlaufend", beginn: `${monatVersetzt(-2)}-01` });
-  await sqliteRuecklagenRepository.rateSpeichern("r-t", { abMonat: monatVersetzt(-2), betrag: 10000 });
+  await sqliteBudgetRepository.speichern({
+    id: "r-t", bezeichnung: "Tellwick", kategorieId: "kat-t", kontoId: "tg", art: "uebertrag",
+    start: `${monatVersetzt(-2)}-01`, betraege: [{ abMonat: monatVersetzt(-2), betrag: 10000 }],
+  });
   await sqliteLedgerRepository.speichern({
     id: "i1", datum: `${monatVersetzt(-1)}-05`, betrag: -3000, kontoId: "tg",
     charakter: "Aufwand", quelle: "manuell", kategorieId: "kat-t", notiz: "Quelvin Ersatzteil",
@@ -124,21 +127,20 @@ describe("Budgets — Verlauf und Dialog eines Budgets mit Übertrag", () => {
     await nutzer.type(betrag, "150");
     await nutzer.click(screen.getByRole("button", { name: i18n.t("budgets.speichern") }));
     await waitFor(async () => {
-      const r = (await sqliteRuecklagenRepository.alle()).find((x) => x.id === "r-t");
-      expect(r?.raten).toEqual([
+      const b = (await sqliteBudgetRepository.alle()).find((x) => x.id === "r-t");
+      expect(b?.betraege).toEqual([
         { abMonat: monatVersetzt(-2), betrag: 10000 },
         { abMonat: monatVersetzt(0), betrag: 15000 },
       ]);
-      // Name, Sorte und Beginn bleiben, wie sie waren.
-      expect(r).toMatchObject({ bezeichnung: "Tellwick", art: "fortlaufend", beginn: `${monatVersetzt(-2)}-01` });
+      // Name, Art, Konto und Start bleiben, wie sie waren.
+      expect(b).toMatchObject({ bezeichnung: "Tellwick", art: "uebertrag", kontoId: "tg", start: `${monatVersetzt(-2)}-01` });
     });
   });
 
-  it("legt über den Dialog eines an — benannt nach der Kategorie, ohne Konto erlaubt", async () => {
+  it("legt über den Dialog eines an — ohne eigenen Namen, ohne Konto erlaubt, trägt ab seinem Start", async () => {
     await sqliteKategorieRepository.speichern({ id: "kat-v", name: "Vibora", defaultCharakter: "Aufwand" });
     await sqliteKategorieRepository.speichern({ id: "kat-w", name: "Kesselmann", defaultCharakter: "Aufwand" });
-    await sqliteRuecklagenRepository.speichern({ id: "r-w", bezeichnung: "Kesselmann", kategorieId: "kat-w", art: "fortlaufend", beginn: `${monatVersetzt(0)}-01` });
-    await sqliteRuecklagenRepository.rateSpeichern("r-w", { abMonat: monatVersetzt(0), betrag: 2000 });
+    await sqliteBudgetRepository.speichern({ id: "r-w", kategorieId: "kat-w", art: "uebertrag", start: `${monatVersetzt(0)}-01`, betraege: [{ abMonat: monatVersetzt(0), betrag: 2000 }] });
     const nutzer = userEvent.setup();
     rendere(<BudgetsScreen />);
     const z = await zeile("Vibora");
@@ -147,10 +149,13 @@ describe("Budgets — Verlauf und Dialog eines Budgets mit Übertrag", () => {
     await nutzer.type(screen.getByPlaceholderText("0,00"), "60");
     await nutzer.click(screen.getByRole("button", { name: i18n.t("budgets.speichern") }));
     await waitFor(async () => {
-      const r = (await sqliteRuecklagenRepository.alle()).find((x) => x.kategorieId === "kat-v");
-      expect(r).toMatchObject({ bezeichnung: "Vibora", art: "fortlaufend", gruppe: "sparrate", beginn: `${monatVersetzt(0)}-01` });
-      expect(r?.kontoId).toBeUndefined();
-      expect(r?.raten?.map((x) => x.betrag)).toEqual([6000]);
+      const b = (await sqliteBudgetRepository.alle()).find((x) => x.kategorieId === "kat-v");
+      expect(b).toMatchObject({ art: "uebertrag", start: `${monatVersetzt(0)}-01`, traegtAb: `${monatVersetzt(0)}-01` });
+      expect(b?.bezeichnung).toBeUndefined();
+      expect(b?.kontoId).toBeUndefined();
+      expect(b?.betraege.map((x) => x.betrag)).toEqual([6000]);
     });
+    // In der Liste heisst es wie seine Kategorie.
+    expect((await zeile("Vibora")).textContent).toContain(i18n.t("budgets.liste.uebertragMarke"));
   });
 });

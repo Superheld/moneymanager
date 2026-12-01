@@ -15,7 +15,7 @@ const KATEGORIEN: Kategorie[] = [
   { id: "k-reise", name: "Reise", elternId: "k-frei", defaultCharakter: "Aufwand" },
   { id: "k-markt", name: "Markt", defaultCharakter: "Aufwand" },
 ];
-const r = (id: string, kategorieId?: string): Ruecklage => ({ id, bezeichnung: id, ziel: 60000, fristMonate: 12, beginn: "2026-01-01", kategorieId, art: "abschliessend", findetAb: kategorieId ? "2026-01-01" : undefined });
+const r = (id: string, kategorieId?: string): Ruecklage => ({ id, bezeichnung: id, ziel: 60000, fristMonate: 12, beginn: "2026-01-01", kategorieId, findetAb: kategorieId ? "2026-01-01" : undefined });
 const RUECKLAGEN = [r("r-nord", "k-reise"), r("r-sued", "k-reise"), r("r-dach", "k-frei"), r("r-markt", "k-markt"), r("r-ohne")];
 const BUCHUNG: IstBuchung = {
   id: "b1", datum: "2026-05-04", betrag: -9000, kontoId: "giro", charakter: "Aufwand", quelle: "manuell",
@@ -68,15 +68,13 @@ describe("ruecklageZuordnen", () => {
     expect(stand()).toEqual([{ istbuchungId: "b1", kategorieId: "k-reise", ruecklageId: "r-markt" }]);
   });
 
-  it("weist eine fremde ab, die weiterläuft, die beendet ist oder erst nach der Buchung beginnt", async () => {
+  it("weist eine fremde ab, die beendet ist oder erst nach der Buchung beginnt", async () => {
     const extra: Ruecklage[] = [
-      { ...r("r-lauf", "k-markt"), art: "fortlaufend" },
       { ...r("r-weg2", "k-markt"), beendetAm: "2026-03-01" },
       { ...r("r-spaet", "k-markt"), beginn: "2026-06-01", findetAb: "2026-06-01" },
     ];
     const { d } = deps();
     const mit = { ...d, ruecklagenRepo: { alle: async () => [...RUECKLAGEN, ...extra] } as unknown as RuecklagenRepository };
-    await expect(ruecklageZuordnen(mit, { istbuchungId: "b1", kategorieId: "k-reise", ruecklageId: "r-lauf" })).rejects.toThrow("ruecklage.nichtAnKategorie");
     await expect(ruecklageZuordnen(mit, { istbuchungId: "b1", kategorieId: "k-reise", ruecklageId: "r-weg2" })).rejects.toThrow("ruecklage.nichtAnKategorie");
     await expect(ruecklageZuordnen(mit, { istbuchungId: "b1", kategorieId: "k-reise", ruecklageId: "r-spaet" })).rejects.toThrow("ruecklage.zuordnungVorBeginn");
   });
@@ -163,7 +161,7 @@ describe("eine Rücklage an der Kategorie eines monatlichen Budgets", () => {
   });
 
   it("lässt einen Altfall stehen, wie er ist, und weist nur einen Wechsel dorthin ab", async () => {
-    daten.push({ id: "r-alt", bezeichnung: "Wiebking", ziel: 50000, fristMonate: 10, beginn: "2026-01-01", kategorieId: "k-markt", art: "abschliessend" });
+    daten.push({ id: "r-alt", bezeichnung: "Wiebking", ziel: 50000, fristMonate: 10, beginn: "2026-01-01", kategorieId: "k-markt" });
     await expect(ruecklageAktualisieren(repo, "r-alt", { ...eingabe, kategorieId: "k-markt" }, "2026-06-01", budgetRepo)).resolves.toBeDefined();
     const neu = await ruecklageAnlegen(repo, { ...eingabe, kategorieId: "k-reise" }, budgetRepo);
     await expect(ruecklageAktualisieren(repo, neu.id, { ...eingabe, kategorieId: "k-markt" }, "2026-06-01", budgetRepo)).rejects.toThrow("ruecklage.kategorieHatBudget");

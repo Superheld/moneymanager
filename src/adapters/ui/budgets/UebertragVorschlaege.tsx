@@ -15,7 +15,7 @@
 // Ist nichts vorzuschlagen, steht die Karte nicht da — ein Nachtrag, kein Einstieg.
 
 import { useTranslation } from "react-i18next";
-import type { Ruecklagenvorschlag } from "../../../application";
+import type { Uebertragvorschlag } from "../../../application";
 import { Card, DataTable } from "../bausteine";
 import { IconButton, IconLeiste } from "../bausteine/IconButton";
 import { useGeld } from "../bausteine/einstellungenKontext";
@@ -25,9 +25,9 @@ export function UebertragVorschlaege({
   onUebernehmen,
   onVerwerfen,
 }: {
-  vorschlaege: readonly Ruecklagenvorschlag[];
-  onUebernehmen: (v: Ruecklagenvorschlag) => void;
-  onVerwerfen: (v: Ruecklagenvorschlag) => void;
+  vorschlaege: readonly Uebertragvorschlag[];
+  onUebernehmen: (v: Uebertragvorschlag) => void;
+  onVerwerfen: (v: Uebertragvorschlag) => void;
 }) {
   const { t } = useTranslation();
   const geld = useGeld();
@@ -45,36 +45,36 @@ export function UebertragVorschlaege({
         sortable
         pageSize={10}
         columns={[
-          { key: "kategorie", label: t("budgets.uebertragVorschlaege.spalteKategorie"), render: (v: Ruecklagenvorschlag) => v.name },
+          { key: "kategorie", label: t("budgets.uebertragVorschlaege.spalteKategorie"), render: (v: Uebertragvorschlag) => v.name },
           {
             key: "bisher",
             label: `${t("budgets.uebertragVorschlaege.spalteBisher")} ${geld.symbol}`,
             align: "right",
-            sortValue: (v: Ruecklagenvorschlag) => v.proMonat,
-            render: (v: Ruecklagenvorschlag) => geld.format(v.proMonat),
+            sortValue: (v: Uebertragvorschlag) => v.proMonat,
+            render: (v: Uebertragvorschlag) => geld.format(v.proMonat),
           },
           {
             // Was ein Vertrag abbucht, zählt kein Budget — der Abzug steht deshalb da.
             key: "vertrag",
             label: `${t("budgets.uebertragVorschlaege.spalteVertraglich")} ${geld.symbol}`,
             align: "right",
-            sortValue: (v: Ruecklagenvorschlag) => v.vertragsanteil,
-            render: (v: Ruecklagenvorschlag) => (v.vertragsanteil > 0 ? geld.format(-v.vertragsanteil) : "—"),
+            sortValue: (v: Uebertragvorschlag) => v.vertragsanteil,
+            render: (v: Uebertragvorschlag) => (v.vertragsanteil > 0 ? geld.format(-v.vertragsanteil) : "—"),
           },
           {
             key: "vorschlag",
             label: `${t("budgets.uebertragVorschlaege.spalteVorschlag")} ${geld.symbol}`,
             align: "right",
-            sortValue: (v: Ruecklagenvorschlag) => v.vorschlag,
-            render: (v: Ruecklagenvorschlag) => <b>{geld.format(v.vorschlag)}</b>,
+            sortValue: (v: Uebertragvorschlag) => v.vorschlag,
+            render: (v: Uebertragvorschlag) => <b>{geld.format(v.vorschlag)}</b>,
           },
-          { key: "monate", label: t("budgets.uebertragVorschlaege.spalteMonate"), align: "right", render: (v: Ruecklagenvorschlag) => String(v.monate) },
+          { key: "monate", label: t("budgets.uebertragVorschlaege.spalteMonate"), align: "right", render: (v: Uebertragvorschlag) => String(v.monate) },
           {
             key: "_a",
             label: "",
             align: "right",
             sortable: false,
-            render: (v: Ruecklagenvorschlag) => (
+            render: (v: Uebertragvorschlag) => (
               <IconLeiste>
                 <IconButton icon="uebernehmen" label={t("budgets.uebertragVorschlaege.uebernehmen")} onClick={() => onUebernehmen(v)} />
                 <IconButton icon="verwerfen" label={t("budgets.uebertragVorschlaege.verwerfen")} onClick={() => onVerwerfen(v)} />

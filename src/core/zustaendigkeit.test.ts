@@ -63,14 +63,18 @@ describe("Zuständigkeit — die Grenzen", () => {
     expect(traeger(frage("b2", "urlaub", "2026-07-01"))).toEqual({ art: "ungeplant" });
   });
 
-  it("unterscheidet ohne Fundfenster nach der Sorte", () => {
-    // Abschliessend ohne `findetAb`: eine Rücklage von Hand vor der Umstellung — sie
-    // findet nichts. Fortlaufend ohne: ohne Anfang, wie heute ein aufbauendes Budget.
+  it("findet ohne Fundfenster nichts — ein Budget mit Übertrag ohne Tragebeginn trägt dagegen zu jedem Datum", () => {
+    // Eine Rücklage ohne `findetAb`: von Hand vor der Umstellung — sie findet nichts.
+    // Ein Budget mit Übertrag ohne `traegtAb`: ohne Anfang, wie früher das aufbauende.
     const vonHand: Ruecklage = { id: "r-hand", bezeichnung: "Ruhnau", rate: 1000, beginn: "2026-01-01", kategorieId: "markt" };
-    const fortlaufend: Ruecklage = { id: "r-fort", bezeichnung: "Seebeck", beginn: "2026-01-01", kategorieId: "urlaub", art: "fortlaufend" };
-    const traeger = zustaendigkeit(kategorien, [], [vonHand, fortlaufend], [], []);
+    const mitUebertrag: Budget = { id: "b-ueb", kategorieId: "urlaub", art: "uebertrag", start: "2026-01-01", betraege: [{ abMonat: "2026-01", betrag: 1000 }] };
+    const traeger = zustaendigkeit(kategorien, [mitUebertrag], [vonHand], [], []);
     expect(traeger(frage("b1", "markt", "2026-03-01"))).toEqual({ art: "ungeplant" });
-    expect(traeger(frage("b2", "urlaub", "2020-03-01"))).toEqual({ art: "ruecklage", ruecklageId: "r-fort" });
+    expect(traeger(frage("b2", "urlaub", "2020-03-01"))).toEqual({ art: "uebertrag", budgetId: "b-ueb" });
+    // Mit Tragebeginn erst ab dort.
+    const ab = zustaendigkeit(kategorien, [{ ...mitUebertrag, traegtAb: "2026-01-01" }], [], [], []);
+    expect(ab(frage("b3", "urlaub", "2025-12-31"))).toEqual({ art: "ungeplant" });
+    expect(ab(frage("b4", "urlaub", "2026-01-01"))).toEqual({ art: "uebertrag", budgetId: "b-ueb" });
   });
 
   it("sieht eine Rücklage ohne Kategorie nie als Kandidaten, eine Zuordnung auf sie gilt trotzdem", () => {

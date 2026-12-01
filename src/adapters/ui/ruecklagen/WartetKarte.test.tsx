@@ -36,7 +36,7 @@ async function bestand() {
   await sqliteKategorieRepository.speichern({ id: "kat-orvl", name: "Orvelisk", defaultCharakter: "Aufwand" });
   for (const [id, name] of [["r-selv", "Selvarik"], ["r-kopr", "Kopranu"]]) {
     await sqliteRuecklagenRepository.speichern({
-      id, bezeichnung: name, kategorieId: "kat-orvl", art: "abschliessend", beginn: "2026-01-01", findetAb: "2026-01-01", ziel: 60000, fristMonate: 12,
+      id, bezeichnung: name, kategorieId: "kat-orvl", beginn: "2026-01-01", findetAb: "2026-01-01", ziel: 60000, fristMonate: 12,
     });
   }
   await sqliteLedgerRepository.speichern({
@@ -137,7 +137,7 @@ describe("Rücklagen — Wartet auf Zuordnung", () => {
   });
 
   it("steht nicht da, wenn nichts wartet", async () => {
-    await sqliteRuecklagenRepository.speichern({ id: "r-allein", bezeichnung: "Hulvaren", kategorieId: "kat-x", art: "abschliessend", beginn: "2026-01-01", ziel: 1000, fristMonate: 2 });
+    await sqliteRuecklagenRepository.speichern({ id: "r-allein", bezeichnung: "Hulvaren", kategorieId: "kat-x", beginn: "2026-01-01", ziel: 1000, fristMonate: 2 });
     rendere(<RuecklagenScreen />);
     await waitFor(() => expect(document.body.textContent).toMatch("Hulvaren"));
     expect(screen.queryByText(i18n.t("ruecklagen.wartend.titel"))).toBeNull();

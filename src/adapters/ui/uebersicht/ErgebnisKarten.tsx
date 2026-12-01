@@ -316,8 +316,10 @@ function ZeileMitPosten({
             damit die Posten mit den Spalten der Zeile darüber fluchten. Der negative Rand
             hebt dafür das Innenpolster auf. */}
         <Aufklappflaeche zeilen={AUFKLAPP_ZEILEN_BREIT} rand="-8px">
+          {/* Ein monatliches Budget zeigt Verbrauch gegen Rahmen. Eines mit Übertrag kostet
+              seinen Betrag, und was daraus bezahlt wurde, steht daneben — wie bei einer Rate. */}
           {zeile.posten.map((p) =>
-            zeile.id === "laufend" ? (
+            zeile.id === "laufend" && !p.uebertrag ? (
               <BudgetPosten key={p.schluessel} posten={p} name={postenname(p, zeile.id, namen, t)} zeigeIst={zweiSpalten} />
             ) : (
               <PlanPosten key={p.schluessel} posten={p} zeile={zeile.id} zweiSpalten={zweiSpalten} namen={namen} onBuchung={onBuchung} />

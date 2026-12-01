@@ -18,10 +18,13 @@
 //
 // ZWEI Zahlen, nicht eine, und beide mit Absicht:
 //
-//   • GRUNDKOSTEN — Verträge, monatliche Budgets, Ungeplantes. Das, was weiterläuft, wenn
-//     man im Notfall alles Zurücklegen aussetzt. Die längere Reichweite.
-//   • ALLE KOSTEN — dazu Rücklagen, aufbauende Budgets und Vorsorge. Wer weiter zurücklegt,
-//     kommt so lange aus. Die kürzere.
+//   • GRUNDKOSTEN — Verträge, Budgets (beide Arten), Ungeplantes. Das, was weiterläuft,
+//     wenn man im Notfall alles Zurücklegen aussetzt. Die längere Reichweite.
+//   • ALLE KOSTEN — dazu Rücklagen und Vorsorge. Wer weiter zurücklegt, kommt so lange
+//     aus. Die kürzere.
+//
+// Das Budget mit Übertrag zählt seit Migration 90 zu den Grundkosten: es steht in der
+// Zeile der Budgets. Solange es eine Rücklage war (81 bis 90), zählte es zum Zurücklegen.
 //
 // Eine einzige Zahl müsste sich für eine der beiden Annahmen entscheiden und verschwiege die
 // andere. Die Wahrheit liegt dazwischen: wer eine Rücklage aussetzt, zahlt den Kauf, für

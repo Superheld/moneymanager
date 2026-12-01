@@ -36,7 +36,7 @@ const vor = (schluessel: string) => i18n.t(schluessel, { betrag: "§" }).split("
 async function mitRuecklage(kauf?: { datum: string; preis: number; nutzungsdauerMonate: number }) {
   await sqliteRuecklagenRepository.speichern({
     id: "rue-ostmann", bezeichnung: "Ostmann", beginn: "2024-03-01", ziel: 60000, fristMonate: 120,
-    kategorieId: "kat-hasloh", art: "abschliessend", findetAb: "2024-03-01", kauf,
+    kategorieId: "kat-hasloh", findetAb: "2024-03-01", kauf,
     // Die Art ist gewählt, nicht aus den Kaufangaben abgeleitet (Migration 87).
     gruppe: kauf ? "wertverlust" : "sparrate",
   });
@@ -72,8 +72,6 @@ describe("Wertverlust neben einer Rücklage", () => {
     expect(within(karte).getByRole("meter", { name: i18n.t("ruecklagen.wertverlust.balken") })).toBeInTheDocument();
     expect(karte.textContent).toContain(i18n.t("ruecklagen.wertverlust.vonKaufpreis", { betrag: "1.200,00\u00a0€" }));
     expect(karte.textContent).toContain(vor("ruecklagen.wertverlust.verkaufNoetig"));
-    // Die Sorte sagt hier nichts — ein Wertverlust wird immer abgeschlossen.
-    expect(within(karte).queryByText(i18n.t("ruecklagen.sorte.abschliessend"))).toBeNull();
   });
 
   it("steht ohne Kaufangaben unter den Sparraten, mit dem Stand der letzten Monate als Linie", async () => {
@@ -101,8 +99,6 @@ describe("Wertverlust neben einer Rücklage", () => {
     // Ohne Wahl eine Sparrate: die Kauffelder stehen nicht da.
     expect(dialog.queryByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldNutzungsdauer") })).toBeNull();
     await nutzer.click(dialog.getByRole("radio", { name: new RegExp(`^${i18n.t("ruecklagen.art.wertverlust.titel")}`) }));
-    // Die Sorte steht bei einem Wertverlust nicht zur Wahl — er wird abgeschlossen.
-    expect(dialog.queryByText(i18n.t("ruecklagen.feldSorte"))).toBeNull();
 
     await nutzer.type(dialog.getByLabelText(new RegExp(`^${i18n.t("ruecklagen.feldBezeichnung")}`)), "Vossberg");
     // Eine Kategorie fragt ein Wertverlust nicht (Migration 89): er steht für eine Sache.
@@ -123,7 +119,7 @@ describe("Wertverlust neben einer Rücklage", () => {
     await waitFor(async () => {
       const [r] = await sqliteRuecklagenRepository.alle();
       expect(r).toMatchObject({
-        bezeichnung: "Vossberg", gruppe: "wertverlust", art: "abschliessend", beginn: heute, ziel: 90000, fristMonate: 72,
+        bezeichnung: "Vossberg", gruppe: "wertverlust", beginn: heute, ziel: 90000, fristMonate: 72,
         kauf: { datum: heute, preis: 90000, nutzungsdauerMonate: 72 },
       });
       expect(r.anfangsbestand).toBeUndefined();

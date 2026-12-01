@@ -12,29 +12,27 @@ und steht bereichsübergreifend in `core/zustaendigkeit.ts`; dort holt die Rück
 (`ruecklagenEntnahmenAus`). Gleich lautende Texte bekommen eigene Schlüssel unter
 `ruecklagen.…`.
 
-## Eine Rücklage: Sorte, Form, Kategorie (ADR-0006)
+## Eine Rücklage: Form und Kategorie (ADR-0006)
 
-Seit Migration 81 gibt es EINE Sache, die Geld Monat für Monat für etwas Späteres
-zurücklegt, und sie heisst Rücklage. Bis dahin waren es zwei — die Rücklage von Hand und
-das aufbauende Budget —, und wer etwas zurücklegen wollte, musste zuerst raten, in welchen
-der beiden Bereiche es gehört. Eine Rücklage beantwortet drei Fragen, jede mit ihrem Feld:
+Eine Rücklage legt Monat für Monat etwas für eine Sache zurück, die noch kommt, und wird
+**abgeschlossen**, wenn sie da ist (Urlaub, ein Gerät). Sie beantwortet zwei Fragen:
 
 | Frage | Feld | Werte |
 |---|---|---|
-| Beginnt sie je wieder bei null? | **Sorte** (`art`) | `fortlaufend` — „läuft weiter", nie; `abschliessend` — „wird abgeschlossen", wenn du sie abschliesst |
 | Woraus ergibt sich die Rate? | **Form** | mit Ziel (`ziel` + `frist_monate`, Rate = Ziel ÷ Frist, gedeckelt aufs Ziel) oder frei (Reihe `ruecklage_rate`) |
 | Was trägt sie? | **Kategorie** (`kategorie_id`) | die Ausgaben dieser Kategorie samt Unterkategorien, ab ihrem Fundfenster (`findet_ab`) |
 
-**Sorte und Form sind zwei Felder**, weil die Entscheidung genau diese beiden Fragen
-trennt: ein Urlaub kann ein Ziel haben und abgeschlossen werden, Reparaturen eine freie
-Rate und weiterlaufen. Bis Paket 4 entschied die Form allein, was nach dem Ausbuchen
-geschah (mit Ziel neu beginnen, frei beenden). Seit Paket 5 wählt beim Abschliessen der
-Nutzer, ob sie neu beginnt oder endet (unten); nur das Ausbuchen des Altbestands ohne
-Kategorie folgt weiter der Form.
+**Eine Sorte gibt es nicht mehr** (seit Migration 90). Von Migration 79 bis dahin
+unterschied `art` die Rücklage, die weiterläuft (`fortlaufend` — Reparaturen, das
+frühere aufbauende Budget), von der, die abgeschlossen wird. Die erste ist wieder ein
+Budget, mit eigener Tabellenzeile und eigener Rechnung (`../budgets/CLAUDE.md`, „Zwei
+Arten"); jede Rücklage wird abgeschlossen. Die Spalte `ruecklage.art` bleibt im Schema
+und trägt nur noch `abschliessend`; eine stehengebliebene `fortlaufend`e liest
+`RuecklagenRepository` nicht und meldet sie laut.
 
-**Die Sorte steht mit dem Anlegen fest** (`ruecklagenPflege`, im Dialog beim Bearbeiten nur
-angezeigt). Sie entscheidet, was ein leeres `findet_ab` heisst und wie der Stand eines
-Monats zählt (unten); ein Wechsel änderte vergangene Monate.
+Was nach dem Abschliessen folgt (neu beginnen oder beenden), wählt der Nutzer beim
+Abschliessen (unten); nur das Ausbuchen des Altbestands ohne Kategorie folgt weiter der
+Form.
 
 **Die Kategorie ist Pflicht** — beim Anlegen und bei jedem Speichern. Eine Rücklage ohne
 Kategorie aus der Zeit davor bleibt gültig und rechnet wie vorher: sie findet nur über
@@ -116,12 +114,7 @@ selbst. Eine zweite, kalkulatorische Buchung zeigte dieselbe Bewegung doppelt.
 
 ## Abschliessen — und Ausbuchen nur noch im Altbestand
 
-**Eine Rücklage, die weiterläuft, wird weder abgeschlossen noch ausgebucht**
-(`ruecklage.laeuftWeiterAbschluss`, `ruecklage.laeuftWeiter`; in der Liste steht an ihr
-kein Knopf). Sie trägt ihre Ausgaben über die Kategorie und beginnt nie neu — so rechnete
-auch das aufbauende Budget, aus dem sie mit Migration 81 wurde.
-
-**Eine, die abgeschlossen wird, wird ABGESCHLOSSEN, sobald sie eine Kategorie hat**
+**Eine Rücklage wird ABGESCHLOSSEN, sobald sie eine Kategorie hat**
 (`application/ruecklagen/ruecklageAbschliessen.ts`, Dialog `ui/ruecklagen/AbschlussDialog`,
 seit Paket 5). „Mit dem Kauf" und „am Ende des Urlaubs" sind derselbe Handgriff, und es
 gibt keine Buchungswahl: die Ausgaben hat sie über die Kategorie oder die Zuordnung schon
@@ -156,19 +149,13 @@ ihrer Kategorie zählte sonst nach der alten Regel UND über die Kategorie.
 
 **Sie findet ihre Ausgaben**, ab dem Tag in `findet_ab`: die Rücklage trägt jede Ausgabe
 ihrer Kategorie samt Unterkategorien; davor gilt, was ohne sie gälte, und deshalb kostet
-kein Monat vor der Umstellung anders. Was ein LEERES `findet_ab` heisst, hängt an der
-Sorte:
+kein Monat vor der Umstellung anders. Ein LEERES `findet_ab` heisst: sie findet nichts
+über die Kategorie (eine Rücklage von Hand vor Migration 80, eine beendete).
 
-| | `findet_ab` leer heisst | wer so dasteht |
-|---|---|---|
-| `fortlaufend` | **ohne Anfang** — die Kategorie gehört ihr zu jedem Datum | die früheren aufbauenden Budgets (Migration 81), so wie die Einordnung sie immer behandelt hat |
-| `abschliessend` | **findet nichts** über die Kategorie | eine Rücklage von Hand vor Migration 80, eine beendete |
-
-Eine neu angelegte Rücklage findet ab ihrem Beginn — beide Sorten; eine nachgetragene
-Kategorie ab dem Tag des Speicherns (`ruecklageAktualisieren`), sonst änderte das
-Nachtragen vergangene Monate. Der Anspruch auf dem Konto sinkt um das Gefundene
-(`anspruchAm` in `ruecklage.ts`): er ist der Stand über null, und eine Rücklage im Minus
-beansprucht nichts.
+Eine neu angelegte Rücklage findet ab ihrem Beginn; eine nachgetragene Kategorie ab dem
+Tag des Speicherns (`ruecklageAktualisieren`), sonst änderte das Nachtragen vergangene
+Monate. Der Anspruch auf dem Konto sinkt um das Gefundene (`anspruchAm` in
+`ruecklage.ts`): er ist der Stand über null, und eine Rücklage im Minus beansprucht nichts.
 
 Drei Fälle, die man kennen muss:
 
@@ -180,42 +167,38 @@ Drei Fälle, die man kennen muss:
   nichts. Was auf der Karte steht, kommt aus derselben Einordnung wie die Pille
   (`application/ruecklagen/wartendeZuordnungen.ts`); ist nichts offen, steht sie nicht
   da. Der Dialog der Rücklage sagt vorher, wenn an der gewählten Kategorie schon eine
-  hängt. **Hängt ein früheres aufbauendes Budget mit
-  anderen an einer Kategorie**, gehört ihm vor DEREN `findet_ab` jede Buchung weiter
-  allein; erst danach wartet sie (`fundfenster.test.ts`, „Paket 4").
+  hängt.
 - **Eine Ausgabe darf auch einer Rücklage AUSSERHALB ihrer Kategorie gehören** (seit
   2026-11-22, Nachtrag zu ADR-0006). Der Fall: Fernseher und Rechner stehen beide unter
   „Elektronik", der Fernseher soll aber die Rücklage „Fernseher" belasten. Zur Wahl steht
-  dafür jede laufende Rücklage, die **abgeschlossen wird**, eine Kategorie hat und deren
+  dafür jede laufende Rücklage, die eine Kategorie hat und deren
   laufender Zyklus am Tag der Buchung schon begonnen hat (`fremdeRuecklagen` in
   `zuordnung.ts`); geprüft in `ruecklageZuordnen`, dazu nur bei einer Ausgabe ohne
   Gegenbein (`ruecklage.nurAusgaben`). Gespeichert wird dieselbe Zeile in
   `ruecklage_zuordnung` wie beim Warten, und weil die Zuordnung in `zustaendigkeit` vor
   allem anderen kommt, trägt danach die Rücklage den Anteil — was an seiner Kategorie
-  hängt, sieht ihn nicht mehr. Drei Grenzen, alle konservativ: eine, die **weiterläuft**,
-  bleibt an ihrer Kategorie (sie trägt eine Art von Ausgaben auf Dauer; einzelne Käufe von
-  woanders machten ihren Stand zu einer Sammlung von Ausnahmen); **nicht vor ihrem
+  hängt, sieht ihn nicht mehr. Zwei Grenzen, beide konservativ: **nicht vor ihrem
   Beginn** (eine solche Entnahme zählt in keinem Zyklus und kostete nirgends); eine
   Buchung mit **Vertrag** bekommt keine Wahl (sie bleibt Fixkosten, die Zuordnung änderte
   nichts). Dass Budgetverbrauch, Ergebnis und Anspruch dieselbe Buchung gleich behandeln
   — auch bei `budgetrelevant = false` —, prüft `fundfenster.test.ts` („Wirkung 4").
   Im Dialog steht die Wahl dafür hinter „Aus einer Rücklage bezahlt?", wenn an der
   Kategorie nichts zu entscheiden ist (`noetig` an der Wahl).
-- **Ein monatliches Budget am selben Knoten gewinnt immer.** Eine NEUE Rücklage an dessen
-  Kategorie weist die Anwendung ab (`ruecklage.kategorieHatBudget`, Hinweis auf eine
-  Unterkategorie), seit Paket 5 ebenso ein neues Budget an der Kategorie einer Rücklage
-  (`budget.kategorieHatRuecklage` in `budgetAnlegen`); ein Altfall bleibt stehen, und die
-  Rücklage findet dort nur ausdrücklich Zugeordnetes. Bis Paket 4 ging auch ein aufbauendes Budget am selben
-  Knoten jeder Rücklage vor; mit Migration 81 ist es selbst eine.
+- **Ein Budget am selben Knoten gewinnt immer** — ein monatliches wie eines mit Übertrag.
+  Eine NEUE Rücklage an dessen Kategorie weist die Anwendung ab
+  (`ruecklage.kategorieHatBudget`, Hinweis auf eine Unterkategorie), ebenso ein neues
+  Budget an der Kategorie einer Rücklage (`budget.kategorieHatRuecklage` in
+  `budgetAnlegen`); ein Altfall bleibt stehen, und die Rücklage findet dort nur
+  ausdrücklich Zugeordnetes.
 - **Ohne Kategorie rechnet eine Rücklage wie vorher** (oben).
 
-Eine Rücklage auf einer Unterkategorie nimmt dem monatlichen Budget darüber ihre Buchungen
+Eine Rücklage auf einer Unterkategorie nimmt dem Budget darüber ihre Buchungen
 ab, wie ein Unterbudget; das Budget sagt es an seiner Zeile („ohne Rücklage …",
 `herausgerechnet` in `zustaendigkeit.ts`, nur für Rücklagen, deren Fenster den Tag enthält).
 
 ## Der Wertverlust neben dem Stand
 
-Seit Migration 82 kann eine Rücklage, die **abgeschlossen wird**, sagen, was sie einmal
+Seit Migration 82 kann eine Rücklage sagen, was sie einmal
 ersetzen soll: was die Sache wert war, an welchem Tag, und wie lange sie ab da hält
 (`Ruecklage.kauf`, Spalten `kauf_datum`, `kauf_preis`, `nutzungsdauer_monate`; alle drei
 oder keins, geprüft in `ruecklagenPflege`). Die Spalten heissen nach dem Kauf, gemeint
@@ -244,15 +227,12 @@ Fernseher schon zwei Fünftel seines Werts verloren hat.
 - **Der Verlauf zeichnet ihn als zweite, gestrichelte Linie** (`ruecklagenWertverlust`,
   `zweiteLinie` an `VerlaufChart`), ab dem Kauf — liegt der vor dem Beginn der Rücklage,
   stehen davor leere Monate nur mit dieser Linie.
-- **Nur bei einer, die abgeschlossen wird** (`ruecklage.kaufNurAbschliessend`): sie steht
-  für EINEN Gegenstand. Eine, die weiterläuft, trägt eine Art von Ausgaben auf Dauer; ein
-  Kaufdatum hätte dort keinen Gegenstand.
 - **Beim Abschliessen bleibt die Angabe stehen**; wer den neuen Gegenstand einträgt, ändert
   sie im Dialog. Von selbst wird nichts umgeschrieben.
 
 ## Die Art: Wertverlust oder Sparrate (Migration 87)
 
-Eine vierte Frage neben Sorte, Form und Kategorie, und die erste im Dialog: **wofür** wird
+Eine dritte Frage neben Form und Kategorie, und die erste im Dialog: **wofür** wird
 zurückgelegt? `Ruecklage.gruppe` (Spalte `gruppe`), vom Nutzer gewählt und gespeichert:
 
 | | sagt | Beispiel |
@@ -266,10 +246,10 @@ Beide heissen Rücklage; der Bereich zeigt sie in zwei Gruppen.
   eingetragen waren — eine Entscheidung, die niemand getroffen hatte. Migration 87 macht
   jede bestehende Rücklage zur Sparrate, ausser der, an der Kauf und Nutzungsdauer schon
   standen: die hatte jemand eingetragen, damit ihr Wertverlust gezeigt wird.
-- **Ein Wertverlust wird abgeschlossen und braucht Kauf und Nutzungsdauer**
-  (`gruppePruefen`: `ruecklage.wertverlustNurAbschliessend`, `…OhneKauf`). Er steht für
-  eine Sache; ohne die Angaben hätte er nichts, woran er misst.
-- **Die Art lässt sich ändern**, anders als die Sorte — gerechnet wird damit nichts. Wer
+- **Ein Wertverlust braucht Kauf und Nutzungsdauer** (`gruppePruefen`:
+  `ruecklage.wertverlustOhneKauf`). Er steht für eine Sache; ohne die Angaben hätte er
+  nichts, woran er misst.
+- **Die Art lässt sich ändern** — gerechnet wird damit nichts. Wer
   auf Sparrate stellt, behält die Kaufangaben; sie ruhen.
 - **Die Art selbst liest keine Rechnung.** Was ein Wertverlust anders rechnet, steht in
   drei gewöhnlichen Feldern, die die Anwendung beim Speichern setzt (unten).
@@ -364,7 +344,7 @@ Unsinn.
 
 | Regel | gilt für | rechnet |
 |---|---|---|
-| **max-Regel** (`zyklusKosten`) | jeden Zyklus ausser dem unten: den laufenden, jede fortlaufende, jeden neuen Abschluss | Kosten bis M = max(Raten bis M, Entnahmen bis Ende M) |
+| **max-Regel** (`zyklusKosten`) | jeden Zyklus ausser dem unten: den laufenden, jeden neuen Abschluss | Kosten bis M = max(Raten bis M, Entnahmen bis Ende M) |
 | **alte Regel** (`altabschlussKosten`) | einen Zyklus, den VOR der Umstellung eine Ausbuchung mit verknüpfter Buchung abgeschlossen hat | jeder Monat seine Rate, im Kaufmonat dazu, was der Kauf über dem Angesparten am Abschlusstag lag |
 
 Beides trifft nie im selben Zyklus zusammen. Die alte Regel bleibt, weil die max-Regel
@@ -373,25 +353,13 @@ auseinanderliegen. **Die Ergebnisrechnung führt alle in EINER Zeile** (`abschre
 angezeigt als „Rücklagen"), zusammengelegt in `core/ergebnis.ts`: Monatskarten,
 Kostensicht, Bericht, Reichweite und Kennzahlen lesen dieselbe Zeile.
 
-## Was je Sorte konservativ wie vorher rechnet
+## Wie der Stand zählt
 
-Teil B des Entwurfs zu ADR-0006, Abschnitt 5: wo die beiden Vorgänger verschieden
-rechneten, rechnet die Sorte, die aus ihnen wurde, weiter wie ihr Vorgänger.
-
-| | `fortlaufend` (wie das aufbauende Budget) | `abschliessend` (wie die Rücklage von Hand) |
-|---|---|---|
-| Stand am Tag X (`ruecklagenstand`, Soll und Anspruch) | die Rate des laufenden Monats zählt mit, Entnahmen bis Monatsende | Raten erst ab dem Folgemonat, Entnahmen bis X |
-| Bedarf im Fluss (`ruecklagenBedarf`) | die Rate des laufenden Zyklus in diesem Monat, 0 vor dem Beginn | Ziel ÷ Frist bzw. die Rate; mit Ziel null, sobald die Frist um ist (`monatsRuecklageIm`, seit 2026-11-29 — die Liste zeigt dieselbe Zahl) |
-| Rücklagenkonto (`ruecklagenKonten`, Tacho, Eingänge) | ihr Konto nur, wenn es NICHT liquide ist | ihr Konto, gleich welcher Klasse |
-| Monatsausblick (`monatsausblick.ts`) | in der Zeile `budgetsAufbauend`, mit der Rate der Reihe | nicht darin |
-| Posten der Ergebnisrechnung | die Entnahme ist alles, was sie im Monat trug | die Entnahme im Fenster des Zyklus |
-
-Die Ergebnisrechnung berührt das nicht: beide belasten den Monat mit ihrer Rate.
-
-**Warum beim Konto der fortlaufenden nur die nicht liquiden:** ein Budget MUSSTE ein Konto
-nennen, und meist war es das Girokonto, von dem auch bezahlt wird. Zählte das mit, wäre
-jedes Gehalt dort ein „Eingang" in die Rücklagen und der Tacho mässe das Girokonto. Eine
-abschliessende nennt ihr Konto dagegen freiwillig und eigens dafür.
+Die Rate eines Monats kommt erst im Folgemonat zum Stand (`ruecklagenstand`, wie
+`sollRuecklage`), Entnahmen zählen bis zum Tag. Ein Budget mit Übertrag zählt anders —
+sein Betrag steht am Ersten zur Verfügung —, und das ist einer der Gründe, warum es seine
+eigene Rechnung hat. Das Konto einer Rücklage zählt zu den Rücklagenkonten, gleich
+welcher Klasse (`ruecklagenKonten`): sie nennt es freiwillig und eigens dafür.
 
 ## Die Kennzahlen des Bereichs
 
@@ -403,10 +371,11 @@ abschliessende nennt ihr Konto dagegen freiwillig und eigens dafür.
 | Deckungsgrad | Tatsächlich da ÷ Soll mit Konto | ein Soll ohne Konto hat kein Gegenstück |
 | Bedarf | `ruecklagenBedarf` (oben) | was die Rechnung diesen Monat verlangt |
 
-`ruecklagenDeckung` hat seit Migration 81 EINE Liste (`posten`, je Rücklage eine). Bis
-dahin standen die aufbauenden Budgets als `ueberKategorie` daneben; in den Summen zählten
-sie schon seit 2026-11-16, an den Summen ändert sich deshalb nichts. Der Satz „nur
-Rechnung" steht, wenn keine Rücklage ein Konto nennt.
+`ruecklagenDeckung` hat EINE Liste (`posten`, je Rücklage eine). Die Budgets mit Übertrag
+zählen seit Migration 90 in keiner dieser Kennzahlen (von 2026-11-16 bis dahin taten sie
+es). Liegt eines auf demselben Konto wie eine Rücklage, geht sein Anspruch als
+`weitere` in die Verteilung ein — sonst wäre dasselbe Geld zweimal verteilt —, aber in
+keine Summe. Der Satz „nur Rechnung" steht, wenn keine Rücklage ein Konto nennt.
 
 ## Der Rücklagenfluss ist DREI Zahlen, nicht eine
 
@@ -415,7 +384,7 @@ davon ersetzt einen anderen:
 
 | | woher | sagt |
 |---|---|---|
-| **Bedarf** | Σ Monatsraten beider Sorten (`ruecklagenBedarf`, je Sorte wie oben; der Monat, in dem das Fenster beginnt) | was die Rechnung verlangt |
+| **Bedarf** | Σ Monatsraten (`ruecklagenBedarf`: mit Ziel null, sobald die Frist um ist; der Monat, in dem das Fenster beginnt) | was die Rechnung verlangt |
 | **Plan** | Σ Umbuchungsregeln auf Rücklagenkonten | was du eingerichtet hast |
 | **Eingegangen** (`ist`) | jede Einzahlung auf ein Rücklagenkonto im Fenster, Zinsen eingeschlossen; Umbuchungen nur, wenn sie nicht von einem anderen Rücklagenkonto kommen | was tatsächlich angekommen ist — bis 2026-11-08 „geflossen" und nur das abgehende Bein vom liquiden Konto |
 
@@ -429,7 +398,7 @@ Zahl allein könnte keine dieser Aussagen treffen.
 
 **Wohin gerechnet wird, entscheidet `ruecklagenKonten`:** zurückgelegt ist, was von einem
 liquiden Konto auf ein Konto der Klasse **Rücklage** geht — oder auf eines, dem eine
-Rücklage zugeordnet ist (eine fortlaufende nur mit einem nicht liquiden, oben). Die
+Rücklage zugeordnet ist. Die
 Zuordnung kam am 2026-11-09 dazu: allein über die Klasse sah, wer seine Rücklagen auf
 einem Konto der Klasse „Sparen" führte, keinen Eingang und einen Tacho auf null. Dieselbe
 Menge misst der Tacho (`ruecklagenStand`): den Kontostand, nicht die Deckung — die
@@ -445,7 +414,10 @@ Die Karte im Bereich (seit 2026-11-16, `ui/ruecklagen/GeldJeKontoKarte`) zeigt j
 das einen Anspruch trägt, dieselbe Belegung wie die Karte „Gebunden auf …" im
 Kontoauszug — beide über `ui/bausteine/BelegungTabelle`. Die Sicht kommt aus
 `application/ruecklagen/geldJeKonto.ts`, die Zahlen aus der Kontobelegung; ausgewählt wird
-dort nur, welche Konten etwas tragen und welche Rücklage auf keinem liegt.
+dort nur, auf welchen Konten eine Rücklage etwas beansprucht und welche auf keinem liegt.
+Ein solches Konto steht mit seiner GANZEN Belegung da: ein Budget mit Übertrag, das sich
+das Geld dort mit einer Rücklage teilt, steht mit seinem Namen dabei, sonst ginge „frei"
+nicht auf.
 
 Drei Entscheidungen:
 
@@ -453,7 +425,7 @@ Drei Entscheidungen:
   Faustformel. Im ersten Reiter wird gearbeitet (anlegen, abschliessen); hier wird
   nachgesehen.
 - **„Ohne Konto" ist ein eigener Abschnitt am Ende**: eine Rücklage ohne Konto oder mit
-  einem gelöschten. Die Spalte „Sorte" sagt, ob sie weiterläuft; die Zeile öffnet den
+  einem gelöschten. Die Zeile öffnet den
   Dialog, in dem man das Konto einträgt.
 - **Ein stillgelegtes Konto steht da, solange etwas darauf beansprucht wird** — das Geld
   liegt dort, ob das Konto noch geführt wird oder nicht.
@@ -468,24 +440,12 @@ negativ das Minus). So geht der Monat auf: Übertrag + Zuführung − Verbrauch 
 null an, und der Monat zeigte Buchungen, die in keiner Zahl darüber vorkamen. Die Zeile
 im Verlauf sagt dazu „abgeschlossen, frei geworden …" bzw. „im Minus abgeschlossen".
 
-## Vorschläge aus den Ausgaben
+## Was nicht mehr hierher gehört
 
-Der Bereich Rücklagen schlägt seit 2026-11-30 nichts mehr vor. Der Vorschlag „für jede
-Hauptkategorie, in der nur selten etwas anfällt, dann viel, eine Rücklage, die
-weiterläuft" stand vom 16. bis 30.11.2026 hier; was er anlegt, steht jetzt im Bereich
-Budgets (Budget mit Übertrag), und der Vorschlag mit ihm. Die Rechnung dahinter
-(`Ruecklagenvorschlag`, `ruecklagenvorschlaegeLaden`) ist dieselbe geblieben; Regeln,
-Zahlen und Merkzettel stehen in `../budgets/CLAUDE.md` unter „Vorschläge".
-
-## Was weiterläuft, steht bei den Budgets (seit 2026-11-30)
-
-Die Liste des Bereichs zeigt nur, was abgeschlossen wird — Sparziele und Wertverluste.
-Eine Rücklage der Sorte `fortlaufend` steht im Bereich Budgets als „Budget mit Übertrag"
-und wird dort angelegt und geändert (`../budgets/CLAUDE.md`). Hier heisst das: `zeilen`
-der Sicht lässt sie aus, der Dialog bietet die Sorte beim Anlegen nicht mehr an (eine
-bestehende öffnet er weiter, etwa aus „Wo das Geld liegt"), und die SUMMEN des Bereichs
-zählen sie unverändert mit — ihr Geld liegt auf denselben Konten. Sorte, Tabelle und
-Rechnung sind nicht angefasst.
+Der Bereich schlägt nichts vor, und er führt nichts, was weiterläuft: beides gehört seit
+Migration 90 dem Budget mit Übertrag (`../budgets/CLAUDE.md`). Vom 16. bis 30.11.2026
+stand der Vorschlag „für eine Hauptkategorie, in der nur selten etwas anfällt, dann viel"
+hier; er legt jetzt ein Budget an und steht dort.
 
 ## Wie der Umbau hierher kam (ADR-0006)
 
@@ -507,12 +467,19 @@ Fünf Pakete, die Migrationen 79 bis 81; Paket 5 kam ohne Migration aus. Was dav
 - **Zwei Befunde werden nachgebildet und nicht behoben**, beide mit Test in
   `fundfenster.test.ts`: eine Kategoriebuchung VOR dem Beginn einer früheren aufbauenden
   ist eine Entnahme und kostet nichts; ein Kauf, den zwei Ausbuchungen nennen, zählt in
-  beiden als ungedeckt. **Eine Abweichung** ist benannt (`topf.test.ts`): ein aufbauendes
+  beiden als ungedeckt. **Eine Abweichung** ist benannt (`../budgets/uebertrag.test.ts`): ein aufbauendes
   Budget ohne `start` (nur in einer von Hand geänderten Datei) zählt seine Ausgaben jetzt
   ab dem ersten Betragsmonat; vorher kosteten sie nie etwas.
 
 - **Paket 5** brachte das Abschliessen (oben) und die Karte „Wartet auf Zuordnung" — ohne
   Migration: der Abschluss ist eine Zeile in `ruecklage_ausbuchung` ohne Buchung.
 
-Noch offen ist nur, was der Entwurf als Paket 6 führt: die Spalte `ruecklage.rate`
+- **Migration 90** hat den Schritt von 81 für die Rücklage, die weiterläuft, wieder
+  umgekehrt: sie ist ein Budget mit Übertrag (`../budgets/CLAUDE.md`). Die Umstellungsprobe
+  rechnet jeden Bestand über 81 und 90 und stellt für den Vergleich nur wieder her, was
+  der Umbau mit Absicht verschoben hat (die Zeile in der Ergebnisrechnung, die Summen der
+  Deckung). Die Sätze oben, die von „fortlaufend" sprechen, beschreiben den Stand
+  zwischen beiden Migrationen.
+
+Noch offen ist, was der Entwurf als Paket 6 führt: die Spalte `ruecklage.rate`
 abräumen, sobald sie nachweislich leer ist.

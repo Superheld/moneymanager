@@ -2,11 +2,12 @@
 // Ersten wieder auf den Monatsbetrag zurück: was im März übrig blieb, ist im April nicht
 // mehr da. Der Fall für laufende Ausgaben: Lebensmittel, Drogerie, Tanken.
 //
-// **Seit Migration 81 ist ein Budget nur noch monatlich.** Bis dahin gab es eine zweite
-// Art, `aufbauend`, deren Rahmen weiterwuchs und nie zurückgesetzt wurde — für alles, was
-// sich sammelt, bis es gebraucht wird. Das ist eine Rücklage (`ruecklagen/`, Sorte
-// `fortlaufend`), und dorthin ist sie umgezogen (ADR-0006). Die Spalte `budget.art` bleibt
-// im Schema; das Repository liest nur noch `monatlich`.
+// **Es gibt zwei Arten** (`Budgetart`): das monatliche, von dem diese Datei handelt, und
+// das Budget mit Übertrag (`uebertrag.ts`), dessen Rest in den nächsten Monat mitgeht — für
+// alles, was unregelmässig anfällt. Bis Migration 81 hiess das zweite `aufbauend`, von 81
+// bis 90 war es eine Rücklage, die weiterläuft; seit Migration 90 ist es wieder ein
+// Budget mit eigener Rechnung, und die Rücklage kennt nur noch, was abgeschlossen wird.
+// Was hier über Rahmen und Verbrauch steht, gilt dem monatlichen.
 //
 // Kein Ziel, keine Frist, kein Schätzbetrag — eingegeben wird genau eine Zahl: der Betrag
 // pro Monat. Der ändert sich
@@ -55,8 +56,12 @@ import { addMonate, parseIso, toIso } from "../basis/datum";
 // Zuständigkeit bereichsübergreifend in `../zustaendigkeit.ts` ab; hier wird nur noch gezählt.
 import { getrageneBuchungen, type Verbrauchsposten, type Zustaendigkeitssicht } from "../zustaendigkeit";
 
-/** Seit Migration 81 die einzige Art; `aufbauend` ist eine Rücklage geworden. */
-export type Budgetart = "monatlich";
+/**
+ * `monatlich`: der Rest verfällt zum Ersten. `uebertrag`: er geht in den nächsten Monat
+ * mit (`uebertrag.ts`) — das Budget für Unregelmässiges. Von Migration 81 bis Ende
+ * November 2026 gab es nur `monatlich`; was sich ansammelt, war so lange eine Rücklage.
+ */
+export type Budgetart = "monatlich" | "uebertrag";
 
 /**
  * Ein Betrag und der Monat, ab dem er gilt (`YYYY-MM`).
@@ -92,8 +97,26 @@ export interface Budget {
    * Der VERBRAUCH wird bewusst NICHT auf dieses Konto eingeschränkt: dieselbe Kategorie
    * wird auch mal bar oder über die Kreditkarte bezahlt, und ein Budget, das solche
    * Buchungen still übersieht, zeigt zu viel Rest an.
+   *
+   * Pflicht am monatlichen Budget (`budgetAnlegen` setzt es durch). Ein Budget mit
+   * Übertrag darf ohne sein: dann ist sein Stand reine Rechnung, und kein Konto wird
+   * dafür belegt.
    */
-  readonly kontoId: string;
+  readonly kontoId?: string;
+  /**
+   * Ein eigener Name — nur an einem Budget mit Übertrag, das vor Migration 90 als Rücklage
+   * einen bekommen hat. Fehlt er, heisst das Budget wie seine Kategorie; neu vergeben wird
+   * keiner.
+   */
+  readonly bezeichnung?: string;
+  /**
+   * Ab welchem Tag (ISO) ein Budget mit Übertrag die Ausgaben seiner Kategorie trägt.
+   * Fehlt er, trägt es sie zu jedem Datum — wie jedes monatliche Budget, und wie die
+   * früheren aufbauenden. Ein neu angelegtes trägt ab seinem Start: was davor auf der
+   * Kategorie lag, zählte es nicht in seinen Stand, und trüge es die Ausgabe trotzdem,
+   * hätte sie nie etwas gekostet. An einem monatlichen Budget ohne Bedeutung.
+   */
+  readonly traegtAb?: string;
   /**
    * Was pro Monat hineingeht — aufsteigend nach `abMonat`, mindestens ein Eintrag.
    *

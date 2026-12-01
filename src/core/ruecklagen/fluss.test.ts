@@ -193,19 +193,19 @@ describe("ruecklagenfluss", () => {
   });
 });
 
-describe("ruecklagenfluss mit Rücklagen, die weiterlaufen", () => {
+describe("ruecklagenfluss über das Konto einer Rücklage", () => {
   const spar: Zahlungskonto = { id: "spar", bezeichnung: "Spar", typ: "Tagesgeld", klasse: "sparen", inhaberIds: [], saldo: 0 };
-  const weiter: Ruecklage = {
-    id: "b", bezeichnung: "Quelvin", kategorieId: "kat", kontoId: "spar", art: "fortlaufend", beginn: "2026-01-01",
+  const frei: Ruecklage = {
+    id: "b", bezeichnung: "Quelvin", kategorieId: "kat", kontoId: "spar", beginn: "2026-01-01",
     raten: [{ abMonat: "2026-01", betrag: 3000 }],
   };
 
-  it("zählt ihre Zuführung zum Bedarf und ihr Konto zu den Rücklagenkonten", () => {
+  it("zählt ihre Rate zum Bedarf und ihr Konto zu den Rücklagenkonten", () => {
     const ein = buchung({ kontoId: "spar" });
     const plan = regel({ gegenkontoId: "spar" });
     // Ohne sie: kein Eingang, kein Plan, Bedarf nur die Waschmaschine.
     expect(ruecklagenfluss([ein], [...konten, spar], [ruecklage], [plan], VON, BIS)).toMatchObject({ bedarf: 5000, ist: 0, plan: 0 });
-    const f = ruecklagenfluss([ein], [...konten, spar], [ruecklage, weiter], [plan], VON, BIS);
+    const f = ruecklagenfluss([ein], [...konten, spar], [ruecklage, frei], [plan], VON, BIS);
     expect(f).toMatchObject({ bedarf: 8000, ist: 20000, plan: 20000 });
   });
 });

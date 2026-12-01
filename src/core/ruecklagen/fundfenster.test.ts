@@ -62,7 +62,7 @@ describe("Wirkung 1: eine Rücklage von Hand mit Kategorie findet ab `findetAb` 
   const haus: Budget = { id: "b-haus", kategorieId: "k-haus", kontoId: "giro", art: "monatlich", start: "2026-01-01", betraege: [{ abMonat: "2026-01", betrag: 30000 }] };
   const dach: Ruecklage = {
     id: "r-dach", bezeichnung: "Strootmann", rate: 10000, raten: [{ abMonat: "2026-01", betrag: 10000 }], beginn: "2026-01-05",
-    kategorieId: "k-dach", kontoId: "tg", art: "abschliessend", findetAb: "2026-03-15",
+    kategorieId: "k-dach", kontoId: "tg", findetAb: "2026-03-15",
   };
   const vorher = buchung("2026-03-10", -4000, { kategorieId: "k-dach" });
   const danach = buchung("2026-04-08", -25000, { kategorieId: "k-dach" });
@@ -104,8 +104,8 @@ describe("Wirkung 1: eine Rücklage von Hand mit Kategorie findet ab `findetAb` 
 
 describe("Wirkung 2: hängen mehrere an derselben Kategorie, wartet die Buchung", () => {
   const kategorien: Kategorie[] = [{ id: "k-reise", name: "Reise", defaultCharakter: "Aufwand" }];
-  const sommer: Ruecklage = { id: "r-sommer", bezeichnung: "Heidkamp", ziel: 120000, fristMonate: 12, beginn: "2026-01-01", kategorieId: "k-reise", art: "abschliessend", findetAb: "2026-02-01" };
-  const ski: Ruecklage = { id: "r-ski", bezeichnung: "Olvermann", ziel: 60000, fristMonate: 12, beginn: "2026-01-01", kategorieId: "k-reise", art: "abschliessend", findetAb: "2026-02-01" };
+  const sommer: Ruecklage = { id: "r-sommer", bezeichnung: "Heidkamp", ziel: 120000, fristMonate: 12, beginn: "2026-01-01", kategorieId: "k-reise", findetAb: "2026-02-01" };
+  const ski: Ruecklage = { id: "r-ski", bezeichnung: "Olvermann", ziel: 60000, fristMonate: 12, beginn: "2026-01-01", kategorieId: "k-reise", findetAb: "2026-02-01" };
   const flug = buchung("2026-03-04", -30000, { kategorieId: "k-reise" });
   const e = eingabe({ kategorien, ruecklagen: [sommer, ski], ist: [flug] });
 
@@ -140,7 +140,7 @@ describe("Wirkung 3: der Anspruch auf dem Konto sinkt um die gefundenen Entnahme
   const kategorien: Kategorie[] = [{ id: "k-geraet", name: "Geraet", defaultCharakter: "Aufwand" }];
   const geraet: Ruecklage = {
     id: "r-geraet", bezeichnung: "Quandtmeyer", ziel: 120000, fristMonate: 12, beginn: "2026-01-01",
-    kategorieId: "k-geraet", kontoId: "tg", art: "abschliessend", findetAb: "2026-03-01",
+    kategorieId: "k-geraet", kontoId: "tg", findetAb: "2026-03-01",
   };
   const vorher = buchung("2026-02-10", -7000, { kategorieId: "k-geraet" });
   const danach = buchung("2026-04-12", -15000, { kategorieId: "k-geraet" });
@@ -184,7 +184,7 @@ describe("Wirkung 4: eine Zuordnung ausserhalb der Kategorie (Nachtrag zu ADR-00
   const elektro: Budget = { id: "b-elektro", kategorieId: "k-elektro", kontoId: "giro", art: "monatlich", start: "2026-01-01", betraege: [{ abMonat: "2026-01", betrag: 10000 }] };
   const tv: Ruecklage = {
     id: "r-tv", bezeichnung: "Rendsburg", ziel: 120000, fristMonate: 12, beginn: "2026-01-01",
-    kategorieId: "k-wohnen", kontoId: "tg", art: "abschliessend", findetAb: "2026-01-01",
+    kategorieId: "k-wohnen", kontoId: "tg", findetAb: "2026-01-01",
   };
 
   for (const budgetrelevant of [undefined, false] as const) {
@@ -229,20 +229,25 @@ describe("Wirkung 4: eine Zuordnung ausserhalb der Kategorie (Nachtrag zu ADR-00
 // ------------------------------------------------------------------ Befunde
 
 describe("Befunde, die bewusst nachgebildet sind", () => {
-  it("eine Kategoriebuchung VOR dem Beginn einer früheren aufbauenden ist eine Entnahme und kostet nichts", () => {
-    // Bekannter Befund (Teil B, Abschnitt 4): eine fortlaufende ohne `findet_ab` trägt
-    // ihre Kategorie ohne Anfang, die Kosten zählen ab dem Beginn. So rechnete das
-    // aufbauende Budget, aus dem sie mit Migration 81 wurde. Behoben wird das mit eigener
-    // Entscheidung, nicht hier.
+  it("eine Kategoriebuchung VOR dem Start eines früheren aufbauenden Budgets ist eine Entnahme und kostet nichts", () => {
+    // Bekannter Befund (Teil B, Abschnitt 4): ein Budget mit Übertrag ohne Tragebeginn
+    // trägt seine Kategorie ohne Anfang, die Kosten zählen ab dem Start. So rechnete das
+    // aufbauende Budget, aus dem es über die Migrationen 81 und 90 wurde. Behoben wird
+    // das mit eigener Entscheidung, nicht hier — ein NEU angelegtes trägt erst ab seinem
+    // Start (`Budget.traegtAb`) und hat den Befund nicht.
     const kategorien: Kategorie[] = [{ id: "k-werk", name: "Werk", defaultCharakter: "Aufwand" }];
-    const werk: Ruecklage = { id: "b-werk", bezeichnung: "Werk", kategorieId: "k-werk", kontoId: "tg", art: "fortlaufend", beginn: "2026-03-01", raten: [{ abMonat: "2026-03", betrag: 5000 }] };
+    const werk: Budget = { id: "b-werk", kategorieId: "k-werk", kontoId: "tg", art: "uebertrag", start: "2026-03-01", betraege: [{ abMonat: "2026-03", betrag: 5000 }] };
     const frueh = buchung("2026-02-11", -40000, { kategorieId: "k-werk" });
-    const e = eingabe({ kategorien, ruecklagen: [werk], ist: [frueh] });
+    const e = eingabe({ kategorien, budgets: [werk], ist: [frueh] });
     const [x] = einordnen(e.ist, einordnungskontext(e));
-    expect(x).toMatchObject({ art: "ruecklage", ruecklageId: "b-werk" });
-    const posten = zeile(e, "2026-02", "abschreibungen")!.posten.find((p) => p.ruecklageId === "b-werk")!;
+    expect(x).toMatchObject({ art: "uebertrag", budgetId: "b-werk" });
+    const posten = zeile(e, "2026-02", "laufend")!.posten.find((p) => p.budgetId === "b-werk")!;
     expect(posten).toMatchObject({ ist: 0, entnahme: -40000 });
     gehtAuf(e, "2026-02");
+    // Mit Tragebeginn am Start trägt es die frühe Buchung nicht: sie kostet ihren Monat.
+    const neu = eingabe({ kategorien, budgets: [{ ...werk, traegtAb: "2026-03-01" }], ist: [frueh] });
+    expect(einordnen(neu.ist, einordnungskontext(neu))[0]).toMatchObject({ art: "ungeplant" });
+    gehtAuf(neu, "2026-02");
   });
 
   it("ein Kauf, den zwei Ausbuchungen nennen, zählt in beiden als ungedeckt", () => {
@@ -262,59 +267,65 @@ describe("Befunde, die bewusst nachgebildet sind", () => {
   });
 });
 
-// ------------------------------------------------------------------ Paket 4
+// ------------------------------------------------------------------ Budget mit Übertrag
 
-describe("Paket 4: was sich mit Migration 81 ändern darf — und nur ab `findetAb`", () => {
+describe("ein Budget mit Übertrag und eine Rücklage an derselben Kategorie: das Budget trägt", () => {
   const kategorien: Kategorie[] = [
     { id: "k-wohnung", name: "Wohnung", defaultCharakter: "Aufwand" },
     { id: "k-moebel", name: "Moebel", elternId: "k-wohnung", defaultCharakter: "Aufwand" },
   ];
-  /** Das frühere aufbauende Budget, wie Migration 81 es hinterlässt: ohne Fundanfang. */
-  const frueher: Ruecklage = {
-    id: "b-moebel", bezeichnung: "Moebel", kategorieId: "k-moebel", kontoId: "tg", art: "fortlaufend",
-    beginn: "2025-06-01", raten: [{ abMonat: "2025-06", betrag: 8000 }],
+  /** Das frühere aufbauende Budget, wie die Migrationen 81 und 90 es hinterlassen: ohne Tragebeginn. */
+  const frueher: Budget = {
+    id: "b-moebel", kategorieId: "k-moebel", kontoId: "tg", art: "uebertrag",
+    start: "2025-06-01", betraege: [{ abMonat: "2025-06", betrag: 8000 }],
   };
-  /** Eine zweite an derselben Kategorie, von Hand, mit Fundfenster ab März. */
+  /** Eine Rücklage an derselben Kategorie, mit Fundfenster ab März — ein Altfall. */
   const zweite: Ruecklage = {
     id: "r-ombrast", bezeichnung: "Ombrast", ziel: 60000, fristMonate: 12, beginn: "2026-01-01",
-    kategorieId: "k-moebel", kontoId: "tg", art: "abschliessend", findetAb: "2026-03-01",
+    kategorieId: "k-moebel", kontoId: "tg", findetAb: "2026-03-01",
   };
   const vorDemFenster = buchung("2026-02-14", -12000, { kategorieId: "k-moebel" });
   const imFenster = buchung("2026-03-09", -9000, { kategorieId: "k-moebel" });
-  const traeger = (ruecklagen: readonly Ruecklage[], b: IstBuchung) =>
-    einordnen([b], einordnungskontext(eingabe({ kategorien, ruecklagen })))[0];
+  const traeger = (budgets: readonly Budget[], ruecklagen: readonly Ruecklage[], b: IstBuchung) =>
+    einordnen([b], einordnungskontext(eingabe({ kategorien, budgets, ruecklagen })))[0];
 
-  it("allein an ihrer Kategorie trägt die frühere jede Buchung, auch vor ihrem Beginn — wie das Budget", () => {
+  it("allein an seiner Kategorie trägt es jede Buchung, auch vor seinem Start", () => {
     for (const b of [buchung("2025-04-02", -3000, { kategorieId: "k-moebel" }), vorDemFenster, imFenster]) {
-      expect(traeger([frueher], b), b.datum).toMatchObject({ art: "ruecklage", ruecklageId: "b-moebel" });
+      expect(traeger([frueher], [], b), b.datum).toMatchObject({ art: "uebertrag", budgetId: "b-moebel" });
     }
   });
 
-  it("zusammen mit einer zweiten gehört ihr VOR deren findetAb weiter alles allein", () => {
-    expect(traeger([frueher, zweite], vorDemFenster)).toMatchObject({ art: "ruecklage", ruecklageId: "b-moebel" });
+  it("neben einer Rücklage trägt es weiter allein — vor ihrem Fundfenster und darin", () => {
+    // Von Migration 81 bis 90 wartete die Buchung im Fenster auf eine Zuordnung, weil das
+    // Budget selbst eine Rücklage war. Seit 90 gilt die Regel jedes Budgets: am selben
+    // Knoten gewinnt es, und die Rücklage findet dort nur ausdrücklich Zugeordnetes.
+    expect(traeger([frueher], [zweite], vorDemFenster)).toMatchObject({ art: "uebertrag", budgetId: "b-moebel" });
+    expect(traeger([frueher], [zweite], imFenster)).toMatchObject({ art: "uebertrag", budgetId: "b-moebel" });
   });
 
-  it("ab dem findetAb der zweiten wartet die Buchung auf eine Zuordnung", () => {
-    expect(traeger([frueher, zweite], imFenster)).toMatchObject({ art: "ungeplant", wartetAuf: ["b-moebel", "r-ombrast"] });
+  it("eine ausdrückliche Zuordnung zur Rücklage geht ihm vor, „keine Rücklage“ führt zu ihm", () => {
+    const mit = (ruecklageId: string | undefined) =>
+      einordnen([imFenster], einordnungskontext(eingabe({
+        kategorien, budgets: [frueher], ruecklagen: [zweite],
+        ruecklagenzuordnungen: [{ istbuchungId: imFenster.id, kategorieId: "k-moebel", ruecklageId }],
+      })))[0];
+    expect(mit("r-ombrast")).toMatchObject({ art: "ruecklage", ruecklageId: "r-ombrast" });
+    expect(mit(undefined)).toMatchObject({ art: "uebertrag", budgetId: "b-moebel" });
   });
 
-  it("die abschliessende ohne findetAb (eine von Hand vor Migration 80) lässt die frühere allein", () => {
-    const ohneFenster: Ruecklage = { ...zweite, findetAb: undefined };
-    expect(traeger([frueher, ohneFenster], imFenster)).toMatchObject({ art: "ruecklage", ruecklageId: "b-moebel" });
+  it("vor seinem Tragebeginn gilt, was ohne es gälte — danach trägt es", () => {
+    const neu: Budget = { ...frueher, start: "2026-03-01", traegtAb: "2026-03-01", betraege: [{ abMonat: "2026-03", betrag: 8000 }] };
+    const dach: Budget = { id: "b-wohnung", kategorieId: "k-wohnung", kontoId: "giro", art: "monatlich", start: "2025-01-01", betraege: [{ abMonat: "2025-01", betrag: 20000 }] };
+    expect(traeger([neu, dach], [], vorDemFenster)).toMatchObject({ art: "laufend", budgetId: "b-wohnung" });
+    expect(traeger([neu, dach], [], imFenster)).toMatchObject({ art: "uebertrag", budgetId: "b-moebel" });
   });
 
-  it("ein monatliches Budget am selben Knoten gewinnt gegen beide", () => {
-    const budget: Budget = { id: "b-quelvin", kategorieId: "k-moebel", kontoId: "giro", art: "monatlich", start: "2025-01-01", betraege: [{ abMonat: "2025-01", betrag: 20000 }] };
-    const x = einordnen([imFenster], einordnungskontext(eingabe({ kategorien, budgets: [budget], ruecklagen: [frueher, zweite] })))[0];
-    expect(x).toMatchObject({ art: "laufend", budgetId: "b-quelvin" });
-  });
-
-  it("kostet bis zum findetAb der zweiten Monat für Monat dasselbe wie allein", () => {
-    const ist = [vorDemFenster, buchung("2025-11-20", -30000, { kategorieId: "k-moebel" })];
-    const allein = eingabe({ kategorien, ruecklagen: [frueher], ist });
-    const zu_zweit = eingabe({ kategorien, ruecklagen: [frueher, zweite], ist });
-    for (const m of ["2025-06", "2025-10", "2025-11", "2025-12", "2026-01", "2026-02"]) {
-      const kosten = (e: ErgebnisEingabe) => zeile(e, m, "abschreibungen")?.posten.find((p) => p.ruecklageId === "b-moebel")?.ist ?? 0;
+  it("kostet neben der Rücklage Monat für Monat dasselbe wie allein", () => {
+    const ist = [vorDemFenster, imFenster, buchung("2025-11-20", -30000, { kategorieId: "k-moebel" })];
+    const allein = eingabe({ kategorien, budgets: [frueher], ist });
+    const zu_zweit = eingabe({ kategorien, budgets: [frueher], ruecklagen: [zweite], ist });
+    for (const m of ["2025-06", "2025-10", "2025-11", "2025-12", "2026-01", "2026-02", "2026-03"]) {
+      const kosten = (e: ErgebnisEingabe) => zeile(e, m, "laufend")?.posten.find((p) => p.budgetId === "b-moebel")?.ist ?? 0;
       expect(kosten(zu_zweit), m).toBe(kosten(allein));
     }
   });

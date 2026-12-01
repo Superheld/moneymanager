@@ -71,12 +71,14 @@ export interface Budgetvorschlag extends Ausgabenvorschlag {
 }
 
 /**
- * Eine Rücklage, die weiterläuft: die Kategorie hat nur selten Ausgaben, dann grosse.
+ * Ein Budget mit Übertrag: die Kategorie hat nur selten Ausgaben, dann grosse. (Bis
+ * Migration 90 hiess der Typ `Ruecklagenvorschlag` — was er vorschlug, war damals eine
+ * Rücklage, die weiterläuft.)
  *
  * Eine Schwankung trägt er nicht: hier ist der eine teure Monat der Zweck und nicht der
  * Ausreisser, und eine Zahl dafür läse sich als Warnung vor dem Erwarteten.
  */
-export interface Ruecklagenvorschlag extends Ausgabenvorschlag {
+export interface Uebertragvorschlag extends Ausgabenvorschlag {
   /**
    * Was die Kategorie im Monat gekostet hat, positiv: der DURCHSCHNITT über den ganzen
    * beobachteten Zeitraum, leere Monate eingerechnet — genau die sind der Grund, warum
@@ -88,7 +90,7 @@ export interface Ruecklagenvorschlag extends Ausgabenvorschlag {
 /** Das Ergebnis der einen Einstufung — jede Kategorie steht in höchstens einer Liste. */
 export interface Ausgabenvorschlaege {
   readonly budgets: readonly Budgetvorschlag[];
-  readonly ruecklagen: readonly Ruecklagenvorschlag[];
+  readonly uebertrag: readonly Uebertragvorschlag[];
 }
 
 export interface AusgabenvorschlagOptionen {
@@ -225,7 +227,7 @@ export function ausgabenvorschlaege(
   const beobachteteMonate = fensterliste.filter((m) => beobachtet.has(m));
 
   const budgets: Budgetvorschlag[] = [];
-  const ruecklagen: Ruecklagenvorschlag[] = [];
+  const uebertrag: Uebertragvorschlag[] = [];
   for (const [kategorieId, e] of proGruppe) {
     if (bestehende.has(kategorieId)) continue;
     const werte = [...e.monate.values()];
@@ -233,7 +235,7 @@ export function ausgabenvorschlaege(
     if (belegte === 0) continue;
 
     /** Wohin die Kategorie gehört — die eine Stelle, an der das entschieden wird. */
-    let ziel: "budget" | "ruecklage";
+    let ziel: "budget" | "uebertrag";
     let proMonat: Cent;
     /** Über wie viele Monate gemittelt wird — auch für den Vertragsanteil. */
     let teiler: number;
@@ -251,7 +253,7 @@ export function ausgabenvorschlaege(
       // Bruchteil dessen, was er in Wirklichkeit jeden Monat kostet.
       const erstes = beobachteteMonate.findIndex((m) => e.monate.has(m));
       if (erstes >= beobachteteMonate.length - belegte) continue;
-      ziel = "ruecklage";
+      ziel = "uebertrag";
       teiler = beobachteteMonate.length;
       proMonat = Math.round(werte.reduce((s, w) => s + w, 0) / teiler);
     }
@@ -275,12 +277,12 @@ export function ausgabenvorschlaege(
     if (ziel === "budget") {
       budgets.push({ ...gemeinsam, schwankung: Math.round((Math.max(...werte) / proMonat) * 10) / 10 });
     } else {
-      ruecklagen.push(gemeinsam);
+      uebertrag.push(gemeinsam);
     }
   }
 
   const nachVorschlag = (a: { vorschlag: Cent }, b: { vorschlag: Cent }) => b.vorschlag - a.vorschlag;
-  return { budgets: budgets.sort(nachVorschlag), ruecklagen: ruecklagen.sort(nachVorschlag) };
+  return { budgets: budgets.sort(nachVorschlag), uebertrag: uebertrag.sort(nachVorschlag) };
 }
 
 /**

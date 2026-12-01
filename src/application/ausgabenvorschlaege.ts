@@ -3,7 +3,7 @@
 //
 // Direkt in `src/application/` und in keinem Bereichs-Ordner, aus demselben Grund wie im
 // Kern: zwei
-// Bereiche lesen hieraus (`budgets/budgetvorschlaege`, `ruecklagen/ruecklagenvorschlaege`),
+// Bereiche lesen hieraus (`budgets/budgetvorschlaege`, `budgets/uebertragvorschlaege`),
 // und beide müssen dieselbe Einstufung über dieselben Buchungen sehen. Läge das Laden
 // zweimal da, könnte eine Kategorie in einem Bereich mit, im anderen ohne Vertragsanteil
 // gerechnet werden — und stünde dann in beiden Listen oder in keiner. Was die Bereiche
@@ -58,7 +58,7 @@ export async function ausgabenvorschlaegeLaden(
   heute: string,
   /**
    * Die Anteile, die eine Rücklage trägt oder die auf eine Zuordnung warten
-   * (`ruecklagenAnteile`) — sie zählen in keinen Vorschlag.
+   * (`gebundeneAnteile`) — sie zählen in keinen Vorschlag.
    */
   vonRuecklagen: ReadonlySet<string> = new Set(),
   /**

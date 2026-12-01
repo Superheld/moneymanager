@@ -59,7 +59,7 @@ async function bestand() {
   await sqliteKategorieRepository.speichern({ id: "kat-quen", name: "Quendrik", defaultCharakter: "Aufwand" });
   for (const [id, name] of [["r-asp", "Asperlin"], ["r-mol", "Molvaret"]]) {
     await sqliteRuecklagenRepository.speichern({
-      id, bezeichnung: name, kategorieId: "kat-quen", art: "abschliessend", beginn: "2026-01-01", findetAb: "2026-01-01", ziel: 60000, fristMonate: 12,
+      id, bezeichnung: name, kategorieId: "kat-quen", beginn: "2026-01-01", findetAb: "2026-01-01", ziel: 60000, fristMonate: 12,
     });
   }
   await sqliteLedgerRepository.speichern({

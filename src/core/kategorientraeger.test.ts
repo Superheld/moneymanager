@@ -11,6 +11,7 @@ const kategorien = [
   { id: "bahn", name: "Bahn", elternId: "mob", defaultCharakter: "Aufwand" as const },
   { id: "werk", name: "Werkstatt", elternId: "mob", defaultCharakter: "Aufwand" as const },
   { id: "haus", name: "Haushalt", defaultCharakter: "Aufwand" as const },
+  { id: "garten", name: "Garten", defaultCharakter: "Aufwand" as const },
 ];
 const budget = (id: string, kategorieId: string) => ({
   id, kategorieId, kontoId: "k1", betraege: [{ abMonat: "2026-01", betrag: 10000 }], art: "monatlich" as const, start: "2026-01-01",
@@ -23,9 +24,9 @@ function sicht(buchungen: IstBuchung[], vertragsBuchungen: string[] = []): Zusta
   return {
     buchungen,
     kategorien,
-    budgets: [budget("bMob", "mob"), budget("bTank", "tank")],
+    budgets: [budget("bMob", "mob"), budget("bTank", "tank"), { ...budget("bWerk", "werk"), art: "uebertrag" }],
     vertragsBuchungen: new Set(vertragsBuchungen),
-    ruecklagen: [{ id: "rWerk", bezeichnung: "Reparaturen", kategorieId: "werk", art: "fortlaufend", beginn: "2026-01-01" }],
+    ruecklagen: [{ id: "rHaus", bezeichnung: "Dachrinne", kategorieId: "garten", beginn: "2026-01-01", findetAb: "2026-01-01" }],
     ruecklagenzuordnungen: [],
     ausbuchungen: [],
   };
@@ -37,7 +38,8 @@ describe("kategorientraeger", () => {
     expect(t.get("mob")?.traeger).toEqual({ art: "laufend", budgetId: "bMob" });
     expect(t.get("bahn")?.traeger).toEqual({ art: "laufend", budgetId: "bMob" });
     expect(t.get("tank")?.traeger).toEqual({ art: "laufend", budgetId: "bTank" });
-    expect(t.get("werk")?.traeger).toEqual({ art: "ruecklage", ruecklageId: "rWerk" });
+    expect(t.get("werk")?.traeger).toEqual({ art: "uebertrag", budgetId: "bWerk" });
+    expect(t.get("garten")?.traeger).toEqual({ art: "ruecklage", ruecklageId: "rHaus" });
     expect(t.get("haus")?.traeger).toEqual({ art: "ungeplant" });
   });
 

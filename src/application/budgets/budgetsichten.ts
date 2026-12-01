@@ -21,7 +21,7 @@ import { vertragsBuchungenLaden, vertragsnamenLaden } from "../vertraege/vertrag
 import {
   betragImMonat,
   budgetBuchungen,
-  ruecklagenAnteile,
+  gebundeneAnteile,
   budgetFortschreibung,
   budgetMonatsstand,
   budgetStand,
@@ -31,12 +31,9 @@ import {
   verbrauchsFenster,
   verlaufsfenster,
   monatsFenster,
-  planrateIm,
-  ruecklagenart,
-  ruecklagenEntnahmenAus,
-  ruecklagenFortschreibung,
+  uebertragEntnahmenAus,
+  uebertragFortschreibung,
   type Budget,
-  type Ruecklage,
   type Fortschreibungsmonat,
   type Zustaendigkeitssicht,
   type Budgetvorschlag,
@@ -45,9 +42,8 @@ import {
   type Zahlungskonto,
 } from "../../core";
 import { budgetvorschlaegeLaden, ignorierteBudgetvorschlaege } from "./budgetvorschlaege";
-import { zustaendigkeitssichtMit } from "../kontobelegung";
+import { budgetname, zustaendigkeitssichtMit } from "../kontobelegung";
 import { ruecklagenbestandLaden } from "../ruecklagen/ruecklagenbestand";
-import { ruecklagenVerlauf, ruecklagenzeilenImMonat } from "../ruecklagen/ruecklagensichten";
 import type {
   BudgetRepository,
   EinstellungenRepository,
@@ -113,16 +109,16 @@ export interface Budgetstand {
  * Unregelmässiges (Reparaturen): sein Rest verfällt am Monatsende nicht, er geht in den
  * nächsten Monat mit.
  *
- * Gespeichert und gerechnet ist es eine Rücklage, die weiterläuft (Sorte `fortlaufend`,
- * seit Migration 81) — das frühere aufbauende Budget. Seit 2026-11-30 steht es wieder im
- * Bereich Budgets und heisst dort Budget: für den Nutzer ist es eines, nur eben nicht
- * monatlich. Umgezogen ist, WO es steht und wie es heisst; Tabelle und Rechnung sind
- * dieselben geblieben, und kein vergangener Monat trägt eine andere Zahl.
+ * Ein Budget der Art `uebertrag` mit eigener Rechnung (`core/budgets/uebertrag.ts`, seit
+ * Migration 90). Von Migration 81 bis dahin war es eine Rücklage, die weiterläuft, und
+ * dieser Stand übersetzte sie für die Liste.
  */
 export interface Uebertragstand {
-  readonly ruecklage: Ruecklage;
+  readonly budget: Budget;
+  /** Wie es in der Liste heisst: sein eigener Name, sonst der seiner Kategorie. */
+  readonly name: string;
   readonly kategorieName: string;
-  /** Was in diesem Monat dazukommt — die Rate der Reihe. */
+  /** Was in diesem Monat dazukommt — der Betrag der Reihe. */
   readonly proMonat: Cent;
   /** Übertrag aus dem Vormonat + Rate − Ausgaben = Rest; dieselbe Form wie beim Budget. */
   readonly monat: Fortschreibungsmonat;
@@ -162,13 +158,17 @@ export async function budgetuebersichtLaden(
   ]);
   const sicht = zustaendigkeitssichtMit({ buchungen, kategorien, budgets, vertragsBuchungen }, rb);
   const staende = budgetstaende(sicht, am);
-  const uebertrag = uebertragstaende(sicht, rb.ruecklagen, am);
+  const uebertrag = uebertragstaende(sicht, am);
   return { staende, uebertrag, kategoriezeilen: kategoriezeilen(sicht, staende, am, uebertrag), sicht };
 }
 
-/** Reine Baumordnung + Stände über eine fertige Sicht — getrennt, damit sie testbar ist. */
+/**
+ * Reine Baumordnung + Stände über eine fertige Sicht — getrennt, damit sie testbar ist.
+ * Nur die MONATLICHEN: ein Budget mit Übertrag hat seinen eigenen Stand (`uebertragstaende`).
+ */
 export function budgetstaende(sicht: Zustaendigkeitssicht, am: string): Budgetstand[] {
-  const { budgets, kategorien } = sicht;
+  const { kategorien } = sicht;
+  const budgets = sicht.budgets.filter((b) => b.art === "monatlich");
   const name = new Map(kategorien.map((k: Kategorie) => [k.id, k.name]));
 
   const kinder = new Map<string | null, Budget[]>();
@@ -179,7 +179,7 @@ export function budgetstaende(sicht: Zustaendigkeitssicht, am: string): Budgetst
     else kinder.set(eltern, [b]);
   }
 
-  const { ausBudget } = herausgerechnet(kategorien, budgets, sicht.ruecklagen ?? [], am);
+  const { ausBudget } = herausgerechnet(kategorien, sicht.budgets, sicht.ruecklagen ?? [], am);
   const raus: Budgetstand[] = [];
   const gehe = (elternId: string | null, tiefe: number) => {
     const gruppe = [...(kinder.get(elternId) ?? [])].sort((a, b) =>
@@ -204,37 +204,31 @@ export function budgetstaende(sicht: Zustaendigkeitssicht, am: string): Budgetst
 }
 
 /**
- * Die Budgets mit Übertrag zum Stichtag `am`: jede LAUFENDE Rücklage der Sorte
- * `fortlaufend`, mit der Aufrechnung dieses Monats.
+ * Die Budgets mit Übertrag zum Stichtag `am`, mit der Aufrechnung dieses Monats.
  *
- * `laufende` kommt eigens herein, weil die Sicht auch die beendeten trägt (sie tragen ihre
- * Kategorie bis zu ihrem Ende) — ein beendetes Budget steht nicht in der Liste. Vor ihrem
- * Beginn hat eine keinen Monat; dann steht sie mit lauter Nullen da statt gar nicht, sonst
- * verschwände ein eben angelegtes Budget, das erst nächsten Monat beginnt.
+ * Vor seinem Start hat eines keinen Monat; dann steht es mit lauter Nullen da statt gar
+ * nicht, sonst verschwände ein eben angelegtes Budget, das erst nächsten Monat beginnt.
  */
-export function uebertragstaende(
-  sicht: Zustaendigkeitssicht,
-  laufende: readonly Ruecklage[],
-  am: string,
-): Uebertragstand[] {
-  const name = new Map(sicht.kategorien.map((k) => [k.id, k.name]));
-  const entnahmen = ruecklagenEntnahmenAus(sicht);
+export function uebertragstaende(sicht: Zustaendigkeitssicht, am: string): Uebertragstand[] {
+  const kategorieNamen = new Map(sicht.kategorien.map((k) => [k.id, k.name]));
+  const entnahmen = uebertragEntnahmenAus(sicht);
   const monat = am.slice(0, 7);
   const { von, bis } = monatsFenster(am);
-  return laufende
-    .filter((r) => ruecklagenart(r) === "fortlaufend")
-    .map((r): Uebertragstand => {
-      const m = ruecklagenFortschreibung(r, sicht.ausbuchungen ?? [], entnahmen.get(r.id) ?? [], monat, monat)[0]
+  return sicht.budgets
+    .filter((b) => b.art === "uebertrag")
+    .map((b): Uebertragstand => {
+      const m = uebertragFortschreibung(b, entnahmen.get(b.id) ?? [], monat, monat)[0]
         ?? { monat, von, bis, uebertrag: 0, zufuehrung: 0, verfuegbar: 0, verbraucht: 0, rest: 0 };
       return {
-        ruecklage: r,
-        kategorieName: r.kategorieId ? name.get(r.kategorieId) ?? "?" : "?",
-        proMonat: planrateIm(r, monat),
+        budget: b,
+        name: budgetname(b, kategorieNamen),
+        kategorieName: kategorieNamen.get(b.kategorieId) ?? "?",
+        proMonat: betragImMonat(b, monat),
         monat: m,
         rest: m.rest,
       };
     })
-    .sort((a, b) => a.ruecklage.bezeichnung.localeCompare(b.ruecklage.bezeichnung));
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Wer eine Kategorie trägt, so wie die Liste es sagt. */
@@ -244,7 +238,7 @@ export type Zeilentraeger =
   /** Eine Rücklage — oder mehrere, dann wartet eine Ausgabe hier auf eine Zuordnung. */
   | { readonly art: "ruecklage"; readonly ruecklageIds: readonly string[]; readonly namen: readonly string[]; readonly eigen: boolean }
   /** Ein Budget mit Übertrag (`Uebertragstand`). `eigen` wie beim Budget. */
-  | { readonly art: "uebertrag"; readonly ruecklageId: string; readonly name: string; readonly eigen: boolean }
+  | { readonly art: "uebertrag"; readonly budgetId: string; readonly name: string; readonly eigen: boolean }
   | { readonly art: "niemand" };
 
 /**
@@ -295,7 +289,7 @@ export function kategoriezeilen(
   const { von, bis } = monatsFenster(am);
   const traeger = kategorientraeger(sicht, am, von, bis);
   const standZu = new Map(staende.map((s) => [s.budget.id, s]));
-  const uebertragZu = new Map(uebertrag.map((u) => [u.ruecklage.id, u]));
+  const uebertragZu = new Map(uebertrag.map((u) => [u.budget.id, u]));
   const katName = new Map(kategorien.map((k) => [k.id, k.name]));
   const ruecklage = new Map((sicht.ruecklagen ?? []).map((r) => [r.id, r]));
 
@@ -322,12 +316,12 @@ export function kategoriezeilen(
       const b = standZu.get(t.budgetId);
       return { art: "budget", budgetId: t.budgetId, name: b?.kategorieName ?? "?", eigen: b?.budget.kategorieId === k.id };
     }
+    if (t?.art === "uebertrag") {
+      const u = uebertragZu.get(t.budgetId);
+      return { art: "uebertrag", budgetId: t.budgetId, name: u?.name ?? "?", eigen: u?.budget.kategorieId === k.id };
+    }
     const ids = t?.art === "ruecklage" ? [t.ruecklageId] : t?.art === "wartet" ? t.kandidaten : [];
     if (ids.length === 0) return { art: "niemand" };
-    // Genau EIN Träger, und er ist ein Budget mit Übertrag. Warten mehrere, bleibt es bei
-    // „Rücklage": dann ist erst zu klären, wer trägt.
-    const u = t?.art === "ruecklage" ? uebertragZu.get(t.ruecklageId) : undefined;
-    if (u) return { art: "uebertrag", ruecklageId: u.ruecklage.id, name: u.ruecklage.bezeichnung, eigen: u.ruecklage.kategorieId === k.id };
     return {
       art: "ruecklage",
       ruecklageIds: ids,
@@ -350,9 +344,9 @@ export function kategoriezeilen(
         tiefe,
         traeger: zt,
         ...(stand ? { stand } : {}),
-        ...(zt.art === "uebertrag" && zt.eigen ? { uebertrag: uebertragZu.get(zt.ruecklageId) } : {}),
+        ...(zt.art === "uebertrag" && zt.eigen ? { uebertrag: uebertragZu.get(zt.budgetId) } : {}),
         ...(zt.art === "budget" ? { budgetRahmen: standZu.get(zt.budgetId)?.monat.verfuegbar ?? 0 } : {}),
-        ...(zt.art === "uebertrag" ? { budgetRahmen: uebertragZu.get(zt.ruecklageId)?.monat.verfuegbar ?? 0 } : {}),
+        ...(zt.art === "uebertrag" ? { budgetRahmen: uebertragZu.get(zt.budgetId)?.monat.verfuegbar ?? 0 } : {}),
         ausgegeben: t?.ausgegeben ?? 0,
         getragen: t?.getragen ?? 0,
         vertraglich: t?.vertraglich ?? 0,
@@ -439,21 +433,13 @@ export function budgetVerlauf(
 
 
 /**
- * Der Verlauf eines Budgets mit Übertrag — derselbe wie der einer Rücklage, gegen die
- * Sicht des Bereichs Budgets gerechnet (dieselbe wie die Liste darüber).
+ * Der Verlauf eines Budgets mit Übertrag: Übertrag aus dem Vormonat, Betrag, Ausgaben,
+ * Rest — gegen die Sicht des Bereichs gerechnet (dieselbe wie die Liste darüber). Die
+ * Buchungen eines Monats liefert `budgetzeilenImMonat`, wie beim monatlichen Budget.
  */
-export function uebertragVerlauf(sicht: Zustaendigkeitssicht, r: Ruecklage, am: string, anzahl = 12): Fortschreibungsmonat[] {
-  return ruecklagenVerlauf({ verlaufsicht: sicht }, r, am, anzahl);
-}
-
-/** Die Buchungen, die ein Budget mit Übertrag in einem Monat seines Verlaufs getragen hat. */
-export function uebertragzeilenImMonat(
-  sicht: Zustaendigkeitssicht,
-  r: Ruecklage,
-  monat: Fortschreibungsmonat,
-  kontext: Zeilenkontext,
-): readonly Buchungszeile[] {
-  return ruecklagenzeilenImMonat({ verlaufsicht: sicht, zeilenkontext: kontext }, r, monat);
+export function uebertragVerlauf(sicht: Zustaendigkeitssicht, budget: Budget, am: string, anzahl = 12): Fortschreibungsmonat[] {
+  const { vonMonat, bisMonat } = verlaufsfenster(am, anzahl);
+  return uebertragFortschreibung(budget, uebertragEntnahmenAus(sicht).get(budget.id) ?? [], vonMonat, bisMonat);
 }
 
 // ---------------------------------------------------------------------------
@@ -498,7 +484,7 @@ export async function budgetbereichLaden(
   ]);
   const vorschlaege = await budgetvorschlaegeLaden(
     deps.ledger, deps.umsatzRepo, deps.kategorieRepo, deps.budgetRepo,
-    heute.slice(0, 7), heute, ignoriert, deps.zuordnungRepo, ruecklagenAnteile(uebersicht.sicht), ruecklagen,
+    heute.slice(0, 7), heute, ignoriert, deps.zuordnungRepo, gebundeneAnteile(uebersicht.sicht), ruecklagen,
   );
   return {
     ...uebersicht,

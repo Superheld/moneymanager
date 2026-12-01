@@ -23,7 +23,6 @@ vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 import { klickbareZeile, auswahlWaehlen, frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import { BudgetsScreen } from "./BudgetsScreen";
 import { sqliteBudgetRepository } from "../../persistence/sqliteBudgetRepository";
-import { sqliteRuecklagenRepository } from "../../persistence/sqliteRuecklagenRepository";
 import { sqliteLedgerRepository } from "../../persistence/sqliteLedgerRepository";
 import { sqliteUmsatzRepository } from "../../persistence/sqliteImportRepositories";
 import {
@@ -73,15 +72,16 @@ describe("BudgetsScreen", () => {
    * Seit 2026-11-30 steht, was weiterläuft, wieder hier — als Budget mit Übertrag.
    * Gespeichert bleibt es eine Rücklage (Sorte `fortlaufend`, Migration 81).
    */
-  it("führt eine Rücklage, die weiterläuft, als Budget mit Übertrag", async () => {
+  it("führt ein Budget mit Übertrag neben dem monatlichen", async () => {
     await stammdatenBasis();
     await sqliteKategorieRepository.speichern({ id: "kat1", name: "Lebensmittel", defaultCharakter: "Aufwand" });
     await sqliteKategorieRepository.speichern({ id: "kat2", name: "Urlaubskasse", defaultCharakter: "Aufwand" });
     await sqliteBudgetRepository.speichern({
       id: "b1", kategorieId: "kat1", kontoId: "k1", betraege: [{ abMonat: "2026-01", betrag: 40000 }], art: "monatlich", start: "2026-01-01",
     });
-    await sqliteRuecklagenRepository.speichern({ id: "b2", bezeichnung: "Urlaubskasse", kategorieId: "kat2", kontoId: "k2", art: "fortlaufend", beginn: "2026-01-01" });
-    await sqliteRuecklagenRepository.rateSpeichern("b2", { abMonat: "2026-01", betrag: 10000 });
+    await sqliteBudgetRepository.speichern({
+      id: "b2", kategorieId: "kat2", kontoId: "k2", betraege: [{ abMonat: "2026-01", betrag: 10000 }], art: "uebertrag", start: "2026-01-01",
+    });
 
     rendere(<BudgetsScreen />);
     expect(await screen.findByText(/Lebensmittel/)).toBeInTheDocument();
@@ -105,9 +105,10 @@ describe("BudgetsScreen", () => {
     await sqliteBudgetRepository.speichern({
       id: "dach", kategorieId: "frei", kontoId: "k1", betraege: [{ abMonat: "2026-01", betrag: 20000 }], art: "monatlich", start: "2026-01-01",
     });
-    // Ein Budget mit Übertrag darunter — gespeichert als Rücklage, die weiterläuft.
-    await sqliteRuecklagenRepository.speichern({ id: "kind", bezeichnung: "Urlaub", kategorieId: "urlaub", kontoId: "k2", art: "fortlaufend", beginn: "2026-01-01" });
-    await sqliteRuecklagenRepository.rateSpeichern("kind", { abMonat: "2026-01", betrag: 8000 });
+    // Ein Budget mit Übertrag darunter.
+    await sqliteBudgetRepository.speichern({
+      id: "kind", kategorieId: "urlaub", kontoId: "k2", betraege: [{ abMonat: "2026-01", betrag: 8000 }], art: "uebertrag", start: "2026-01-01",
+    });
 
     rendere(<BudgetsScreen />);
     await screen.findByText("Freizeit");

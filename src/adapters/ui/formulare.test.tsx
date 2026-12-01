@@ -120,7 +120,6 @@ describe("Rücklagen — Formularpfade", () => {
       const [r] = await sqliteRuecklagenRepository.alle();
       expect(r?.bezeichnung).toBe("Geschirrspüler");
       expect(r?.kategorieId).toBe("kat-quelvin");
-      expect(r?.art).toBe("abschliessend");
       expect(r?.ziel).toBe(60000);
       expect(r?.fristMonate).toBe(120);
     });

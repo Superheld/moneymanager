@@ -78,9 +78,9 @@ export async function ruecklageZuordnen(deps: RuecklagenzuordnenDeps, e: Rueckla
     if (!ruecklage) throw new FachlicherFehler("ruecklage.unbekannt");
     if (!ruecklage.kategorieId) throw new FachlicherFehler("ruecklage.ohneKategorie");
     if (!waehlbareRuecklagen(kategorien, ruecklagen, e.kategorieId).some((r) => r.id === ruecklage.id)) {
-      // Eine Rücklage, die weiterläuft (oder beendet ist), nimmt nichts von ausserhalb
-      // ihrer Kategorie an; die Meldung von vorher stimmt für sie weiter.
-      if (ruecklage.beendetAm || ruecklage.art === "fortlaufend") throw new FachlicherFehler("ruecklage.nichtAnKategorie");
+      // Eine beendete Rücklage nimmt nichts von ausserhalb ihrer Kategorie an; die
+      // Meldung von vorher stimmt für sie weiter.
+      if (ruecklage.beendetAm) throw new FachlicherFehler("ruecklage.nichtAnKategorie");
       if (buchung.transferId || buchung.charakter !== "Aufwand") throw new FachlicherFehler("ruecklage.nurAusgaben");
       if (!fremdeRuecklagen(kategorien, ruecklagen, e.kategorieId, buchung.datum).some((r) => r.id === ruecklage.id)) {
         throw new FachlicherFehler("ruecklage.zuordnungVorBeginn");

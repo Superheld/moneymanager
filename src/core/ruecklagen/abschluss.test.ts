@@ -30,8 +30,7 @@ const KATEGORIEN: Kategorie[] = [
 
 /** Frei 100,00 im Monat ab Januar, findet ab ihrem Beginn über `k-fahrt`, liegt auf `giro`. */
 const QUARVELO: Ruecklage = {
-  id: "r-quarvelo", bezeichnung: "Quarvelo", beginn: "2026-01-01", findetAb: "2026-01-01", kategorieId: "k-fahrt",
-  art: "abschliessend", kontoId: "giro", raten: [{ abMonat: "2026-01", betrag: 10000 }],
+  id: "r-quarvelo", bezeichnung: "Quarvelo", beginn: "2026-01-01", findetAb: "2026-01-01", kategorieId: "k-fahrt", kontoId: "giro", raten: [{ abMonat: "2026-01", betrag: 10000 }],
 };
 
 let n = 0;

@@ -37,7 +37,7 @@ describe("wertverlustplan — vom Wert zurück", () => {
 const beginn = "2026-11-20";
 const plan = wertverlustplan(kauf, beginn);
 const r: Ruecklage = {
-  id: "r-w", bezeichnung: "Halvorsen", beginn, art: "abschliessend", gruppe: "wertverlust", kauf,
+  id: "r-w", bezeichnung: "Halvorsen", beginn, gruppe: "wertverlust", kauf,
   ziel: plan.ziel, fristMonate: plan.fristMonate, anfangsbestand: plan.anfangsbestand, kontoId: "tg",
 };
 const ohne: Ruecklage = { ...r, anfangsbestand: undefined };
