@@ -167,7 +167,7 @@ auf" ausführbar macht.
 | Datei | beantwortet |
 |---|---|
 | `einordnung.ts` | Was IST diese Buchung — Einnahme, Fixkosten, laufende Kosten, Entnahme aus einer Rücklage, Vorsorge, Umbuchung, ungeplant (auch: wartet auf Zuordnung)? Die eine Stelle dafür; wer auswertet, fragt hier und sortiert nicht selbst. Wer einen Anteil trägt, beantwortet sie über `zustaendigkeit.ts` — dieselbe Funktion, die der Verbrauch eines Budgets fragt. Der Befund „Ungeplant" der Analyse fragt hier (`ungeplantNachKategorie` in `auswertung.ts`). |
-| `ergebnis.ts` | Was kostet der Monat? Baut auf der Einordnung und fügt die Zeit hinzu (Periodisierung, Topfkosten), dazu die Überleitung. Auf Wunsch nach Fälligkeit (`ErgebnisOptionen`, unten); dazu die Planrechnung über zwölf Monate (`planrechnung`). |
+| `ergebnis.ts` | Was kostet der Monat? Baut auf der Einordnung und fügt die Zeit hinzu (Periodisierung, Topfkosten), dazu die Überleitung. Auf Wunsch nach Fälligkeit (`ErgebnisOptionen`, unten); so fragt auch die Planrechnung über zwölf Monate (`planrechnung`). |
 | `reichweite.ts` | Wie viele Monate das freie Geld die Kosten trägt. Liest die Zeilen von `ergebnis.ts` nur und steht deshalb daneben, nicht darin. |
 | `bericht.ts` | Ein abgeschlossener Monat oder ein Jahr auf einem Blatt: summiert Monatsergebnisse und ihre Überleitung, stellt den Zeitraum davor daneben, vergleicht das Nettovermögen an zwei Stichtagen. Rechnet nichts Eigenes — ein Jahr ist die Summe seiner Monate, und deshalb geht auch seine Überleitung exakt auf. |
 | `monatsausblick.ts` | Die Aufrechnung nach AUSZAHLUNG: was gebucht ist und was fällig wird. Sie trägt den Saldo-Ausblick der Analyse und ordnet noch über Betragsnähe zu. |
@@ -175,10 +175,11 @@ auf" ausführbar macht.
 Beide neuen Dateien liegen direkt in `src/core/`, aus demselben Grund wie `monatsausblick.ts`: sie
 rechnen über alle Bereiche.
 
-**Die Übersicht fragt nach Fälligkeit, alles andere nach Kosten** (seit 2026-11-22).
+**Der Blick nach vorn fragt nach Fälligkeit, der Blick zurück nach Kosten** (die
+Übersicht seit 2026-11-22, die Planrechnung seit 2026-12-01).
 `monatsErgebnis` nimmt `nachFaelligkeit`: dann stehen Verträge ungeteilt im Monat ihrer
 Fälligkeit bzw. Zahlung, ein Quartalsvertrag mit dem ganzen Betrag in einem Monat und
-in den beiden anderen nicht. Das ist die Frage der Übersicht („was steht an?"), nicht
+in den beiden anderen nicht. Das ist die Frage nach vorn („was steht an?"), nicht
 die Kostenfrage, und sie ist deshalb eine Angabe beim Aufruf und keine zweite Rechnung.
 Drei Dinge daran:
 
@@ -191,10 +192,15 @@ Drei Dinge daran:
 - **Die Überleitung geht weiter exakt auf**; ihre Zeile `periodisierung` ist null und
   fällt weg.
 
-Die anteilige Rechnung nach vorn zeigt die **Planrechnung** (`planrechnung`, Register in
-der Analyse): der PLAN der Ergebnisrechnung für zwölf Monate ab dem laufenden, Zeile für
-Zeile und als Summe. „Ungeplant" fehlt dort, weil sein Plan immer null ist — eine Zeile
-voller Nullen läse sich, als sei nichts Ungeplantes zu erwarten.
+Die **Planrechnung** (`planrechnung`, Register in der Analyse) ist dieselbe Rechnung
+über zwölf Monate ab dem laufenden: der PLAN je Zeile und als Summe, Verträge im Monat
+ihrer Fälligkeit. „Ungeplant" fehlt dort, weil sein Plan immer null ist — eine Zeile
+voller Nullen läse sich, als sei nichts Ungeplantes zu erwarten. Bis 2026-12-01 rechnete
+sie anteilig; das ist zurückgenommen, weil zwölf gleich grosse Monate verbargen, in
+welchem es eng wird. **Ihre Summe ist deshalb, was im Fenster FÄLLIG wird**, nicht was
+es anteilig kostet: gleich für jeden Vertrag, der durchläuft, verschieden am Rand — ein
+Jahresvertrag, der im Fenster beginnt, steht ganz da, einer, dessen letzte Zahlung davor
+lag, gar nicht mehr.
 
 **Die Einordnung ist abgeleitet, nicht gespeichert.** Sie folgt aus Kategorie, Vertrag,
 Budget, `budgetrelevant` und der Klasse des Gegenkontos. Ein gespeicherter Wert könnte

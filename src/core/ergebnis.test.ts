@@ -232,9 +232,12 @@ describe("Fixkosten nach Fälligkeit — die Frage der Übersicht", () => {
   });
 });
 
-describe("Planrechnung — der Plan über zwölf Monate, Verträge anteilig", () => {
+describe("Planrechnung — der Plan über zwölf Monate, Verträge nach Fälligkeit", () => {
   const e = eingabe({
     regeln: [
+      // Fällig im September — im Fenster ab April der sechste Monat.
+      regel({ id: "r-j", bezeichnung: "Vibora", betrag: -60000, rhythmus: "jaehrlich", startdatum: "2024-09-05", vertragId: "v-j" }),
+      // Fällig im Februar, Mai, August, November.
       regel({ id: "r-q", bezeichnung: "Kesselmann", betrag: -9000, rhythmus: "quartalsweise", startdatum: "2025-02-12", vertragId: "v-q" }),
       regel({ id: "r-gehalt", bezeichnung: "Ohlert", betrag: 250000, rhythmus: "monatlich", charakter: "Ertrag", kategorieId: "gehalt", vertragId: "v-gehalt", startdatum: "2025-01-01" }),
     ],
@@ -252,19 +255,29 @@ describe("Planrechnung — der Plan über zwölf Monate, Verträge anteilig", ()
     expect(p.monate[11].label).toBe("2026-03");
   });
 
-  it("verteilt Verträge anteilig, auch in Monaten ohne Fälligkeit", () => {
-    expect(p.monate.map((m) => m.zeilen.fixkosten)).toEqual(Array(12).fill(-3000));
+  it("stellt Quartals- und Jahresvertrag ganz in ihren Fälligkeitsmonat, die anderen Monate tragen nichts davon", () => {
+    //                                       Apr  Mai    Jun Jul Aug    Sep     Okt Nov    Dez Jan Feb    Mrz
+    expect(p.monate.map((m) => m.zeilen.fixkosten)).toEqual([0, -9000, 0, 0, -9000, -60000, 0, -9000, 0, 0, -9000, 0]);
+  });
+
+  it("zeigt damit Monate, die verschieden gross sind", () => {
+    const frei = (label: string) => p.monate.find((m) => m.label === label)?.ergebnis;
+    expect(frei("2025-06")).toBe(250000 - 60000 - 10000);
+    expect(frei("2025-05")).toBe(250000 - 9000 - 60000 - 10000);
+    expect(frei("2025-09")).toBe(250000 - 60000 - 60000 - 10000);
   });
 
   it("nimmt auch im laufenden Monat den Plan und lässt Ungeplantes weg", () => {
-    expect(p.monate[0].ergebnis).toBe(250000 - 3000 - 60000 - 10000);
+    expect(p.monate[0].ergebnis).toBe(250000 - 60000 - 10000);
     expect(p.zeilen).not.toContain("ungeplant");
   });
 
   it("summiert Zeile für Zeile und Stufe für Stufe", () => {
-    expect(p.summe.zeilen).toMatchObject({ einnahmen: 3000000, fixkosten: -36000, laufend: -720000, abschreibungen: -120000 });
-    expect(p.summe.nachPflichten).toBe(3000000 - 36000);
-    expect(p.summe.nachAlltag).toBe(3000000 - 36000 - 720000);
+    // Viermal das Quartal und einmal das Jahr: für Verträge, die durchlaufen, dieselbe
+    // Summe wie anteilig gerechnet.
+    expect(p.summe.zeilen).toMatchObject({ einnahmen: 3000000, fixkosten: -96000, laufend: -720000, abschreibungen: -120000 });
+    expect(p.summe.nachPflichten).toBe(3000000 - 96000);
+    expect(p.summe.nachAlltag).toBe(3000000 - 96000 - 720000);
     expect(p.summe.ergebnis).toBe(p.monate.reduce((s, m) => s + m.ergebnis, 0));
   });
 
@@ -272,6 +285,15 @@ describe("Planrechnung — der Plan über zwölf Monate, Verträge anteilig", ()
     expect(p.zeilen).toEqual(["einnahmen", "fixkosten", "laufend", "abschreibungen"]);
     expect(p.hatPlan).toBe(true);
     expect(p.ohneEinnahmen).toBe(false);
+  });
+
+  it("zählt einen Jahresvertrag, der im Fenster beginnt, mit dem ganzen Beitrag", () => {
+    // Der Rand des Fensters: anteilig stünden nur die drei Monate bis zu seinem Ende da.
+    const neu = planrechnung(
+      ergebnisbasis(eingabe({ regeln: [regel({ id: "r-n", bezeichnung: "Tessmer", betrag: -60000, rhythmus: "jaehrlich", startdatum: "2026-01-10" })], heute: "2025-04-20" })),
+    );
+    expect(neu.monate.find((m) => m.label === "2026-01")?.zeilen.fixkosten).toBe(-60000);
+    expect(neu.summe.zeilen.fixkosten).toBe(-60000);
   });
 
   it("sagt, wenn nichts geplant ist", () => {

@@ -1181,7 +1181,7 @@ FREIE Geld der liquiden Konten die Kosten eines Monats trägt. Was daran Entsche
 Geprüft in `analyse/reichweite.test.tsx`, `application/analysesichten.test.ts` und
 `core/reichweite.test.ts`.
 
-### Die Planrechnung — zwölf Monate Plan, Verträge anteilig
+### Die Planrechnung — zwölf Monate Plan, Verträge nach Fälligkeit
 
 Seit 2026-11-22 steht nach dem Ausblick das Register **Planrechnung**
 (`PlanrechnungRegister.tsx`, gerechnet von `analysePlanrechnung` über `planrechnung` in
@@ -1189,15 +1189,23 @@ Seit 2026-11-22 steht nach dem Ausblick das Register **Planrechnung**
 Die Frage des Nutzers dahinter: reichen die Einnahmen in Summe für alles Geplante, was
 bleibt, und reicht es für das Zurücklegen? Was daran Entscheidung ist:
 
-- **Sie ist die anteilige Rechnung, die die Übersicht abgegeben hat.** Die Monatskarten
-  zeigen seit demselben Tag nach Fälligkeit (`uebersicht/CLAUDE.md`); ein Quartalsvertrag
-  steht hier mit einem Drittel in jedem Monat, dort ganz in einem.
+- **Sie zeigt echte Monate, nichts Geglättetes** (seit 2026-12-01). Ein Vertrag steht im
+  Monat seiner Fälligkeit mit dem ganzen Betrag, ein Quartalsvertrag in einem Monat ganz
+  und in den beiden anderen nicht — dieselbe Rechnung wie in den Monatskarten
+  (`uebersicht/CLAUDE.md`, `nachFaelligkeit`), nur über zwölf Monate. Bis dahin stand
+  sie anteilig da, als die Rechnung, die die Übersicht abgegeben hatte; zwölf gleich
+  grosse Monate verbargen aber genau das, wofür die Monate darunterstehen. Budgets,
+  Rücklagen und die Rate des Vorsorgeziels sind von Natur aus Monatsbeträge und stehen
+  mit dem, was in dem Monat gilt.
+- **Die Summe ist, was in den zwölf Monaten fällig wird.** Für einen durchlaufenden
+  Vertrag ist das dasselbe wie anteilig; am Rand des Fensters nicht (ein Jahresvertrag,
+  der im Fenster beginnt, zählt ganz).
 - **Oben die Summe, darunter Monat für Monat.** Die Summe mit den Stufen der
   Ergebnisrechnung beantwortet die Frage; die Monate zeigen, wo es eng wird. Eine
   Zwischensumme steht nur, wenn danach noch etwas abgeht, wie in den Monatskarten.
 - **Nur Plan, auch im laufenden Monat.** „Ungeplant" hat keinen Plan und fehlt; dass
-  Ungeplantes nicht eingerechnet ist und Verträge verteilt sind, ist eine Einschränkung
-  und steht offen unter der Summe.
+  Ungeplantes nicht eingerechnet ist, ist eine Einschränkung und steht offen unter der
+  Summe.
 - **Ohne Plan kein Reiter** (`hatPlan`), wie beim Depot.
 - **Schmal** bleiben Monat und „Bleibt wirklich frei"; die Zeilen rücken beschriftet in
   die zweite Zeile. Den Namen setzt die Zelle selbst (`zweitzeile-beschriftung`), damit

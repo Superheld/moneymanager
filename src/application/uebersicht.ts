@@ -215,8 +215,9 @@ export async function uebersichtLaden(
   return {
     // NACH FÄLLIGKEIT (seit 2026-11-22): ein Quartalsvertrag steht im Monat seiner
     // Fälligkeit mit dem ganzen Betrag und in den beiden anderen nicht. Die Übersicht
-    // soll zeigen, was ansteht, damit man planen kann; was ein Monat anteilig kostet,
-    // steht in der Planrechnung der Analyse (`analysePlanrechnung`).
+    // soll zeigen, was ansteht, damit man planen kann. Die Planrechnung der Analyse
+    // (`analysePlanrechnung`) fragt genauso, über zwölf Monate; was ein Monat anteilig
+    // kostet, steht in der Kostensicht und im Bericht.
     ergebnisse: monatsErgebnisse(
       ergebnisbasis({ regeln, budgets, ruecklagen, beendete, ausbuchungen, ruecklagenzuordnungen, ist: buchungen, kategorien, konten, vertragJeBuchung, heute, vorsorge, schulden }),
       3,

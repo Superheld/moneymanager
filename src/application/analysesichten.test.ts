@@ -9,7 +9,7 @@ import type { Depotwert } from "../core";
 import { depotEntwicklung, type Depotsicht } from "./depot/depotsichten";
 import { bilanzJeKlasse, ergebnisbasis, monatsErgebnis, staendeJeKlasse } from "../core";
 import { belegungssicht } from "./kontobelegung";
-import { analyseAusblick, analyseBefunde, analyseBericht, analyseBuchungen, analyseFensterTaggenau, analyseKostenverlauf, analyseLiquiditaet, analyseReichweite, type Analysebasis } from "./analysesichten";
+import { analyseAusblick, analyseBefunde, analyseBericht, analyseBuchungen, analyseFensterTaggenau, analyseKostenverlauf, analyseLiquiditaet, analysePlanrechnung, analyseReichweite, type Analysebasis } from "./analysesichten";
 
 describe("analyseFensterTaggenau", () => {
   it("schiebt die Monatsmarke auf den letzten Tag desselben Monats", () => {
@@ -318,6 +318,34 @@ describe("analyseKostenverlauf", () => {
     expect(v.ruecklagenUnvollstaendig).toBe(true);
     // Ohne Ausbuchung im Fenster gilt die Einschränkung nicht — und steht dann auch nicht da.
     expect(analyseKostenverlauf(basis(), "2026-06-01", "2026-08-01", heute).ruecklagenUnvollstaendig).toBe(false);
+  });
+
+  // Dieselbe Eingabe, zwei Fragen: zurück wird ein Vertrag auf die Monate verteilt, für
+  // die er gilt, nach vorn steht er dort, wo er fällig wird.
+  it("lässt die Kostensicht anteilig, während die Planrechnung nach Fälligkeit zeigt", () => {
+    const b = basis({
+      buchungen: [
+        { id: "q6", datum: "2026-06-10", betrag: -9000, kontoId: "k1", charakter: "Aufwand", quelle: "import", kategorieId: "fix" },
+      ],
+      regeln: [
+        { id: "rq", bezeichnung: "Ohlert", betrag: -9000, rhythmus: "quartalsweise", startdatum: "2026-03-10", charakter: "Aufwand", kontoId: "k1", kategorieId: "fix", vertragId: "vq" },
+        { id: "rj", bezeichnung: "Tessmer", betrag: -24000, rhythmus: "jaehrlich", startdatum: "2025-11-20", charakter: "Aufwand", kontoId: "k1", kategorieId: "fix", vertragId: "vj" },
+      ],
+      budgets: [],
+      ruecklagen: [],
+      vertragJeBuchung: new Map([["q6", "vq"]]),
+    });
+
+    // Zurück: die Zahlung vom Juni kostet Juni, Juli und August je ein Drittel.
+    const { monate } = analyseKostenverlauf(b, "2026-06-01", "2026-08-01", heute);
+    expect(monate.map((m) => m.kosten.fixkosten)).toEqual([3000, 3000, 3000]);
+
+    // Nach vorn, ab August: das Quartal im September, Dezember, März und Juni, das Jahr
+    // im November — jeweils ganz, und in den Monaten dazwischen nichts.
+    const plan = analysePlanrechnung(b, heute);
+    expect(plan.monate.map((m) => m.label)[0]).toBe("2026-08");
+    expect(plan.monate.map((m) => m.zeilen.fixkosten)).toEqual([0, -9000, 0, -24000, -9000, 0, 0, -9000, 0, 0, -9000, 0]);
+    expect(plan.summe.zeilen.fixkosten).toBe(-60000);
   });
 });
 

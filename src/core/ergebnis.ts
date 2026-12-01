@@ -9,9 +9,9 @@
 //
 //   • Fixkosten werden PERIODISIERT. Ein Jahresbeitrag kostet zwölf Monate lang ein
 //     Zwölftel, ab dem Monat seiner Zahlung (vorschüssig). Das ist die Vorgabe; die
-//     Übersicht fragt NACH FÄLLIGKEIT (`ErgebnisOptionen`): dort steht der Vertrag im
-//     Monat, in dem er fällig wird, mit dem ganzen Betrag. Die anteilige Rechnung zeigt
-//     die Planrechnung der Analyse (`planrechnung` unten).
+//     Übersicht und die Planrechnung der Analyse (`planrechnung` unten) fragen NACH
+//     FÄLLIGKEIT (`ErgebnisOptionen`): dort steht der Vertrag im Monat, in dem er fällig
+//     wird, mit dem ganzen Betrag.
 //   • Eine RÜCKLAGE kostet ihre Rate. Was aus ihr bezahlt wird, ist eine Entnahme und
 //     zählt nicht noch einmal — ausser sie reicht nicht (`zyklusKosten`, die max-Regel je
 //     Zyklus). Nur ein Zyklus, der vor der Umstellung mit einer verknüpften Buchung
@@ -500,10 +500,11 @@ export function monatsanteil(betrag: Cent, teile: number, index: number): Cent {
  *
  * `nachFaelligkeit` stellt jeden Vertrag in den Monat, in dem er fällig wird bzw. gezahlt
  * wurde, mit dem GANZEN Betrag — ein Quartalsbeitrag steht dann in einem Monat mit
- * allem und in den beiden anderen gar nicht. Das ist die Frage der Übersicht: „was
- * steht an?". Ohne die Angabe wird periodisiert (oben im Kopf), und das bleibt die
- * Vorgabe für jede Rechnung über vergangene Monate: Kostensicht, Bericht, Reichweite und
- * die Umstellungsprobe lesen weiter die Kosten.
+ * allem und in den beiden anderen gar nicht. Das ist die Frage nach vorn — „was steht
+ * an?" —, und so fragen die Übersicht (drei Monate) und die Planrechnung (zwölf). Ohne
+ * die Angabe wird periodisiert (oben im Kopf), und das bleibt die Vorgabe für jede
+ * Rechnung über vergangene Monate: Kostensicht, Bericht, Reichweite und die
+ * Umstellungsprobe lesen weiter die Kosten.
  *
  * Nur die Verträge ändern sich. Einnahmen und Daueraufträge in die Vorsorge stehen
  * ohnehin in ihrem Monat, Budgets und die Raten von Rücklagen und Vorsorgeziel haben
@@ -921,16 +922,23 @@ export function monatsErgebnisse(basis: Ergebnisbasis, anzahl = 3, optionen: Erg
 
 // ------------------------------------------------------------------ Planrechnung
 //
-// Der PLAN der Ergebnisrechnung über die nächsten Monate, periodisiert wie die Vorgabe:
-// was ein Monat kostet, wenn alles so kommt, wie es geplant ist. Sie beantwortet „reichen
-// die Einnahmen für alles, was geplant ist, und was bleibt dabei übrig?" — die Frage, die
-// die Monatskarten der Übersicht beantworteten, solange sie anteilig rechneten. Seit sie
-// nach Fälligkeit zeigen, steht die anteilige Rechnung hier.
+// Der PLAN der Ergebnisrechnung über die nächsten Monate, NACH FÄLLIGKEIT wie die
+// Monatskarten der Übersicht: was in einem Monat ansteht, wenn alles so kommt, wie es
+// geplant ist. Sie beantwortet „reichen die Einnahmen für alles, was geplant ist, und was
+// bleibt dabei übrig?" — über das Jahr in der Summe, und Monat für Monat mit dem, was der
+// Monat wirklich trägt.
+//
+// Vom 2026-11-22 bis zum 2026-12-01 rechnete sie anteilig (ein Quartalsvertrag mit einem
+// Drittel in jedem Monat). Das ist zurückgenommen: zwölf gleich grosse Monate sahen aus,
+// als sei jeder Monat gleich, und verbargen genau das, wofür man Monat für Monat
+// nachsieht — in welchem es eng wird. Geglättet wird hier nichts; was ein Monat anteilig
+// KOSTET, bleibt die Frage der Rechnungen über vergangene Monate (Kostensicht, Bericht,
+// Reichweite).
 
 /**
- * Wie viele Monate die Planrechnung zeigt: ein Jahr. Darin steht jeder Vertrag bis zum
- * jährlichen mit allem, was er in einem Jahr kostet, und eine Einnahme, die einmal im
- * Jahr kommt (sie wird nicht verteilt), steht in genau einem der Monate.
+ * Wie viele Monate die Planrechnung zeigt: ein Jahr. Darin wird jeder Vertrag bis zum
+ * jährlichen mindestens einmal fällig, und die Summe trägt damit alles, was er in einem
+ * Jahr verlangt; eine Einnahme, die einmal im Jahr kommt, steht in genau einem der Monate.
  */
 export const PLANRECHNUNG_MONATE = 12;
 
@@ -975,12 +983,19 @@ export interface Planrechnung {
 
 /**
  * Der Plan der nächsten `anzahl` Monate ab dem laufenden — aus `monatsErgebnisse`, mit
- * periodisierten Verträgen. Es zählt je Zeile der PLAN, auch im laufenden Monat: was
- * schon gebucht ist, beantwortet eine andere Frage, und neben dem Plan der elf Monate
- * danach mischte ein halbes Ist zwei Rechnungen.
+ * den Verträgen nach Fälligkeit (`ErgebnisOptionen`): dieselbe Rechnung, mit der die
+ * Übersicht ihre Monatskarten füllt, nur über mehr Monate. Es zählt je Zeile der PLAN,
+ * auch im laufenden Monat: was schon gebucht ist, beantwortet eine andere Frage, und
+ * neben dem Plan der elf Monate danach mischte ein halbes Ist zwei Rechnungen.
+ *
+ * Die Summe ist, was in den zwölf Monaten FÄLLIG wird — nicht, was sie anteilig kosten.
+ * Für einen Vertrag, der durchläuft, ist das dasselbe. Am Rand des Fensters nicht: ein
+ * Jahresvertrag, der im Fenster beginnt, steht mit dem ganzen Beitrag da (anteilig nur
+ * mit den Monaten bis zum Ende des Fensters), und einer, dessen letzte Zahlung davor
+ * lag, gar nicht mehr (anteilig noch mit den Monaten, für die sie galt).
  */
 export function planrechnung(basis: Ergebnisbasis, anzahl = PLANRECHNUNG_MONATE): Planrechnung {
-  const monate = monatsErgebnisse(basis, anzahl).map((m): Planmonat => {
+  const monate = monatsErgebnisse(basis, anzahl, { nachFaelligkeit: true }).map((m): Planmonat => {
     const zeilen = {} as Record<PlanZeileId, Cent>;
     for (const id of PLANZEILEN) zeilen[id] = m.zeilen.find((z) => z.id === id)?.plan ?? 0;
     return {

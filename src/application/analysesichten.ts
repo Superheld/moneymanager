@@ -978,11 +978,13 @@ export function analyseBericht(
 
 /**
  * Die Planrechnung — der Plan der Ergebnisrechnung für die nächsten zwölf Monate ab dem
- * laufenden, Verträge anteilig (`planrechnung` im Kern).
+ * laufenden, Verträge im Monat ihrer Fälligkeit (`planrechnung` im Kern).
  *
- * Dieselbe Eingabe wie Kostensicht, Reichweite und Bericht (`kostenbasis`): ein Vertrag,
- * eine Rücklage, ein Budget trägt hier denselben Plan wie dort. Sie hängt an keinem
- * Zeitraum — wie der Blick nach vorn steht sie fest ab heute.
+ * Dieselbe Eingabe wie Kostensicht, Reichweite und Bericht (`kostenbasis`): derselbe
+ * Bestand an Verträgen, Rücklagen und Budgets. Nur die Frage ist eine andere — jene
+ * verteilen einen Vertrag auf die Monate, für die er gilt, diese zeigt ihn dort, wo er
+ * fällig wird, wie die Monatskarten der Übersicht. Sie hängt an keinem Zeitraum — wie
+ * der Blick nach vorn steht sie fest ab heute.
  */
 export function analysePlanrechnung(basis: Analysebasis, heute: string): Planrechnung {
   return planrechnung(kostenbasis(basis, heute), PLANRECHNUNG_MONATE);

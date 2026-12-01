@@ -5,13 +5,14 @@
 // über die zwölf Monate mit den Stufen der Ergebnisrechnung, darunter derselbe Plan Monat
 // für Monat.
 //
-// Verträge stehen hier ANTEILIG — ein Quartalsbeitrag mit einem Drittel in jedem Monat.
-// Das ist die Rechnung, die die Monatskarten der Übersicht bis 2026-11-22 zeigten; seit
-// sie nach Fälligkeit zeigen („was steht an?"), steht die anteilige hier.
+// Verträge stehen im Monat ihrer FÄLLIGKEIT mit dem ganzen Betrag — ein Quartalsbeitrag
+// in einem Monat ganz und in den beiden anderen nicht, wie in den Monatskarten der
+// Übersicht. Die Monate sind deshalb verschieden gross, und das ist die Auskunft: wo es
+// eng wird. (Bis 2026-12-01 standen sie anteilig da, jeder Monat gleich.)
 //
 // Gerechnet wird nichts: `analysePlanrechnung` liefert Monate und Summe fertig. Der Text
 // unter der Summe ist eine EINSCHRÄNKUNG (`ui/CLAUDE.md`, „Drei Ränge") und steht offen da:
-// Ungeplantes fehlt, und Verträge sind verteilt.
+// Ungeplantes fehlt.
 
 import { useTranslation } from "react-i18next";
 import type { Planmonat, Planrechnung, PlanZeileId } from "../../../application";
