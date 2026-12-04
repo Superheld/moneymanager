@@ -1159,7 +1159,6 @@ export function konten(): Promise<Kontensicht> {
   return kontenLaden({
     kontoRepo: sqliteZahlungskontoRepository,
     ledger: sqliteLedgerRepository,
-    regelRepo: sqliteZahlungsregelRepository,
     kategorieRepo: sqliteKategorieRepository,
     umsatzRepo: sqliteUmsatzRepository,
     laufRepo: sqliteImportLaufRepository,
