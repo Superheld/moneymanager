@@ -20,6 +20,8 @@ interface VormerkungZeile {
   gegenpartei: string;
   verwendungszweck: string;
   buchungsstand: string | null;
+  glaeubiger_id: string | null;
+  gegenpartei_iban: string | null;
   erfasst_am: string;
 }
 
@@ -28,7 +30,7 @@ export const sqliteVormerkungRepository: VormerkungRepository = {
     const db = await getDb();
     const zeilen = await db.select<VormerkungZeile[]>(
       `SELECT id, zahlungskonto_id, datum, betrag, waehrung, gegenpartei, verwendungszweck,
-              buchungsstand, erfasst_am
+              buchungsstand, glaeubiger_id, gegenpartei_iban, erfasst_am
          FROM vormerkung
         -- Ohne Datum zuerst: was die Bank ohne Termin meldet, ist das Naechste, was
         -- passiert, und steht deshalb oben statt unten.
@@ -44,6 +46,8 @@ export const sqliteVormerkungRepository: VormerkungRepository = {
         gegenpartei: z.gegenpartei,
         verwendungszweck: z.verwendungszweck,
         buchungsstand: z.buchungsstand ?? undefined,
+        glaeubigerId: z.glaeubiger_id ?? undefined,
+        gegenparteiIban: z.gegenpartei_iban ?? undefined,
         erfasstAm: z.erfasst_am,
       }),
     );
@@ -57,8 +61,8 @@ export const sqliteVormerkungRepository: VormerkungRepository = {
         (v): Anweisung => ({
           sql: `INSERT INTO vormerkung
                   (id, zahlungskonto_id, datum, betrag, waehrung, gegenpartei,
-                   verwendungszweck, buchungsstand, erfasst_am)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+                   verwendungszweck, buchungsstand, glaeubiger_id, gegenpartei_iban, erfasst_am)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
           werte: [
             v.id,
             zahlungskontoId,
@@ -68,6 +72,8 @@ export const sqliteVormerkungRepository: VormerkungRepository = {
             v.gegenpartei,
             v.verwendungszweck,
             v.buchungsstand ?? null,
+            v.glaeubigerId ?? null,
+            v.gegenparteiIban ?? null,
             v.erfasstAm,
           ],
         }),

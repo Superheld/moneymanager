@@ -162,6 +162,71 @@ describe("vertragFuerVormerkung", () => {
   });
 });
 
+describe("vertragFuerVormerkung — Gläubiger-ID und Umbuchung", () => {
+  const idErkennung = (muster: string): Vertragserkennung => ({
+    vertragId: "v1",
+    merkmale: [{ art: "glaeubigerId", muster }],
+  });
+
+  it("erkennt einen Vertrag, der nur an der Gläubiger-ID hängt", () => {
+    const v = vormerkung({ gegenpartei: "Ganz Anders", glaeubigerId: "DE98ZZZ09999999902" });
+    expect(vertragFuerVormerkung([idErkennung("DE98ZZZ09999999902")], v, "2026-06-10")).toBe("v1");
+  });
+
+  it("rechnet ohne Gläubiger-ID an der Vormerkung nichts zu", () => {
+    const v = vormerkung({ gegenpartei: "Ganz Anders" });
+    expect(vertragFuerVormerkung([idErkennung("DE98ZZZ09999999902")], v, "2026-06-10")).toBeNull();
+  });
+
+  const giro = konto({ id: "giro", iban: "DE31999999980000000002" });
+  const tages = konto({ id: "tages", iban: "DE66999999970000000003" });
+  const umbuchung = (over: Partial<Zahlungsregel> = {}) =>
+    regel({ id: "u1", vertragId: "u1", betrag: -20000, charakter: "Umschichtung", kontoId: "giro", gegenkontoId: "tages", ...over });
+  const ziel = (regeln: Zahlungsregel[], konten = [giro, tages]) => ({ regeln, konten });
+
+  it("erkennt eine geplante Umbuchung am Weg: Gegen-IBAN ist ein eigenes Konto", () => {
+    const v = vormerkung({ zahlungskontoId: "giro", betrag: -20000, datum: "2026-06-10", gegenparteiIban: "DE66 9999 9997 0000 0000 03" });
+    expect(vertragFuerVormerkung([], v, "2026-06-10", ziel([umbuchung({ startdatum: "2026-01-10" })]))).toBe("u1");
+  });
+
+  it("erkennt sie nicht, wenn der Betrag nicht genau passt", () => {
+    const v = vormerkung({ zahlungskontoId: "giro", betrag: -20500, datum: "2026-06-10", gegenparteiIban: "DE66999999970000000003" });
+    expect(vertragFuerVormerkung([], v, "2026-06-10", ziel([umbuchung({ startdatum: "2026-01-10" })]))).toBeNull();
+  });
+
+  it("erkennt sie nicht, wenn die Gegen-IBAN keinem eigenen Konto gehört", () => {
+    const v = vormerkung({ zahlungskontoId: "giro", betrag: -20000, datum: "2026-06-10", gegenparteiIban: "DE02999999960000000004" });
+    expect(vertragFuerVormerkung([], v, "2026-06-10", ziel([umbuchung({ startdatum: "2026-01-10" })]))).toBeNull();
+  });
+
+  it("erkennt sie nicht ohne Gegen-IBAN — nichts wird erraten", () => {
+    const v = vormerkung({ zahlungskontoId: "giro", betrag: -20000, datum: "2026-06-10" });
+    expect(vertragFuerVormerkung([], v, "2026-06-10", ziel([umbuchung({ startdatum: "2026-01-10" })]))).toBeNull();
+  });
+
+  it("erledigt die Fälligkeit des Umbuchungsvertrags, sodass sie nicht noch einmal abgeht", () => {
+    const regeln = [umbuchung({ startdatum: "2026-01-10" })];
+    const erledigt = erledigteFaelligkeiten({
+      regeln,
+      buchungen: [],
+      vormerkungen: [vormerkung({ zahlungskontoId: "giro", betrag: -20000, datum: "2026-06-09", gegenparteiIban: "DE66999999970000000003" })],
+      konten: [giro, tages],
+      heute: "2026-06-09",
+    });
+    expect([...(erledigt.get("u1") ?? [])]).toEqual(["2026-06-10"]);
+  });
+
+  it("lässt die Umbuchung ohne die Konten offen", () => {
+    const erledigt = erledigteFaelligkeiten({
+      regeln: [umbuchung({ startdatum: "2026-01-10" })],
+      buchungen: [],
+      vormerkungen: [vormerkung({ zahlungskontoId: "giro", betrag: -20000, datum: "2026-06-09", gegenparteiIban: "DE66999999970000000003" })],
+      heute: "2026-06-09",
+    });
+    expect(erledigt.size).toBe(0);
+  });
+});
+
 describe("erledigteFaelligkeiten", () => {
   it("erledigt über eine Vormerkung die nächstgelegene Fälligkeit", () => {
     const erledigt = erledigteFaelligkeiten({

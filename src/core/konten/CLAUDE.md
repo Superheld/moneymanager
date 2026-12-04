@@ -275,10 +275,15 @@ Vormerkung gemessen an heute. Drei Dinge daran:
 - **Genau EIN Vertrag muss sie erkennen.** Bei einer Buchung wählt `besser` unter
   mehreren Regeln, und ein Fehlgriff steht sichtbar an der Buchung. Diese Zurechnung
   steht nirgends und wird nicht gespeichert; wo zwei Verträge passen, geschieht nichts.
-- **Was sie nicht findet:** einen Vertrag, der nur an der Gläubiger-ID hängt (die
-  Vormerkung trägt keine), und einen Umbuchungsvertrag (er wird am Weg erkannt, eine
-  Vormerkung kennt kein Gegenkonto). Für beide wird die Rate weiter ein zweites Mal
-  abgezogen, bis die Bank sie bucht.
+- **Gläubiger-ID und Umbuchung** (seit Migration 91). Die Vormerkung trägt die
+  Gläubiger-ID und die IBAN der Gegenseite, wenn die Bank sie liefert (dieselben Quellen
+  wie bei der Buchung, `zuVormerkung`). Damit erkennt sich ein Vertrag, der nur an der ID
+  hängt, über dieselbe `passtZu`. Eine geplante Umbuchung wird am Weg erkannt: ist die
+  Gegen-IBAN die eines ANDEREN eigenen Kontos, gilt `umbuchungsregelFuer` wie für das
+  abgehende Bein einer Buchung (Weg, genau der Betrag, Termin) — dazu braucht die Rechnung
+  die Konten (`Erledigungseingabe.konten`). **Was die Bank nicht liefert, wird nicht
+  erraten:** ohne ID bzw. ohne eigene Gegen-IBAN bleibt es dabei, dass die Rate an ihrem
+  Termin ein zweites Mal abgeht, bis die Bank sie bucht.
 
 **Eine überfällige Rate bleibt in beiden Linien** (seit 2026-12-04). Bis dahin
 projizierte die Vorschau ab heute, und eine Fälligkeit von gestern ohne Buchung kam

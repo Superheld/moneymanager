@@ -2781,4 +2781,17 @@ export const MIGRATIONS: Migration[] = [
           AND NOT EXISTS (SELECT 1 FROM budget b WHERE b.id = ruecklage.id)`,
     ],
   },
+  {
+    version: 91, // Vormerkung: Glaeubiger-ID und Gegen-IBAN — nur das Schema
+    sql: [
+      // Die Vorschau rechnet eine Rate heraus, die als Vormerkung schon im Stand steckt,
+      // und erkennt die Vormerkung an denselben Merkmalen wie eine Buchung. Zwei davon
+      // fehlten: die Glaeubiger-ID (Vertraege, die nur an ihr haengen) und die IBAN der
+      // Gegenseite (geplante Umbuchungen, erkannt am Weg). Beide NULLABLE: nicht jede
+      // Bank nennt sie, und eine Vormerkung ohne sie bleibt, was sie war. Der Bestand
+      // wird bei jedem Abruf ohnehin vollstaendig ersetzt — es gibt nichts zu ueberfuehren.
+      `ALTER TABLE vormerkung ADD COLUMN glaeubiger_id TEXT`,
+      `ALTER TABLE vormerkung ADD COLUMN gegenpartei_iban TEXT`,
+    ],
+  },
 ];
