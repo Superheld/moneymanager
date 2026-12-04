@@ -228,15 +228,19 @@ function ergebnisInAlterForm(roh: MonatsErgebnis): MonatsErgebnis {
 }
 
 /**
- * Ohne `zurueck` an den Posten (seit 2026-12-04). Das Feld weist aus, was im Monat
- * zurückkam, und ist eine ZUSÄTZLICHE Angabe: `ist` daneben bleibt netto und wird
- * unverändert verglichen. Die Erwartung von damals kennt das Feld nicht; es hier
- * wegzulassen ändert keine Zahl, die sie festhält.
+ * Ohne die Angaben, die nur anzeigen (seit 2026-12-04). `zurueck` weist aus, was im Monat
+ * zurückkam: `ist` daneben bleibt netto und wird unverändert verglichen. Ein Posten
+ * `ohneRate` ist eine laufende Rücklage, die im Monat nichts zurücklegt — er steht da,
+ * damit sie nicht fehlt, und trägt weder Plan noch Ist zu einer Summe bei. Die Erwartung
+ * von damals kennt beides nicht; es hier wegzulassen ändert keine Zahl, die sie festhält.
  */
 function ohneRueckfluss(m: MonatsErgebnis): MonatsErgebnis {
   return {
     ...m,
-    zeilen: m.zeilen.map((z): ErgebnisZeile => ({ ...z, posten: z.posten.map(({ zurueck: _z, ...p }): ErgebnisPosten => p) })),
+    zeilen: m.zeilen.map((z): ErgebnisZeile => ({
+      ...z,
+      posten: z.posten.filter((p) => !p.ohneRate).map(({ zurueck: _z, ...p }): ErgebnisPosten => p),
+    })),
   };
 }
 

@@ -82,8 +82,8 @@ import { einordnen, type Einordnung, type Einordnungskontext } from "./einordnun
 import { rueckfluss } from "./fortschreibung";
 import type { Kategorie } from "./kategorien/kategorie";
 import { istVorsorgekonto, type Zahlungskonto } from "./konten/konto";
-import type { Ruecklage, Ruecklagenzyklus } from "./ruecklagen/ruecklage";
-import { entnahmeIm, zyklenpostenIm, type Ruecklagenentnahme, type Zyklusposten } from "./ruecklagen/topf";
+import { ruecklagengruppe, type Ruecklage, type Ruecklagenzyklus } from "./ruecklagen/ruecklage";
+import { entnahmeIm, zielErreichtVor, zyklenpostenIm, type Ruecklagenentnahme, type Zyklusposten } from "./ruecklagen/topf";
 import type { Ruecklagenzuordnung } from "./ruecklagen/zuordnung";
 import { tilgungIm } from "./vermoegen/tilgung";
 import { wirdGefuehrt, type VermoegensEingabe } from "./vermoegen/vermoegen";
@@ -144,6 +144,14 @@ export interface ErgebnisPosten {
    * jemand an dieser Zeile hat.
    */
   readonly zufuehrung?: Cent;
+  /**
+   * Eine laufende Rücklage, die in diesem Monat weder zurücklegt noch etwas trägt: der
+   * Posten steht da, damit sie nicht fehlt, und hat keinen Betrag (`plan` und `ist` sind
+   * null bzw. 0). Keine Summe ändert sich durch ihn.
+   */
+  readonly ohneRate?: true;
+  /** Neben `ohneRate`: die Rate ist null, weil das Ziel der Rücklage zurückgelegt ist. */
+  readonly zielErreicht?: true;
   /**
    * Bei einem monatlichen Budget: was im Monat ZURÜCKKAM, positiv — die Erstattungen
    * unter den Anteilen, aus denen `ist` entsteht (`rueckfluss`). `ist` bleibt netto; das
@@ -464,25 +472,33 @@ function ruecklagenposten(basis: Ergebnisbasis, monat: string, von: string, bis:
         }];
       });
 
-  const laufendePosten = e.ruecklagen
-    .map((r): ErgebnisPosten => {
-      const p = laufend.get(r.id);
-      // Die Rate und nicht die blosse Monatsrate: vor dem Beginn steht nichts, und eine
-      // Rücklage, deren Ziel erreicht ist, kostet nichts mehr — bis sie abgeschlossen
-      // wird und von vorn anfängt.
-      const plan = -(p?.rate ?? 0) || 0;
-      return {
-        schluessel: `ruecklage:${r.id}`,
-        bezeichnung: r.bezeichnung,
-        ruecklageId: r.id,
-        kategorieId: r.kategorieId,
-        plan,
-        ist: zukunft ? null : -(p?.kosten ?? 0) || 0,
-        status: zukunft ? "offen" : "gebucht",
-        entnahme: zukunft || !p ? undefined : entnahmeIm(p.zyklus, entnahmenVon(r.id), monat),
-      };
-    })
-    .filter((p) => p.plan !== 0 || (p.ist ?? 0) !== 0 || (p.entnahme ?? 0) !== 0);
+  const laufendePosten = e.ruecklagen.flatMap((r): ErgebnisPosten[] => {
+    const p = laufend.get(r.id);
+    // Die Rate und nicht die blosse Monatsrate: vor dem Beginn steht nichts, und eine
+    // Rücklage, deren Ziel erreicht ist, kostet nichts mehr — bis sie abgeschlossen
+    // wird und von vorn anfängt.
+    const plan = -(p?.rate ?? 0) || 0;
+    const posten: ErgebnisPosten = {
+      schluessel: `ruecklage:${r.id}`,
+      bezeichnung: r.bezeichnung,
+      ruecklageId: r.id,
+      kategorieId: r.kategorieId,
+      plan,
+      ist: zukunft ? null : -(p?.kosten ?? 0) || 0,
+      status: zukunft ? "offen" : "gebucht",
+      entnahme: zukunft || !p ? undefined : entnahmeIm(p.zyklus, entnahmenVon(r.id), monat),
+    };
+    if (posten.plan !== 0 || (posten.ist ?? 0) !== 0 || (posten.entnahme ?? 0) !== 0) return [posten];
+    // Eine laufende Rücklage ohne Rate im Monat steht trotzdem da: fehlte sie, läse sich
+    // die Zeile, als gäbe es sie nicht mehr. Ohne Betrag — sie kostet den Monat nichts —
+    // und mit dem Grund, wenn es einer ist: das Ziel ist zurückgelegt. Vor ihrem Beginn
+    // gibt es sie in dem Monat noch nicht.
+    if (monat < monatVon(r.beginn)) return [];
+    // Das Wort nur an einer Sparrate: das „Ziel" eines Wertverlusts ist der Wert, den die
+    // Sache noch verliert, und das hat niemand als Ziel eingetragen.
+    const erreicht = !!p && ruecklagengruppe(r) === "sparrate" && zielErreichtVor(p.zyklus, monat);
+    return [{ ...posten, ohneRate: true, ...(erreicht ? { zielErreicht: true as const } : {}) }];
+  });
 
   return [...zyklusPosten, ...laufendePosten].sort((a, b) => a.plan - b.plan);
 }

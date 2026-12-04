@@ -89,6 +89,15 @@ nicht in den Kosten. Reicht eine Rücklage über die Kategorie nicht, zählt das
 als Kosten des Monats (`zyklusKosten` in `core/ruecklagen/topf.ts`, die max-Regel je
 Zyklus).
 
+**Eine laufende Rücklage steht auch ohne Rate da** (seit 2026-12-04): als Posten ohne
+Betrag (`ErgebnisPosten.ohneRate`, der Betrag ein Gedankenstrich), weil sie sonst aus der
+Liste verschwände und sich las, als gäbe es sie nicht mehr. Ist der Grund, dass ihr Ziel
+zurückgelegt ist, steht „✓ Ziel erreicht" daneben (`zielErreicht`; Zeichen UND Wort, nie
+Farbe allein) — nur an einer Sparrate: das „Ziel" eines Wertverlusts ist der Wert, den
+die Sache noch verliert, und niemand hat es als Ziel eingetragen. Vor ihrem Beginn gibt es
+sie in dem Monat nicht, und eine abgeschlossene oder beendete Rücklage ist keine laufende.
+Keine Summe ändert sich durch den Posten.
+
 **Ein Budget mit Übertrag steht in der Zeile „Budgets"** (seit Migration 90), und liest
 sich dort wie eine Rate: sein Betrag als Kosten, was daraus bezahlt wurde, daneben
 (`uebertrag` am Posten; die Karte nimmt dafür den Posten mit Namen statt des Balkens

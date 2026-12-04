@@ -234,6 +234,20 @@ export function rateIm(z: Zyklus, monat: string): Cent {
 }
 
 /**
+ * Hat der Zyklus sein Ziel schon VOR `monat` voll zurückgelegt? Dann ist seine Rate in
+ * diesem Monat null, und zwar aus diesem Grund — nicht, weil er noch nicht begonnen hat.
+ * Gemessen an den Raten, nicht am Stand: eine Entnahme nimmt dem Zyklus Geld, aber sie
+ * lässt ihn nicht wieder zurücklegen. Ohne Ziel (freie Rate) nie.
+ *
+ * Beispiel: 1200 in 12 Monaten ab Januar → im Dezember noch nicht (die letzte Rate
+ * steht in diesem Monat), ab dem Januar danach ja.
+ */
+export function zielErreichtVor(z: Zyklus, monat: string): boolean {
+  if (!z.beginn || !zyklusHatZiel(z)) return false;
+  return ratenBis(z, monatVerschoben(monat, -1)) >= (z.anfang ?? 0) + (z.ziel as Cent);
+}
+
+/**
  * Die Rate, mit der eine Rücklage einen Monat PLANT: bei einer freien Rate der Betrag der
  * Reihe in diesem Monat — auch vor dem Beginn, wie `betragImMonat` beim aufbauenden Budget,
  * dessen Planzeile im Monatsausblick sie übernommen hat —, mit Ziel die Rate des laufenden

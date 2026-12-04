@@ -848,6 +848,8 @@ const de = {
     anteil: "1/{{teile}} der Zahlung",
     entnommen: "daraus bezahlt: {{betrag}}",
     ueberwiesen: "überwiesen: {{betrag}}",
+    // An einer laufenden Rücklage ohne Rate im Monat, deren Ziel zurückgelegt ist.
+    zielErreicht: "Ziel erreicht",
     // An einem Vertragsposten, von dessen Rate die Tilgung abgespalten ist.
     nurZinsen: "Zinsen",
     ueberleitung: {
@@ -3709,6 +3711,7 @@ const en: typeof de = {
     anteil: "1/{{teile}} of the payment",
     entnommen: "paid from it: {{betrag}}",
     ueberwiesen: "transferred: {{betrag}}",
+    zielErreicht: "target reached",
     nurZinsen: "interest",
     ueberleitung: {
       titel: "And on the account?",
