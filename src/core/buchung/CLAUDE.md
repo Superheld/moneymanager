@@ -114,7 +114,12 @@ daran sind Entscheidung:
   sehen. Im Verlauf steht es über dem Balken des Monats.
 - **Und immer auch als Text** („zurück …", `budgets.davonZurueck`), ohne
   Vorzeichen: das Wort trägt die Richtung. Die Farbe allein wäre für eine Vorlesehilfe
-  nicht da, und sie nennt keinen Betrag.
+  nicht da, und sie nennt keinen Betrag. **Das Wort steht je Zeile nur einmal:** sagt der
+  Satz der Zeile schon „zurück" (Stand unter null im Posten der Monatskarten, ein Monat
+  ohne Rahmen in der Karte „Budgets" und im Verlauf), entfällt die eigene Zeile darunter
+  — auch wenn sie einen anderen Betrag trüge (oben der Überschuss, unten alles
+  Zurückgekommene). Zwei Sätze mit demselben Wort liest man als Doppelung, nicht als
+  zwei Aussagen; was insgesamt zurückkam, zeigt dann das grüne Stück.
 
 **Aber `Math.abs` auf einem Verbrauch ist fast immer ein Fehler.** Wo der Wert einen
 Rückfluss tragen KANN, macht das Wegwerfen des Vorzeichens aus „es kam Geld zurück" ein
