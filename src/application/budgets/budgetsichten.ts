@@ -34,6 +34,7 @@ import {
   uebertragEntnahmenAus,
   uebertragFortschreibung,
   type Budget,
+  type Ruecklage,
   type Fortschreibungsmonat,
   type Zustaendigkeitssicht,
   type Budgetvorschlag,
@@ -247,9 +248,10 @@ export function begonneneUebertragstaende(sicht: Zustaendigkeitssicht, am: strin
 /**
  * Welches Budget eine Kategorie trägt, so wie die Liste es sagt.
  *
- * Eine Rücklage kommt hier nicht vor (bis 2026-12-01 war sie eine eigene Art): die Liste
+ * Eine Rücklage ist hier kein Träger (bis 2026-12-01 war sie eine eigene Art): die Liste
  * ist eine Budgetübersicht, und eine Kategorie, die eine Rücklage trägt, hat für sie
- * schlicht kein Budget. Wer sie trägt, steht im Bereich Rücklagen.
+ * schlicht kein Budget. Die Zeile nennt die Rücklage trotzdem, als Grund dafür
+ * (`Kategoriezeile.ruecklage`); alles Weitere steht im Bereich Rücklagen.
  */
 export type Zeilentraeger =
   /** Ein Budget. `eigen`: es hängt an DIESER Kategorie; sonst an einer darüber. */
@@ -278,6 +280,13 @@ export interface Kategoriezeile {
   /** Tiefe im KATEGORIENbaum, 0 für eine Hauptkategorie. */
   readonly tiefe: number;
   readonly traeger: Zeilentraeger;
+  /**
+   * Die Rücklage, die an DIESER Kategorie hängt und sie am Stichtag trägt (seit
+   * 2026-12-04). Ohne sie stünde die Zeile als „kein Budget" da und ohne Knopf, und man
+   * fragte sich, warum man hier nichts anlegen darf: das ist der Grund. Die Zahl der
+   * Zeile ändert sich dadurch nicht — sie zählt weiter nur, was gegen ein Budget zählt.
+   */
+  readonly ruecklage?: { readonly id: string; readonly name: string };
   /** Der Stand des Budgets, das an dieser Kategorie hängt — nur bei `eigen`. */
   readonly stand?: Budgetstand;
   /** Der Stand des Budgets mit Übertrag, das an dieser Kategorie hängt — nur bei `eigen`. */
@@ -356,16 +365,16 @@ export function kategoriezeilen(
     }
     return { art: "niemand" };
   };
-  /** Hängt an DIESER Kategorie eine Rücklage, die sie am Stichtag trägt? */
-  const eigeneRuecklage = (k: Kategorie): boolean => {
+  /** Die Rücklage, die an DIESER Kategorie hängt und sie am Stichtag trägt — falls es eine gibt. */
+  const eigeneRuecklage = (k: Kategorie): Ruecklage | undefined => {
     const t = traeger.get(k.id)?.traeger;
     const ids = t?.art === "ruecklage" ? [t.ruecklageId] : t?.art === "wartet" ? t.kandidaten : [];
-    return ids.some((id) => ruecklage.get(id)?.kategorieId === k.id);
+    return ids.map((id) => ruecklage.get(id)).find((r) => r?.kategorieId === k.id);
   };
 
   const raus: Kategoriezeile[] = [];
   // Je Zeile: hängt hier selbst jemand, der trägt — ein Budget oder eine Rücklage? Für
-  // „ohne …" am Dach; die Zeile selbst sagt über eine Rücklage nichts.
+  // „ohne …" am Dach.
   const eigenerTraeger: boolean[] = [];
   const gehe = (elternId: string | undefined, tiefe: number): void => {
     const gruppe = [...(kinder.get(elternId) ?? [])].sort((a, b) => a.name.localeCompare(b.name));
@@ -375,13 +384,15 @@ export function kategoriezeilen(
       const stand = zt.art === "budget" && zt.eigen ? standZu.get(zt.budgetId) : undefined;
       const index = raus.length;
       const eigenesBudget = zt.art !== "niemand" && zt.eigen;
-      const mitRuecklage = eigeneRuecklage(k);
+      const eigene = eigeneRuecklage(k);
+      const mitRuecklage = !!eigene;
       eigenerTraeger.push(eigenesBudget || mitRuecklage);
       raus.push({
         kategorieId: k.id,
         name: katName.get(k.id) ?? "?",
         tiefe,
         traeger: zt,
+        ...(eigene ? { ruecklage: { id: eigene.id, name: eigene.bezeichnung } } : {}),
         ...(stand ? { stand } : {}),
         ...(zt.art === "uebertrag" && zt.eigen ? { uebertrag: uebertragZu.get(zt.budgetId) } : {}),
         ...(zt.art === "budget" ? { budgetRahmen: standZu.get(zt.budgetId)?.monat.verfuegbar ?? 0 } : {}),

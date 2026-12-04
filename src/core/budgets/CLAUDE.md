@@ -188,9 +188,14 @@ Daraus folgt für alles, was der Bereich neben einem Budget zeigt:
   Wertverlusts, wartend auf eine Zuordnung), und ohne das, was von Hand aus den Budgets
   genommen ist (`budgetrelevant`). An einer Zeile mit Budget ist das sein Verbrauch samt
   dem der Budgets darunter; an einer ohne die Zahl, die ein dort angelegtes Budget zeigte.
-- **Verträge und Rücklagen kommen nicht vor** — weder als Betrag noch als Angabe, Pille,
-  Spalte oder Filter. Die Kategorie einer Rücklage steht da wie jede ohne Budget; nur der
-  Knopf zum Anlegen fehlt dort (`anlegbar`), weil `budgetAnlegen` es abwiese.
+- **Verträge und Rücklagen kommen nicht als Betrag vor** — weder als Zahl noch als Pille,
+  Spalte oder Filter. Die Kategorie einer Rücklage steht da wie jede ohne Budget, und nur
+  der Knopf zum Anlegen fehlt dort (`anlegbar`), weil `budgetAnlegen` es abwiese. **Seit
+  2026-12-04 nennt die Zeile den Grund:** an der Stelle von „kein Budget" steht „Rücklage:
+  <Name>" (`Kategoriezeile.ruecklage`), und ein Klick führt in den Bereich Rücklagen.
+  Ohne den Namen stand dort ein „kein Budget" ohne Knopf, und man musste raten, warum.
+  Das Budget darf die Rücklage kennen (Rang 8 über 7); der Name ist eine Auskunft, die
+  Zahl der Zeile ändert er nicht, und die Rücklage selbst nennt kein Budget.
 - **Dasselbe gilt für die beiden Vorschlagskarten**: „bisher / Monat" ist der Betrag ohne
   Vertragsraten (`steuerbar` am Vorschlag), eine Spalte „davon Vertrag" gibt es nicht.
   Der Vorschlag selbst rechnet wie zuvor.

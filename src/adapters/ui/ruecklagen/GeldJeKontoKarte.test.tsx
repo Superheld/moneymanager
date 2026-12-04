@@ -167,14 +167,17 @@ describe("Rücklagen — Wo das Geld liegt", () => {
     expect(tg.querySelectorAll("p")).toHaveLength(0);
   });
 
-  it("nennt am Tacho, was vom Stand der Rücklagenkonten für Budgets gebunden ist", async () => {
+  it("zählt am Tacho nicht mit, was auf den Rücklagenkonten für Budgets gebunden ist, und nennt es", async () => {
     await bestand();
     rendere(<RuecklagenScreen />);
     await reiter("geld");
     const tacho = await karte(i18n.t("ruecklagen.mindestTitel"));
-    // Der Tacho zählt den ganzen Stand (1.000,00 + 100,00); 75,00 davon gehören dem Budget.
-    await waitFor(() => expect(tacho.textContent).toMatch(/1\.100,00/));
-    expect(tacho.textContent).toMatch(/75,00/);
+    // Auf den Rücklagenkonten liegen 1.000,00 + 100,00; 75,00 davon rechnet die Belegung
+    // dem Budget zu. Gemessen werden 1.025,00, und die 75,00 stehen daneben.
+    await waitFor(() => expect(tacho.textContent).toMatch(/1\.025,00/));
+    expect(tacho.textContent).not.toMatch(/1\.100,00/);
+    const hinweis = [...tacho.querySelectorAll(".hinweis")].map((h) => h.textContent ?? "").find((h) => h.includes(i18n.t("konten.belegung.abgezogenWeitere", { betrag: "" }).trim()));
+    expect(hinweis).toMatch(/75,00/);
   });
 
   it("sagt an den Kennzahlen, warum die Deckung unter dem Kontostand liegt", async () => {

@@ -379,6 +379,8 @@ function PlanPosten({
     posten.zufuehrung !== undefined
       ? t("ergebnis.ueberwiesen", { betrag: geld.formatMitSymbol(-posten.zufuehrung || 0) })
       : undefined,
+    // Das Häkchen UND das Wort: ein Zeichen allein oder eine Farbe liest nicht jeder.
+    posten.zielErreicht ? `✓ ${t("ergebnis.zielErreicht")}` : undefined,
     kategorie && kategorie !== name ? kategorie : undefined,
   ].filter(Boolean);
 
@@ -397,7 +399,7 @@ function PlanPosten({
       </span>
       {zweiSpalten && (
         <span className="num" style={{ textAlign: "right", color: erledigt || posten.status === "ohnePlan" ? "var(--ink)" : "var(--ink-3)" }}>
-          {posten.status === "offen" ? t("ergebnis.statusOffen") : geld.format(posten.ist ?? 0, { mitVorzeichen: true })}
+          {posten.ohneRate ? "—" : posten.status === "offen" ? t("ergebnis.statusOffen") : geld.format(posten.ist ?? 0, { mitVorzeichen: true })}
         </span>
       )}
       <span className="num" style={{ textAlign: "right", color: "var(--ink-3)" }}>

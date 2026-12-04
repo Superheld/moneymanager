@@ -275,15 +275,14 @@ describe("ErgebnisKarten", () => {
   });
 
   /**
-   * Summe und Liste der Zeile „Rücklagen" kommen aus derselben Menge: die Zeile summiert
-   * ihre Posten, und einen Posten bekommt jede Rücklage, die den Monat etwas kostet.
+   * Summe und Liste der Zeile „Rücklagen" kommen aus derselben Menge — bis auf eines: eine
+   * laufende Rücklage, die diesen Monat nichts zurücklegt, steht trotzdem in der Liste,
+   * ohne Betrag, und trägt nichts zur Summe bei. Fehlte sie, läse sich die Liste, als gäbe
+   * es sie nicht mehr.
    *
-   * Der Fall dahinter: jemand führt elf Rücklagen und zählt unter der Zeile acht. Die
-   * Summe stimmt trotzdem — die drei übrigen kosten diesen Monat nichts (Ziel erreicht,
-   * noch nicht begonnen) und stehen deshalb nicht da. Der Test hält beide Hälften fest:
-   * keine Rücklage mit Rate fehlt in der Liste, und keine ohne Rate steckt in der Summe.
+   * Der Fall dahinter: jemand führt elf Rücklagen und zählt unter der Zeile acht.
    */
-  it("listet unter den Rücklagen jede, die zur Summe beiträgt — und nur die", async () => {
+  it("listet unter den Rücklagen jede laufende — die ohne Rate ohne Betrag, mit Wort bei erreichtem Ziel", async () => {
     const nutzer = userEvent.setup();
     const kosten: [Ruecklage, string][] = [
       [{ id: "g1", bezeichnung: "Haldenmoor", ziel: 120000, fristMonate: 100, beginn: "2025-03-01", kategorieId: "urlaub" }, "−12,00"],
@@ -314,11 +313,18 @@ describe("ErgebnisKarten", () => {
       // Der Name trägt sich selbst als `title`; seine Zeile ist das Element darüber.
       expect(within(august).getByTitle(r.bezeichnung).parentElement!.textContent).toContain(betrag);
     }
-    for (const r of ohneKosten) expect(within(august).queryByTitle(r.bezeichnung)).not.toBeInTheDocument();
-    // Genau acht Posten stehen im Dokument — keiner wird zusammengefasst oder gekappt.
+    // Ziel erreicht: da, mit Wort und Häkchen, der Betrag ein Gedankenstrich.
+    for (const name of ["Altenbruch", "Felsenau"]) {
+      const zeile = within(august).getByTitle(name).parentElement!;
+      expect(zeile.textContent).toContain(`✓ ${text("ergebnis.zielErreicht")}`);
+      expect(zeile.textContent).toContain("—");
+    }
+    // Noch nicht begonnen: gibt es in dem Monat noch nicht.
+    expect(within(august).queryByTitle("Nordlage")).not.toBeInTheDocument();
+    // Zehn Posten — keiner wird zusammengefasst oder gekappt.
     // (Der Scrollbereich der Fläche ist eine Höhe, kein Zeilendeckel: siehe `aufklappen.ts`.)
     const flaeche = within(august).getByTitle("Haldenmoor").parentElement!.parentElement!;
-    expect(flaeche.children).toHaveLength(8);
+    expect(flaeche.children).toHaveLength(10);
   });
 
   it("zeigt an einem Budget mit Übertrag den Betrag als Kosten und die Entnahme daneben", async () => {

@@ -168,15 +168,15 @@ export function RuecklagenScreen() {
       title={t("ruecklagen.mindestTitel")}
       subtitle={mindest > 0 ? t("ruecklagen.mindestHerleitung", { einnahmen: geld.formatMitSymbol(sicht.vertragseinnahmen) }) : undefined}
     >
-      <FaustformelTacho stand={sicht.ruecklagenStand} mindest={mindest} />
-      {/* Der Tacho misst den ganzen Stand der Rücklagenkonten. Liegt dort auch Geld,
-          das etwas anderem gehört, steht es daneben — sonst sähe der Notgroschen
-          grösser aus, als er verfügbar ist. Eine Einschränkung, deshalb offen. Der Text
-          kommt aus dem Namensraum der Belegung: was dieser weitere Anspruch ist, sagt
-          sie, nicht dieser Bereich. */}
+      <FaustformelTacho stand={sicht.ruecklagenStandOhneWeitere} mindest={mindest} />
+      {/* Der Tacho misst den Stand der Rücklagenkonten OHNE das Geld, das etwas anderem
+          gehört — es ist da, aber kein Notgroschen. Dass etwas abgezogen ist, steht
+          daneben, sonst fehlte es im Vergleich mit dem Kontostand unbemerkt. Eine
+          Einschränkung, deshalb offen. Der Text kommt aus dem Namensraum der Belegung:
+          was dieser weitere Anspruch ist, sagt sie, nicht dieser Bereich. */}
       {sicht.ruecklagenStandWeitere > 0 && (
         <div className="hinweis" style={{ textAlign: "center", marginTop: "var(--sp-2)" }}>
-          {t("konten.belegung.davonWeitere", { betrag: geld.formatMitSymbol(sicht.ruecklagenStandWeitere) })}
+          {t("konten.belegung.abgezogenWeitere", { betrag: geld.formatMitSymbol(sicht.ruecklagenStandWeitere) })}
         </div>
       )}
     </Card>

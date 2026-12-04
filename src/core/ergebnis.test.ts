@@ -489,7 +489,22 @@ describe("Abschreibungen — wann eine Rücklage kostet", () => {
   it("kostet nichts mehr, wenn das Ziel erreicht ist — und nichts vor dem Beginn", () => {
     const erreicht = { ...mitZiel, fristMonate: 3 };
     const spaeter = { ...frei, beginn: "2025-09-01" };
-    expect(kosten([erreicht, spaeter], "2025-08")).toBeUndefined();
+    const z = kosten([erreicht, spaeter], "2025-08");
+    expect(z).toMatchObject({ plan: 0, ist: 0 });
+    // Die erreichte steht als Posten ohne Betrag da, die noch nicht begonnene gibt es
+    // in dem Monat nicht.
+    expect(z?.posten.map((p) => p.ruecklageId)).toEqual(["z"]);
+    expect(z?.posten[0]).toMatchObject({ ohneRate: true, zielErreicht: true });
+  });
+
+  it("zeigt eine Rücklage ohne Rate im Monat auch dann, wenn kein Ziel dahinter steht", () => {
+    // Eine freie Rate kann in einem Monat null sein; „Ziel erreicht" behauptet der Posten
+    // dort nicht. Ebenso wenig bei einem Ziel, dessen letzte Rate noch aussteht.
+    const nulljahr: Ruecklage = { ...frei, id: "n", rate: undefined, raten: [{ abMonat: "2025-01", betrag: 0 }] };
+    const z = kosten([nulljahr, mitZiel], "2025-08");
+    expect(z?.posten.find((p) => p.ruecklageId === "n")).toMatchObject({ ohneRate: true });
+    expect(z?.posten.find((p) => p.ruecklageId === "n")?.zielErreicht).toBeUndefined();
+    expect(z?.posten.find((p) => p.ruecklageId === "z")?.ohneRate).toBeUndefined();
   });
 
   it("zählt den Monat des Beginns mit", () => {
