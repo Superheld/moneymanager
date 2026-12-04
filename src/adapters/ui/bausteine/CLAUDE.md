@@ -48,9 +48,23 @@ grünes Stück hinter der Füllung, in der Farbe des Rückflusses im `VerlaufCha
 (`flussFarbe`). Ohne die Angabe zeichnet er wie zuvor. Zwei Dinge daran: das Stück ist
 Zeichnung und für eine Vorlesehilfe nicht da (ein `meter` meldet einen Wert), und der
 Baustein bringt kein Wort dafür mit — den Betrag schreibt der Aufrufer als Text daneben,
-aus seinem eigenen Namensraum. Am Ziel wird das Stück abgeschnitten; in einem vollen
-Balken sagt es nur noch der Text. `VerlaufChart` nennt die grüne Farbe in seiner Legende
-(`verlaufChart.legendeZurueck`), sobald ein Monat sie trägt.
+aus seinem eigenen Namensraum.
+
+**Das Stück ist immer zu sehen, auch im vollen und im überzogenen Balken.** Passen Füllung
+und Stück nicht in die Länge, wechselt die Skala: die ganze Länge ist dann das
+Ausgegebene (Stand netto plus Rückfluss) statt des Ziels, und beide teilen sie sich im
+Verhältnis; die Marke wandert mit. Die Farbe der Füllung sagt weiter, ob netto überzogen
+ist. Zuerst wurde das Stück am Ziel abgeschnitten — gerade der volle Balken, an dem man
+nach einer Erstattung sucht, zeigte dann keine. Wer `over` erzwingt, gibt als `value`
+trotzdem den wirklichen Stand mit und nicht nur „voll": an ihm bemisst sich der Anteil
+des Stücks (so die Karte „Budgets" der Übersicht). Ohne `zurueck` rechnet der Balken
+wie zuvor, auch über dem Ziel.
+
+`VerlaufChart` zeigt dasselbe senkrecht: über dem Nettobalken eines Monats steht ein
+grünes Stück in der Höhe des Rückflusses, mit einem Pixel Fuge wie im Kostenstapel der
+Analyse, und die Skala fasst beide. Ein negativer Monat trägt keines — sein Balken wächst
+grün nach unten und IST der Rückfluss. Die Legende nennt die Farbe
+(`verlaufChart.legendeZurueck`), sobald ein Monat sie in einer der beiden Formen trägt.
 
 `index.ts` bündelt diesen Block, damit ein Screen `from "../bausteine"` schreiben kann. Die
 eigenen Bausteine daneben werden einzeln importiert.

@@ -221,7 +221,34 @@ describe("ErgebnisKarten", () => {
     const august = await karte("August 2026");
 
     await nutzer.click(within(august).getByText(text("ergebnis.zeile.laufend")));
-    expect(within(august).getByText("−90,00 / 430,00 €")).toBeInTheDocument();
+    // Das Wort wechselt, der Betrag steht ohne Vorzeichen: ein Minus vor einem Rahmen
+    // läse sich als Verbrauch.
+    const ist = august.querySelector("[data-budget-ist]")!;
+    // Der Anfang genau, der Rahmen dahinter nur am Betrag: vor dem Währungszeichen steht
+    // ein geschütztes Leerzeichen.
+    expect(ist.textContent!.split(" / ")[0]).toBe(i18n.t("budgets.davonZurueck", { betrag: "90,00" }));
+    expect(ist.textContent).toContain("430,00");
+    expect(ist.textContent).not.toContain("−");
+    // Ausgegeben wurde nichts: der Überschuss IST alles, was zurückkam — nicht zweimal.
+    expect(august.querySelector("[data-zurueck-text]")).toBeNull();
+    // Im Balken steht nur das grüne Stück.
+    expect(august.querySelector("[data-zurueck]")).not.toBeNull();
+  });
+
+  it("nennt unter einem Stand unter null auch, was insgesamt zurückkam, wenn es mehr ist", async () => {
+    const nutzer = userEvent.setup();
+    // 30,00 ausgegeben, 55,00 erstattet: unterm Strich 25,00 zurück.
+    const gemischt: IstBuchung[] = [
+      IST[0],
+      { id: "i4", datum: "2026-08-09", betrag: -3000, kontoId: "giro", kategorieId: "lebensmittel", charakter: "Aufwand", quelle: "manuell" },
+      { id: "i5", datum: "2026-08-12", betrag: 5500, kontoId: "giro", kategorieId: "lebensmittel", charakter: "Aufwand", quelle: "manuell" },
+    ];
+    rendere(<ErgebnisKarten {...props({ ist: gemischt })} />);
+    const august = await karte("August 2026");
+
+    await nutzer.click(within(august).getByText(text("ergebnis.zeile.laufend")));
+    expect(august.querySelector("[data-budget-ist]")!.textContent!.split(" / ")[0]).toBe(i18n.t("budgets.davonZurueck", { betrag: "25,00" }));
+    expect(august.querySelector("[data-zurueck-text]")!.textContent).toContain("55,00");
   });
 
   it("zeigt die Raten der Rücklagen als Kosten und erklärt den Weg zum Konto", async () => {

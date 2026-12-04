@@ -31,8 +31,12 @@
 // **Die grüne Farbe steht in der Legende** („zurück", seit 2026-12-04), sobald ein Monat
 // sie trägt — vorher erklärte sie nur der Tooltip, und den findet man am Handy nicht.
 // Weist ein Monat aus, was zurückkam (`zurueck` am `Fortschreibungsmonat`), nennt der
-// Tooltip es auch bei positivem Verbrauch. Der Balken bleibt dort der Nettowert: wer die
-// Reihe liefert, ohne das Feld zu füllen, bekommt genau das Bild von vorher.
+// Tooltip es auch bei positivem Verbrauch, und über dem Balken steht ein grünes Stück in
+// seiner Höhe (am selben Tag nachgezogen). Der Balken selbst bleibt der Nettowert, beide
+// zusammen sind, was ausgegeben wurde — dieselbe Lesart wie im `CoverageTrack`, nur
+// senkrecht. Ohne das Stück sah ein Monat mit Erstattung aus wie ein sparsamer. Wer die
+// Reihe liefert, ohne das Feld zu füllen (der Verlauf einer Rücklage), bekommt genau das
+// Bild von vorher. Ein negativer Monat trägt kein Stück: sein Balken IST der Rückfluss.
 //
 // **Eine zweite Linie** (`zweiteLinie`, seit 2026-11-22) zeichnet gestrichelt einen
 // Vergleich dahinter — für eine Rücklage den Wertverlust des Gegenstands. Sie darf vor dem
@@ -93,7 +97,10 @@ export function VerlaufChart({ monate, art, width = 1000, height = 220, onMonatC
 
   // Skala über beide Reihen. Ein überzogener Monat ragt über seinen hellen Balken hinaus —
   // das soll er, sonst sähe „Rahmen genau ausgeschöpft" aus wie „Rahmen gerissen".
-  const oben = Math.max(1, ...monate.map((m) => Math.max(m.verfuegbar, m.verbraucht)), ...zweite.values());
+  /** Was über dem Nettobalken eines Monats steht: der Rückfluss, nur bei Verbrauch ab null. */
+  const gestapelt = (m: Fortschreibungsmonat) => (m.verbraucht >= 0 ? Math.max(0, m.zurueck ?? 0) : 0);
+  // Das grüne Stück gehört mit in die Höhe, sonst ragte es oben aus dem Bild.
+  const oben = Math.max(1, ...monate.map((m) => Math.max(m.verfuegbar, m.verbraucht + gestapelt(m))), ...zweite.values());
   /** Wo die Linie im Monat steht: beim Monatlichen die Grenze, beim Aufbauenden der Stand nach dem Monat. */
   const linienwert = (m: Fortschreibungsmonat) => Math.max(0, art === "ruecklage" ? m.rest : m.verfuegbar);
   const unten = Math.min(0, ...monate.map((m) => m.verbraucht));
@@ -193,6 +200,12 @@ export function VerlaufChart({ monate, art, width = 1000, height = 220, onMonatC
           const oberkante = y(Math.max(0, m.verbraucht));
           const verbrauchH = Math.abs(nulllinie - oberkante);
           const klickbar = !!onMonatClick;
+          const stueck = gestapelt(m);
+          const stueckOben = y(Math.max(0, m.verbraucht) + stueck);
+          // Ein Pixel Fuge wie im Kostenstapel der Analyse: ohne sie läse sich der Stapel
+          // als ein Block. Bei Verbrauch null steht das Stück allein auf der Grundlinie
+          // und braucht keine.
+          const fuge = m.verbraucht > 0 ? 1 : 0;
           return (
             <g key={m.monat} onClick={klickbar ? () => onMonatClick!(i) : undefined} style={klickbar ? { cursor: "pointer" } : undefined}>
               {/* Ein negativer Verbrauch ist ein RÜCKFLUSS. „verbraucht" vor einem
@@ -225,6 +238,21 @@ export function VerlaufChart({ monate, art, width = 1000, height = 220, onMonatC
                 fill={ueberzogen ? warnFlaeche(true) : m.verbraucht < 0 ? flussFarbe(1) : "var(--ink)"}
                 opacity={ueberzogen ? 0.9 : m.ohnePlan ? 0.3 : 0.78}
               />
+              {/* Was zurückkam, über dem Nettobalken. Die Überziehung färbt nur den
+                  Balken darunter: sie misst netto gegen den Rahmen, und das Stück ist
+                  gerade das, was NICHT gegen ihn zählt. */}
+              {stueck > 0 && (
+                <rect
+                  data-zurueck=""
+                  x={cx - verbrauchBreite / 2}
+                  y={stueckOben}
+                  width={verbrauchBreite}
+                  height={Math.max(0, oberkante - stueckOben - fuge)}
+                  rx="2"
+                  fill={flussFarbe(1)}
+                  opacity={m.ohnePlan ? 0.3 : 0.78}
+                />
+              )}
               {/* Die Marke sitzt an der LINKEN Kante des Slots: die Änderung gilt AB
                   diesem Monat, sie gehört also zwischen ihn und seinen Vorgänger. */}
               {m.zufuehrungVorher != null && (
@@ -246,9 +274,9 @@ export function VerlaufChart({ monate, art, width = 1000, height = 220, onMonatC
         <span><span style={{ display: "inline-block", width: 14, height: 2, borderRadius: 1, background: "var(--accent-deep)", verticalAlign: "middle", marginRight: 6 }} />{t(art === "monatlich" ? "verlaufChart.legendeRahmen" : "verlaufChart.legendeStand")}</span>
         <span><span style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: "var(--ink)", opacity: 0.78, verticalAlign: "middle", marginRight: 6 }} />{t("verlaufChart.legendeVerbraucht")}</span>
         <span><span style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: warnFlaeche(true), verticalAlign: "middle", marginRight: 6 }} />{t("verlaufChart.legendeUeberzogen")}</span>
-        {/* Nur wenn ein Balken grün IST: ein Legendeneintrag für eine Farbe, die im Bild
-            nicht vorkommt, schickte jemanden auf die Suche. */}
-        {monate.some((m) => m.verbraucht < 0) && (
+        {/* Nur wenn ein Balken grün IST oder ein grünes Stück trägt: ein Legendeneintrag
+            für eine Farbe, die im Bild nicht vorkommt, schickte jemanden auf die Suche. */}
+        {monate.some((m) => m.verbraucht < 0 || gestapelt(m) > 0) && (
           <span data-legende-zurueck=""><span style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: flussFarbe(1), opacity: 0.78, verticalAlign: "middle", marginRight: 6 }} />{t("verlaufChart.legendeZurueck")}</span>
         )}
         {monate.some((m) => m.ohnePlan) && (
