@@ -339,8 +339,10 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
                               )}
                             </span>
                             {/* Was zurückkam, als Text unter dem Rest: das grüne Stück im
-                                Balken allein wäre nur eine Farbe und nennt keinen Betrag. */}
-                            {(z.monat.zurueck ?? 0) > 0 && (
+                                Balken allein wäre nur eine Farbe und nennt keinen Betrag.
+                                Ohne Rahmen und mit einem Stand unter null sagt der Satz
+                                darüber schon „zurück" — dann nicht zweimal. */}
+                            {(z.monat.zurueck ?? 0) > 0 && !(z.monat.ohnePlan && z.monat.verbraucht < 0) && (
                               <span className="num muted" data-zurueck-text="" style={{ fontSize: "var(--fs-2xs)", whiteSpace: "nowrap" }}>
                                 {t("budgets.davonZurueck", { betrag: geld.formatMitSymbol(z.monat.zurueck ?? 0) })}
                               </span>

@@ -57,6 +57,14 @@ Budget, in dem die Ausgabe stattfand, einmal bläht sie die Einnahmen auf und gl
 etwas aus. Welche von beiden gilt, entschiede dann die Kategorie-Erkennung, und die nimmt
 gern die falsche: das Wort steht oft genug im Verwendungszweck.
 
+**Beim Import kommt die Kategorie einer Gutschrift vom Modell, und dort entscheidet die
+Gegenpartei, nicht die Richtung:** das Vorzeichen ist kein Text-Merkmal, `emp=` des Händlers
+trägt die Ausgabenkategorie auch auf eine positive Zahlung (gesichert in
+`vorschlag.test.ts`, „Rückfluss vom Händler"). Eine eigene Regel „Gutschrift → Kategorie des
+Händlers" gibt es deshalb nicht — sie wäre die zweite Kette neben dem Modell. Ohne trainiertes
+Modell oder bei einem Händler ohne Geschichte bleibt die Zeile unkategorisiert und landet
+in der Review-Inbox, wo man die Ausgabenkategorie setzt.
+
 Das gilt auch, wenn die ursprüngliche Ausgabe gar nicht im Bestand steht — eine
 Steuerrückerstattung gehört zu „Steuern", eine Kautionsrückzahlung zu „Wohnen". Eine
 Verknüpfung zur erstatteten Buchung braucht es dafür nicht: solange beide im selben Monat
@@ -114,7 +122,12 @@ daran sind Entscheidung:
   sehen. Im Verlauf steht es über dem Balken des Monats.
 - **Und immer auch als Text** („zurück …", `budgets.davonZurueck`), ohne
   Vorzeichen: das Wort trägt die Richtung. Die Farbe allein wäre für eine Vorlesehilfe
-  nicht da, und sie nennt keinen Betrag.
+  nicht da, und sie nennt keinen Betrag. **Das Wort steht je Zeile nur einmal:** sagt der
+  Satz der Zeile schon „zurück" (Stand unter null im Posten der Monatskarten, ein Monat
+  ohne Rahmen in der Karte „Budgets" und im Verlauf), entfällt die eigene Zeile darunter
+  — auch wenn sie einen anderen Betrag trüge (oben der Überschuss, unten alles
+  Zurückgekommene). Zwei Sätze mit demselben Wort liest man als Doppelung, nicht als
+  zwei Aussagen; was insgesamt zurückkam, zeigt dann das grüne Stück.
 
 **Aber `Math.abs` auf einem Verbrauch ist fast immer ein Fehler.** Wo der Wert einen
 Rückfluss tragen KANN, macht das Wegwerfen des Vorzeichens aus „es kam Geld zurück" ein
