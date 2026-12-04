@@ -417,6 +417,25 @@ describe("analyseLiquiditaet", () => {
     expect(sicht.zeilen[0].start).toBe(75000);
   });
 
+  it("zieht eine Rate, die dem Vertrag schon zugeordnet gebucht ist, nicht noch einmal ab", () => {
+    const sicht = analyseLiquiditaet(
+      basis({
+        buchungen: [
+          { id: "z1", datum: "2026-08-14", betrag: -80000, kontoId: "giro", charakter: "Aufwand", quelle: "import" },
+        ],
+        regeln: [
+          { id: "v1", vertragId: "v1", bezeichnung: "Ravensbeck", betrag: -80000, rhythmus: "monatlich", startdatum: "2026-01-16", charakter: "Aufwand", kontoId: "giro" },
+        ],
+        vertragJeBuchung: new Map([["z1", "v1"]]),
+      }),
+      heute,
+      20,
+    );
+    // Der Stand trägt die Rate schon; die Fälligkeit am 16. ist damit erledigt.
+    expect(sicht.zeilen[0]).toMatchObject({ start: 20000, fest: { tiefstand: 20000 } });
+    expect(sicht.kurve.every((t) => t.posten.length === 0)).toBe(true);
+  });
+
   it("liefert die Kurve aller Zeilen Tag für Tag, mit den Posten des Tages", () => {
     const sicht = analyseLiquiditaet(
       basis({

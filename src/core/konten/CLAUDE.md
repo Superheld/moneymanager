@@ -245,6 +245,29 @@ Drei Dinge, die dabei Entscheidungen sind und keine Rechenschritte:
   die eine Seite zu rechnen liesse ausgerechnet das Rücklagenkonto nach Handlungsbedarf
   aussehen, auf das gerade eingezahlt wird.
 
+**Eine Fälligkeit, die schon gebucht ist, fällt aus beiden Linien** (seit 2026-12-04).
+Der Kontostand trägt sie bereits; bis dahin zog die Vorschau jede Fälligkeit ab heute
+ab, und am Tag der Abbuchung — oder in den Tagen davor, wenn die Bank früher einzieht —
+stand das Konto um eine ganze Rate zu tief. Für eine Einnahme, die schon da ist, und
+eine geplante Umbuchung (auf beiden Konten) gilt dasselbe. Was „gebucht" heisst, ist
+keine eigene Regel der Vorschau:
+
+- **Die Zuordnung zum Vertrag entscheidet, ob** (`vertragJeBuchung`, hereingereicht von
+  `analyseLiquiditaet`). Eine Buchung ohne Zuordnung erledigt nichts, auch wenn Betrag
+  und Tag passen — dieselbe Haltung wie in der Ergebnisrechnung.
+- **Die nächstgelegene Fälligkeit entscheidet, welche** (`gebuchteFaelligkeiten` in
+  `core/vertraege/faelligkeit.ts`, über `naechstgelegeneFaelligkeit` — dieselbe Messung
+  wie im Zuordnungsvorschlag). Nur Zahlungen in der Richtung der Regel zählen; eine
+  Erstattung ist keine Rate.
+- **Die Grenze:** eine Zahlung, die mehr als einen halben Takt zu spät kommt, zählt für
+  die folgende Fälligkeit. Und eine **Vormerkung** kennt keinen Vertrag: steckt eine
+  Rate als Vormerkung im Startwert, wird sie an ihrem Termin weiter ein zweites Mal
+  abgezogen, bis die Bank sie bucht.
+
+**„Stand heute" und der erste Punkt der Kurve sind nicht dieselbe Zahl.** Die Spalte
+zeigt den Stand, bevor fällt, was heute noch fällig ist (`start`); die Kurve beginnt mit
+dem Stand am ENDE von heute (`tage[0]`). Der Hinweis der Karte sagt es.
+
 Und die Grenze der Auskunft, die in der Karte danebensteht: **was nicht gemeldet wird, ist
 nicht „geprüft und in Ordnung", sondern „läuft im gerechneten Fenster nicht ins Minus".**
 
