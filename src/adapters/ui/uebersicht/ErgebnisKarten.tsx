@@ -448,11 +448,12 @@ function BudgetPosten({ posten, name, zeigeIst }: { posten: ErgebnisPosten; name
         }
       />
       {/* Unter dem Balken und nicht in der Zeile darüber: neben „ist / Rahmen" bliebe in
-          der schmalen Karte für den Namen nichts mehr. Bei einem Stand unter null nur,
-          wenn es eine ANDERE Zahl ist: oben steht dann der Überschuss, hier alles, was
-          zurückkam. Sind beide gleich (im Monat wurde nichts ausgegeben), stünde
-          derselbe Satz zweimal da. */}
-      {zurueck > 0 && !(unterNull && zurueck === -verbraucht) && (
+          der schmalen Karte für den Namen nichts mehr. Bei einem Stand unter null
+          entfällt die Zeile: oben steht dann schon „zurück", und zwei Sätze mit
+          demselben Wort und verschiedenen Beträgen (Überschuss oben, alles
+          Zurückgekommene hier) liest niemand als zwei Aussagen. Was insgesamt zurückkam,
+          zeigt in dem Fall das grüne Stück im Balken. */}
+      {zurueck > 0 && !unterNull && (
         <div className="num" data-zurueck-text="" style={{ marginTop: 3, textAlign: "right", fontSize: "var(--fs-2xs)", color: "var(--ink-3)" }}>
           {t("budgets.davonZurueck", { betrag: geld.formatMitSymbol(zurueck) })}
         </div>

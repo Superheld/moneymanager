@@ -400,6 +400,30 @@ describe("UebersichtScreen", () => {
     expect(zeile.textContent).toMatch(/345,00/);
   });
 
+  /**
+   * Ohne Rahmen und mit einem Stand unter null heisst der Satz der Zeile schon „kein
+   * Budget in diesem Monat · zurück …". Die Zeile darunter wiederholte das Wort.
+   */
+  it("nennt in der Karte Budgets das Wort zurück nur einmal, wenn der Monat keinen Rahmen hat", async () => {
+    await grunddaten();
+    // Der erste Betrag gilt erst ab dem nächsten Monat: der laufende hat keinen Rahmen.
+    await sqliteBudgetRepository.speichern({
+      id: "b1", kategorieId: "kat1", kontoId: "k1", art: "monatlich", start: `${monat(2)}-01`,
+      betraege: [{ abMonat: monat(-1), betrag: 40000 }],
+    });
+    await sqliteLedgerRepository.speichern({
+      id: "i1", datum: `${monat(0)}-02`, betrag: 3500, kontoId: "k1",
+      charakter: "Aufwand", quelle: "manuell", kategorieId: "kat1",
+    });
+
+    rendere(<UebersichtScreen />);
+    const balken = await screen.findByRole("meter", { name: "Lebensmittel" });
+    const zeile = balken.parentElement as HTMLElement;
+    expect(zeile.textContent).toContain(i18n.t("budgets.verlaufOhnePlanZurueck", { verbraucht: "" }).trim());
+    expect(zeile.querySelector("[data-zurueck-text]")).toBeNull();
+    expect(balken.querySelector("[data-zurueck]")).not.toBeNull();
+  });
+
   it("lässt ein Budget mit Übertrag in einem Monat vor seinem Start aus der Karte", async () => {
     await grunddaten();
     await sqliteBudgetRepository.speichern({
