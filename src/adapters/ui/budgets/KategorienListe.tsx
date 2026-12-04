@@ -22,7 +22,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Budgetstand, Kategoriezeile, Uebertragstand } from "../../../application";
-import { Pill } from "../bausteine";
+import { Button, Pill } from "../bausteine";
 import { CoverageTrack } from "../bausteine";
 import { IconButton, IconLeiste } from "../bausteine/IconButton";
 import { Umschalter } from "../bausteine/Umschalter";
@@ -108,6 +108,7 @@ export function KategorienListe({
   onBearbeiten,
   onLoeschen,
   onAnlegen,
+  onRuecklage,
 }: {
   zeilen: readonly Kategoriezeile[];
   /** Das Budget, dessen Verlauf gerade offen ist (`listenbudgetId`). */
@@ -117,6 +118,8 @@ export function KategorienListe({
   onLoeschen: (b: Listenbudget) => void;
   /** Ein Budget an dieser Kategorie anlegen. */
   onAnlegen: (kategorieId: string) => void;
+  /** Zum Bereich Rücklagen — freiwillig: ohne Shell steht der Name da, ohne Knopf. */
+  onRuecklage?: () => void;
 }) {
   const { t } = useTranslation();
   const geld = useGeld();
@@ -199,7 +202,18 @@ export function KategorienListe({
                   </>
                 )}
                 {(tr.art === "budget" || tr.art === "uebertrag") && !tr.eigen && t("budgets.liste.gehoertZu", { name: tr.name })}
-                {tr.art === "niemand" && t("budgets.liste.niemand")}
+                {/* Hängt eine Rücklage an der Kategorie, ist DAS der Grund, warum hier kein
+                    Budget gilt — der Name steht statt „kein Budget" da, wie ein Träger. */}
+                {tr.art === "niemand" && z.ruecklage && (
+                  onRuecklage ? (
+                    <Button variant="link" type="button" title={t("budgets.liste.ruecklageOeffnen")} onClick={onRuecklage}>
+                      {t("budgets.liste.ruecklage", { name: z.ruecklage.name })}
+                    </Button>
+                  ) : (
+                    t("budgets.liste.ruecklage", { name: z.ruecklage.name })
+                  )
+                )}
+                {tr.art === "niemand" && !z.ruecklage && t("budgets.liste.niemand")}
               </span>
               <span role="cell" className="kliste-mess">
                 {budget && stand && (

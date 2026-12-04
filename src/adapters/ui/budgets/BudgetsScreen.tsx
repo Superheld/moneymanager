@@ -267,6 +267,7 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
             onZeile={(b) => verlaufUmschalten(listenbudgetId(b))}
             onBearbeiten={bearbeiten}
             onAnlegen={(kategorieId) => setDialog({ neu: true, vorbelegung: { kategorieId } })}
+            onRuecklage={onNavigate ? () => onNavigate("ruecklagen") : undefined}
             onLoeschen={(b) => loeschfrage.stellen({
               name: b.art === "monatlich" ? b.stand.kategorieName : b.stand.name,
               folgen: t(b.art === "monatlich" ? "budgets.loeschenFolgen" : "budgets.loeschenFolgenUebertrag"),

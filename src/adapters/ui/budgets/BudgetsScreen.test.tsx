@@ -272,21 +272,43 @@ describe("BudgetsScreen", () => {
     // Ohne Budget: was ein Budget hier zählte.
     expect((await zeile("Haushalt")).textContent).toMatch(/19,00/);
     expect((await zeile("Haushalt")).textContent).toContain(i18n.t("budgets.liste.niemand"));
-    // Die Kategorie der Rücklage steht da wie jede ohne Budget — mit null, ohne ihren
-    // Namen, und ohne Knopf: ein Budget an dieser Stelle wiese `budgetAnlegen` ab.
+    // Die Kategorie der Rücklage steht da wie jede ohne Budget — mit null und ohne Knopf
+    // zum Anlegen (ein Budget an dieser Stelle wiese `budgetAnlegen` ab) — aber sie nennt
+    // die Rücklage als Grund, statt „kein Budget" zu sagen. Ohne Shell nur als Text.
     const reisen = await zeile("Reisen");
-    expect(reisen.textContent).toContain(i18n.t("budgets.liste.niemand"));
+    expect(reisen.textContent).toContain(i18n.t("budgets.liste.ruecklage", { name: "Velmarun" }));
+    expect(reisen.textContent).not.toContain(i18n.t("budgets.liste.niemand"));
     expect(reisen.textContent).toMatch(/0,00/);
     expect(within(reisen as HTMLElement).queryByRole("button")).toBeNull();
     expect(within(await zeile("Haushalt") as HTMLElement).getByRole("button", { name: i18n.t("budgets.liste.anlegenHier", { name: "Haushalt" }) })).toBeInTheDocument();
 
     // Kein Betrag einer Vertragsrate, keiner der Rücklage, kein Wort über beide.
-    for (const fremd of ["31,00", "66,00", "78,00", "85,00", "523,00", "570,00", "Velmarun", "Ohlert"]) {
+    // (Ihr Name steht an ihrer Kategorie, siehe oben, und nirgends sonst.)
+    for (const fremd of ["31,00", "66,00", "78,00", "85,00", "523,00", "570,00", "Ohlert"]) {
       expect(liste.textContent, fremd).not.toContain(fremd);
     }
-    expect(liste.textContent).not.toContain(i18n.t("ruecklagen.ruecklage"));
+    expect(liste.textContent!.split("Velmarun")).toHaveLength(2);
     // Und kein Filter dafür.
     expect(within(screen.getByRole("group", { name: i18n.t("budgets.liste.filter") })).getAllByRole("button")).toHaveLength(4);
+  });
+
+  it("führt von der Rücklage in der Budgetliste in den Bereich Rücklagen", async () => {
+    await stammdatenBasis();
+    await sqliteKategorieRepository.speichern({ id: "frei", name: "Freizeit", defaultCharakter: "Aufwand" });
+    await sqliteKategorieRepository.speichern({ id: "reise", name: "Reisen", defaultCharakter: "Aufwand" });
+    // Ohne ein Budget zeigt der Bereich seinen leeren Zustand und keine Liste.
+    await sqliteBudgetRepository.speichern({
+      id: "b1", kategorieId: "frei", kontoId: "k1", betraege: [{ abMonat: "2026-01", betrag: 30000 }], art: "monatlich", start: "2026-01-01",
+    });
+    await sqliteRuecklagenRepository.speichern({
+      id: "r1", bezeichnung: "Velmarun", kategorieId: "reise", beginn: "2026-01-01", findetAb: "2026-01-01",
+      raten: [{ abMonat: "2026-01", betrag: 5000 }],
+    });
+    const hin = vi.fn();
+    rendere(<BudgetsScreen onNavigate={hin} />);
+    const knopf = await screen.findByRole("button", { name: i18n.t("budgets.liste.ruecklage", { name: "Velmarun" }) });
+    await userEvent.setup().click(knopf);
+    expect(hin).toHaveBeenCalledWith("ruecklagen");
   });
 
   /**

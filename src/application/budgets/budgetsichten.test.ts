@@ -87,12 +87,15 @@ describe("kategoriezeilen — alle Kategorien, und welches Budget sie trägt", (
    * Kategorie hat kein Budget — und bekommt an dieser Stelle auch keines, weil
    * `budgetAnlegen` es abwiese.
    */
-  it("führt die Kategorie einer Rücklage als ohne Budget, und nennt die Rücklage nirgends", () => {
+  it("führt die Kategorie einer Rücklage als ohne Budget, und nennt die Rücklage als Grund daran", () => {
     const z = zeilen([budget("b-freizeit", "freizeit")], [ruecklage({ id: "Tellwick", kategorieId: "urlaub" })]);
     const urlaub = z.find((x) => x.name === "Urlaub");
     expect(urlaub).toMatchObject({ traeger: { art: "niemand" }, anlegbar: false });
     expect(urlaub?.budgetRahmen).toBeUndefined();
+    // Sie ist kein Träger, steht aber an der Zeile — und nur an der ihrer Kategorie.
     expect(JSON.stringify(z.map((x) => x.traeger))).not.toContain("Tellwick");
+    expect(urlaub?.ruecklage).toEqual({ id: "Tellwick", name: "Tellwick" });
+    expect(z.filter((x) => x.ruecklage).map((x) => x.name)).toEqual(["Urlaub"]);
     // Ohne Rücklage und ohne eigenes Budget liesse sich hier eines anlegen; am Budget selbst nicht.
     expect(z.find((x) => x.name === "Kino")?.anlegbar).toBe(true);
     expect(z.find((x) => x.name === "Freizeit")?.anlegbar).toBe(false);
