@@ -43,6 +43,17 @@ export interface Vormerkung {
   readonly verwendungszweck: string;
   /** `PDNG` (vorgemerkt) oder `INFO` (wird nicht gebucht) — was die Bank dazu sagt. */
   readonly buchungsstand?: string;
+  /**
+   * Die Gläubiger-ID, wenn die Bank sie nennt. Daran erkennt sich ein Vertrag, der nur
+   * über sie erkannt wird — ohne sie bliebe seine vorgemerkte Rate unzugerechnet.
+   */
+  readonly glaeubigerId?: string;
+  /**
+   * Die IBAN der Gegenseite, wenn die Bank sie nennt. Daran erkennt sich eine geplante
+   * Umbuchung: ihr Weg ist Konto → Gegenkonto, und das Gegenkonto folgt aus dieser IBAN,
+   * sobald sie die eines eigenen Kontos ist.
+   */
+  readonly gegenparteiIban?: string;
   /** Wann wir sie gesehen haben. Die einzige Zeitangabe, die immer dasteht. */
   readonly erfasstAm: string;
 }

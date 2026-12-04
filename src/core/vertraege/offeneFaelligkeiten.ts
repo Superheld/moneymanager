@@ -19,12 +19,13 @@
 import type { Cent } from "../basis/geld";
 import { addTage, parseIso, toIso } from "../basis/datum";
 import type { Charakter, Zahlungsregel } from "../basis/zahlungsregel";
-import { istAktiv, type Zahlungskonto } from "../konten/konto";
+import { istAktiv, normalisiereIban, type Zahlungskonto } from "../konten/konto";
 import type { Vormerkung } from "../konten/vormerkung";
 import type { PlanRef } from "../buchung/istbuchung";
 import { projiziereRegel, type Planbuchung } from "../buchung/projektion";
 import type { Zahlungsspur } from "../buchung/zahlungsspur";
 import { gebuchteFaelligkeiten, naechstgelegeneFaelligkeit } from "./faelligkeit";
+import { umbuchungsregelFuer } from "./umbuchungErkennung";
 import { passtZu, type Vertragserkennung } from "./vertragZuordnung";
 
 /**
@@ -48,23 +49,50 @@ import { passtZu, type Vertragserkennung } from "./vertragZuordnung";
  *   • **Fehlt das Datum, gilt heute.** Was die Bank schon kennt, ist näher als alles
  *     Datierte; die Merkmale mit Datum (Zeitraum, Fälligkeitsfenster) messen dann daran.
  *
- * Was sie NICHT findet: einen Vertrag, der nur an der Gläubiger-ID hängt (die Vormerkung
- * trägt keine), und einen Umbuchungsvertrag (der wird am Weg erkannt, und eine
- * Vormerkung kennt kein Gegenkonto). Für beide bleibt es, wie es war: die Rate geht an
- * ihrem Termin ein zweites Mal ab, bis die Bank sie bucht.
+ * Zwei Wege, je nachdem, was die Vormerkung trägt:
+ *
+ *   • **Ein Vertrag über die Gläubiger-ID** erkennt sich, wenn die Bank sie zur
+ *     Vormerkung liefert (`Vormerkung.glaeubigerId`); sonst bleibt nur, was Empfänger
+ *     und Zweck hergeben.
+ *   • **Ein Umbuchungsvertrag** wird am Weg erkannt, nicht am Empfänger. Das Gegenkonto
+ *     folgt aus der IBAN der Gegenseite, wenn es die eines EIGENEN Kontos ist
+ *     (`umbuchung`); dann gilt dieselbe Regel wie für das abgehende Bein einer Buchung
+ *     (`umbuchungsregelFuer`: Weg, genau der Betrag, Termin). Nennt die Bank keine IBAN
+ *     oder gehört sie keinem eigenen Konto, ist es keine Umbuchung, und nichts wird
+ *     geraten.
+ *
+ * Wo die Bank die Angabe nicht liefert, bleibt es, wie es war: die Rate geht an ihrem
+ * Termin ein zweites Mal ab, bis die Bank sie bucht.
  */
 export function vertragFuerVormerkung(
   erkennungen: readonly Vertragserkennung[],
   vormerkung: Vormerkung,
   heute: string,
+  /** Die Verträge mit Weg und die eigenen Konten — nur damit lässt sich eine Umbuchung erkennen. */
+  umbuchung?: { readonly regeln: readonly Zahlungsregel[]; readonly konten: readonly Zahlungskonto[] },
 ): string | null {
   if (vormerkung.buchungsstand === "INFO") return null;
+  const gegenkontoId = eigenesGegenkonto(vormerkung, umbuchung?.konten);
+  if (gegenkontoId && umbuchung) {
+    return (
+      umbuchungsregelFuer(umbuchung.regeln, {
+        id: vormerkung.id,
+        datum: vormerkung.datum ?? heute,
+        betrag: vormerkung.betrag,
+        gegenpartei: vormerkung.gegenpartei,
+        kontoId: vormerkung.zahlungskontoId,
+        gegenkontoId,
+        charakter: "Umschichtung",
+      })?.vertragId ?? null
+    );
+  }
   const spur: Zahlungsspur = {
     id: vormerkung.id,
     datum: vormerkung.datum ?? heute,
     betrag: vormerkung.betrag,
     gegenpartei: vormerkung.gegenpartei,
     verwendungszweck: vormerkung.verwendungszweck,
+    glaeubigerId: vormerkung.glaeubigerId,
     kontoId: vormerkung.zahlungskontoId,
     // Wie bei einer Rohzeile im Import: es gibt noch keine Buchung und damit keinen
     // Charakter. `passtZu` braucht ihn nur, um Umschichtungen auszuschliessen.
@@ -73,6 +101,16 @@ export function vertragFuerVormerkung(
   const vertraege = new Set(erkennungen.filter((e) => passtZu(e, spur)).map((e) => e.vertragId));
   if (vertraege.size !== 1) return null;
   return [...vertraege][0];
+}
+
+/**
+ * Das eigene Konto, auf das diese Vormerkung zielt — über die IBAN der Gegenseite.
+ * Nur ein ANDERES eigenes Konto zählt: die eigene IBAN auf der Gegenseite sagt nichts.
+ */
+function eigenesGegenkonto(v: Vormerkung, konten: readonly Zahlungskonto[] | undefined): string | undefined {
+  if (!v.gegenparteiIban || !konten) return undefined;
+  const iban = normalisiereIban(v.gegenparteiIban);
+  return konten.find((k) => k.iban && k.id !== v.zahlungskontoId && normalisiereIban(k.iban) === iban)?.id;
 }
 
 /** Woraus sich ergibt, welche Fälligkeiten schon erledigt sind. */
@@ -94,6 +132,12 @@ export interface Erledigungseingabe {
   readonly vormerkungen?: readonly Vormerkung[];
   /** Die Erkennungsregeln der Verträge, an denen eine Vormerkung erkannt wird. */
   readonly erkennungen?: readonly Vertragserkennung[];
+  /**
+   * Die eigenen Konten — nur damit erkennt sich eine geplante Umbuchung als Vormerkung:
+   * ihr Gegenkonto folgt aus der IBAN der Gegenseite. Ohne sie erledigt eine Vormerkung
+   * keinen Umbuchungsvertrag.
+   */
+  readonly konten?: readonly Zahlungskonto[];
   readonly heute: string;
 }
 
@@ -119,9 +163,10 @@ export function erledigteFaelligkeiten(e: Erledigungseingabe): Map<string, Set<s
     const vertragId = e.vertragJeBuchung?.get(b.id);
     if (vertragId) merken(vertragId, b);
   }
-  if (e.erkennungen?.length) {
+  if (e.erkennungen?.length || e.konten?.length) {
+    const umbuchung = e.konten ? { regeln: e.regeln, konten: e.konten } : undefined;
     for (const v of e.vormerkungen ?? []) {
-      const vertragId = vertragFuerVormerkung(e.erkennungen, v, e.heute);
+      const vertragId = vertragFuerVormerkung(e.erkennungen ?? [], v, e.heute, umbuchung);
       if (vertragId) merken(vertragId, { datum: v.datum ?? e.heute, betrag: v.betrag });
     }
   }
