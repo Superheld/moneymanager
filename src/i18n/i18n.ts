@@ -1140,7 +1140,7 @@ const de = {
     kpiProMonat: "Pro Monat",
     kpiVerbraucht: "Verbraucht",
     kpiZurueck: "Zurück",
-    davonZurueck: "davon zurück {{betrag}}",
+    davonZurueck: "zurück {{betrag}}",
     kpiAuslastung: "Auslastung",
     kpiUeberzogen: "Überzogen",
     belegung: {
@@ -1445,7 +1445,7 @@ const de = {
   verlaufChart: {
     tooltip: "verfügbar {{verfuegbar}} · verbraucht {{verbraucht}} · Rest {{rest}}",
     tooltipZurueck: "verfügbar {{verfuegbar}} · zurück {{verbraucht}} · Rest {{rest}}",
-    tooltipDavonZurueck: "verfügbar {{verfuegbar}} · verbraucht {{verbraucht}}, davon zurück {{zurueck}} · Rest {{rest}}",
+    tooltipDavonZurueck: "verfügbar {{verfuegbar}} · verbraucht {{verbraucht}} · zurück {{zurueck}} · Rest {{rest}}",
     legendeRahmen: "Rahmen",
     legendeStand: "Stand am Monatsende",
     legendeVerbraucht: "verbraucht",
@@ -3988,7 +3988,7 @@ const en: typeof de = {
     kpiProMonat: "Per month",
     kpiVerbraucht: "Spent",
     kpiZurueck: "Refunded",
-    davonZurueck: "of which refunded {{betrag}}",
+    davonZurueck: "refunded {{betrag}}",
     kpiAuslastung: "Utilisation",
     kpiUeberzogen: "Over",
     belegung: {
@@ -4286,7 +4286,7 @@ const en: typeof de = {
   verlaufChart: {
     tooltip: "available {{verfuegbar}} · spent {{verbraucht}} · left {{rest}}",
     tooltipZurueck: "available {{verfuegbar}} · refunded {{verbraucht}} · left {{rest}}",
-    tooltipDavonZurueck: "available {{verfuegbar}} · spent {{verbraucht}}, of which refunded {{zurueck}} · left {{rest}}",
+    tooltipDavonZurueck: "available {{verfuegbar}} · spent {{verbraucht}} · refunded {{zurueck}} · left {{rest}}",
     legendeRahmen: "limit",
     legendeStand: "balance at month end",
     legendeVerbraucht: "spent",

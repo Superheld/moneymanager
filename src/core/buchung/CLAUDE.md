@@ -107,7 +107,7 @@ daran sind Entscheidung:
 - **Im Balken steht sie als grünes Stück HINTER dem Verbrauch** (`zurueck` an
   `CoverageTrack`): die Füllung ist netto und schlägt bei null an, das Stück dahinter hat
   die Länge der Erstattung. Ist der Verbrauch negativ, steht nur das grüne Stück da.
-- **Und immer auch als Text** („davon zurück …", `budgets.davonZurueck`), ohne
+- **Und immer auch als Text** („zurück …", `budgets.davonZurueck`), ohne
   Vorzeichen: das Wort trägt die Richtung. Die Farbe allein wäre für eine Vorlesehilfe
   nicht da, und in einem vollen Balken hat das Stück keinen Platz.
 
