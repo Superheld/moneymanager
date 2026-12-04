@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { katalogNachId, katalogNachName, standardErkennung, trainieren, type Kategorie } from "../../core";
+import {
+  STANDARD_KONFIGURATION,
+  katalogNachId,
+  katalogNachName,
+  merkmalsbefund,
+  standardErkennung,
+  trainieren,
+  type Kategorie,
+} from "../../core";
 import type { RohUmsatz } from "../import/rohUmsatz";
 import {
   vorschlagFuer,
@@ -244,5 +252,53 @@ describe("Modell", () => {
     };
     // Sonst trüge die Buchung eine Id ins Leere und fiele in keiner Auswertung mehr auf.
     expect(vorschlagFuer(roh(), kontext)).toBeUndefined();
+  });
+});
+
+describe("Rückfluss vom Händler (Modell)", () => {
+  // Beispiele mit den Merkmalen, die die echte Konfiguration bildet — so, wie das Training
+  // sie sieht. Das Vorzeichen ist dort kein Text, und genau das trägt die Erwartung: die
+  // Gegenpartei entscheidet, nicht die Richtung.
+  function beispiel(gegenpartei: string, verwendungszweck: string, betrag: number, kategorieId: string) {
+    const { merkmale } = merkmalsbefund({ gegenpartei, verwendungszweck, betrag }, STANDARD_KONFIGURATION);
+    return { merkmale: [...merkmale], kategorieId };
+  }
+
+  const katalog: Kategorie[] = [
+    { id: "k-kl", name: "Kleidung", defaultCharakter: "Aufwand" },
+    { id: "k-le", name: "Lebensmittel", defaultCharakter: "Aufwand" },
+    { id: "k-ge", name: "Gehalt", defaultCharakter: "Ertrag" },
+  ];
+  const kontext: Vorschlagskontext = {
+    kategorieNachId: katalogNachId(katalog),
+    merkmale: STANDARD_KONFIGURATION,
+    modell: trainieren([
+      beispiel("Kleiderhaus Testmann", "Kartenzahlung Kleiderhaus", -4990, "k-kl"),
+      beispiel("Kleiderhaus Testmann", "Kartenzahlung Kleiderhaus", -7990, "k-kl"),
+      beispiel("Kleiderhaus Testmann", "Kartenzahlung Kleiderhaus", -2990, "k-kl"),
+      beispiel("Marktkauf Beispiel", "Einkauf Marktkauf", -3412, "k-le"),
+      beispiel("Marktkauf Beispiel", "Einkauf Marktkauf", -2112, "k-le"),
+      beispiel("Marktkauf Beispiel", "Einkauf Marktkauf", -5012, "k-le"),
+      beispiel("Beispielwerk GmbH", "Gehalt Dezember", 250000, "k-ge"),
+      beispiel("Beispielwerk GmbH", "Gehalt November", 250000, "k-ge"),
+    ]),
+  };
+
+  it("eine Gutschrift vom Händler bekommt die Ausgabenkategorie — als Aufwand", () => {
+    // Beim Import wird daraus ein Aufwand mit positivem Betrag, und das Budget der
+    // Kategorie wird entlastet statt der Einnahmen aufgebläht.
+    for (const verwendungszweck of ["Gutschrift Retoure", "", "Erstattung Rechnung 4711"]) {
+      expect(vorschlagFuer(roh({ betrag: 4990, gegenpartei: "Kleiderhaus Testmann", verwendungszweck }), kontext))
+        .toEqual({ kategorieId: "k-kl", charakter: "Aufwand", quelle: "ki" });
+    }
+  });
+
+  it("eine Zahlung von einer Gegenpartei mit Einnahmen bleibt Einnahme, auch mit dem Wort Erstattung", () => {
+    expect(
+      vorschlagFuer(
+        roh({ betrag: 3000, gegenpartei: "Beispielwerk GmbH", verwendungszweck: "Erstattung Reisekosten" }),
+        kontext,
+      ),
+    ).toEqual({ kategorieId: "k-ge", charakter: "Ertrag", quelle: "ki" });
   });
 });

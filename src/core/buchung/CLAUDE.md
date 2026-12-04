@@ -57,6 +57,14 @@ Budget, in dem die Ausgabe stattfand, einmal bläht sie die Einnahmen auf und gl
 etwas aus. Welche von beiden gilt, entschiede dann die Kategorie-Erkennung, und die nimmt
 gern die falsche: das Wort steht oft genug im Verwendungszweck.
 
+**Beim Import kommt die Kategorie einer Gutschrift vom Modell, und dort entscheidet die
+Gegenpartei, nicht die Richtung:** das Vorzeichen ist kein Text-Merkmal, `emp=` des Händlers
+trägt die Ausgabenkategorie auch auf eine positive Zahlung (gesichert in
+`vorschlag.test.ts`, „Rückfluss vom Händler"). Eine eigene Regel „Gutschrift → Kategorie des
+Händlers" gibt es deshalb nicht — sie wäre die zweite Kette neben dem Modell. Ohne trainiertes
+Modell oder bei einem Händler ohne Geschichte bleibt die Zeile unkategorisiert und landet
+in der Review-Inbox, wo man die Ausgabenkategorie setzt.
+
 Das gilt auch, wenn die ursprüngliche Ausgabe gar nicht im Bestand steht — eine
 Steuerrückerstattung gehört zu „Steuern", eine Kautionsrückzahlung zu „Wohnen". Eine
 Verknüpfung zur erstatteten Buchung braucht es dafür nicht: solange beide im selben Monat
