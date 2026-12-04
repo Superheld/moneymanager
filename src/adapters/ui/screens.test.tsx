@@ -373,6 +373,33 @@ describe("UebersichtScreen", () => {
     expect(screen.getAllByText(/Lebensmittel/).length).toBeGreaterThan(0);
   });
 
+  it("nennt in der Karte Budgets, was im Monat zurückkam, und zeichnet es in den Balken", async () => {
+    await grunddaten();
+    await sqliteBudgetRepository.speichern({
+      id: "b1", kategorieId: "kat1", kontoId: "k1", art: "monatlich", start: `${monat(2)}-01`,
+      betraege: [{ abMonat: monat(2), betrag: 40000 }],
+    });
+    await sqliteLedgerRepository.speichern({
+      id: "i1", datum: `${monat(0)}-02`, betrag: -9000, kontoId: "k1",
+      charakter: "Aufwand", quelle: "manuell", kategorieId: "kat1",
+    });
+    await sqliteLedgerRepository.speichern({
+      id: "i2", datum: `${monat(0)}-03`, betrag: 3500, kontoId: "k1",
+      charakter: "Aufwand", quelle: "manuell", kategorieId: "kat1",
+    });
+
+    rendere(<UebersichtScreen />);
+    // Der Balken der Karte trägt den Namen des Budgets; die Zeile darum ist sein Elternteil.
+    const balken = await screen.findByRole("meter", { name: "Lebensmittel" });
+    const zeile = balken.parentElement as HTMLElement;
+    const text = zeile.querySelector("[data-zurueck-text]")!;
+    expect(text.textContent).toContain(i18n.t("budgets.davonZurueck", { betrag: "" }).trim());
+    expect(text.textContent).toContain("35,00");
+    expect(balken.querySelector("[data-zurueck]")).not.toBeNull();
+    // Netto 55,00 verbraucht: der Rest zählt die Erstattung mit.
+    expect(zeile.textContent).toMatch(/345,00/);
+  });
+
   it("lässt ein Budget mit Übertrag in einem Monat vor seinem Start aus der Karte", async () => {
     await grunddaten();
     await sqliteBudgetRepository.speichern({

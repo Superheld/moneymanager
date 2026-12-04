@@ -418,17 +418,21 @@ function PlanPosten({
 
 /** Ein monatliches Budget: wie weit ist der Rahmen durch? Balken statt zweier Zahlen. */
 function BudgetPosten({ posten, name, zeigeIst }: { posten: ErgebnisPosten; name: string; zeigeIst: boolean }) {
+  const { t } = useTranslation();
   const geld = useGeld();
   const rahmen = -posten.plan;
   // `posten.ist` ist vorzeichenbehaftet wie eine Buchung: ein Verbrauch ist NEGATIV. Das
   // Minus und nicht `Math.abs` — kam unterm Strich mehr zurück, als ausgegeben wurde,
   // steht dort ein Minusbetrag, und der Balken bleibt leer statt zu wachsen.
   const verbraucht = -(posten.ist ?? 0);
+  // Was zurückkam, nur neben dem Ist: in einem künftigen Monat gibt es keines.
+  const zurueck = zeigeIst ? posten.zurueck ?? 0 : 0;
   return (
     <div style={{ padding: "6px 0" }}>
       <CoverageTrack
         value={zeigeIst ? Math.max(0, verbraucht) : 0}
         max={Math.max(1, rahmen)}
+        zurueck={zurueck}
         label={<span style={{ fontSize: "var(--fs-ui)" }}>{name}</span>}
         right={
           <span className="num" style={{ fontSize: "var(--fs-ui)" }}>
@@ -436,6 +440,13 @@ function BudgetPosten({ posten, name, zeigeIst }: { posten: ErgebnisPosten; name
           </span>
         }
       />
+      {/* Unter dem Balken und nicht in der Zeile darüber: neben „ist / Rahmen" bliebe in
+          der schmalen Karte für den Namen nichts mehr. */}
+      {zurueck > 0 && (
+        <div className="num" data-zurueck-text="" style={{ marginTop: 3, textAlign: "right", fontSize: "var(--fs-2xs)", color: "var(--ink-3)" }}>
+          {t("budgets.davonZurueck", { betrag: geld.formatMitSymbol(zurueck) })}
+        </div>
+      )}
     </div>
   );
 }

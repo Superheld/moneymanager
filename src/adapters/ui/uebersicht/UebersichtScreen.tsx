@@ -338,6 +338,14 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
                                 <span className="muted"> {t("uebersicht.vonRahmen", { rahmen: geld.formatMitSymbol(z.monat.verfuegbar) })}</span>
                               )}
                             </span>
+                            {/* Was zurückkam, als Text unter dem Rest: das grüne Stück im
+                                Balken allein wäre nur eine Farbe, und in einem vollen
+                                Balken ist es gar nicht zu sehen. */}
+                            {(z.monat.zurueck ?? 0) > 0 && (
+                              <span className="num muted" data-zurueck-text="" style={{ fontSize: "var(--fs-2xs)", whiteSpace: "nowrap" }}>
+                                {t("budgets.davonZurueck", { betrag: geld.formatMitSymbol(z.monat.zurueck ?? 0) })}
+                              </span>
+                            )}
                           </span>
                         </Collapsible.Trigger>
                         <CoverageTrack
@@ -352,6 +360,7 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
                           // Derselbe Strich wie in der Liste des Bereichs: links, was aus
                           // dem Vormonat mitkam, rechts, was diesen Monat dazukommt.
                           marke={z.mitUebertrag && z.monat.uebertrag > 0 && z.monat.zufuehrung > 0 ? z.monat.uebertrag : undefined}
+                          zurueck={z.monat.zurueck}
                           label=""
                           right=""
                         />

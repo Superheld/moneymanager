@@ -61,6 +61,20 @@ export interface Fortschreibungsmonat {
   /** Verbrauch in diesem Monat, positiv (eine Erstattung ist entsprechend negativ). */
   readonly verbraucht: Cent;
   /**
+   * Was im Monat ZURÜCKKAM, positiv — die Erstattungen unter denselben Posten, aus denen
+   * `verbraucht` entsteht (`rueckfluss`). `verbraucht` bleibt netto und enthält sie schon;
+   * ausgegeben wurde also `verbraucht + zurueck`.
+   *
+   * Es gibt das Feld, weil der Nettowert allein eine Erstattung unsichtbar macht: ein
+   * Balken, der kürzer ist oder leer, sagt nicht, ob wenig ausgegeben wurde oder viel
+   * ausgegeben und einiges zurückgekommen ist.
+   *
+   * Optional, und `undefined` heisst „nicht ausgewiesen", nicht null: wer die Form
+   * schreibt, ohne Abflüsse und Rückflüsse zu trennen, lässt es weg, und eine Anzeige
+   * zeigt dann nur den Nettowert wie bisher.
+   */
+  readonly zurueck?: Cent;
+  /**
    * Nur bei einer Rücklage, und nur im Monat, in dem sie abgeschlossen wurde: was der
    * abgeschlossene Zyklus am Abschlusstag noch hatte — positiv frei geworden, negativ das
    * Minus, mit dem er abgeschlossen wurde. Beides verlässt die Rücklage an diesem Tag;
@@ -72,6 +86,21 @@ export interface Fortschreibungsmonat {
    * bei einer Rücklage der Übertrag in den nächsten Monat. Negativ = überzogen.
    */
   readonly rest: Cent;
+}
+
+/**
+ * Was unter vorzeichenbehafteten Beträgen (Abfluss negativ, wie an der Buchung)
+ * ZURÜCKKAM: die Summe der positiven, als positiver Betrag.
+ *
+ * Die eine Stelle für „was ist eine Erstattung" in einer Fortschreibung. Sie wählt
+ * nichts aus — herein kommen die Anteile, die der Verbrauch schon zählt —, sie teilt nur
+ * deren Summe nach der Richtung. Je Anteil und nicht je Tag oder je Kategorie verrechnet:
+ * eine Ausgabe und ihre Erstattung am selben Tag bleiben zwei Zahlungen.
+ *
+ * Beispiel: −80, +30, −20 → 30 (netto verbraucht sind 70, ausgegeben 100).
+ */
+export function rueckfluss(betraege: readonly Cent[]): Cent {
+  return betraege.reduce((s, b) => (b > 0 ? s + b : s), 0);
 }
 
 /**

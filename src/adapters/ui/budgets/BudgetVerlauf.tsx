@@ -164,6 +164,13 @@ export function BudgetVerlauf({ sicht, budget, heute, zeilenkontext, onSchliesse
               <span className="muted"> {t("uebersicht.vonRahmen", { rahmen: geld.formatMitSymbol(monat.verfuegbar) })}</span>
             </span>
           )}
+          {/* Auch ohne Rahmen: zurückgekommen ist es trotzdem. Bei negativem Verbrauch
+              ohne Rahmen sagt der Satz davor es schon — dann nicht zweimal. */}
+          {(monat.zurueck ?? 0) > 0 && !(monat.ohnePlan && monat.verbraucht < 0) && (
+            <span className="num muted" data-zurueck-text="" style={{ fontSize: "var(--fs-2xs)", whiteSpace: "nowrap" }}>
+              {t("budgets.davonZurueck", { betrag: geld.formatMitSymbol(monat.zurueck ?? 0) })}
+            </span>
+          )}
         </span>
       </Collapsible.Trigger>
 
