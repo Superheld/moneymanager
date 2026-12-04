@@ -7,7 +7,7 @@ import { describe, it, expect } from "vitest";
 import { euroZuCent } from "../basis/geld";
 import { budgetStand as standDesBudgets, type Budget } from "./budget";
 import { uebertragEntnahmenAus, type Zustaendigkeitssicht } from "../zustaendigkeit";
-import { verlaufsfenster, type Fortschreibungsmonat } from "../fortschreibung";
+import { rueckfluss, verlaufsfenster, type Fortschreibungsmonat } from "../fortschreibung";
 import {
   budgetFortschreibung as fortschreibungDesBudgets,
   budgetMonatsstand as monatsstandDesBudgets,
@@ -116,6 +116,95 @@ describe("budgetFortschreibung, monatlich", () => {
     // Und der Anfang der Planung ist KEINE Rahmenänderung — „vorher 0,00" wäre die
     // falsche Auskunft.
     expect(reihe[2].zufuehrungVorher).toBeUndefined();
+  });
+});
+
+describe("rueckfluss — was zurückkam", () => {
+  it("summiert nur die Zuflüsse, als positiven Betrag", () => {
+    expect(rueckfluss([-8000, 3000, -2000])).toBe(3000);
+    expect(rueckfluss([-8000])).toBe(0);
+    expect(rueckfluss([])).toBe(0);
+  });
+});
+
+describe("budgetFortschreibung, monatlich — was im Monat zurückkam", () => {
+  const b = budget({ art: "monatlich", betragProMonat: euroZuCent(200) });
+
+  it("weist die Erstattung aus und lässt den Verbrauch netto", () => {
+    const ist = [
+      buchung({ id: "1", datum: "2026-03-05", betrag: euroZuCent(-80) }),
+      buchung({ id: "2", datum: "2026-03-18", betrag: euroZuCent(30) }),
+    ];
+    const [m] = budgetFortschreibung(sicht(ist, [b]), b, "2026-03", "2026-03");
+    expect([m.verbraucht, m.zurueck, m.rest]).toEqual([euroZuCent(50), euroZuCent(30), euroZuCent(150)]);
+  });
+
+  it("zählt die Erstattung in dem Monat, in dem sie ankam — nicht im Monat des Kaufs", () => {
+    const ist = [
+      buchung({ id: "1", datum: "2026-02-20", betrag: euroZuCent(-80) }),
+      buchung({ id: "2", datum: "2026-03-04", betrag: euroZuCent(80) }),
+    ];
+    const reihe = budgetFortschreibung(sicht(ist, [b]), b, "2026-02", "2026-03");
+    expect(reihe.map((m) => [m.monat, m.verbraucht, m.zurueck])).toEqual([
+      ["2026-02", euroZuCent(80), 0],
+      // Der März hat nichts ausgegeben und 80 zurückbekommen: der Verbrauch ist negativ.
+      ["2026-03", euroZuCent(-80), euroZuCent(80)],
+    ]);
+  });
+
+  it("nimmt dieselben Posten wie der Verbrauch: was das Budget nicht trägt, kam ihm auch nicht zurück", () => {
+    const ist = [
+      buchung({ id: "1", datum: "2026-03-05", betrag: euroZuCent(-40) }),
+      // Eine andere Kategorie, eine Vertragszahlung und eine Umbuchung zählen nicht.
+      buchung({ id: "2", datum: "2026-03-06", betrag: euroZuCent(25), kategorieId: "fremd" }),
+      buchung({ id: "3", datum: "2026-03-07", betrag: euroZuCent(15) }),
+      buchung({ id: "4", datum: "2026-03-08", betrag: euroZuCent(60), charakter: "Umschichtung" }),
+    ];
+    const s: Zustaendigkeitssicht = { ...sicht(ist, [b]), vertragsBuchungen: new Set(["3"]) };
+    const [m] = budgetFortschreibung(s, b, "2026-03", "2026-03");
+    expect([m.verbraucht, m.zurueck]).toEqual([euroZuCent(40), 0]);
+  });
+
+  it("teilt je Anteil: bei einer aufgeteilten Buchung zählt nur der Anteil des Budgets", () => {
+    const ist = [
+      buchung({
+        id: "1", datum: "2026-03-09", betrag: euroZuCent(50),
+        aufteilungen: [
+          { kategorieId: "urlaub", betrag: euroZuCent(20) },
+          { kategorieId: "fremd", betrag: euroZuCent(30) },
+        ],
+      }),
+    ];
+    const [m] = budgetFortschreibung(sicht(ist, [b]), b, "2026-03", "2026-03");
+    expect([m.verbraucht, m.zurueck]).toEqual([euroZuCent(-20), euroZuCent(20)]);
+  });
+});
+
+describe("uebertragFortschreibung — was im Monat zurückkam", () => {
+  const b = budget({ betragProMonat: euroZuCent(50) });
+
+  it("weist die Erstattung im Monat ihres Eingangs aus, und der Rest geht weiter auf", () => {
+    const ist = [
+      buchung({ id: "1", datum: "2026-02-10", betrag: euroZuCent(-70) }),
+      buchung({ id: "2", datum: "2026-03-03", betrag: euroZuCent(20) }),
+      buchung({ id: "3", datum: "2026-03-20", betrag: euroZuCent(-5) }),
+    ];
+    const reihe = budgetFortschreibung(sicht(ist, [b]), b, "2026-01", "2026-03");
+    expect(reihe.map((m) => [m.monat, m.verbraucht, m.zurueck, m.rest])).toEqual([
+      ["2026-01", 0, 0, euroZuCent(50)],
+      ["2026-02", euroZuCent(70), 0, euroZuCent(30)],
+      ["2026-03", euroZuCent(-15), euroZuCent(20), euroZuCent(95)],
+    ]);
+  });
+
+  it("zählt im Startmonat erst ab dem Starttag, wie der Verbrauch", () => {
+    const spaet = budget({ betragProMonat: euroZuCent(50), start: "2026-03-10" });
+    const ist = [
+      buchung({ id: "1", datum: "2026-03-04", betrag: euroZuCent(12) }),
+      buchung({ id: "2", datum: "2026-03-15", betrag: euroZuCent(8) }),
+    ];
+    const [m] = budgetFortschreibung(sicht(ist, [spaet]), spaet, "2026-03", "2026-03");
+    expect([m.verbraucht, m.zurueck]).toEqual([euroZuCent(-8), euroZuCent(8)]);
   });
 });
 

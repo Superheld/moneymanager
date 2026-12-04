@@ -22,6 +22,7 @@ import i18n from "../../../i18n/i18n";
 import { AnalyseScreen } from "./AnalyseScreen";
 import { sqliteLedgerRepository as ledger } from "../../persistence/sqliteLedgerRepository";
 import { sqliteVertragRepository as vertraege } from "../../persistence/sqliteVertragRepository";
+import { sqliteBudgetRepository as budgets } from "../../persistence/sqliteBudgetRepository";
 import { sqliteRuecklagenRepository as ruecklagen } from "../../persistence/sqliteRuecklagenRepository";
 import { sqliteVertragszuordnungRepository as zuordnungen } from "../../persistence/sqliteVertragZuordnungRepositories";
 import {
@@ -166,5 +167,26 @@ describe("Befunde im Analyse-Bereich", () => {
 
     await waitFor(() => expect(document.body.textContent).toMatch(/150,00/));
     expect(document.body.textContent).not.toMatch(/250,00/);
+  });
+
+  it("schreibt in der Budgettreue zurück statt eines Minus unter verbraucht", async () => {
+    await grunddaten();
+    await budgets.speichern({
+      id: "b1", kategorieId: "kat-freizeit", kontoId: "k1", art: "monatlich", start: tag(3),
+      betraege: [{ abMonat: tag(3).slice(0, 7), betrag: 30000 }],
+    });
+    // Im Fenster liegt nur die Erstattung — der Kauf dazu war davor.
+    await buchung("retoure", tag(1), 4500, { kategorieId: "kat-freizeit", charakter: "Aufwand" });
+
+    rendere(<AnalyseScreen />);
+    await block("budgets");
+    const wort = i18n.t("befunde.zurueck", { betrag: "" }).trim();
+    const zelle = await waitFor(() => {
+      const treffer = [...document.querySelectorAll("td")].find((td) => td.textContent?.startsWith(wort));
+      expect(treffer).toBeDefined();
+      return treffer!;
+    });
+    expect(zelle.textContent).toContain("45,00");
+    expect(zelle.textContent).not.toMatch(/[−-]/);
   });
 });

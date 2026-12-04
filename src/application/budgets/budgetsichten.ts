@@ -219,7 +219,7 @@ export function uebertragstaende(sicht: Zustaendigkeitssicht, am: string): Ueber
     .filter((b) => b.art === "uebertrag")
     .map((b): Uebertragstand => {
       const m = uebertragFortschreibung(b, entnahmen.get(b.id) ?? [], monat, monat)[0]
-        ?? { monat, von, bis, uebertrag: 0, zufuehrung: 0, verfuegbar: 0, verbraucht: 0, rest: 0 };
+        ?? { monat, von, bis, uebertrag: 0, zufuehrung: 0, verfuegbar: 0, verbraucht: 0, zurueck: 0, rest: 0 };
       return {
         budget: b,
         name: budgetname(b, kategorieNamen),

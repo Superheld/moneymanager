@@ -12,14 +12,14 @@
 
 import { addMonate, parseIso, toIso } from "../basis/datum";
 import {
-  budgetVerbrauch,
+  budgetBuchungen,
   ersterBudgetmonat,
   monatDanach,
   monatsFenster,
   zufuehrungIm,
   type Budget,
 } from "./budget";
-import type { Fortschreibungsmonat } from "../fortschreibung";
+import { rueckfluss, type Fortschreibungsmonat } from "../fortschreibung";
 import type { Zustaendigkeitssicht } from "../zustaendigkeit";
 
 /**
@@ -51,9 +51,15 @@ export function budgetFortschreibung(
     // die erste Rate ist keine Änderung des Rahmens, sondern sein Anfang, und „vorher
     // 0,00" wäre dafür die falsche Auskunft.
     const vorher = !ohnePlan && vormonat(m) >= geplantAb ? rate(vormonat(m)) : zufuehrung;
-    const verbraucht = budgetVerbrauch(sicht, budget, von, bis);
+    // Verbrauch und Rückfluss aus DENSELBEN Posten: die Summe ist `budgetVerbrauch`, und
+    // was zurückkam, ist ihr positiver Teil. Eine zweite Abfrage mit eigener Auswahl
+    // könnte von der ersten weglaufen. Ein Posten zählt „positiv heisst verbraucht",
+    // `rueckfluss` liest die Richtung der Buchung — daher das Minus.
+    const posten = budgetBuchungen(sicht, budget, von, bis);
+    const verbraucht = posten.reduce((s, p) => s + p.betrag, 0);
+    const zurueck = rueckfluss(posten.map((p) => -p.betrag));
     raus.push({
-      monat: m, von, bis, uebertrag: 0, zufuehrung, verfuegbar: zufuehrung, verbraucht, rest: zufuehrung - verbraucht,
+      monat: m, von, bis, uebertrag: 0, zufuehrung, verfuegbar: zufuehrung, verbraucht, zurueck, rest: zufuehrung - verbraucht,
       ...(vorher !== zufuehrung ? { zufuehrungVorher: vorher } : {}),
       ...(ohnePlan ? { ohnePlan: true as const } : {}),
     });

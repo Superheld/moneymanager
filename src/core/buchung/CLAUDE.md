@@ -90,7 +90,26 @@ gescheitert sind.
 der Überschrift „verbraucht" liest sich als ausgegeben, auch wenn das Minus davorsteht und
 der Rest im selben Bild wächst — ein Wort gewinnt gegen ein Vorzeichen. Die Anzeigen zum
 Budgetverlauf wechseln deshalb das Wort und zeigen den Betrag ohne Vorzeichen, statt beides
-zu vermischen.
+zu vermischen. Seit 2026-12-04 tun es auch die Kennzahl „Verbraucht" im Bereich Budgets
+(sie heisst dann „Zurück") und die Spalte „verbraucht" der Budgettreue (die Zelle schreibt
+„zurück" vor den Betrag); die Auslastung in Prozent schlägt bei null an.
+
+**Eine Erstattung zählt in dem Monat, in dem sie ANKAM, und dort ist sie zu sehen** (seit
+2026-12-04). Die Monatsform weist neben dem Verbrauch aus, was zurückkam (`zurueck` am
+`Fortschreibungsmonat`, `rueckfluss` in `../fortschreibung.ts`): die Summe der positiven
+Anteile unter denselben getragenen Posten, aus denen der Verbrauch entsteht — keine zweite
+Auswahl. `verbraucht` bleibt netto; ausgegeben wurde `verbraucht + zurueck`. Drei Dinge
+daran sind Entscheidung:
+
+- **Keine Verknüpfung mit dem Kauf, kein Verschieben in dessen Monat.** Der Absatz
+  darüber gilt unverändert; neu ist nur die Anzeige. Vorher sah man den Nettowert allein,
+  und ein kürzerer Balken heisst auch „wenig ausgegeben".
+- **Im Balken steht sie als grünes Stück HINTER dem Verbrauch** (`zurueck` an
+  `CoverageTrack`): die Füllung ist netto und schlägt bei null an, das Stück dahinter hat
+  die Länge der Erstattung. Ist der Verbrauch negativ, steht nur das grüne Stück da.
+- **Und immer auch als Text** („zurück …", `budgets.davonZurueck`), ohne
+  Vorzeichen: das Wort trägt die Richtung. Die Farbe allein wäre für eine Vorlesehilfe
+  nicht da, und in einem vollen Balken hat das Stück keinen Platz.
 
 **Aber `Math.abs` auf einem Verbrauch ist fast immer ein Fehler.** Wo der Wert einen
 Rückfluss tragen KANN, macht das Wegwerfen des Vorzeichens aus „es kam Geld zurück" ein

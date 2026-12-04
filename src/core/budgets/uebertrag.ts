@@ -23,7 +23,7 @@
 
 import { addMonate, parseIso, toIso } from "../basis/datum";
 import type { Cent } from "../basis/geld";
-import type { Fortschreibungsmonat } from "../fortschreibung";
+import { rueckfluss, type Fortschreibungsmonat } from "../fortschreibung";
 import type { Anspruch } from "../konten/kontobelegung";
 import { betragImMonat, type Budget } from "./budget";
 
@@ -148,6 +148,14 @@ export function uebertragFortschreibung(
   if (!startMonat) return [];
   const zu = (m: string) => uebertragZugefuehrtBis(budget, m);
   const weg = (m: string) => entnommen(budget, entnahmen, ersterTag(monatVerschoben(m, 1)));
+  // Was im Monat zurückkam — über dieselben Entnahmen und dasselbe Fenster wie
+  // `verbraucht` darunter (ab dem Tag des Starts, siehe `entnommen`), nur nach der
+  // Richtung geteilt.
+  const ab = budget.start ?? "";
+  const zurueckIm = (m: string) => {
+    const bis = ersterTag(monatVerschoben(m, 1));
+    return rueckfluss(entnahmen.filter((e) => e.datum >= ab && e.datum >= ersterTag(m) && e.datum < bis).map((e) => e.betrag));
+  };
   const raus: Fortschreibungsmonat[] = [];
   let letzteZufuehrung: Cent | undefined;
   for (let m = startMonat > vonMonat ? startMonat : vonMonat; m <= bisMonat; m = monatVerschoben(m, 1)) {
@@ -165,6 +173,7 @@ export function uebertragFortschreibung(
       zufuehrung,
       verfuegbar,
       verbraucht,
+      zurueck: zurueckIm(m),
       rest: verfuegbar - verbraucht,
       // Die Stufe braucht ihren Grund daneben — aber nicht im ersten Monat: der Sprung von
       // „noch nicht da" auf den ersten Betrag ist sein Anfang, keine Änderung.

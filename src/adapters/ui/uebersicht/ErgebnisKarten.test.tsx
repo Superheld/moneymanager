@@ -118,6 +118,21 @@ describe("ErgebnisKarten", () => {
     expect(within(august).getByText("−530,00")).toBeInTheDocument();
   });
 
+  it("nennt am Budget, was im Monat zurückkam, und zeichnet es in den Balken", async () => {
+    const mitErstattung: IstBuchung[] = [
+      ...IST,
+      { id: "i3", datum: "2026-08-13", betrag: 2500, kontoId: "giro", kategorieId: "lebensmittel", charakter: "Aufwand", quelle: "import" },
+    ];
+    rendere(<ErgebnisKarten {...props({ ist: mitErstattung })} />);
+    const august = await karte("August 2026");
+    const nutzer = userEvent.setup();
+    if (!august.querySelector("[data-zurueck-text]")) await nutzer.click(within(august).getByText(text("ergebnis.zeile.laufend")));
+    const zeile = august.querySelector("[data-zurueck-text]")!;
+    expect(zeile.textContent).toContain(i18n.t("budgets.davonZurueck", { betrag: "" }).trim());
+    expect(zeile.textContent).toContain("25,00");
+    expect(august.querySelector("[data-zurueck]")).not.toBeNull();
+  });
+
   it("zieht nach den Pflichten eine Zwischensumme", async () => {
     rendere(<ErgebnisKarten {...props()} />);
     const august = await karte("August 2026");

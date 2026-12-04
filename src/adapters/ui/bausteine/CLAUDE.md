@@ -43,6 +43,15 @@ warum, steht im Kopf der Datei), `CoverageTrack` (`Meter`), die Seitensteuerung 
 `DataTable` (`NumberField`). `Card`, `KPIStat` und `Pill` sind reines Aussehen; dafür hat
 Base UI nichts.
 
+**`CoverageTrack` zeichnet auf Wunsch, was zurückkam** (`zurueck`, seit 2026-12-04): ein
+grünes Stück hinter der Füllung, in der Farbe des Rückflusses im `VerlaufChart`
+(`flussFarbe`). Ohne die Angabe zeichnet er wie zuvor. Zwei Dinge daran: das Stück ist
+Zeichnung und für eine Vorlesehilfe nicht da (ein `meter` meldet einen Wert), und der
+Baustein bringt kein Wort dafür mit — den Betrag schreibt der Aufrufer als Text daneben,
+aus seinem eigenen Namensraum. Am Ziel wird das Stück abgeschnitten; in einem vollen
+Balken sagt es nur noch der Text. `VerlaufChart` nennt die grüne Farbe in seiner Legende
+(`verlaufChart.legendeZurueck`), sobald ein Monat sie trägt.
+
 `index.ts` bündelt diesen Block, damit ein Screen `from "../bausteine"` schreiben kann. Die
 eigenen Bausteine daneben werden einzeln importiert.
 

@@ -150,6 +150,86 @@ describe("BudgetsScreen", () => {
   });
 
   /**
+   * Eine Erstattung senkt den Verbrauch in dem Monat, in dem sie ankam. Bis 2026-12-04
+   * sah man davon nur den Nettowert: der Balken war kürzer, und kürzer heisst auch
+   * „wenig ausgegeben".
+   */
+  it("zeigt an der Zeile, was im Monat zurückkam — als Stück im Balken und als Text", async () => {
+    await stammdatenBasis();
+    await sqliteKategorieRepository.speichern({ id: "kat1", name: "Lebensmittel", defaultCharakter: "Aufwand" });
+    await sqliteKategorieRepository.speichern({ id: "kat2", name: "Drogerie", defaultCharakter: "Aufwand" });
+    for (const [id, kategorieId] of [["b1", "kat1"], ["b2", "kat2"]] as const) {
+      await sqliteBudgetRepository.speichern({
+        id, kategorieId, kontoId: "k1", betraege: [{ abMonat: "2026-01", betrag: 40000 }], art: "monatlich", start: "2026-01-01",
+      });
+    }
+    const tag = (t: string) => `${monatVersetzt(0)}-${t}`;
+    await sqliteLedgerRepository.speichern({ id: "i1", datum: tag("03"), betrag: -15000, kontoId: "k1", charakter: "Aufwand", quelle: "manuell", kategorieId: "kat1" });
+    await sqliteLedgerRepository.speichern({ id: "i2", datum: tag("04"), betrag: 6000, kontoId: "k1", charakter: "Aufwand", quelle: "manuell", kategorieId: "kat1" });
+    await sqliteLedgerRepository.speichern({ id: "i3", datum: tag("05"), betrag: -2000, kontoId: "k1", charakter: "Aufwand", quelle: "manuell", kategorieId: "kat2" });
+
+    rendere(<BudgetsScreen />);
+    const mit = (await screen.findByText("Lebensmittel")).closest("[role=row]") as HTMLElement;
+    const text = mit.querySelector("[data-zurueck-text]")!;
+    expect(text.textContent).toContain(i18n.t("budgets.davonZurueck", { betrag: "" }).trim());
+    expect(text.textContent).toContain("60,00");
+    // Netto 90,00 von 400,00: der Rest zählt die Erstattung mit, und der Betrag steht ohne Vorzeichen.
+    expect(mit.textContent).toMatch(/310,00/);
+    expect(text.textContent).not.toMatch(/[−-]/);
+    expect(mit.querySelector("[data-zurueck]")).not.toBeNull();
+
+    // Ohne Erstattung bleibt die Zeile, wie sie war.
+    const ohne = screen.getByText("Drogerie").closest("[role=row]") as HTMLElement;
+    expect(ohne.querySelector("[data-zurueck-text]")).toBeNull();
+    expect(ohne.querySelector("[data-zurueck]")).toBeNull();
+  });
+
+  it("wechselt bei negativem Verbrauch das Wort der Kennzahl und zeigt keine negative Auslastung", async () => {
+    await stammdatenBasis();
+    await sqliteKategorieRepository.speichern({ id: "kat1", name: "Lebensmittel", defaultCharakter: "Aufwand" });
+    await sqliteBudgetRepository.speichern({
+      id: "b1", kategorieId: "kat1", kontoId: "k1", betraege: [{ abMonat: "2026-01", betrag: 40000 }], art: "monatlich", start: "2026-01-01",
+    });
+    // Nur die Erstattung liegt in diesem Monat — der Kauf war davor.
+    await sqliteLedgerRepository.speichern({ id: "i1", datum: `${monatVersetzt(-1)}-20`, betrag: -7000, kontoId: "k1", charakter: "Aufwand", quelle: "manuell", kategorieId: "kat1" });
+    await sqliteLedgerRepository.speichern({ id: "i2", datum: `${monatVersetzt(0)}-02`, betrag: 7000, kontoId: "k1", charakter: "Aufwand", quelle: "manuell", kategorieId: "kat1" });
+
+    rendere(<BudgetsScreen />);
+    const kennzahl = (await screen.findByText(i18n.t("budgets.kpiZurueck"))).parentElement as HTMLElement;
+    expect(kennzahl.textContent).toContain("70,00");
+    expect(kennzahl.textContent).not.toMatch(/[−-]/);
+    expect(screen.queryByText(i18n.t("budgets.kpiVerbraucht"))).toBeNull();
+    const auslastung = screen.getByText(i18n.t("budgets.kpiAuslastung")).parentElement as HTMLElement;
+    expect(auslastung.textContent).toMatch(/0\s*%/);
+    expect(auslastung.textContent).not.toMatch(/[−-]/);
+    // Die Zeile: leere Füllung, nur das grüne Stück.
+    const zeile = screen.getByText("Lebensmittel").closest("[role=row]") as HTMLElement;
+    expect(zeile.querySelector("[data-zurueck]")).not.toBeNull();
+    expect(zeile.querySelector("[data-zurueck-text]")!.textContent).toContain("70,00");
+  });
+
+  it("nennt die Erstattung auch in der Monatszeile des Verlaufs", async () => {
+    await stammdatenBasis();
+    await sqliteKategorieRepository.speichern({ id: "kat1", name: "Lebensmittel", defaultCharakter: "Aufwand" });
+    await sqliteBudgetRepository.speichern({
+      id: "b1", kategorieId: "kat1", kontoId: "k1", betraege: [{ abMonat: "2026-01", betrag: 40000 }], art: "monatlich", start: "2026-01-01",
+    });
+    await sqliteLedgerRepository.speichern({ id: "i1", datum: `${monatVersetzt(0)}-03`, betrag: -12000, kontoId: "k1", charakter: "Aufwand", quelle: "manuell", kategorieId: "kat1" });
+    await sqliteLedgerRepository.speichern({ id: "i2", datum: `${monatVersetzt(0)}-04`, betrag: 4500, kontoId: "k1", charakter: "Aufwand", quelle: "manuell", kategorieId: "kat1" });
+
+    const nutzer = userEvent.setup();
+    rendere(<BudgetsScreen />);
+    await screen.findByText("Lebensmittel");
+    // Vor dem Aufklappen steht der Text einmal da: an der Zeile der Liste.
+    await waitFor(() => expect(document.querySelectorAll("[data-zurueck-text]")).toHaveLength(1));
+    await nutzer.click(await klickbareZeile("Lebensmittel"));
+    await screen.findByText(i18n.t("budgets.verlaufTitel", { name: "Lebensmittel" }));
+    // Danach ein zweites Mal: in der Monatszeile des Verlaufs.
+    await waitFor(() => expect(document.querySelectorAll("[data-zurueck-text]")).toHaveLength(2));
+    for (const e of document.querySelectorAll("[data-zurueck-text]")) expect(e.textContent).toContain("45,00");
+  });
+
+  /**
    * Eine Budgetübersicht, keine Kategorienübersicht: an jeder Zeile steht nur, was gegen
    * ein Budget zählt oder zählen würde. Bis 2026-12-01 stand die ganze Ausgabe da, mit
    * „davon Vertrag" darunter und der Rücklage als Träger.

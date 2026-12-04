@@ -28,6 +28,12 @@
 // überwiegt). Solche Monate wachsen nach unten statt auf null geklemmt zu werden: ein
 // leerer Balken hiesse „nichts ausgegeben", und das wäre eine andere Aussage.
 //
+// **Die grüne Farbe steht in der Legende** („zurück", seit 2026-12-04), sobald ein Monat
+// sie trägt — vorher erklärte sie nur der Tooltip, und den findet man am Handy nicht.
+// Weist ein Monat aus, was zurückkam (`zurueck` am `Fortschreibungsmonat`), nennt der
+// Tooltip es auch bei positivem Verbrauch. Der Balken bleibt dort der Nettowert: wer die
+// Reihe liefert, ohne das Feld zu füllen, bekommt genau das Bild von vorher.
+//
 // **Eine zweite Linie** (`zweiteLinie`, seit 2026-11-22) zeichnet gestrichelt einen
 // Vergleich dahinter — für eine Rücklage den Wertverlust des Gegenstands. Sie darf vor dem
 // ersten Monat beginnen; dann stehen dort leere Monate, nur mit ihr.
@@ -194,9 +200,13 @@ export function VerlaufChart({ monate, art, width = 1000, height = 220, onMonatC
                   das Vorzeichen. Also das Wort wechseln und den Betrag ohne zeigen. */}
               <title>{m.ohnePlan
                 ? `${m.monat} · ${t(m.verbraucht < 0 ? "verlaufChart.ohnePlanKurzZurueck" : "verlaufChart.ohnePlanKurz", { verbraucht: geld.formatMitSymbol(Math.abs(m.verbraucht)) })}`
-                : `${m.monat} · ${t(m.verbraucht < 0 ? "verlaufChart.tooltipZurueck" : "verlaufChart.tooltip", {
+                : `${m.monat} · ${t(m.verbraucht < 0 ? "verlaufChart.tooltipZurueck" : (m.zurueck ?? 0) > 0 ? "verlaufChart.tooltipDavonZurueck" : "verlaufChart.tooltip", {
                     verfuegbar: geld.formatMitSymbol(m.verfuegbar),
                     verbraucht: geld.formatMitSymbol(Math.abs(m.verbraucht)),
+                    // Bei negativem Verbrauch sagt „zurück" schon alles: der Betrag dort
+                    // IST der Überschuss der Erstattungen. „davon zurück" gibt es nur
+                    // neben einem positiven Verbrauch.
+                    zurueck: geld.formatMitSymbol(m.zurueck ?? 0),
                     rest: geld.formatMitSymbol(m.rest),
                   })}`}</title>
               {aktivIndex === i && (
@@ -236,6 +246,11 @@ export function VerlaufChart({ monate, art, width = 1000, height = 220, onMonatC
         <span><span style={{ display: "inline-block", width: 14, height: 2, borderRadius: 1, background: "var(--accent-deep)", verticalAlign: "middle", marginRight: 6 }} />{t(art === "monatlich" ? "verlaufChart.legendeRahmen" : "verlaufChart.legendeStand")}</span>
         <span><span style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: "var(--ink)", opacity: 0.78, verticalAlign: "middle", marginRight: 6 }} />{t("verlaufChart.legendeVerbraucht")}</span>
         <span><span style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: warnFlaeche(true), verticalAlign: "middle", marginRight: 6 }} />{t("verlaufChart.legendeUeberzogen")}</span>
+        {/* Nur wenn ein Balken grün IST: ein Legendeneintrag für eine Farbe, die im Bild
+            nicht vorkommt, schickte jemanden auf die Suche. */}
+        {monate.some((m) => m.verbraucht < 0) && (
+          <span data-legende-zurueck=""><span style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: flussFarbe(1), opacity: 0.78, verticalAlign: "middle", marginRight: 6 }} />{t("verlaufChart.legendeZurueck")}</span>
+        )}
         {monate.some((m) => m.ohnePlan) && (
           <span><span style={{ display: "inline-block", width: 11, height: 11, borderRadius: 3, background: "var(--ink)", opacity: 0.3, verticalAlign: "middle", marginRight: 6 }} />{t("verlaufChart.legendeOhnePlan")}</span>
         )}

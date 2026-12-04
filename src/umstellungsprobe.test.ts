@@ -55,6 +55,10 @@
 //   • Die Deckung der Rücklagen zählt die Budgets mit Übertrag nicht mehr mit. Die Probe
 //     zählt ihre Ansprüche wieder dazu, um die Summen von damals zu vergleichen.
 //
+// Dazu lässt der Leseweg EIN Feld weg, das es damals nicht gab: `zurueck` am Posten eines
+// monatlichen Budgets (`ohneRueckfluss`). Es ist eine Angabe neben dem Ist, keine andere
+// Zahl dafür.
+//
 // Die Erwartung neu schreiben hiesse, die Zusage aufzugeben. Erzeugt wurde sie auf dem
 // alten Stand (`PROBE_SCHREIBEN=1` in der Fassung von `fdfd44c`); diese Fassung kann sie
 // nicht mehr schreiben.
@@ -197,7 +201,8 @@ const summe = (werte: readonly number[]): number => werte.reduce((s, w) => s + w
  * damals gebaut wurde. Die Summen der beiden Zeilen und der Stufe „nach Alltag" wandern um
  * genau diese Posten mit; am Posten selbst fällt nur die Marke `uebertrag` weg.
  */
-function ergebnisInAlterForm(m: MonatsErgebnis): MonatsErgebnis {
+function ergebnisInAlterForm(roh: MonatsErgebnis): MonatsErgebnis {
+  const m = ohneRueckfluss(roh);
   const laufend = m.zeilen.find((z) => z.id === "laufend");
   const verschoben = (laufend?.posten ?? []).filter((p) => p.uebertrag).map(({ uebertrag: _u, ...p }): ErgebnisPosten => p);
   if (verschoben.length === 0) return m;
@@ -220,6 +225,19 @@ function ergebnisInAlterForm(m: MonatsErgebnis): MonatsErgebnis {
   const nach = zeilen.some((z) => z.id === "ungeplant") ? "ungeplant" : "laufend";
   const stelle = zeilen.findIndex((z) => z.id === nach) + 1;
   return { ...m, zeilen: [...zeilen.slice(0, stelle), abschreibungen, ...zeilen.slice(stelle)], nachAlltag: um(m.nachAlltag, -1) };
+}
+
+/**
+ * Ohne `zurueck` an den Posten (seit 2026-12-04). Das Feld weist aus, was im Monat
+ * zurückkam, und ist eine ZUSÄTZLICHE Angabe: `ist` daneben bleibt netto und wird
+ * unverändert verglichen. Die Erwartung von damals kennt das Feld nicht; es hier
+ * wegzulassen ändert keine Zahl, die sie festhält.
+ */
+function ohneRueckfluss(m: MonatsErgebnis): MonatsErgebnis {
+  return {
+    ...m,
+    zeilen: m.zeilen.map((z): ErgebnisZeile => ({ ...z, posten: z.posten.map(({ zurueck: _z, ...p }): ErgebnisPosten => p) })),
+  };
 }
 
 /** Alles, was die Probe festhält — Buchungsobjekte als ihre ID, sonst roh. */

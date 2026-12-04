@@ -213,6 +213,9 @@ export function KategorienListe({
                       // von dem, was diesen Monat dazukommt (rechts). Ohne Übertrag — oder
                       // mit einem im Minus — gäbe es nichts zu trennen.
                       marke={budget.art === "uebertrag" && stand.monat.uebertrag > 0 && stand.monat.zufuehrung > 0 ? stand.monat.uebertrag : undefined}
+                      // Was im Monat zurückkam, als grünes Stück hinter dem Verbrauch —
+                      // sonst macht eine Erstattung den Balken nur kürzer.
+                      zurueck={stand.monat.zurueck}
                       label=""
                       right=""
                     />
@@ -225,6 +228,13 @@ export function KategorienListe({
                           ? t("budgets.liste.drueber", { betrag: betrag(-stand.rest), rahmen: betrag(stand.monat.verfuegbar) })
                           : t("budgets.liste.noch", { betrag: betrag(stand.rest), rahmen: betrag(stand.monat.verfuegbar) })}
                     </span>
+                    {/* Der Betrag als Text, nicht nur als Farbe im Balken — und als eigene
+                        Zeile, damit der Satz darüber schmal nicht noch länger wird. */}
+                    {(stand.monat.zurueck ?? 0) > 0 && (
+                      <span className="kliste-messtext num" data-zurueck-text="">
+                        {t("budgets.davonZurueck", { betrag: betrag(stand.monat.zurueck ?? 0) })}
+                      </span>
+                    )}
                   </>
                 )}
                 {(tr.art === "budget" || tr.art === "uebertrag") && !tr.eigen && (z.budgetRahmen ?? 0) > 0 && (
