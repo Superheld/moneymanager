@@ -229,13 +229,17 @@ describe("ErgebnisKarten", () => {
     expect(ist.textContent!.split(" / ")[0]).toBe(i18n.t("budgets.davonZurueck", { betrag: "90,00" }));
     expect(ist.textContent).toContain("430,00");
     expect(ist.textContent).not.toContain("−");
-    // Ausgegeben wurde nichts: der Überschuss IST alles, was zurückkam — nicht zweimal.
+    // Oben steht „zurück" schon — darunter nicht noch einmal.
     expect(august.querySelector("[data-zurueck-text]")).toBeNull();
     // Im Balken steht nur das grüne Stück.
     expect(august.querySelector("[data-zurueck]")).not.toBeNull();
   });
 
-  it("nennt unter einem Stand unter null auch, was insgesamt zurückkam, wenn es mehr ist", async () => {
+  /**
+   * Oben steht bei einem Stand unter null schon „zurück" (der Überschuss). Eine zweite
+   * Zeile mit demselben Wort und einem anderen Betrag darunter las sich als Doppelung.
+   */
+  it("nennt unter einem Stand unter null das Wort zurück nur einmal, auch wenn im Monat etwas ausgegeben wurde", async () => {
     const nutzer = userEvent.setup();
     // 30,00 ausgegeben, 55,00 erstattet: unterm Strich 25,00 zurück.
     const gemischt: IstBuchung[] = [
@@ -248,7 +252,9 @@ describe("ErgebnisKarten", () => {
 
     await nutzer.click(within(august).getByText(text("ergebnis.zeile.laufend")));
     expect(august.querySelector("[data-budget-ist]")!.textContent!.split(" / ")[0]).toBe(i18n.t("budgets.davonZurueck", { betrag: "25,00" }));
-    expect(august.querySelector("[data-zurueck-text]")!.textContent).toContain("55,00");
+    expect(august.querySelector("[data-zurueck-text]")).toBeNull();
+    // Was insgesamt zurückkam, bleibt im Balken zu sehen.
+    expect(august.querySelector("[data-zurueck]")).not.toBeNull();
   });
 
   it("zeigt die Raten der Rücklagen als Kosten und erklärt den Weg zum Konto", async () => {

@@ -90,9 +90,8 @@ export function useLoeschfrage(): Loeschfrage {
           {/* `primary` wie beim Sammellöschen im Buchungsdialog — dieselbe Frage soll
               gleich aussehen. Der Dialog geht ohnehin nur auf, wenn jemand den Mülleimer
               gedrückt hat; die vorbelegte Handlung IST hier das Löschen, und der
-              harmlose Weg ist Abbrechen oder Esc. `Button` kennt kein `disabled` (er
-              kommt aus dem Design-System, dort wird nichts erfunden) — während des
-              Löschens verschwindet er deshalb, statt grau zu werden. */}
+              harmlose Weg ist Abbrechen oder Esc. Während des Löschens ist dieser Knopf
+              nicht mehr da, statt gesperrt zu stehen; an seiner Stelle steht „läuft". */}
           {!laeuft && (
             <Button variant="primary" onClick={() => void bestaetigen()}>
               {t("loeschen.bestaetigen")}

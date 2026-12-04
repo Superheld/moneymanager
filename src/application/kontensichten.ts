@@ -40,7 +40,6 @@ import {
   type Zahlungskonto,
   type Abweichungsfenster,
   type Kontostandsanker,
-  type Zahlungsregel,
   type Vormerkung,
 } from "../core";
 import { ABRUF_QUELLEN, type ImportLauf, type Umsatz } from "./import";
@@ -64,7 +63,6 @@ import type {
   VertragRepository,
   VertragszuordnungRepository,
   ZahlungskontoRepository,
-  ZahlungsregelRepository,
   VormerkungRepository,
   RuecklagenRepository,
   RuecklagenzuordnungRepository,
@@ -82,7 +80,6 @@ export { ABRUF_QUELLEN };
 export interface KontenDeps {
   readonly kontoRepo: ZahlungskontoRepository;
   readonly ledger: LedgerPort;
-  readonly regelRepo: ZahlungsregelRepository;
   readonly kategorieRepo: KategorieRepository;
   readonly umsatzRepo: UmsatzRepository;
   readonly laufRepo: ImportLaufRepository;
@@ -168,7 +165,6 @@ export interface Kontensicht {
   readonly kategorien: readonly Kategorie[];
   readonly kontoNamen: ReadonlyMap<string, string>;
   readonly buchungen: readonly IstBuchung[];
-  readonly regeln: readonly Zahlungsregel[];
   /**
    * Die Import-Läufe — geladen werden sie hier ohnehin, um `ausBankabruf` zu bestimmen.
    * Mitgegeben, weil der Dublettenvergleich zu jeder Zeile sagen können muss, WOHER sie
@@ -235,11 +231,10 @@ export interface Kontensicht {
 }
 
 export async function kontenLaden(deps: KontenDeps): Promise<Kontensicht> {
-  const [konten, buchungen, regeln, kategorien, umsaetze, zuordnungen, laeufe, freigaben, anker, depotdaten, vertragsnamen, alleVormerkungen, budgets, vertragszuordnungen, vertraege] =
+  const [konten, buchungen, kategorien, umsaetze, zuordnungen, laeufe, freigaben, anker, depotdaten, vertragsnamen, alleVormerkungen, budgets, vertragszuordnungen, vertraege] =
     await Promise.all([
       deps.kontoRepo.alle(),
       deps.ledger.alle(),
-      deps.regelRepo.alle(),
       deps.kategorieRepo.alle(),
       deps.umsatzRepo.alle(),
       deps.kontozuordnungen(),
@@ -301,7 +296,6 @@ export async function kontenLaden(deps: KontenDeps): Promise<Kontensicht> {
     kategorien,
     kontoNamen: new Map(konten.map((k) => [k.id, k.bezeichnung])),
     buchungen,
-    regeln,
     laeufe,
     ausBankabruf,
     umsatzZuBuchung,

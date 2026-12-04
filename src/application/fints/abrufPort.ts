@@ -347,6 +347,9 @@ export interface Vormerkungszeile {
   readonly verwendungszweck: string;
   /** `PDNG` oder `INFO`. */
   readonly buchungsstand?: string;
+  /** Gläubiger-ID und Gegen-IBAN, soweit die Bank sie zur Vormerkung liefert. */
+  readonly glaeubigerId?: string;
+  readonly gegenparteiIban?: string;
 }
 
 /**

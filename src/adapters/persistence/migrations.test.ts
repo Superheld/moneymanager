@@ -186,6 +186,8 @@ describe("Migrationen — frische Anwendung der ganzen Kette", () => {
     expect(spalten(db, "ruecklage_ausbuchung")).toContain("zyklus_kauf_buchung_id");
     // v90 — Name und Tragebeginn am Budget mit Übertrag
     expect(spalten(db, "budget")).toEqual(expect.arrayContaining(["bezeichnung", "traegt_ab"]));
+    // v91 — Gläubiger-ID und Gegen-IBAN an der Vormerkung
+    expect(spalten(db, "vormerkung")).toEqual(expect.arrayContaining(["glaeubiger_id", "gegenpartei_iban"]));
     // v23 — der Vertrag trägt die Kategorie, an der die Kategorisierungs-Kette hängt
     expect(spalten(db, "vertrag")).toContain("kategorie_id");
     // v9/v10/v11/v13
@@ -939,6 +941,7 @@ describe("Migration 50 — der Rest der Verweise", () => {
       // Keine Verweise auf unsere Tabellen, sondern Kennungen der Bank bzw. der Quelle.
       "bankzugang.kunden_id", "bankzugang.tan_verfahren_id",
       "umsatz_roh.glaeubiger_id", "umsatz_roh.native_id", "umsatz_roh.transaktions_id",
+      "vormerkung.glaeubiger_id",
       // Gemeinsame Marke der beiden Beine einer Umbuchung, kein Verweis auf eine Zeile.
       "ist_buchung.transfer_id",
       // JSON-Liste, kein Einzelverweis.

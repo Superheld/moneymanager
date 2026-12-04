@@ -31,7 +31,8 @@ Zahlung in dieser Form.
 offen ist: die kommenden ohne die erledigten, und davor die überfällige, angesetzt auf
 heute. Erledigt ist, wozu eine dem Vertrag ZUGEORDNETE Buchung am nächsten liegt
 (`gebuchteFaelligkeiten` in `faelligkeit.ts`), oder was die Bank schon vorgemerkt hat
-und die Erkennung genau einem Vertrag zurechnet (`vertragFuerVormerkung`). Wer
+und die Erkennung genau einem Vertrag zurechnet (`vertragFuerVormerkung` — auch über die
+Gläubiger-ID, und eine geplante Umbuchung am Weg über die Gegen-IBAN). Wer
 vorausrechnet — die Liquiditätsvorschau, die Vorschau der Übersicht
 (`vorschauAlleKonten`) —, fragt hier und projiziert nicht selbst. Die Regeln im
 Einzelnen stehen in `src/core/konten/CLAUDE.md` unter „Die Liquiditätsvorschau".

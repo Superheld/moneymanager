@@ -615,6 +615,12 @@ export function zuVormerkung(b: FintsBuchung, kontoWaehrung?: string): Vormerkun
     gegenpartei: (b.remoteName ?? "").trim(),
     verwendungszweck: a.zweck,
     buchungsstand: b.status?.trim() || undefined,
+    // Dieselben Quellen wie bei der Buchung (`zuRohUmsatz`): an ihnen erkennt sich ein
+    // Vertrag über die Gläubiger-ID bzw. eine geplante Umbuchung über ihren Weg. Liefert
+    // die Bank sie zur Vormerkung nicht, bleiben die Felder leer — dann gibt es auch
+    // keine Zurechnung, und nichts wird erraten.
+    glaeubigerId: b.remoteIdentifier?.trim() || a.glaeubigerId,
+    gegenparteiIban: gegenparteiIbanAus(b),
   };
 }
 

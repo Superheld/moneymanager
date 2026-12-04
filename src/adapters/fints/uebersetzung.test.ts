@@ -261,6 +261,18 @@ describe("zuRohUmsatz", () => {
     expect(zuVormerkung(buchung(), "EUR").datum).toBe("2026-08-04");
   });
 
+  it("reicht Gläubiger-ID und Gegen-IBAN der Bank an die Vormerkung weiter", () => {
+    const v = zuVormerkung(buchung({ remoteAccountNumber: "DE66999999970000000003" }), "EUR");
+    expect(v.glaeubigerId).toBe("DE98ZZZ09999999901");
+    expect(v.gegenparteiIban).toBe("DE66999999970000000003");
+  });
+
+  it("lässt beide leer, wenn die Bank sie nicht liefert — nichts wird erfunden", () => {
+    const v = zuVormerkung(buchung({ purpose: "Rechnung" }), "EUR");
+    expect(v.glaeubigerId).toBeUndefined();
+    expect(v.gegenparteiIban).toBeUndefined();
+  });
+
   it("nimmt die Valuta, wenn nur sie dasteht", () => {
     expect(zuVormerkung(buchung({ entryDate: undefined }), "EUR").datum).toBe("2026-08-03");
   });

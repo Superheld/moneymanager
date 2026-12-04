@@ -730,6 +730,20 @@ describe("Vormerkungen", () => {
       });
   });
 
+  it("haelt Glaeubiger-ID und Gegen-IBAN ueber die Rundreise, und leer bleibt leer", async () => {
+    await vormerkungRepository.ersetzen("k1", [
+      vormerkung({ glaeubigerId: "DE98ZZZ09999999903", gegenparteiIban: "DE66999999970000000003" }),
+      vormerkung({ id: "vm2" }),
+    ]);
+    const alle = await vormerkungRepository.alle();
+    const mit = alle.find((v) => v.id === "vm1");
+    expect(mit?.glaeubigerId).toBe("DE98ZZZ09999999903");
+    expect(mit?.gegenparteiIban).toBe("DE66999999970000000003");
+    const ohne = alle.find((v) => v.id === "vm2");
+    expect(ohne?.glaeubigerId).toBeUndefined();
+    expect(ohne?.gegenparteiIban).toBeUndefined();
+  });
+
   /**
    * Die einzige Schreiboperation, und sie ist der ganze Umgang mit Vormerkungen: was die
    * Bank nicht mehr meldet, gibt es nicht mehr. Fortzuschreiben ergaebe eine Liste, die
