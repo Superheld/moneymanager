@@ -790,6 +790,9 @@ export function analyseLiquiditaet(basis: Analysebasis, heute: string, tage = LI
     konten: basis.konten.filter(istLiquide),
     buchungen: basis.buchungen,
     regeln: basis.regeln,
+    // Die Zuordnung zum Vertrag entscheidet, welche Rate schon gebucht ist — der Stand
+    // trägt sie dann bereits, und die Vorschau zieht sie nicht noch einmal ab.
+    vertragJeBuchung: basis.vertragJeBuchung,
     // Dieselbe Budgetsicht wie überall: was einem Vertrag gehört, zählt in kein Budget —
     // sonst zöge die erwartete Linie eine Rate zweimal ab, einmal datiert und einmal
     // als Budgetverbrauch.

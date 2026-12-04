@@ -32,9 +32,17 @@
 // liegen — sie mitzurechnen hiesse, Geld abfliessen zu lassen, das auf dem Konto bleibt.
 // Was daraus einmal gekauft wird, ist unvorhersagbar und gehört in keine Vorschau.
 //
+// **Eine Fälligkeit, die schon gebucht ist, fällt heraus.** Der Kontostand trägt sie
+// bereits; an ihrem Termin noch einmal abgezogen, stünde das Konto um eine ganze Rate zu
+// tief — am Tag der Abbuchung selbst, und in den Tagen davor, wenn die Bank früher
+// einzieht. Gebucht heisst: eine dem Vertrag ZUGEORDNETE Buchung liegt dieser Fälligkeit
+// am nächsten (`gebuchteFaelligkeiten`). Für Einnahmen und geplante Umbuchungen gilt
+// dasselbe.
+//
 // **Liegt direkt in `src/core/`, weil sie bereichsübergreifend abwägt:** den Stand eines
 // Kontos (`konten`, mit seinen Vormerkungen) samt Buchungen und geplanten Zahlungen
-// (`buchung`) gegen die Last der Budgets (`budgets`, über die Zuständigkeit). Im Bereich
+// (`buchung`, welche davon schon gebucht sind über `vertraege`) gegen die Last der
+// Budgets (`budgets`, über die Zuständigkeit). Im Bereich
 // `konten` kannte das Konto die Budgets über ihm.
 
 import { addTage, parseIso, tageImMonat, toIso } from "./basis/datum";
@@ -42,6 +50,7 @@ import type { Cent } from "./basis/geld";
 import { vormerkungslast, type Vormerkung } from "./konten/vormerkung";
 import { realerKontostand, type IstBuchung } from "./buchung/istbuchung";
 import { projiziereRegel } from "./buchung/projektion";
+import { gebuchteFaelligkeiten } from "./vertraege/faelligkeit";
 import type { Zahlungsregel } from "./basis/zahlungsregel";
 import { betragImMonat, budgetStand, type Budget } from "./budgets/budget";
 import type { Zustaendigkeitssicht } from "./zustaendigkeit";
@@ -93,6 +102,12 @@ export interface LiquiditaetsEingabe {
   readonly konten: readonly Zahlungskonto[];
   readonly buchungen: readonly IstBuchung[];
   readonly regeln: readonly Zahlungsregel[];
+  /**
+   * Welche Buchung welchem Vertrag zugeordnet ist (Buchung → Vertrag). Daran hängt, ob
+   * eine Fälligkeit schon gebucht ist und deshalb herausfällt. Ohne die Angabe gilt
+   * keine als gebucht — die Vorschau zieht dann jede Fälligkeit ab heute ab.
+   */
+  readonly vertragJeBuchung?: ReadonlyMap<string, string>;
   /** Für den Budgetanteil der erwarteten Linie. Ohne sie sind beide Linien gleich. */
   readonly budgetsicht?: Zustaendigkeitssicht;
   /**
@@ -127,24 +142,50 @@ interface Ereignis {
 function feste(
   kontoId: string,
   regeln: readonly Zahlungsregel[],
+  gebucht: ReadonlyMap<string, ReadonlySet<string>>,
   heute: string,
   monate: number,
 ): Liquiditaetsposten[] {
   const raus: Liquiditaetsposten[] = [];
   for (const r of regeln) {
-    if (r.kontoId === kontoId) {
-      for (const p of projiziereRegel(r, heute, monate)) {
-        raus.push({ datum: p.datum, regelId: r.id, bezeichnung: p.bezeichnung, betrag: p.betrag });
-      }
-    }
+    const eigene = r.kontoId === kontoId;
     // Die Gegenseite einer geplanten Umbuchung.
-    if (r.gegenkontoId === kontoId && r.charakter === "Umschichtung") {
-      for (const p of projiziereRegel(r, heute, monate)) {
+    const gegenseite = r.gegenkontoId === kontoId && r.charakter === "Umschichtung";
+    if (!eigene && !gegenseite) continue;
+    // Was gebucht ist, ist es für BEIDE Seiten: die Zuordnung steht nur am abgehenden
+    // Bein, das ankommende liegt aber ebenso schon auf seinem Konto.
+    const offen = projiziereRegel(r, heute, monate).filter((p) => !gebucht.get(r.id)?.has(p.datum));
+    for (const p of offen) {
+      if (eigene) raus.push({ datum: p.datum, regelId: r.id, bezeichnung: p.bezeichnung, betrag: p.betrag });
+      if (gegenseite) {
         raus.push({ datum: p.datum, regelId: r.id, bezeichnung: p.bezeichnung, betrag: Math.abs(p.betrag) });
       }
     }
   }
   return raus;
+}
+
+/**
+ * Je Regel die Fälligkeiten, die schon gebucht sind.
+ *
+ * Gesucht wird über ALLE Buchungen und nicht je Konto: ein Vertrag, dessen Rate einmal
+ * von einem anderen Konto ging, ist trotzdem bezahlt.
+ */
+function gebuchtJeRegel(e: LiquiditaetsEingabe): Map<string, Set<string>> {
+  const zahlungenJeVertrag = new Map<string, IstBuchung[]>();
+  for (const b of e.buchungen) {
+    const vertragId = e.vertragJeBuchung?.get(b.id);
+    if (!vertragId) continue;
+    const liste = zahlungenJeVertrag.get(vertragId);
+    if (liste) liste.push(b);
+    else zahlungenJeVertrag.set(vertragId, [b]);
+  }
+  const jeRegel = new Map<string, Set<string>>();
+  for (const r of e.regeln) {
+    const zahlungen = r.vertragId ? zahlungenJeVertrag.get(r.vertragId) : undefined;
+    if (zahlungen) jeRegel.set(r.id, gebuchteFaelligkeiten(r, zahlungen));
+  }
+  return jeRegel;
 }
 
 /**
@@ -218,6 +259,7 @@ export function liquiditaetsvorschau(e: LiquiditaetsEingabe): Kontovorschau[] {
   // Monaten, gefragt ist in Tagen.
   const monate = Math.max(1, Math.ceil(e.tage / 28));
   const bis = toIso(addTage(parseIso(e.heute), e.tage));
+  const gebucht = gebuchtJeRegel(e);
 
   // **Stillgelegte Konten kommen hier nicht vor, und der Filter steht bewusst IM Kern.**
   // `liquideMittel` filtert nicht und lässt die Wahl der Aufrufstelle — diese Funktion
@@ -235,7 +277,7 @@ export function liquiditaetsvorschau(e: LiquiditaetsEingabe): Kontovorschau[] {
       (e.vormerkungen ?? []).filter((v) => v.zahlungskontoId === konto.id),
     );
     const start = realerKontostand(konto, [...e.buchungen]) + offen.betrag;
-    const ereignisse = feste(konto.id, e.regeln, e.heute, monate).filter(
+    const ereignisse = feste(konto.id, e.regeln, gebucht, e.heute, monate).filter(
       (x) => x.datum >= e.heute && x.datum <= bis,
     );
     const proTag = budgetlast(konto.id, e.budgetsicht, e.heute);

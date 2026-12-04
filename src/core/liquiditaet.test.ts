@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { handlungsbedarf, liquiditaetskurve, liquiditaetsvorschau } from "./liquiditaet";
 import type { Zahlungskonto } from "./konten/konto";
+import type { IstBuchung } from "./buchung/istbuchung";
 import type { Zahlungsregel } from "./basis/zahlungsregel";
 import type { Budget } from "./budgets/budget";
 import type { Zustaendigkeitssicht } from "./zustaendigkeit";
@@ -329,5 +330,122 @@ describe("liquiditaetskurve — die Summe Tag fuer Tag", () => {
     });
     const tag = liquiditaetskurve(vorschauen).find((t) => t.datum === "2026-06-05")!;
     expect(tag.posten).toEqual([{ bezeichnung: "Brandauer", betrag: -10000 }]);
+  });
+});
+
+/**
+ * Eine Rate, die schon gebucht ist, steckt im Kontostand. Die Vorschau zog sie trotzdem
+ * an ihrem Termin ab — am Tag der Abbuchung stand das Konto um eine ganze Rate zu tief.
+ * Was „gebucht" heisst, entscheidet die Zuordnung der Buchung zum Vertrag, nicht ein
+ * Betrag, der zufällig passt. Alle Werte erfunden.
+ */
+describe("liquiditaetsvorschau — eine schon gebuchte Fälligkeit", () => {
+  const zahlung = (over: Partial<IstBuchung> = {}): IstBuchung => ({
+    id: "z1",
+    datum: HEUTE,
+    betrag: -80000,
+    kontoId: "giro",
+    charakter: "Aufwand",
+    quelle: "import",
+    ...over,
+  });
+  const zugeordnet = (...ids: string[]) => new Map(ids.map((id) => [id, "v1"]));
+
+  it("zieht die Rate von heute nicht ein zweites Mal ab", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto()],
+      buchungen: [zahlung()],
+      regeln: [regel({ bezeichnung: "Tannhoff", startdatum: HEUTE, vertragId: "v1" })],
+      vertragJeBuchung: zugeordnet("z1"),
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.start).toBe(20000);
+    expect(v.fest.tiefstand).toBe(20000);
+    expect(v.tage[0].fest).toBe(20000);
+    expect(v.posten).toEqual([]);
+  });
+
+  it("erkennt eine Rate, die die Bank einige Tage vor dem Termin eingezogen hat", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto()],
+      buchungen: [zahlung({ datum: "2026-05-29" })],
+      regeln: [regel({ bezeichnung: "Wessling", startdatum: "2026-01-03", vertragId: "v1" })],
+      vertragJeBuchung: zugeordnet("z1"),
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.fest.tiefstand).toBe(20000);
+    expect(v.posten).toEqual([]);
+  });
+
+  it("lässt die nächste Rate stehen", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto({ saldo: 200000 })],
+      buchungen: [zahlung()],
+      regeln: [regel({ bezeichnung: "Brunkhorst", startdatum: HEUTE, vertragId: "v1" })],
+      vertragJeBuchung: zugeordnet("z1"),
+      heute: HEUTE,
+      tage: 40,
+    });
+    expect(v.posten.map((p) => p.datum)).toEqual(["2026-07-01"]);
+    expect(v.fest).toMatchObject({ tiefstand: 40000, tiefstandAm: "2026-07-01" });
+  });
+
+  it("lässt eine Rate stehen, zu der es nur eine Buchung OHNE Zuordnung gibt", () => {
+    // Derselbe Betrag am selben Tag ist keine Aussage — das kann eine andere Zahlung sein.
+    const [v] = liquiditaetsvorschau({
+      konten: [konto({ saldo: 200000 })],
+      buchungen: [zahlung()],
+      regeln: [regel({ bezeichnung: "Odenkirch", startdatum: HEUTE, vertragId: "v1" })],
+      vertragJeBuchung: new Map(),
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.fest.tiefstand).toBe(40000);
+  });
+
+  it("zählt eine Erstattung des Vertrags nicht als Rate", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto()],
+      buchungen: [zahlung({ betrag: 3000 })],
+      regeln: [regel({ bezeichnung: "Halvert", startdatum: HEUTE, vertragId: "v1" })],
+      vertragJeBuchung: zugeordnet("z1"),
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.fest.tiefstand).toBe(23000);
+  });
+
+  it("addiert eine Einnahme, die schon da ist, nicht noch einmal", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto({ saldo: 10000 })],
+      buchungen: [zahlung({ betrag: 250000, charakter: "Ertrag" })],
+      regeln: [regel({ bezeichnung: "Lindqvist", betrag: 250000, charakter: "Ertrag", startdatum: HEUTE, vertragId: "v1" })],
+      vertragJeBuchung: zugeordnet("z1"),
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.tage[v.tage.length - 1].fest).toBe(260000);
+  });
+
+  it("nimmt eine gebuchte Umbuchung auf BEIDEN Konten heraus", () => {
+    // Nur das abgehende Bein trägt die Zuordnung; die Fälligkeit ist trotzdem für beide
+    // Seiten erledigt — sonst wüchse das Zielkonto um eine Rate, die schon darauf liegt.
+    const vorschauen = liquiditaetsvorschau({
+      konten: [konto(), konto({ id: "topf", klasse: "ruecklage", saldo: 0 })],
+      buchungen: [
+        zahlung({ id: "ab", betrag: -20000, charakter: "Umschichtung", gegenkontoId: "topf", transferId: "t1" }),
+        zahlung({ id: "an", betrag: 20000, kontoId: "topf", charakter: "Umschichtung", gegenkontoId: "giro", transferId: "t1" }),
+      ],
+      regeln: [regel({ bezeichnung: "Sparrate", betrag: -20000, charakter: "Umschichtung", gegenkontoId: "topf", startdatum: HEUTE, vertragId: "v1" })],
+      vertragJeBuchung: zugeordnet("ab"),
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(vorschauen.map((v) => [v.kontoId, v.tage[v.tage.length - 1].fest])).toEqual([
+      ["giro", 80000],
+      ["topf", 20000],
+    ]);
   });
 });

@@ -40,3 +40,37 @@ export function naechstgelegeneFaelligkeit(
   }
   return beste;
 }
+
+/**
+ * Die Fälligkeiten einer Regel, zu denen schon eine Zahlung gebucht ist.
+ *
+ * `zahlungen` sind die Buchungen, die dem Vertrag der Regel ZUGEORDNET sind — die Auswahl
+ * trifft, wer aufruft. Die Zuordnung ist die Aussage, die jemand (oder die Erkennung)
+ * getroffen hat; ein Betrag, der zufällig passt, ist keine. Hier wird nur noch gemessen,
+ * WELCHE Fälligkeit eine solche Zahlung erledigt: die, die ihr am nächsten liegt —
+ * dieselbe Messung wie im Zuordnungsvorschlag und in der Erkennung der Umbuchungen.
+ *
+ * Drei Dinge daran:
+ *
+ *   • **Nur die Richtung der Regel zählt.** Eine Erstattung gehört zum Vertrag, ist aber
+ *     keine Rate — sie erledigt keine Fälligkeit.
+ *   • **Der Takt gilt auch rückwärts** (`rueckwaerts`). Sonst mässe sich jede Zahlung
+ *     vor der ersten Fälligkeit an dieser, gleich wie weit sie zurückliegt — und eine
+ *     Regel, deren Beginn jemand nach vorn gesetzt hat, gälte als bezahlt, bevor sie
+ *     anfängt. Rückwärts verlängert liegt die nächste Fälligkeit nie weiter weg als
+ *     einen halben Takt; was dabei vor dem Beginn landet, gibt es in keiner Projektion.
+ *   • **Eine Zahlung, die mehr als einen halben Takt zu spät kommt, zählt für die
+ *     FOLGENDE Fälligkeit.** Das ist die Grenze der Messung, nicht ihr Fehler: an der
+ *     Buchung steht der Vertrag, nicht der Termin, für den gezahlt wurde.
+ */
+export function gebuchteFaelligkeiten(
+  regel: Zahlungsregel,
+  zahlungen: readonly { readonly datum: string; readonly betrag: number }[],
+): Set<string> {
+  const gebucht = new Set<string>();
+  for (const z of zahlungen) {
+    if (Math.sign(z.betrag) !== Math.sign(regel.betrag)) continue;
+    gebucht.add(naechstgelegeneFaelligkeit(regel, z.datum, true).faelligkeit);
+  }
+  return gebucht;
+}
