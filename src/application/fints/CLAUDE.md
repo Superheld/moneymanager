@@ -28,7 +28,10 @@ Zwei Stellen rechnen und zeigen sie:
 - **Die Liquiditätsvorschau** zieht sie vom Startwert ab, in BEIDEN Linien. Eine
   Vormerkung ist sicherer als jede Vertragsrate — sie ist bereits geschehen, nur noch
   nicht verbucht —, und `realerKontostand` sieht sie nicht. Dasselbe meint die Bank, wenn
-  sie neben den Saldo einen „verfügbaren Betrag" stellt.
+  sie neben den Saldo einen „verfügbaren Betrag" stellt. Ist die Vormerkung die Rate
+  eines Vertrags, fällt dessen Fälligkeit dafür heraus — zugerechnet über die
+  Erkennungsregel des Vertrags, gerechnet und nie gespeichert
+  (`src/core/konten/CLAUDE.md`, „Die Liquiditätsvorschau").
 - **Der Kontoauszug** zeigt sie als abgesetzten Block ÜBER dem Gebuchten
   (`ui/kontoauszug/VormerkungsBlock.tsx`). Sie nur wirken zu lassen war der verworfene Weg:
   bei der ersten Abweichung stünde eine Zahl da, deren Herkunft niemand sieht, und in

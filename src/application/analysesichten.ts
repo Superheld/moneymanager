@@ -76,6 +76,7 @@ import {
   type Kennzahlen,
   type MonatFestFrei,
   type Vertrag,
+  type Vertragserkennung,
   type Vertragstreue,
   type Zahlungsregel,
   type Kategorie,
@@ -119,6 +120,7 @@ import type {
   VertragRepository,
   VertragszuordnungRepository,
   VormerkungRepository,
+  VertragserkennungRepository,
   ZahlungskontoRepository,
   ZahlungsregelRepository,
 } from "./ports";
@@ -143,6 +145,11 @@ export interface AnalyseDeps {
   readonly ruecklagenzuordnungRepo: RuecklagenzuordnungRepository;
   /** Für „Reicht das Geld?": was die Bank schon kennt, ist vom Stand faktisch weg. */
   readonly vormerkungRepo: VormerkungRepository;
+  /**
+   * Für „Reicht das Geld?": an den Erkennungsregeln wird eine Vormerkung ihrem Vertrag
+   * zugerechnet — die Rate steckt dann schon im Stand und geht nicht noch einmal ab.
+   */
+  readonly erkennungRepo: VertragserkennungRepository;
   /** Für die Kostensicht: mit Vorsorgeziel kostet ein Monat dessen Rate, nicht die Überweisung. */
   readonly vorsorge: VorsorgeDeps;
 }
@@ -188,6 +195,12 @@ export interface Analysebasis {
   /** Was die Bank kennt und noch nicht gebucht hat — der Startpunkt der Liquiditätsvorschau. */
   readonly vormerkungen: readonly Vormerkung[];
   /**
+   * Die Erkennungsregeln der Verträge — woran die Liquiditätsvorschau eine Vormerkung
+   * ihrem Vertrag zurechnet. Fehlen sie (in Tests, die eine Basis von Hand bauen),
+   * erledigt keine Vormerkung eine Fälligkeit.
+   */
+  readonly erkennungen?: readonly Vertragserkennung[];
+  /**
    * Das Vorsorgeziel für die Kostensicht, `undefined` ohne Ziel — dieselbe Angabe, die
    * die Übersicht ihrer Ergebnisrechnung gibt, damit derselbe Monat dort und hier
    * dieselbe Zahl trägt.
@@ -205,7 +218,7 @@ export interface Analysebasis {
 
 export async function analyseLaden(deps: AnalyseDeps): Promise<Analysebasis> {
   const bestand = vermoegensbestandLaden(deps.vorsorge);
-  const [buchungen, konten, kategorien, umsaetze, bindung, budgets, vertraege, regeln, rb, zuordnungen, vormerkungen, vorsorge] =
+  const [buchungen, konten, kategorien, umsaetze, bindung, budgets, vertraege, regeln, rb, zuordnungen, vormerkungen, erkennungen, vorsorge] =
     await Promise.all([
       deps.ledger.alle(),
       deps.kontoRepo.alle(),
@@ -218,6 +231,7 @@ export async function analyseLaden(deps: AnalyseDeps): Promise<Analysebasis> {
       ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
       deps.zuordnungRepo.alle(),
       deps.vormerkungRepo.alle(),
+      deps.erkennungRepo.alle(),
       ergebnisvorsorgeLaden(deps.vorsorge, bestand),
     ]);
   const vermoegen = await bestand;
@@ -246,6 +260,7 @@ export async function analyseLaden(deps: AnalyseDeps): Promise<Analysebasis> {
     ausbuchungen,
     vertragJeBuchung,
     vormerkungen,
+    erkennungen,
     vorsorge,
     schulden: { verbindlichkeiten, staende },
     vermoegen,
@@ -805,6 +820,9 @@ export function analyseLiquiditaet(basis: Analysebasis, heute: string, tage = LI
       // monatlichen seine Buchungen ab (es steht in `budgets`), eine Rücklage hier nicht.
     },
     vormerkungen: basis.vormerkungen,
+    // Eine Rate, die als Vormerkung schon im Startwert steckt, erkennt die Vorschau an
+    // den Merkmalen ihres Vertrags — dieselben, an denen er seine Buchungen erkennt.
+    erkennungen: basis.erkennungen,
     heute,
     tage,
   });

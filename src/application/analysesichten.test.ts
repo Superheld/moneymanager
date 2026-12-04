@@ -436,6 +436,36 @@ describe("analyseLiquiditaet", () => {
     expect(sicht.kurve.every((t) => t.posten.length === 0)).toBe(true);
   });
 
+  it("zieht eine Rate, die als Vormerkung schon im Stand steckt, nicht noch einmal ab", () => {
+    const sicht = analyseLiquiditaet(
+      basis({
+        regeln: [
+          { id: "v1", vertragId: "v1", bezeichnung: "Ovelgönne", betrag: -80000, rhythmus: "monatlich", startdatum: "2026-01-16", charakter: "Aufwand", kontoId: "giro" },
+        ],
+        vormerkungen: [{ id: "vm1", zahlungskontoId: "giro", betrag: -80000, waehrung: "EUR", gegenpartei: "Ovelgönne Hausverwaltung", verwendungszweck: "", erfasstAm: "2026-08-15" }],
+        // Dieselben Merkmale, an denen der Vertrag seine Buchungen erkennt.
+        erkennungen: [{ vertragId: "v1", merkmale: [{ art: "empfaenger", muster: "Ovelgönne*" }] }],
+      }),
+      heute,
+      20,
+    );
+    expect(sicht.zeilen[0]).toMatchObject({ start: 20000, fest: { tiefstand: 20000 } });
+  });
+
+  it("behält eine Rate, die vor heute fällig war und nicht gebucht ist, als heute fällig", () => {
+    const sicht = analyseLiquiditaet(
+      basis({
+        regeln: [
+          { id: "v1", vertragId: "v1", bezeichnung: "Elstorf", betrag: -80000, rhythmus: "monatlich", startdatum: "2026-01-12", charakter: "Aufwand", kontoId: "giro" },
+        ],
+      }),
+      heute,
+      20,
+    );
+    expect(sicht.zeilen[0]).toMatchObject({ start: 100000, fest: { tiefstand: 20000, tiefstandAm: heute } });
+    expect(sicht.kurve[0].posten).toEqual([{ bezeichnung: "Elstorf", betrag: -80000, ueberfaelligSeit: "2026-08-12" }]);
+  });
+
   it("liefert die Kurve aller Zeilen Tag für Tag, mit den Posten des Tages", () => {
     const sicht = analyseLiquiditaet(
       basis({

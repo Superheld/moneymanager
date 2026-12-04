@@ -37,7 +37,14 @@
 // tief — am Tag der Abbuchung selbst, und in den Tagen davor, wenn die Bank früher
 // einzieht. Gebucht heisst: eine dem Vertrag ZUGEORDNETE Buchung liegt dieser Fälligkeit
 // am nächsten (`gebuchteFaelligkeiten`). Für Einnahmen und geplante Umbuchungen gilt
-// dasselbe.
+// dasselbe. Ebenso erledigt ist eine Rate, die als VORMERKUNG schon im Startwert steckt
+// — zugerechnet über die Erkennung ihres Vertrags, nie über Betrag und Tag allein.
+//
+// **Eine überfällige Rate bleibt drin.** Was vor heute fällig war und weder gebucht noch
+// vorgemerkt ist, geht noch ab; die Vorschau setzt es auf heute an, den frühesten Tag,
+// an dem das geschehen kann. Wie weit zurück das gilt, steht bei
+// `ueberfaelligeFaelligkeit`. Welche Fälligkeit offen ist, entscheidet dieselbe Regel
+// wie in der Vorschau der Übersicht (`vertraege/offeneFaelligkeiten.ts`).
 //
 // **Liegt direkt in `src/core/`, weil sie bereichsübergreifend abwägt:** den Stand eines
 // Kontos (`konten`, mit seinen Vormerkungen) samt Buchungen und geplanten Zahlungen
@@ -49,8 +56,8 @@ import { addTage, parseIso, tageImMonat, toIso } from "./basis/datum";
 import type { Cent } from "./basis/geld";
 import { vormerkungslast, type Vormerkung } from "./konten/vormerkung";
 import { realerKontostand, type IstBuchung } from "./buchung/istbuchung";
-import { projiziereRegel } from "./buchung/projektion";
-import { gebuchteFaelligkeiten } from "./vertraege/faelligkeit";
+import { erledigteFaelligkeiten, offeneFaelligkeiten } from "./vertraege/offeneFaelligkeiten";
+import type { Vertragserkennung } from "./vertraege/vertragZuordnung";
 import type { Zahlungsregel } from "./basis/zahlungsregel";
 import { betragImMonat, budgetStand, type Budget } from "./budgets/budget";
 import type { Zustaendigkeitssicht } from "./zustaendigkeit";
@@ -73,6 +80,11 @@ export interface Liquiditaetsposten {
   readonly bezeichnung: string;
   /** Vorzeichenbehaftet, aus Sicht des Kontos (Abfluss negativ). */
   readonly betrag: Cent;
+  /**
+   * Nur bei einem überfälligen Posten: der Tag, an dem er eigentlich fällig war. Er
+   * steht dann unter HEUTE (`datum`), weil er frühestens heute abgehen kann.
+   */
+  readonly ueberfaelligSeit?: string;
 }
 
 /** Der Stand am ENDE eines Tages, auf beiden Linien. */
@@ -120,6 +132,12 @@ export interface LiquiditaetsEingabe {
    * Dasselbe meint die Bank, wenn sie neben den Saldo einen „verfügbaren Betrag" stellt.
    */
   readonly vormerkungen?: readonly Vormerkung[];
+  /**
+   * Die Erkennungsregeln der Verträge. Mit ihnen wird eine Vormerkung ihrem Vertrag
+   * zugerechnet: die Rate steckt dann schon im Startwert und fällt an ihrem Termin
+   * heraus. Ohne die Angabe erledigt eine Vormerkung keine Fälligkeit.
+   */
+  readonly erkennungen?: readonly Vertragserkennung[];
   readonly heute: string;
   /** Wie weit vorausgerechnet wird. */
   readonly tage: number;
@@ -142,7 +160,7 @@ interface Ereignis {
 function feste(
   kontoId: string,
   regeln: readonly Zahlungsregel[],
-  gebucht: ReadonlyMap<string, ReadonlySet<string>>,
+  erledigt: ReadonlyMap<string, ReadonlySet<string>>,
   heute: string,
   monate: number,
 ): Liquiditaetsposten[] {
@@ -152,40 +170,21 @@ function feste(
     // Die Gegenseite einer geplanten Umbuchung.
     const gegenseite = r.gegenkontoId === kontoId && r.charakter === "Umschichtung";
     if (!eigene && !gegenseite) continue;
-    // Was gebucht ist, ist es für BEIDE Seiten: die Zuordnung steht nur am abgehenden
-    // Bein, das ankommende liegt aber ebenso schon auf seinem Konto.
-    const offen = projiziereRegel(r, heute, monate).filter((p) => !gebucht.get(r.id)?.has(p.datum));
-    for (const p of offen) {
-      if (eigene) raus.push({ datum: p.datum, regelId: r.id, bezeichnung: p.bezeichnung, betrag: p.betrag });
-      if (gegenseite) {
-        raus.push({ datum: p.datum, regelId: r.id, bezeichnung: p.bezeichnung, betrag: Math.abs(p.betrag) });
-      }
+    // Was erledigt ist, ist es für BEIDE Seiten: die Zuordnung steht nur am abgehenden
+    // Bein, das ankommende liegt aber ebenso schon auf seinem Konto. Dasselbe gilt für
+    // das, was überfällig ist — es steht auf beiden Konten noch aus.
+    for (const p of offeneFaelligkeiten(r, heute, monate, erledigt.get(r.id))) {
+      const posten = {
+        datum: p.datum,
+        regelId: r.id,
+        bezeichnung: p.bezeichnung,
+        ...(p.ueberfaelligSeit ? { ueberfaelligSeit: p.ueberfaelligSeit } : {}),
+      };
+      if (eigene) raus.push({ ...posten, betrag: p.betrag });
+      if (gegenseite) raus.push({ ...posten, betrag: Math.abs(p.betrag) });
     }
   }
   return raus;
-}
-
-/**
- * Je Regel die Fälligkeiten, die schon gebucht sind.
- *
- * Gesucht wird über ALLE Buchungen und nicht je Konto: ein Vertrag, dessen Rate einmal
- * von einem anderen Konto ging, ist trotzdem bezahlt.
- */
-function gebuchtJeRegel(e: LiquiditaetsEingabe): Map<string, Set<string>> {
-  const zahlungenJeVertrag = new Map<string, IstBuchung[]>();
-  for (const b of e.buchungen) {
-    const vertragId = e.vertragJeBuchung?.get(b.id);
-    if (!vertragId) continue;
-    const liste = zahlungenJeVertrag.get(vertragId);
-    if (liste) liste.push(b);
-    else zahlungenJeVertrag.set(vertragId, [b]);
-  }
-  const jeRegel = new Map<string, Set<string>>();
-  for (const r of e.regeln) {
-    const zahlungen = r.vertragId ? zahlungenJeVertrag.get(r.vertragId) : undefined;
-    if (zahlungen) jeRegel.set(r.id, gebuchteFaelligkeiten(r, zahlungen));
-  }
-  return jeRegel;
 }
 
 /**
@@ -259,7 +258,8 @@ export function liquiditaetsvorschau(e: LiquiditaetsEingabe): Kontovorschau[] {
   // Monaten, gefragt ist in Tagen.
   const monate = Math.max(1, Math.ceil(e.tage / 28));
   const bis = toIso(addTage(parseIso(e.heute), e.tage));
-  const gebucht = gebuchtJeRegel(e);
+  // Über ALLE Buchungen und Vormerkungen, nicht je Konto — siehe `erledigteFaelligkeiten`.
+  const erledigt = erledigteFaelligkeiten(e);
 
   // **Stillgelegte Konten kommen hier nicht vor, und der Filter steht bewusst IM Kern.**
   // `liquideMittel` filtert nicht und lässt die Wahl der Aufrufstelle — diese Funktion
@@ -277,7 +277,7 @@ export function liquiditaetsvorschau(e: LiquiditaetsEingabe): Kontovorschau[] {
       (e.vormerkungen ?? []).filter((v) => v.zahlungskontoId === konto.id),
     );
     const start = realerKontostand(konto, [...e.buchungen]) + offen.betrag;
-    const ereignisse = feste(konto.id, e.regeln, gebucht, e.heute, monate).filter(
+    const ereignisse = feste(konto.id, e.regeln, erledigt, e.heute, monate).filter(
       (x) => x.datum >= e.heute && x.datum <= bis,
     );
     const proTag = budgetlast(konto.id, e.budgetsicht, e.heute);
@@ -320,7 +320,12 @@ export function liquiditaetsvorschau(e: LiquiditaetsEingabe): Kontovorschau[] {
 /** Ein Tag der Kurve über mehrere Konten — mit den Posten, die an ihm fallen. */
 export interface Kurventag extends Tagesstand {
   /** Ohne `regelId`: über die Konten zusammengefasst, je Regel einer. */
-  readonly posten: readonly { readonly bezeichnung: string; readonly betrag: Cent }[];
+  readonly posten: readonly {
+    readonly bezeichnung: string;
+    readonly betrag: Cent;
+    /** Wie am `Liquiditaetsposten`: seit wann ein überfälliger Posten aussteht. */
+    readonly ueberfaelligSeit?: string;
+  }[];
 }
 
 /**
@@ -348,11 +353,19 @@ export function liquiditaetskurve(vorschauen: readonly Kontovorschau[]): Kurvent
     }
   }
 
-  const jeTagUndRegel = new Map<string, Map<string, { bezeichnung: string; betrag: Cent }>>();
+  // Je Tag und Regel EIN Posten: eine Regel hat an einem Tag höchstens eine Fälligkeit,
+  // auch heute — ist eine überfällig, liegt sie heute am nächsten, und dann ist heute
+  // selbst keine.
+  type Kurvenposten = { bezeichnung: string; betrag: Cent; ueberfaelligSeit?: string };
+  const jeTagUndRegel = new Map<string, Map<string, Kurvenposten>>();
   for (const v of vorschauen) {
     for (const p of v.posten) {
-      const tag = jeTagUndRegel.get(p.datum) ?? new Map<string, { bezeichnung: string; betrag: Cent }>();
-      const x = tag.get(p.regelId) ?? { bezeichnung: p.bezeichnung, betrag: 0 };
+      const tag = jeTagUndRegel.get(p.datum) ?? new Map<string, Kurvenposten>();
+      const x: Kurvenposten = tag.get(p.regelId) ?? {
+        bezeichnung: p.bezeichnung,
+        betrag: 0,
+        ...(p.ueberfaelligSeit ? { ueberfaelligSeit: p.ueberfaelligSeit } : {}),
+      };
       x.betrag += p.betrag;
       tag.set(p.regelId, x);
       jeTagUndRegel.set(p.datum, tag);

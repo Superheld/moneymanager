@@ -11,6 +11,10 @@
 //
 // Hier steht sie zusammen, und das Konto wird zur SPALTE und zum Filter — die Auskunft,
 // die vorher die Navigation war, ist jetzt eine Angabe in der Zeile.
+//
+// Was schon gebucht ist, steht nicht mehr da; was überfällig ist — vor heute fällig und
+// noch nicht gebucht —, steht unter heute und sagt, seit wann. Beides entscheidet der
+// Kern (`vorschauAlleKonten`), dieselbe Regel wie in der Liquiditätsvorschau.
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -137,6 +141,13 @@ export function VorschauKarte({ zeilen, kontoNamen }: Props) {
                     </span>
                     {z.charakter === "Umschichtung" && (
                       <Pill variant="um">{charakterLabel("Umschichtung")}</Pill>
+                    )}
+                    {/* Eine überfällige Zeile steht unter heute — ihr eigentlicher Termin
+                        steht hier, sonst läse sie sich wie eine Fälligkeit von heute. */}
+                    {z.ueberfaelligSeit && (
+                      <Pill variant="warn">
+                        {t("uebersicht.vorschauUeberfaellig", { datum: datum.ohneJahr(z.ueberfaelligSeit) })}
+                      </Pill>
                     )}
                   </span>
                 ),

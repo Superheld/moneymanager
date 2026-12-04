@@ -260,9 +260,56 @@ keine eigene Regel der Vorschau:
   wie im Zuordnungsvorschlag). Nur Zahlungen in der Richtung der Regel zählen; eine
   Erstattung ist keine Rate.
 - **Die Grenze:** eine Zahlung, die mehr als einen halben Takt zu spät kommt, zählt für
-  die folgende Fälligkeit. Und eine **Vormerkung** kennt keinen Vertrag: steckt eine
-  Rate als Vormerkung im Startwert, wird sie an ihrem Termin weiter ein zweites Mal
+  die folgende Fälligkeit.
+
+**Eine Rate, die als Vormerkung schon im Startwert steckt, fällt ebenso heraus** (seit
+2026-12-04). Die Vormerkung ist keine Buchung und trägt keine Zuordnung; zugerechnet wird
+sie deshalb über die ERKENNUNG des Vertrags (`vertragFuerVormerkung`, mit `passtZu` —
+dieselben Merkmale, an denen er seine Buchungen erkennt: Empfänger, Verwendungszweck,
+Betragsspanne, Zeitraum, Fälligkeitsfenster, Konto). Danach gilt dieselbe Messung wie
+für eine Buchung: die nächstgelegene Fälligkeit ist erledigt, ohne Datum an der
+Vormerkung gemessen an heute. Drei Dinge daran:
+
+- **Nie über Betrag und Tag allein.** Eine Vormerkung, die zufällig so hoch ist wie eine
+  Rate, ist eine andere Zahlung — dann gehen beide ab.
+- **Genau EIN Vertrag muss sie erkennen.** Bei einer Buchung wählt `besser` unter
+  mehreren Regeln, und ein Fehlgriff steht sichtbar an der Buchung. Diese Zurechnung
+  steht nirgends und wird nicht gespeichert; wo zwei Verträge passen, geschieht nichts.
+- **Was sie nicht findet:** einen Vertrag, der nur an der Gläubiger-ID hängt (die
+  Vormerkung trägt keine), und einen Umbuchungsvertrag (er wird am Weg erkannt, eine
+  Vormerkung kennt kein Gegenkonto). Für beide wird die Rate weiter ein zweites Mal
   abgezogen, bis die Bank sie bucht.
+
+**Eine überfällige Rate bleibt in beiden Linien** (seit 2026-12-04). Bis dahin
+projizierte die Vorschau ab heute, und eine Fälligkeit von gestern ohne Buchung kam
+nicht mehr vor — der Stand sah bis zur Abbuchung um eine Rate zu gut aus. Jetzt wird
+angesetzt, was vor heute fällig war und weder gebucht noch vorgemerkt ist: auf HEUTE,
+den frühesten Tag, an dem es noch abgehen kann, und im Posten mit seinem eigentlichen
+Termin (`ueberfaelligSeit`, in der Kurve „überfällig seit …").
+
+- **Die Grenze nach hinten ist ein halber Takt** und folgt aus der Messung oben:
+  überfällig ist die Fälligkeit, der eine Zahlung von HEUTE zugerechnet würde
+  (`ueberfaelligeFaelligkeit`). Liegt heute schon näher an der folgenden, zählte jede
+  Zahlung für die — die alte könnte nie mehr als erledigt gelten. Es ist deshalb
+  höchstens eine je Vertrag.
+- **Nichts vor dem Beginn des Vertrags und nichts nach seinem Ende.**
+- **Was das kostet:** ein Vertrag, dessen Zahlungen ihm nicht zugeordnet sind (die
+  Erkennung greift nicht, niemand hat bestätigt), steht nach jedem Termin einen halben
+  Takt lang als überfällig da und drückt den Stand um eine Rate — obwohl bezahlt ist.
+  Das ist dieselbe Lücke, die den Vertrag in der Übersicht als „offen" zeigt, und sie
+  schliesst sich an derselben Stelle: an der Zuordnung.
+
+**Welche Fälligkeit offen ist, entscheidet EINE Rechnung** —
+`core/vertraege/offeneFaelligkeiten.ts` (`erledigteFaelligkeiten`,
+`offeneFaelligkeiten`). Die Liquiditätsvorschau fragt sie, und ebenso die Vorschau der
+Übersicht („Was noch kommt", `vorschauAlleKonten`, seit 2026-12-04 in derselben Datei).
+Die stand vorher im Konto-Register (`buchung/kontoregister.ts`) und projizierte dort
+selbst: eine schon gebuchte Rate stand noch einmal als kommend da. Bei der Buchung
+konnte sie es nicht besser wissen — ob etwas gebucht ist, sagt die Zuordnung zum
+Vertrag, und die Buchung kennt keinen Vertrag über sich. Das Register führt seither nur
+noch das Gebuchte. **Die Vorschau der Übersicht nimmt die Vormerkungen NICHT mit:** sie
+führt keinen Stand, in dem eine vorgemerkte Rate schon stecken könnte — was die Bank
+erst vorgemerkt hat, kommt noch und steht weiter da.
 
 **„Stand heute" und der erste Punkt der Kurve sind nicht dieselbe Zahl.** Die Spalte
 zeigt den Stand, bevor fällt, was heute noch fällig ist (`start`); die Kurve beginnt mit

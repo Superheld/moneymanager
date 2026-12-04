@@ -781,12 +781,13 @@ const de = {
       legende:
         "„Fest“ rechnet nur mit dem, was ein Datum hat: Vertragsraten und geplante Umbuchungen. Ein Minus dort ist sicher — daran ändert Sparsamkeit nichts. „Erwartet“ zieht zusätzlich ab, was von den monatlichen Budgets noch offen ist, gleichmäßig über die Tage verteilt. Ein Minus nur dort lässt dir noch die Wahl.",
       hinweis:
-        "Was hier nicht im Minus steht, läuft bis zum {{bis}} nicht ins Minus — geprüft ist damit nicht mehr. Gerechnet wird ab dem Kontostand, den die App kennt: was seit dem letzten Abruf passiert ist, fehlt. „Stand heute“ ist der Stand, bevor abgeht oder dazukommt, was heute noch fällig ist; die Kurve beginnt mit dem Stand am Ende von heute.",
+        "Was hier nicht im Minus steht, läuft bis zum {{bis}} nicht ins Minus — geprüft ist damit nicht mehr. Gerechnet wird ab dem Kontostand, den die App kennt: was seit dem letzten Abruf passiert ist, fehlt. „Stand heute“ ist der Stand, bevor abgeht oder dazukommt, was heute noch fällig ist; die Kurve beginnt mit dem Stand am Ende von heute. Eine Rate, die vor heute fällig war und noch nicht gebucht ist, zählt als heute fällig.",
       kurveName: "Stand je Tag. Mit den Pfeiltasten von Tag zu Tag.",
       kurveSumme: "alle Konten der Tabelle zusammen",
       kurveWaehlen: "Fahr über die Kurve oder tipp darauf: dann stehen hier der Tag, der Stand und was an ihm fällig wird.",
       kurveBudgets: "Monatliche Budgets, anteilig",
       kurveNichts: "An diesem Tag ist nichts mit Datum fällig.",
+      kurveUeberfaellig: "überfällig seit {{datum}}",
     },
     // „Wie lange reicht es ohne Einnahmen?" — das freie Geld gegen die Kosten eines Monats.
     // Die Zeilennamen folgen der Ergebnisrechnung (`ergebnis.zeile`) und `metaSparquote`.
@@ -936,6 +937,7 @@ const de = {
     vorschauSpalteBeschreibung: "Beschreibung",
     vorschauSpalteBetrag: "Betrag",
     vorschauSumme: "Zusammen {{betrag}}",
+    vorschauUeberfaellig: "überfällig seit {{datum}}",
     budgetsTitel: "Budgets",
     budgetsLaufend: "Was in diesem Monat noch da ist",
     budgetsVergangen: "Rückblick auf einen abgeschlossenen Monat",
@@ -3643,12 +3645,13 @@ const en: typeof de = {
       legende:
         "“Fixed” only counts what has a date: contract payments and planned transfers. Going negative there is certain — spending less will not help. “Expected” additionally deducts what is still open in the monthly budgets, spread evenly across the days. Going negative only there still leaves you a choice.",
       hinweis:
-        "What is not shown as negative here does not go negative before {{bis}} — that is all that has been checked. The computation starts from the balance the app knows: whatever has happened since the last retrieval is missing. “Balance today” is the balance before anything still due today goes out or comes in; the curve starts with the balance at the end of today.",
+        "What is not shown as negative here does not go negative before {{bis}} — that is all that has been checked. The computation starts from the balance the app knows: whatever has happened since the last retrieval is missing. “Balance today” is the balance before anything still due today goes out or comes in; the curve starts with the balance at the end of today. A payment that was due before today and has not been booked yet counts as due today.",
       kurveName: "Balance per day. Use the arrow keys to move from day to day.",
       kurveSumme: "all accounts in the table together",
       kurveWaehlen: "Hover over the curve or tap it: the day, the balance and what is due on it appear here.",
       kurveBudgets: "Monthly budgets, pro rata",
       kurveNichts: "Nothing with a date is due on this day.",
+      kurveUeberfaellig: "overdue since {{datum}}",
     },
     reichweite: {
       titel: "How long would it last without income?",
@@ -3794,6 +3797,7 @@ const en: typeof de = {
     vorschauSpalteBeschreibung: "Description",
     vorschauSpalteBetrag: "Amount",
     vorschauSumme: "Together {{betrag}}",
+    vorschauUeberfaellig: "overdue since {{datum}}",
     budgetsTitel: "Budgets",
     budgetsLaufend: "What is left in this month",
     budgetsVergangen: "Looking back at a finished month",

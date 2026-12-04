@@ -8,6 +8,8 @@ import type { Zahlungsregel } from "./basis/zahlungsregel";
 import type { Budget } from "./budgets/budget";
 import type { Zustaendigkeitssicht } from "./zustaendigkeit";
 import type { Kategorie } from "./kategorien/kategorie";
+import type { Vormerkung } from "./konten/vormerkung";
+import type { Vertragserkennung } from "./vertraege/vertragZuordnung";
 
 const HEUTE = "2026-06-01";
 
@@ -111,8 +113,15 @@ describe("liquiditaetsvorschau — die feste Linie", () => {
    * begannen und der Termin im selben Monat lag.
    */
   it("rechnet über den Monatswechsel hinaus", () => {
+    // Die Rate vom 05.06. ist gebucht (und der Anfangsbestand hier so gewählt, dass danach
+    // 50000 dastehen) — offen wäre sie überfällig und ginge heute noch ab.
     const [v] = liquiditaetsvorschau({
-      konten: [konto({ saldo: 50000 })], buchungen: [], regeln: [regel()], heute: "2026-06-06", tage: 90,
+      konten: [konto({ saldo: 130000 })],
+      buchungen: [{ id: "juni", datum: "2026-06-05", betrag: -80000, kontoId: "giro", charakter: "Aufwand", quelle: "import" }],
+      regeln: [regel({ vertragId: "v1" })],
+      vertragJeBuchung: new Map([["juni", "v1"]]),
+      heute: "2026-06-06",
+      tage: 90,
     });
     // Die Rate vom 05.06. ist vorbei; die nächste am 05.07. liegt im Folgemonat.
     expect(v.fest.minusAb).toBe("2026-07-05");
@@ -447,5 +456,195 @@ describe("liquiditaetsvorschau — eine schon gebuchte Fälligkeit", () => {
       ["giro", 80000],
       ["topf", 20000],
     ]);
+  });
+});
+
+/**
+ * Eine Rate, die die Bank schon VORGEMERKT hat, steckt im Startwert. Zugerechnet wird sie
+ * über die Erkennung ihres Vertrags — nie über Betrag und Tag allein. Alle Werte erfunden.
+ */
+describe("liquiditaetsvorschau — eine Rate, die schon als Vormerkung bei der Bank liegt", () => {
+  const vorgemerkt = (gegenpartei: string, over: Partial<Vormerkung> = {}): Vormerkung => ({
+    id: "vm1", zahlungskontoId: "giro", betrag: -80000, waehrung: "EUR",
+    gegenpartei, verwendungszweck: "", erfasstAm: HEUTE, ...over,
+  });
+  const erkennt = (vertragId: string, muster: string): Vertragserkennung => ({
+    vertragId,
+    merkmale: [{ art: "empfaenger", muster }],
+  });
+
+  it("zieht sie am Fälligkeitstag nicht ein zweites Mal ab", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto()],
+      buchungen: [],
+      regeln: [regel({ bezeichnung: "Neuenkirchen", startdatum: HEUTE, vertragId: "v1" })],
+      vormerkungen: [vorgemerkt("Neuenkirchen Verwaltung")],
+      erkennungen: [erkennt("v1", "Neuenkirchen*")],
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.start).toBe(20000);
+    expect(v.fest.tiefstand).toBe(20000);
+    expect(v.posten).toEqual([]);
+  });
+
+  it("erkennt die Rate auch, wenn die Bank sie einige Tage vorher vormerkt", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto()],
+      buchungen: [],
+      regeln: [regel({ bezeichnung: "Grasberg", startdatum: "2026-06-04", vertragId: "v1" })],
+      vormerkungen: [vorgemerkt("Grasberg", { datum: "2026-06-02" })],
+      erkennungen: [erkennt("v1", "Grasberg*")],
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.fest.tiefstand).toBe(20000);
+  });
+
+  it("lässt die folgende Rate stehen", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto({ saldo: 200000 })],
+      buchungen: [],
+      regeln: [regel({ bezeichnung: "Fintel", startdatum: HEUTE, vertragId: "v1" })],
+      vormerkungen: [vorgemerkt("Fintel")],
+      erkennungen: [erkennt("v1", "Fintel*")],
+      heute: HEUTE,
+      tage: 40,
+    });
+    expect(v.posten.map((p) => p.datum)).toEqual(["2026-07-01"]);
+    expect(v.fest.tiefstand).toBe(40000);
+  });
+
+  it("rechnet nichts zu, nur weil Betrag und Tag passen", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto({ saldo: 200000 })],
+      buchungen: [],
+      regeln: [regel({ bezeichnung: "Bothel", startdatum: HEUTE, vertragId: "v1" })],
+      vormerkungen: [vorgemerkt("Ganz Anderer")],
+      erkennungen: [erkennt("v1", "Bothel*")],
+      heute: HEUTE,
+      tage: 20,
+    });
+    // Vormerkung UND Rate gehen ab: zwei verschiedene Zahlungen.
+    expect(v.fest.tiefstand).toBe(40000);
+  });
+
+  it("rechnet nichts zu, wenn zwei Verträge die Vormerkung erkennen", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto({ saldo: 300000 })],
+      buchungen: [],
+      regeln: [
+        regel({ id: "r1", bezeichnung: "Hemslingen A", startdatum: HEUTE, vertragId: "v1" }),
+        regel({ id: "r2", bezeichnung: "Hemslingen B", startdatum: HEUTE, vertragId: "v2" }),
+      ],
+      vormerkungen: [vorgemerkt("Hemslingen")],
+      erkennungen: [erkennt("v1", "Hemslingen*"), erkennt("v2", "Hemslingen*")],
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.fest.tiefstand).toBe(300000 - 80000 - 160000);
+  });
+
+  it("rechnet ohne Erkennungsregeln wie bisher", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto({ saldo: 200000 })],
+      buchungen: [],
+      regeln: [regel({ bezeichnung: "Kirchwalsede", startdatum: HEUTE, vertragId: "v1" })],
+      vormerkungen: [vorgemerkt("Kirchwalsede")],
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.fest.tiefstand).toBe(40000);
+  });
+});
+
+/**
+ * Eine Rate, die vor heute fällig war und weder gebucht noch vorgemerkt ist, geht noch
+ * ab. Sie stand bis 2026-12-04 in keiner Linie mehr. Alle Werte erfunden.
+ */
+describe("liquiditaetsvorschau — eine überfällige Rate", () => {
+  it("setzt sie auf heute an und nennt ihren eigentlichen Tag", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto()],
+      buchungen: [],
+      regeln: [regel({ bezeichnung: "Wittorf", startdatum: "2026-05-28", vertragId: "v1" })],
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.start).toBe(100000);
+    expect(v.tage[0].fest).toBe(20000);
+    expect(v.posten).toEqual([
+      { datum: HEUTE, regelId: "r1", bezeichnung: "Wittorf", betrag: -80000, ueberfaelligSeit: "2026-05-28" },
+    ]);
+  });
+
+  it("lässt sie fallen, sobald sie gebucht ist — auch verspätet", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto()],
+      buchungen: [{ id: "z1", datum: "2026-05-31", betrag: -80000, kontoId: "giro", charakter: "Aufwand", quelle: "import" }],
+      regeln: [regel({ bezeichnung: "Ahausen", startdatum: "2026-05-28", vertragId: "v1" })],
+      vertragJeBuchung: new Map([["z1", "v1"]]),
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.fest.tiefstand).toBe(20000);
+    expect(v.posten).toEqual([]);
+  });
+
+  it("lässt sie fallen, wenn sie als Vormerkung schon im Startwert steckt", () => {
+    const [v] = liquiditaetsvorschau({
+      konten: [konto()],
+      buchungen: [],
+      regeln: [regel({ bezeichnung: "Reessum", startdatum: "2026-05-28", vertragId: "v1" })],
+      vormerkungen: [{
+        id: "vm1", zahlungskontoId: "giro", betrag: -80000, waehrung: "EUR",
+        gegenpartei: "Reessum", verwendungszweck: "", erfasstAm: HEUTE,
+      }],
+      erkennungen: [{ vertragId: "v1", merkmale: [{ art: "empfaenger", muster: "Reessum*" }] }],
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.start).toBe(20000);
+    expect(v.fest.tiefstand).toBe(20000);
+  });
+
+  it("reicht nicht weiter zurück als einen halben Takt", () => {
+    // Am 01.06. liegt die Fälligkeit vom 10.05. weiter weg als die vom 10.06. — eine
+    // Zahlung von heute zählte schon für die neue.
+    const [v] = liquiditaetsvorschau({
+      konten: [konto({ saldo: 200000 })],
+      buchungen: [],
+      regeln: [regel({ bezeichnung: "Horstedt", startdatum: "2026-01-10", vertragId: "v1" })],
+      heute: HEUTE,
+      tage: 20,
+    });
+    expect(v.posten.map((p) => [p.datum, p.ueberfaelligSeit])).toEqual([["2026-06-10", undefined]]);
+  });
+
+  it("setzt eine überfällige Umbuchung auf BEIDEN Konten an", () => {
+    const vorschauen = liquiditaetsvorschau({
+      konten: [konto(), konto({ id: "topf", klasse: "ruecklage", saldo: 0 })],
+      buchungen: [],
+      regeln: [regel({ bezeichnung: "Sparrate", betrag: -20000, charakter: "Umschichtung", gegenkontoId: "topf", startdatum: "2026-05-29", vertragId: "v1" })],
+      heute: HEUTE,
+      tage: 10,
+    });
+    expect(vorschauen.map((v) => [v.kontoId, v.tage[0].fest])).toEqual([
+      ["giro", 80000],
+      ["topf", 20000],
+    ]);
+  });
+
+  it("reicht den eigentlichen Tag bis in die Kurve durch", () => {
+    const kurve = liquiditaetskurve(
+      liquiditaetsvorschau({
+        konten: [konto()],
+        buchungen: [],
+        regeln: [regel({ bezeichnung: "Bötersen", startdatum: "2026-05-28", vertragId: "v1" })],
+        heute: HEUTE,
+        tage: 5,
+      }),
+    );
+    expect(kurve[0].posten).toEqual([{ bezeichnung: "Bötersen", betrag: -80000, ueberfaelligSeit: "2026-05-28" }]);
   });
 });

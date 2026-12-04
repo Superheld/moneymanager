@@ -25,6 +25,17 @@ Liquidität und Ergebnisrechnung lesen weiter Regeln (`ZahlungsregelRepository.a
 In Tests schreibt `planzahlungSpeichern` (`src/testwerkzeug/planzahlung.ts`) eine geplante
 Zahlung in dieser Form.
 
+## Was noch aussteht, sagt eine Rechnung
+
+`offeneFaelligkeiten.ts` ist die EINE Stelle dafür, welche Fälligkeit eines Vertrags
+offen ist: die kommenden ohne die erledigten, und davor die überfällige, angesetzt auf
+heute. Erledigt ist, wozu eine dem Vertrag ZUGEORDNETE Buchung am nächsten liegt
+(`gebuchteFaelligkeiten` in `faelligkeit.ts`), oder was die Bank schon vorgemerkt hat
+und die Erkennung genau einem Vertrag zurechnet (`vertragFuerVormerkung`). Wer
+vorausrechnet — die Liquiditätsvorschau, die Vorschau der Übersicht
+(`vorschauAlleKonten`) —, fragt hier und projiziert nicht selbst. Die Regeln im
+Einzelnen stehen in `src/core/konten/CLAUDE.md` unter „Die Liquiditätsvorschau".
+
 ## Kündigen: ein Ende als Datum, der Status abgeleitet
 
 Ein gekündigter Vertrag wird nicht gelöscht, er bekommt ein `ende` — den letzten Tag, an

@@ -133,6 +133,24 @@ describe("LiquiditaetKarte — die Kurve", () => {
     expect(info.textContent).toContain(t("blickNachVorn.reicht.kurveBudgets"));
   });
 
+  it("sagt an einem überfälligen Posten, seit wann er aussteht", async () => {
+    const nutzer = userEvent.setup();
+    const ueberfaellig: Liquiditaetssicht = {
+      ...sicht,
+      kurve: [
+        { datum: "2026-09-11", fest: 20000, erwartet: 20000, budgetanteil: 0, posten: [{ bezeichnung: "Dibbersen", betrag: -30000, ueberfaelligSeit: "2026-09-08" }] },
+        { datum: "2026-09-12", fest: 20000, erwartet: 20000, budgetanteil: 0, posten: [] },
+      ],
+    };
+    rendere(<LiquiditaetKarte sicht={ueberfaellig} />);
+    const kurve = await screen.findByRole("group", { name: t("blickNachVorn.reicht.kurveName") });
+    kurve.focus();
+    await nutzer.keyboard("{ArrowRight}");
+    const info = screen.getByTestId("kurventag");
+    expect(info.textContent).toContain("Dibbersen");
+    expect(info.textContent).toContain(t("blickNachVorn.reicht.kurveUeberfaellig", { datum: "08.09." }));
+  });
+
   it("zeichnet ohne Kurve nichts davon", async () => {
     rendere(<LiquiditaetKarte sicht={sicht} />);
     await zeile("Kasse");

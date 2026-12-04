@@ -211,7 +211,18 @@ export function LiquiditaetKurve({ kurve }: { kurve: readonly Kurventag[] }) {
             <ul style={{ listStyle: "none", padding: 0, margin: "var(--sp-2) 0 0", fontSize: "var(--fs-ui)" }}>
               {tag.posten.map((p, i) => (
                 <li key={i} style={{ display: "flex", justifyContent: "space-between", gap: "var(--sp-3)", padding: "3px 0", borderTop: "1px solid var(--line)" }}>
-                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.bezeichnung}</span>
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {p.bezeichnung}
+                    {/* Ein überfälliger Posten steht unter heute, weil er frühestens heute
+                        abgeht — sein eigentlicher Termin gehört dazugesagt, sonst läse er
+                        sich wie eine Fälligkeit von heute. */}
+                    {p.ueberfaelligSeit && (
+                      <span style={{ color: warnFarbe(true) }}>
+                        {" · "}
+                        {t("blickNachVorn.reicht.kurveUeberfaellig", { datum: datum.ohneJahr(p.ueberfaelligSeit) })}
+                      </span>
+                    )}
+                  </span>
                   <span className="num" style={{ color: geldFarbe(p.betrag), flex: "0 0 auto" }}>{geld.format(p.betrag, { mitVorzeichen: true })}</span>
                 </li>
               ))}

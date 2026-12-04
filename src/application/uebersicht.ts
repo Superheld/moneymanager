@@ -232,7 +232,9 @@ export async function uebersichtLaden(
     monate: waehlbareMonate(fruehesterMonat(liquideBuchungen) ?? heute, dieserMonat),
     hatPlandaten: regeln.length > 0 || budgets.length > 0 || ruecklagen.length > 0,
     hatBuchungen: buchungen.length > 0,
-    vorschau: vorschauAlleKonten(konten, buchungen, regeln, heute, VORSCHAU_TAGE),
+    // Dieselbe Zuordnung wie für die Monatskarten entscheidet, welche Fälligkeit schon
+    // gebucht ist — sie steht dann nicht noch einmal unter „Was noch kommt".
+    vorschau: vorschauAlleKonten({ konten, regeln, buchungen, vertragJeBuchung, heute, tage: VORSCHAU_TAGE }),
     kontoNamen: new Map(konten.map((k) => [k.id, k.bezeichnung])),
     vermoegen: bilanzJeKlasse(staendeJeKlasse(konten, buchungen), belegung.jeKonto),
     anspruchNamen: belegung.namen,
