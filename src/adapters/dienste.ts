@@ -794,6 +794,7 @@ export function analyse(): Promise<Analysebasis> {
     ruecklagenRepo: sqliteRuecklagenRepository,
     ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
     vormerkungRepo: sqliteVormerkungRepository,
+    erkennungRepo: sqliteVertragserkennungRepository,
     vorsorge: VORSORGE_DEPS,
   });
 }

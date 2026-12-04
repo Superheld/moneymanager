@@ -15,6 +15,7 @@ const halter = vi.hoisted(() => {
 });
 vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
+import i18n from "../../../i18n/i18n";
 import type { Vorschauzeile } from "../../../application";
 import { auswahlWaehlen, frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import { VorschauKarte } from "./VorschauKarte";
@@ -130,6 +131,22 @@ describe("VorschauKarte", () => {
     const treffer = await screen.findByText("Ohlert Beitrag");
     expect(within(treffer.closest("tr")!).queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  /**
+   * Eine überfällige Zeile steht unter heute, weil sie frühestens heute abgeht. Ohne
+   * ihren eigentlichen Termin läse sie sich wie eine Fälligkeit von heute.
+   */
+  it("sagt an einer überfälligen Zeile, seit wann sie aussteht", async () => {
+    await zeige([
+      zeile({ datum: inTagen(0), bezeichnung: "Tönnhausen Rate", ueberfaelligSeit: "2026-03-07" }),
+      zeile({ datum: inTagen(4), bezeichnung: "Wulmstorf Beitrag" }),
+    ]);
+    const ueberfaellig = (await screen.findByText("Tönnhausen Rate")).closest("tr")!;
+    const marke = i18n.t("uebersicht.vorschauUeberfaellig", { datum: "07.03." });
+    expect(within(ueberfaellig).getByText(marke)).toBeInTheDocument();
+    const kommend = screen.getByText("Wulmstorf Beitrag").closest("tr")!;
+    expect(kommend.textContent).not.toContain(i18n.t("uebersicht.vorschauUeberfaellig", { datum: "" }).trim());
   });
 
   it("zeigt ohne Fälligkeiten gar keine Tabelle", async () => {

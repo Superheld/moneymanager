@@ -259,7 +259,7 @@ describe("Use-Cases — Integer-Cent-Invariante", () => {
       ist({ betrag: 10.1, datum: "2026-06-01", charakter: "Ertrag" }),
       ist({ betrag: 20.2, datum: "2026-06-02", charakter: "Ertrag" }),
     ];
-    const reg = kontoRegister(konto, buchungen, [], "2026-06-03", 0);
+    const reg = kontoRegister(konto, buchungen, "2026-06-03");
     expect(Number.isInteger(reg.standHeute)).toBe(true);
   });
 
@@ -269,7 +269,7 @@ describe("Use-Cases — Integer-Cent-Invariante", () => {
     const buchungen = Array.from({ length: 10_000 }, (_, i) =>
       ist({ betrag: i % 2 === 0 ? 1 : -1, datum: "2026-06-01", charakter: "Ertrag" }),
     );
-    const reg = kontoRegister(konto, buchungen, [], "2026-06-02", 0);
+    const reg = kontoRegister(konto, buchungen, "2026-06-02");
     expect(reg.standHeute).toBe(0);
     expect(Number.isSafeInteger(reg.standHeute)).toBe(true);
   });

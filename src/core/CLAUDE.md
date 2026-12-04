@@ -18,7 +18,9 @@ macht jeden Test von der Laufzeit abhängig. Zeitpunkte kommen als Parameter her
 `liquiditaet.ts` — Kontostand und geplante Zahlungen gegen die Last der Budgets) und die
 Fassade `index.ts`. Was über die Buchungen EINES Kontos rechnet — sein Register
 (`buchung/kontoregister.ts`), seine Anker (`buchung/kontostand.ts`) —, gehört zur Buchung,
-nicht zum Konto: das Konto selbst braucht keine Buchung.
+nicht zum Konto: das Konto selbst braucht keine Buchung. Was noch FÄLLIG wird, gehört
+dagegen zu den Verträgen (`vertraege/offeneFaelligkeiten.ts`): ob eine Fälligkeit
+erledigt ist, sagt die Zuordnung zum Vertrag, und die kennt die Buchung nicht.
 
 Dazu zwei Dateien, die **genau zwischen zwei Bereichen stehen**, weil
 Rücklagen keine Budgets kennen (`CLAUDE.md` des Projekts, „Modulgrenzen"):

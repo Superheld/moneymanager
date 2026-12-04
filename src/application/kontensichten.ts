@@ -353,17 +353,15 @@ export interface Registersicht {
  * Die geplanten Fälligkeiten standen bis 2026-08-27 mit hier drin und sind in die
  * Übersicht gewandert (`vorschauAlleKonten`). Damit ist auch der Tagesparameter weg: er
  * stellte allein ein, wie weit die Vorschau reicht, und ohne sie stellte er nichts mehr
- * ein. Ein Parameter, den niemand auswertet, ist eine Zusage, die keine ist.
+ * ein. Ein Parameter, den niemand auswertet, ist eine Zusage, die keine ist. Seit
+ * 2026-12-04 rechnet auch `kontoRegister` sie nicht mehr mit.
  */
 export function registerSicht(
   sicht: Kontensicht,
   konto: Zahlungskonto,
   heute: string,
 ): Registersicht {
-  // Null Tage Vorschau: `kontoRegister` rechnet sie weiterhin, weil der laufende Saldo
-  // und die Vorschau dieselbe Funktion sind — was hier herausfällt, ist nur, dass wir
-  // sie noch weiterreichen.
-  const register: KontoRegister = kontoRegister(konto, [...sicht.buchungen], [...sicht.regeln], heute, 0);
+  const register: KontoRegister = kontoRegister(konto, sicht.buchungen, heute);
   const buchungJeId = new Map(sicht.buchungen.map((b) => [b.id, b]));
   const kategorieNamen = new Map(sicht.kategorien.map((k) => [k.id, k.name]));
 
