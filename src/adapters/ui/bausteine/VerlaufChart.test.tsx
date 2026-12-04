@@ -121,6 +121,53 @@ describe("VerlaufChart — was zurückkam", () => {
     expect(zweiter).not.toContain("15,00");
   });
 
+  /** Die Flächen eines Monats: die `rect` direkt in seinem `g` (das mit dem Tooltip). */
+  const flaechen = (container: HTMLElement, i: number) =>
+    [...container.querySelectorAll("svg > g")].filter((g) => g.querySelector(":scope > title"))[i].querySelectorAll<SVGRectElement>(":scope > rect");
+  const zahl = (e: Element, attr: string) => Number(e.getAttribute(attr));
+
+  it("stapelt über dem Nettobalken ein grünes Stück in der Höhe des Rückflusses", async () => {
+    // Rahmen 100,00, netto 40,00, zurück 20,00: das Stück ist halb so hoch wie der Balken.
+    const mit = { ...monat(0, 10000, 4000), zurueck: 2000 };
+    const { container } = rendere(<VerlaufChart monate={[mit, monat(1, 10000, 3000)]} art="monatlich" />);
+    await tooltips(container);
+    const [balken, stueck] = flaechen(container, 0);
+    expect(stueck.hasAttribute("data-zurueck")).toBe(true);
+    // Direkt darüber, mit einem Pixel Fuge — und die Fuge geht vom Stück ab, nicht vom Balken.
+    expect(zahl(stueck, "y") + zahl(stueck, "height") + 1).toBeCloseTo(zahl(balken, "y"));
+    expect(zahl(stueck, "height") + 1).toBeCloseTo(zahl(balken, "height") / 2);
+    // Der Monat ohne Rückfluss trägt keines, die Legende nennt die Farbe trotzdem.
+    expect(container.querySelectorAll("svg [data-zurueck]")).toHaveLength(1);
+    expect(container.querySelector("[data-legende-zurueck]")).not.toBeNull();
+  });
+
+  it("fasst netto und zurück in der Skala, auch über dem Rahmen", async () => {
+    // Netto 90,00 und zurück 60,00 gegen einen Rahmen von 100,00: 150,00 müssen ins Bild.
+    const mit = { ...monat(0, 10000, 9000), zurueck: 6000 };
+    const { container } = rendere(<VerlaufChart monate={[mit]} art="monatlich" height={220} />);
+    await tooltips(container);
+    const stueck = container.querySelector("svg [data-zurueck]")!;
+    // Die Oberkante des Stücks ist die Oberkante der Zeichenfläche (padT), nicht darüber.
+    expect(zahl(stueck, "y")).toBeCloseTo(14);
+  });
+
+  it("lässt einen negativen Monat, wie er ist: ein grüner Balken nach unten, kein Stück", async () => {
+    const negativ = { ...monat(0, 10000, -2500), zurueck: 6000 };
+    const { container } = rendere(<VerlaufChart monate={[negativ]} art="monatlich" />);
+    await tooltips(container);
+    expect(container.querySelector("svg [data-zurueck]")).toBeNull();
+    expect(container.querySelector("[data-legende-zurueck]")).not.toBeNull();
+  });
+
+  it("zeichnet ohne die Angabe kein Stück und rechnet die Skala wie zuvor", async () => {
+    const { container } = rendere(<VerlaufChart monate={[monat(0, 10000, 4000)]} art="ruecklage" />);
+    await tooltips(container);
+    expect(container.querySelector("svg [data-zurueck]")).toBeNull();
+    const [balken] = flaechen(container, 0);
+    // Skala bis zum Verfügbaren: 40 % der Zeichenhöhe (220 − 14 − 26).
+    expect(zahl(balken, "height")).toBeCloseTo(180 * 0.4);
+  });
+
   it("bleibt ohne die Angabe beim alten Text — der Verlauf einer Rücklage liefert sie nicht", async () => {
     const { container } = rendere(<VerlaufChart monate={[monat(0, 10000, 4000)]} art="ruecklage" />);
     const [einziger] = await tooltips(container);

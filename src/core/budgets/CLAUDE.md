@@ -86,7 +86,10 @@ Was daran Entscheidung ist:
 - **Was im Monat zurückkam, steht im Balken und daneben** (seit 2026-12-04), bei beiden
   Arten: `zurueck` am Monat, aus denselben getragenen Posten wie `verbraucht`
   (`budgetFortschreibung`, `uebertragFortschreibung`), als grünes Stück hinter der Füllung
-  und als Text „zurück …". Der Verbrauch bleibt netto, und die Erstattung zählt in
+  und als Text „zurück …". Das Stück ist auch im vollen und im überzogenen Balken zu
+  sehen: dann ist die ganze Länge das Ausgegebene statt des Verfügbaren (der Satz
+  darüber gilt dort nicht, `adapters/ui/bausteine/CoverageTrack.tsx`). Im Verlauf steht
+  es über dem Balken des Monats. Der Verbrauch bleibt netto, und die Erstattung zählt in
   ihrem eigenen Monat — Regel und Begründung in `../buchung/CLAUDE.md`. Dasselbe zeigen
   die Karte „Budgets" der Übersicht, der Posten eines monatlichen Budgets in den
   Monatskarten (`zurueck` am `ErgebnisPosten`) und die Monatszeile des Verlaufs.

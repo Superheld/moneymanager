@@ -92,7 +92,9 @@ der Rest im selben Bild wächst — ein Wort gewinnt gegen ein Vorzeichen. Die A
 Budgetverlauf wechseln deshalb das Wort und zeigen den Betrag ohne Vorzeichen, statt beides
 zu vermischen. Seit 2026-12-04 tun es auch die Kennzahl „Verbraucht" im Bereich Budgets
 (sie heisst dann „Zurück") und die Spalte „verbraucht" der Budgettreue (die Zelle schreibt
-„zurück" vor den Betrag); die Auslastung in Prozent schlägt bei null an.
+„zurück" vor den Betrag); die Auslastung in Prozent schlägt bei null an. Ebenso der
+Posten eines Budgets in den Monatskarten der Übersicht: statt „−25,00 / 400,00 €" steht
+dort „zurück 25,00 / 400,00 €".
 
 **Eine Erstattung zählt in dem Monat, in dem sie ANKAM, und dort ist sie zu sehen** (seit
 2026-12-04). Die Monatsform weist neben dem Verbrauch aus, was zurückkam (`zurueck` am
@@ -107,9 +109,12 @@ daran sind Entscheidung:
 - **Im Balken steht sie als grünes Stück HINTER dem Verbrauch** (`zurueck` an
   `CoverageTrack`): die Füllung ist netto und schlägt bei null an, das Stück dahinter hat
   die Länge der Erstattung. Ist der Verbrauch negativ, steht nur das grüne Stück da.
+  Passen beide nicht in die Länge (voller oder überzogener Balken), misst der Balken am
+  Ausgegebenen statt am Rahmen, und beide teilen sich die Länge — das Stück ist immer zu
+  sehen. Im Verlauf steht es über dem Balken des Monats.
 - **Und immer auch als Text** („zurück …", `budgets.davonZurueck`), ohne
   Vorzeichen: das Wort trägt die Richtung. Die Farbe allein wäre für eine Vorlesehilfe
-  nicht da, und in einem vollen Balken hat das Stück keinen Platz.
+  nicht da, und sie nennt keinen Betrag.
 
 **Aber `Math.abs` auf einem Verbrauch ist fast immer ein Fehler.** Wo der Wert einen
 Rückfluss tragen KANN, macht das Wegwerfen des Vorzeichens aus „es kam Geld zurück" ein

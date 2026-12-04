@@ -19,6 +19,18 @@
 // Wert. Der Betrag gehört deshalb als Text neben den Balken, und den schreibt der
 // Aufrufer — der Baustein kennt kein Wort dafür und trägt so keinen Bereich in einen
 // anderen.
+//
+// **Passen beide Stücke nicht in die Länge, wechselt die Skala** (seit 2026-12-04, am
+// selben Tag nachgezogen). Zuerst wurde das grüne Stück am Ziel abgeschnitten — ein
+// voller oder überzogener Balken zeigte es gar nicht, und gerade dort fragt man, ob
+// etwas zurückkam. Jetzt ist die ganze Länge dann das AUSGEGEBENE (Stand netto plus
+// Rückfluss), und beide Stücke teilen sie sich im Verhältnis. Der Balken ist in diesem
+// Fall voll, und das stimmt: ausgegeben wurde mindestens der ganze Rahmen. Ob der Stand
+// netto darüber liegt, sagt weiter die Farbe der Füllung. Erwogen und verworfen: das
+// Stück ÜBER das Ende der Füllung legen (dann zeigte die Füllung nicht mehr netto) und
+// den Balken über seine Spur hinaus verlängern (er stünde in einer Liste nicht mehr
+// bündig). Die Vorlesehilfe erfährt von dem Wechsel nichts — Wert und Ziel bleiben, was
+// sie waren.
 
 import { Meter } from "@base-ui/react/meter";
 import type { CSSProperties, ReactNode } from "react";
@@ -52,9 +64,10 @@ export interface CoverageTrackProps {
    * abgezogen): ist er null oder negativ, steht nur das grüne Stück da. Fehlt die Angabe
    * oder ist sie null, zeichnet der Balken exakt wie ohne sie.
    *
-   * Reicht der Platz bis zum Ziel nicht, wird das Stück abgeschnitten — ein voller oder
-   * überzogener Balken zeigt es gar nicht. Der Betrag steht deshalb immer auch als Text
-   * beim Aufrufer.
+   * Reicht der Platz bis zum Ziel nicht, ist die ganze Länge das Ausgegebene (`value` +
+   * `zurueck`) statt des Ziels, und beide Stücke teilen sie sich — das Stück ist so immer
+   * zu sehen. Der Betrag steht trotzdem als Text beim Aufrufer: eine Vorlesehilfe sieht
+   * die Zeichnung nicht.
    */
   zurueck?: number;
   style?: CSSProperties;
@@ -62,13 +75,21 @@ export interface CoverageTrackProps {
 
 export function CoverageTrack({ value, max = 100, label, right, over, name, marke, zurueck, style }: CoverageTrackProps) {
   const sicheresMax = max > 0 ? max : 1;
-  const pct = Math.max(0, Math.min(100, Math.round((value / sicheresMax) * 100)));
   const istUeber = over ?? value > max;
-  // Das grüne Stück nimmt höchstens, was hinter der Füllung bis zum Ziel frei ist. Nicht
-  // gerundet wie die Füllung: ein kleiner Rückfluss gegen einen grossen Rahmen fiele sonst
-  // auf null und wäre weg, obwohl der Text daneben ihn nennt.
-  const zurueckPct = zurueck != null && zurueck > 0 ? Math.min(100 - pct, (zurueck / sicheresMax) * 100) : 0;
-  const mitZurueck = zurueckPct > 0;
+  const rueckfluss = zurueck != null && zurueck > 0 ? zurueck : 0;
+  // Was ausgegeben wurde: der Stand netto und was davon zurückkam.
+  const ausgegeben = Math.max(0, value) + rueckfluss;
+  // Passt das nicht in die Länge, misst der Balken am Ausgegebenen statt am Ziel — nur
+  // mit einem Rückfluss; ohne ihn bleibt jede Rechnung, wie sie war.
+  const eng = rueckfluss > 0 && ausgegeben > sicheresMax;
+  const skala = eng ? ausgegeben : sicheresMax;
+  // Nicht gerundet wie die Füllung: ein kleiner Rückfluss gegen einen grossen Rahmen fiele
+  // sonst auf null und wäre weg, obwohl der Text daneben ihn nennt.
+  const zurueckPct = (rueckfluss / skala) * 100;
+  // Auf der gewechselten Skala bekommt die Füllung genau den Rest: gerundet liesse sie
+  // zusammen mit dem Stück eine Lücke oder liefe darüber.
+  const pct = eng ? 100 - zurueckPct : Math.max(0, Math.min(100, Math.round((value / sicheresMax) * 100)));
+  const mitZurueck = rueckfluss > 0;
   const rechtsText = typeof right === "string" || typeof right === "number" ? String(right) : "";
 
   return (
@@ -98,7 +119,9 @@ export function CoverageTrack({ value, max = 100, label, right, over, name, mark
             // Enden nebeneinander läsen sich als zwei Balken statt als einer in zwei Teilen.
             borderRadius: mitZurueck ? "var(--r-pill) 0 0 var(--r-pill)" : "var(--r-pill)",
             background: istUeber ? "var(--warn)" : "var(--accent)",
-            ...(mitZurueck ? { flex: "0 0 auto" } : {}),
+            // Die Füllung gibt nach, das grüne Stück nicht: seine Mindestbreite soll auch
+            // dann Platz finden, wenn beide zusammen die Spur schon füllen.
+            ...(mitZurueck ? { flex: "0 1 auto" } : {}),
           }}
         />
         {mitZurueck && (
@@ -128,7 +151,9 @@ export function CoverageTrack({ value, max = 100, label, right, over, name, mark
             position: "absolute",
             top: -3,
             bottom: -3,
-            left: `calc(${Math.max(0, Math.min(100, (marke / sicheresMax) * 100))}% - 1px)`,
+            // Auf der Skala des Balkens, auch wenn sie gewechselt hat — sonst stünde der
+            // Strich neben der Füllung, die er teilt.
+            left: `calc(${Math.max(0, Math.min(100, (marke / skala) * 100))}% - 1px)`,
             width: 2,
             borderRadius: 1,
             background: "var(--ink)",

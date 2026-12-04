@@ -427,6 +427,13 @@ function BudgetPosten({ posten, name, zeigeIst }: { posten: ErgebnisPosten; name
   const verbraucht = -(posten.ist ?? 0);
   // Was zurückkam, nur neben dem Ist: in einem künftigen Monat gibt es keines.
   const zurueck = zeigeIst ? posten.zurueck ?? 0 : 0;
+  // Kam unterm Strich mehr zurück, als ausgegeben wurde, wechselt das WORT: „−25,00 /
+  // 400,00 €" ist ein Minus ohne Erklärung, und neben einem Rahmen liest man es als
+  // Verbrauch (ein Wort gewinnt gegen ein Vorzeichen, `core/buchung/CLAUDE.md`). Der
+  // Betrag steht dann ohne Vorzeichen hinter „zurück", in derselben kurzen Form „ist /
+  // Rahmen" — die Zeile wird so nicht länger, als ihr Name Platz lässt.
+  const unterNull = zeigeIst && verbraucht < 0;
+  const istText = unterNull ? t("budgets.davonZurueck", { betrag: geld.format(-verbraucht) }) : geld.format(verbraucht);
   return (
     <div style={{ padding: "6px 0" }}>
       <CoverageTrack
@@ -435,14 +442,17 @@ function BudgetPosten({ posten, name, zeigeIst }: { posten: ErgebnisPosten; name
         zurueck={zurueck}
         label={<span style={{ fontSize: "var(--fs-ui)" }}>{name}</span>}
         right={
-          <span className="num" style={{ fontSize: "var(--fs-ui)" }}>
-            {zeigeIst ? `${geld.format(verbraucht)} / ${geld.formatMitSymbol(rahmen)}` : geld.formatMitSymbol(rahmen)}
+          <span className="num" data-budget-ist="" style={{ fontSize: "var(--fs-ui)" }}>
+            {zeigeIst ? `${istText} / ${geld.formatMitSymbol(rahmen)}` : geld.formatMitSymbol(rahmen)}
           </span>
         }
       />
       {/* Unter dem Balken und nicht in der Zeile darüber: neben „ist / Rahmen" bliebe in
-          der schmalen Karte für den Namen nichts mehr. */}
-      {zurueck > 0 && (
+          der schmalen Karte für den Namen nichts mehr. Bei einem Stand unter null nur,
+          wenn es eine ANDERE Zahl ist: oben steht dann der Überschuss, hier alles, was
+          zurückkam. Sind beide gleich (im Monat wurde nichts ausgegeben), stünde
+          derselbe Satz zweimal da. */}
+      {zurueck > 0 && !(unterNull && zurueck === -verbraucht) && (
         <div className="num" data-zurueck-text="" style={{ marginTop: 3, textAlign: "right", fontSize: "var(--fs-2xs)", color: "var(--ink-3)" }}>
           {t("budgets.davonZurueck", { betrag: geld.formatMitSymbol(zurueck) })}
         </div>

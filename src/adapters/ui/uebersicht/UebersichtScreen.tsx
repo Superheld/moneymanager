@@ -339,8 +339,7 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
                               )}
                             </span>
                             {/* Was zurückkam, als Text unter dem Rest: das grüne Stück im
-                                Balken allein wäre nur eine Farbe, und in einem vollen
-                                Balken ist es gar nicht zu sehen. */}
+                                Balken allein wäre nur eine Farbe und nennt keinen Betrag. */}
                             {(z.monat.zurueck ?? 0) > 0 && (
                               <span className="num muted" data-zurueck-text="" style={{ fontSize: "var(--fs-2xs)", whiteSpace: "nowrap" }}>
                                 {t("budgets.davonZurueck", { betrag: geld.formatMitSymbol(z.monat.zurueck ?? 0) })}
@@ -353,8 +352,10 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
                           // Ein Budget mit Übertrag kann schon im Minus in den Monat
                           // gehen: dann ist der Rahmen nicht positiv, und ohne Ausgabe
                           // bliebe der Balken leer, obwohl es überzogen ist. Überzogen
-                          // heisst deshalb immer: voll.
-                          value={!z.monat.ohnePlan && z.rest < 0 ? Math.max(1, z.monat.verfuegbar) : Math.max(0, z.monat.verbraucht)}
+                          // heisst deshalb immer: MINDESTENS voll. Der wirkliche Verbrauch,
+                          // wo er grösser ist — an ihm bemisst sich, wie viel der Länge
+                          // das grüne Stück für den Rückfluss bekommt.
+                          value={!z.monat.ohnePlan && z.rest < 0 ? Math.max(1, z.monat.verfuegbar, z.monat.verbraucht) : Math.max(0, z.monat.verbraucht)}
                           max={Math.max(1, z.monat.verfuegbar)}
                           over={!z.monat.ohnePlan && z.rest < 0}
                           // Derselbe Strich wie in der Liste des Bereichs: links, was aus
