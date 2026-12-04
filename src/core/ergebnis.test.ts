@@ -232,6 +232,27 @@ describe("Fixkosten nach Fälligkeit — die Frage der Übersicht", () => {
   });
 });
 
+describe("Monatliches Budget — was im Monat zurückkam", () => {
+  const b = budget({ rate: 40000 });
+
+  it("steht am Posten, und sein Ist bleibt netto", () => {
+    const e = eingabe({
+      budgets: [b],
+      ist: [
+        ist("2025-03-04", -9000, { kategorieId: "alltag" }),
+        ist("2025-03-19", 2500, { kategorieId: "alltag", charakter: "Aufwand" }),
+      ],
+    });
+    const p = zeile(erwarteAufgang(e, "2025-03"), "laufend")?.posten[0];
+    expect([p?.ist, p?.zurueck]).toEqual([-6500, 2500]);
+  });
+
+  it("fehlt, wenn nichts zurückkam", () => {
+    const e = eingabe({ budgets: [b], ist: [ist("2025-03-04", -9000, { kategorieId: "alltag" })] });
+    expect(zeile(rechne(e, "2025-03"), "laufend")?.posten[0]).not.toHaveProperty("zurueck");
+  });
+});
+
 describe("Planrechnung — der Plan über zwölf Monate, Verträge nach Fälligkeit", () => {
   const e = eingabe({
     regeln: [

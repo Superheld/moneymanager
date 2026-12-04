@@ -175,7 +175,11 @@ export function BefundeBereich({
                 key: "verbraucht",
                 label: `${t("befunde.spalteVerbraucht")} ${geld.symbol}`,
                 align: "right",
-                render: (r) => geld.format(r.verbraucht),
+                // Kam über den Zeitraum mehr zurück, als ausgegeben wurde, steht das Wort
+                // in der Zelle: ein Minus unter der Überschrift „verbraucht" läse sich
+                // als ausgegeben. Sortiert wird weiter nach dem Wert mit Vorzeichen (`key`).
+                render: (r) =>
+                  r.verbraucht < 0 ? t("befunde.zurueck", { betrag: geld.format(-r.verbraucht) }) : geld.format(r.verbraucht),
               },
               {
                 // Die Zahl, für die es diese Karte gibt: eine aufgehende Jahressumme kann

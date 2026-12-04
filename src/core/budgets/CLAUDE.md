@@ -83,8 +83,17 @@ Was daran Entscheidung ist:
 - **Der Balken liest sich bei beiden Arten gleich**: ganze Länge ist, was diesen Monat
   zur Verfügung steht, gefüllt das Ausgegebene. Mit Übertrag trennt ein Strich den
   Übertrag vom Betrag dieses Monats.
+- **Was im Monat zurückkam, steht im Balken und daneben** (seit 2026-12-04), bei beiden
+  Arten: `zurueck` am Monat, aus denselben getragenen Posten wie `verbraucht`
+  (`budgetFortschreibung`, `uebertragFortschreibung`), als grünes Stück hinter der Füllung
+  und als Text „davon zurück …". Der Verbrauch bleibt netto, und die Erstattung zählt in
+  ihrem eigenen Monat — Regel und Begründung in `../buchung/CLAUDE.md`. Dasselbe zeigen
+  die Karte „Budgets" der Übersicht, der Posten eines monatlichen Budgets in den
+  Monatskarten (`zurueck` am `ErgebnisPosten`) und die Monatszeile des Verlaufs.
 - **Die Kennzahl „Auslastung" und die Budgettreue der Analyse bleiben bei den
-  monatlichen**: ein Übertrag ist kein Rahmen dieses Monats.
+  monatlichen**: ein Übertrag ist kein Rahmen dieses Monats. Die Auslastung wird nie
+  negativ; kam unterm Strich mehr zurück als ausgegeben wurde, heisst die Kennzahl
+  daneben „Zurück" statt „Verbraucht".
 
 | | wo |
 |---|---|

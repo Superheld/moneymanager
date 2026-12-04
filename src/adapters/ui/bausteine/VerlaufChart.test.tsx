@@ -17,6 +17,7 @@ import { waitFor } from "@testing-library/react";
 import { frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import type { Fortschreibungsmonat } from "../../../application";
 import { VerlaufChart } from "./VerlaufChart";
+import i18n from "../../../i18n/i18n";
 
 let db: Database;
 beforeAll(sqlLaden);
@@ -87,5 +88,45 @@ describe("VerlaufChart — die Linie hinter den Balken", () => {
     const { container } = rendere(<VerlaufChart monate={mitLuecke} art="ruecklage" />);
     const d = await linie(container);
     expect(d.match(/M/g)).toHaveLength(2);
+  });
+});
+
+describe("VerlaufChart — was zurückkam", () => {
+  /** Die Tooltips aller Monate, in der Reihenfolge der Balken. */
+  async function tooltips(container: HTMLElement): Promise<string[]> {
+    await waitFor(() => expect(container.querySelectorAll("svg title").length).toBeGreaterThan(0));
+    return [...container.querySelectorAll("svg title")].map((x) => x.textContent ?? "");
+  }
+
+  it("nennt die grüne Farbe in der Legende, sobald ein Monat sie trägt", async () => {
+    const { container } = rendere(<VerlaufChart monate={[monat(0, 10000, 4000), monat(1, 10000, -2500)]} art="monatlich" />);
+    await tooltips(container);
+    const eintrag = container.querySelector("[data-legende-zurueck]");
+    expect(eintrag?.textContent).toBe(i18n.t("verlaufChart.legendeZurueck"));
+  });
+
+  it("lässt den Eintrag weg, wenn kein Balken grün ist", async () => {
+    const { container } = rendere(<VerlaufChart monate={[monat(0, 10000, 4000), monat(1, 10000, 3000)]} art="ruecklage" />);
+    await tooltips(container);
+    expect(container.querySelector("[data-legende-zurueck]")).toBeNull();
+  });
+
+  it("nennt im Tooltip, was zurückkam, auch bei positivem Verbrauch", async () => {
+    const mit = { ...monat(0, 10000, 4000), zurueck: 1500 };
+    const { container } = rendere(<VerlaufChart monate={[mit, monat(1, 10000, 3000)]} art="monatlich" />);
+    const [erster, zweiter] = await tooltips(container);
+    // Vier Angaben statt drei: verfügbar, verbraucht, zurück, Rest.
+    expect(erster).toContain("15,00");
+    expect(erster).toContain("40,00");
+    expect(zweiter).not.toContain("15,00");
+  });
+
+  it("bleibt ohne die Angabe beim alten Text — der Verlauf einer Rücklage liefert sie nicht", async () => {
+    const { container } = rendere(<VerlaufChart monate={[monat(0, 10000, 4000)]} art="ruecklage" />);
+    const [einziger] = await tooltips(container);
+    const anfang = i18n.t("verlaufChart.tooltip", { verfuegbar: "\u0000", verbraucht: "", rest: "" }).split("\u0000")[0];
+    expect(einziger).toContain(anfang);
+    // Monat, verfügbar, verbraucht, Rest — und nichts dahinter.
+    expect(einziger.match(/\d+,\d\d/g)).toHaveLength(3);
   });
 });

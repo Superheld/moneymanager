@@ -79,6 +79,7 @@ import { projiziereRegel } from "./buchung/projektion";
 import { zufuehrungIm, type Budget } from "./budgets/budget";
 import { uebertragKosten, uebertragZufuehrungIm, type Budgetentnahme } from "./budgets/uebertrag";
 import { einordnen, type Einordnung, type Einordnungskontext } from "./einordnung";
+import { rueckfluss } from "./fortschreibung";
 import type { Kategorie } from "./kategorien/kategorie";
 import { istVorsorgekonto, type Zahlungskonto } from "./konten/konto";
 import type { Ruecklage, Ruecklagenzyklus } from "./ruecklagen/ruecklage";
@@ -143,6 +144,13 @@ export interface ErgebnisPosten {
    * jemand an dieser Zeile hat.
    */
   readonly zufuehrung?: Cent;
+  /**
+   * Bei einem monatlichen Budget: was im Monat ZURÜCKKAM, positiv — die Erstattungen
+   * unter den Anteilen, aus denen `ist` entsteht (`rueckfluss`). `ist` bleibt netto; das
+   * Feld macht nur sichtbar, dass ein kleiner Verbrauch aus einer grösseren Ausgabe und
+   * einer Erstattung bestehen kann. Fehlt, wenn nichts zurückkam.
+   */
+  readonly zurueck?: Cent;
 }
 
 export interface ErgebnisZeile {
@@ -598,7 +606,9 @@ export function monatsErgebnis(basis: Ergebnisbasis, monatAb: string, optionen: 
             uebertrag: true,
           };
         }
-        const ist = zukunft ? null : summe(derArt("laufend").filter((x) => x.budgetId === b.id).map((x) => x.betrag));
+        const getragen = derArt("laufend").filter((x) => x.budgetId === b.id).map((x) => x.betrag);
+        const ist = zukunft ? null : summe(getragen);
+        const zurueck = zukunft ? 0 : rueckfluss(getragen);
         return {
           schluessel: b.id,
           bezeichnung: "",
@@ -607,6 +617,7 @@ export function monatsErgebnis(basis: Ergebnisbasis, monatAb: string, optionen: 
           plan: -zufuehrungIm(b, monat) || 0,
           ist,
           status: ist == null || ist === 0 ? "offen" : "gebucht",
+          ...(zurueck > 0 ? { zurueck } : {}),
         };
       })
       .filter((p) => p.plan !== 0 || (p.ist ?? 0) !== 0 || (p.entnahme ?? 0) !== 0)

@@ -10,9 +10,19 @@
 // **Über dem Ziel** meldet `Meter` den Wert gekappt (ein `meter` kennt kein „mehr als
 // voll"), und genau dort zählt die Überschreitung. Steht rechts ein Text („620 / 600 €"),
 // wird er deshalb der Wert für die Vorlesehilfe — er sagt, um wie viel.
+//
+// **Was zurückkam, steht als grünes Stück HINTER der Füllung** (`zurueck`, seit
+// 2026-12-04). Die Füllung bleibt der Stand netto; das grüne Stück zeigt, wie viel davon
+// schon wieder da ist — beide zusammen sind, was ausgegeben wurde. Ohne es wird ein
+// Balken durch eine Erstattung nur kürzer, und kürzer heisst auch „wenig ausgegeben".
+// Das Stück ist Zeichnung und für eine Vorlesehilfe nicht da: ein `meter` meldet EINEN
+// Wert. Der Betrag gehört deshalb als Text neben den Balken, und den schreibt der
+// Aufrufer — der Baustein kennt kein Wort dafür und trägt so keinen Bereich in einen
+// anderen.
 
 import { Meter } from "@base-ui/react/meter";
 import type { CSSProperties, ReactNode } from "react";
+import { flussFarbe } from "./geldFarbe";
 
 export interface CoverageTrackProps {
   /** Der aktuelle Stand (verbraucht, angespart). */
@@ -36,13 +46,29 @@ export interface CoverageTrackProps {
    * und Soll in EINER Zeile; zwei Balken untereinander liessen den Vergleich im Kopf.
    */
   marke?: number;
+  /**
+   * Was zurückkam, auf derselben Skala wie `value` und positiv — ein grünes Stück direkt
+   * hinter der Füllung. `value` ist dabei der Stand NETTO (die Erstattung schon
+   * abgezogen): ist er null oder negativ, steht nur das grüne Stück da. Fehlt die Angabe
+   * oder ist sie null, zeichnet der Balken exakt wie ohne sie.
+   *
+   * Reicht der Platz bis zum Ziel nicht, wird das Stück abgeschnitten — ein voller oder
+   * überzogener Balken zeigt es gar nicht. Der Betrag steht deshalb immer auch als Text
+   * beim Aufrufer.
+   */
+  zurueck?: number;
   style?: CSSProperties;
 }
 
-export function CoverageTrack({ value, max = 100, label, right, over, name, marke, style }: CoverageTrackProps) {
+export function CoverageTrack({ value, max = 100, label, right, over, name, marke, zurueck, style }: CoverageTrackProps) {
   const sicheresMax = max > 0 ? max : 1;
   const pct = Math.max(0, Math.min(100, Math.round((value / sicheresMax) * 100)));
   const istUeber = over ?? value > max;
+  // Das grüne Stück nimmt höchstens, was hinter der Füllung bis zum Ziel frei ist. Nicht
+  // gerundet wie die Füllung: ein kleiner Rückfluss gegen einen grossen Rahmen fiele sonst
+  // auf null und wäre weg, obwohl der Text daneben ihn nennt.
+  const zurueckPct = zurueck != null && zurueck > 0 ? Math.min(100 - pct, (zurueck / sicheresMax) * 100) : 0;
+  const mitZurueck = zurueckPct > 0;
   const rechtsText = typeof right === "string" || typeof right === "number" ? String(right) : "";
 
   return (
@@ -60,13 +86,38 @@ export function CoverageTrack({ value, max = 100, label, right, over, name, mark
         </div>
       )}
       <div style={{ position: "relative" }}>
-      <Meter.Track style={{ height: 7, borderRadius: "var(--r-pill)", background: "var(--line)", overflow: "hidden" }}>
+      <Meter.Track style={{ height: 7, borderRadius: "var(--r-pill)", background: "var(--line)", overflow: "hidden", ...(mitZurueck ? { display: "flex" } : {}) }}>
         {/* Die Breite setzen wir selbst: Base UI füllt nach dem gekappten Wert, wir nach
             dem gerundeten Anteil — und die Farbe hängt an der Überschreitung. */}
         <Meter.Indicator
           data-ueber={istUeber || undefined}
-          style={{ height: "100%", width: pct + "%", borderRadius: "var(--r-pill)", background: istUeber ? "var(--warn)" : "var(--accent)" }}
+          style={{
+            height: "100%",
+            width: pct + "%",
+            // Mit dem grünen Stück dahinter ist die Füllung rechts gerade: zwei runde
+            // Enden nebeneinander läsen sich als zwei Balken statt als einer in zwei Teilen.
+            borderRadius: mitZurueck ? "var(--r-pill) 0 0 var(--r-pill)" : "var(--r-pill)",
+            background: istUeber ? "var(--warn)" : "var(--accent)",
+            ...(mitZurueck ? { flex: "0 0 auto" } : {}),
+          }}
         />
+        {mitZurueck && (
+          <span
+            aria-hidden="true"
+            data-zurueck=""
+            style={{
+              flex: "0 0 auto",
+              height: "100%",
+              width: zurueckPct + "%",
+              // Auch der kleinste Rückfluss bleibt ein sichtbares Stück.
+              minWidth: 3,
+              borderRadius: pct > 0 ? "0 var(--r-pill) var(--r-pill) 0" : "var(--r-pill)",
+              // Dieselbe Farbe wie der Rückfluss im Verlauf (`VerlaufChart`): gerichtetes
+              // Geld auf einer Fläche.
+              background: flussFarbe(1),
+            }}
+          />
+        )}
       </Meter.Track>
       {/* Ausserhalb der Spur, weil die ihre Füllung abschneidet (`overflow: hidden`);
           der Strich ragt oben und unten etwas über. */}

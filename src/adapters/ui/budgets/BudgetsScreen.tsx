@@ -161,7 +161,9 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
     return {
       proMonat,
       verbraucht,
-      auslastung: rahmen > 0 ? Math.round((monatlichVerbraucht / rahmen) * 100) : 0,
+      // Bei null geklemmt: kam unterm Strich mehr zurück, als ausgegeben wurde, ist vom
+      // Rahmen nichts weg — „−4 %" läse sich als Rechenfehler.
+      auslastung: rahmen > 0 ? Math.max(0, Math.round((monatlichVerbraucht / rahmen) * 100)) : 0,
       ueberzogen: alle.filter((b) => b.stand.rest < 0).length,
     };
   }, [zeilen, alle]);
@@ -208,7 +210,16 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
         <div className="kpis">
           <KPIStat size="chip" label={t("budgets.kpiAnzahl")} value={String(alle.length)} />
           <KPIStat size="chip" label={t("budgets.kpiProMonat")} value={geld.format(summe.proMonat)} unit={geld.symbol} />
-          <KPIStat size="chip" label={t("budgets.kpiVerbraucht")} value={geld.format(summe.verbraucht)} unit={geld.symbol} />
+          {/* Ein negativer Verbrauch ist ein Rückfluss. Unter „Verbraucht" läse sich auch
+              ein Minusbetrag als ausgegeben — das Wort gewinnt gegen das Vorzeichen
+              (`core/buchung/CLAUDE.md`). Also wechselt das Wort, und der Betrag steht
+              ohne Vorzeichen da; `Math.abs` ist hier richtig, WEIL das Wort mitwandert. */}
+          <KPIStat
+            size="chip"
+            label={t(summe.verbraucht < 0 ? "budgets.kpiZurueck" : "budgets.kpiVerbraucht")}
+            value={geld.format(Math.abs(summe.verbraucht))}
+            unit={geld.symbol}
+          />
           <KPIStat size="chip" label={t("budgets.kpiAuslastung")} value={String(summe.auslastung)} unit="%" tone={warnTon(summe.auslastung > 100)} />
           {summe.ueberzogen > 0 && (
             <KPIStat size="chip" label={t("budgets.kpiUeberzogen")} value={String(summe.ueberzogen)} tone="warn" />
