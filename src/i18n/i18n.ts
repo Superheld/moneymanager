@@ -1724,7 +1724,7 @@ const de = {
         "Rücklagen und Budgets teilen sich dieses Konto: {{ruecklagen}} sind für Rücklagen gebunden, {{budgets}} für Budgets. Keiner von beiden hat den Kontostand für sich allein.",
       tagesstand:
         "Der Stand eines Budgets ist gerechnet. Verglichen wird er hier mit dem Kontostand von heute, und der ändert sich auf einem Konto für den Alltag mit jeder Zahlung — „gedeckt“ und „frei“ gelten deshalb nur für heute.",
-      davonWeitere: "davon für Budgets gebunden: {{betrag}}",
+      abgezogenWeitere: "nicht mitgezählt, für Budgets gebunden: {{betrag}}",
       deckungGeteilt:
         "Wo das Geld nicht für alles reicht, sind auf denselben Konten auch {{betrag}} für Budgets gebunden. Die Rücklagen haben den Kontostand dort nicht für sich — was da ist, ist anteilig verteilt. Je Konto steht es unter „Geld und Konten“.",
       spalteWofuer: "Wofür",
@@ -4554,7 +4554,7 @@ const en: typeof de = {
         "Reserves and budgets share this account: {{ruecklagen}} is committed to reserves, {{budgets}} to budgets. Neither has the balance to itself.",
       tagesstand:
         "A budget's balance is calculated. Here it is compared with today's account balance, and on an everyday account that changes with every payment — so “covered” and “free” only hold for today.",
-      davonWeitere: "of which committed to budgets: {{betrag}}",
+      abgezogenWeitere: "not counted, committed to budgets: {{betrag}}",
       deckungGeteilt:
         "Where the money does not cover everything, {{betrag}} on the same accounts is also committed to budgets. The reserves do not have the balance to themselves there — what is there has been shared proportionally. See “Money and accounts” for each account.",
       spalteWofuer: "For",

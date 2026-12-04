@@ -404,17 +404,24 @@ export interface Ruecklagensicht {
   readonly mindest: Cent;
   /**
    * Was auf den Rücklagenkonten heute liegt (`ruecklagenKonten`: Klasse Rücklage oder
-   * einer Rücklage zugeordnet) — die Zahl, die der Tacho gegen `mindest` stellt. Der
-   * KONTOSTAND, nicht die Deckung: die Faustformel fragt nach dem Notgroschen insgesamt,
-   * nicht danach, was davon schon einzelnen Zwecken oder Budgets gehört.
+   * einer Rücklage zugeordnet): der KONTOSTAND, nicht die Deckung. Der Tacho misst nicht
+   * diese Zahl, sondern `ruecklagenStandOhneWeitere`.
    */
   readonly ruecklagenStand: Cent;
   /**
    * Der Teil von `ruecklagenStand`, den weitere Ansprüche binden (`RuecklagenDeckung.weitere`,
-   * ihr gedeckter Teil auf den Rücklagenkonten). Der Tacho zählt ihn MIT — er misst den
-   * Kontostand — und nennt ihn deshalb daneben: dieses Geld ist da, aber schon verplant.
+   * ihr gedeckter Teil auf den Rücklagenkonten) — Geld, das da ist, aber schon etwas anderem
+   * gehört. Die Belegung sagt, was das ist; dieser Bereich kennt nur „weitere".
    */
   readonly ruecklagenStandWeitere: Cent;
+  /**
+   * Die Zahl, die der Tacho gegen `mindest` stellt (seit 2026-12-04): der Stand der
+   * Rücklagenkonten OHNE den Teil, den die Belegung einem weiteren Anspruch zurechnet.
+   * Die Faustformel fragt, was den Rücklagen wirklich zur Verfügung steht; Geld, das schon
+   * jemand anderem gehört, ist dort kein Notgroschen. Was die Sparziele selbst binden,
+   * bleibt drin — sie sind das, wofür die Konten da sind.
+   */
+  readonly ruecklagenStandOhneWeitere: Cent;
   /** Die monatlichen Vertragseinnahmen, aus denen `mindest` folgt. */
   readonly vertragseinnahmen: Cent;
   /**
@@ -576,6 +583,11 @@ export async function ruecklagenLaden(
     };
   });
 
+  const ruecklagenStand = [...aufRuecklagenkonten].reduce((s, id) => s + (kontostaende.get(id) ?? 0), 0);
+  const ruecklagenStandWeitere = deckung.weitere
+    .filter((p) => aufRuecklagenkonten.has(p.kontoId))
+    .reduce((s, p) => s + p.gedeckt, 0);
+
   return {
     ruecklagen,
     zeilen,
@@ -588,13 +600,9 @@ export async function ruecklagenLaden(
     proMonat: fluss.bedarf,
     zielwert: zielwertGesamt(ruecklagen),
     mindest: mindestRuecklage(einnahmen),
-    ruecklagenStand: [...aufRuecklagenkonten].reduce(
-      (s, id) => s + (kontostaende.get(id) ?? 0),
-      0,
-    ),
-    ruecklagenStandWeitere: deckung.weitere
-      .filter((p) => aufRuecklagenkonten.has(p.kontoId))
-      .reduce((s, p) => s + p.gedeckt, 0),
+    ruecklagenStand,
+    ruecklagenStandWeitere,
+    ruecklagenStandOhneWeitere: Math.max(0, ruecklagenStand - ruecklagenStandWeitere),
     vertragseinnahmen: einnahmen,
     geschichte: ruecklagenGeschichte(ausbuchungen, beendete, buchungen, umsaetze, {
       ruecklagen: [...ruecklagen, ...beendete],

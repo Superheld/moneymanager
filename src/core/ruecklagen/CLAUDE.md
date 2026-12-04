@@ -409,7 +409,7 @@ Deckung nicht; sie kennt nur „keine Rücklage". An drei Stellen steht es:
 |---|---|---|
 | Kennzahlen („Wo die Rücklagen stehen") | ein Satz, sobald `teiltMit` > 0: auf denselben Konten ist auch Geld für Budgets gebunden | `deckung.teiltMit` |
 | „Wo das Geld liegt" | an jeder Zeile eines geteilten Kontos die Art, darunter wie viel für Rücklagen und wie viel für Budgets gebunden ist | `arten`, `hinweise` der Belegung, gesetzt von `BelegungTabelle` |
-| Tacho | „davon für Budgets gebunden: …" | `ruecklagenStandWeitere` |
+| Tacho | „nicht mitgezählt, für Budgets gebunden: …" | `ruecklagenStandWeitere` |
 
 **Die Texte dafür liegen unter `konten.belegung.*`, nicht unter `ruecklagen.*`.** Der
 Bereich bekommt neutrale Zahlen und einen Satz aus dem Namensraum der Belegung; ein
@@ -441,17 +441,21 @@ liquiden Konto auf ein Konto der Klasse **Rücklage** geht — oder auf eines, d
 Rücklage zugeordnet ist. Die
 Zuordnung kam am 2026-11-09 dazu: allein über die Klasse sah, wer seine Rücklagen auf
 einem Konto der Klasse „Sparen" führte, keinen Eingang und einen Tacho auf null. Dieselbe
-Menge misst der Tacho (`ruecklagenStand`): den Kontostand, nicht die Deckung — die
-Faustformel fragt nach dem Notgroschen, nicht danach, wem er schon gehört.
+Menge misst der Tacho — den Kontostand der Rücklagenkonten, nicht die Deckung: die
+Faustformel fragt nach dem Notgroschen, nicht danach, welchem Sparziel er gehört.
 
-**Der Tacho zählt deshalb auch Geld mit, das einem Budget mit Übertrag gehört**, wenn
-dessen Konto ein Rücklagenkonto ist — genauso wie das Geld, das schon einem Sparziel
-gehört. Er sieht dadurch besser aus, als der Notgroschen verfügbar ist; seit 2026-12-01
-steht der Teil daneben (`ruecklagenStandWeitere`: was von den Ansprüchen der Budgets auf
-diesen Konten gedeckt ist). Die Rechnung ist nicht geändert: zöge man ihn ab, müsste man
-auch die Sparziele abziehen, und dann mässe der Tacho „frei" statt „Stand" — eine andere
-Frage, die „Wo das Geld liegt" je Konto beantwortet. Ein Budget auf einem Konto, das kein
-Rücklagenkonto ist, zählt der Tacho nicht.
+**Der Tacho zählt Geld, das einem weiteren Anspruch gehört, NICHT mit** (seit 2026-12-04;
+`ruecklagenStandOhneWeitere`). Liegt auf einem Rücklagenkonto auch Geld eines Budgets mit
+Übertrag, ist es da, aber kein Notgroschen: der Tacho stellt gegen die Faustformel, was den
+Rücklagen wirklich zur Verfügung steht. Abgezogen wird der Teil, den die Kontobelegung dem
+weiteren Anspruch zurechnet (`ruecklagenStandWeitere`, sein GEDECKTER Teil) — dieser Bereich
+kennt nur „weitere", das Wort Budget steht allein im Text der Belegung (`konten.belegung.*`).
+Bis dahin zählte der Tacho es mit und nannte es daneben; die Begründung war, dass man dann
+auch die Sparziele abziehen müsse und der Tacho „frei" statt „Stand" mässe. Entschieden ist
+anders: die Sparziele bleiben drin, sie sind das, wofür diese Konten da sind; fremdes Geld
+dort ist es nicht. Der abgezogene Betrag steht weiter daneben, sonst fehlte er im Vergleich
+mit dem Kontostand unbemerkt. Ein Budget auf einem Konto, das kein Rücklagenkonto ist,
+berührt den Tacho nicht.
 
 Bedarf und Plan sind **Monatsgrössen** und hängen nicht am Fenster; nur `ist` summiert über den
 Zeitraum. Wer sie über mehrere Monate vergleicht, muss die ersten beiden hochrechnen — das
