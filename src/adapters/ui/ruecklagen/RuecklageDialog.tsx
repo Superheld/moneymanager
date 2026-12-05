@@ -54,6 +54,7 @@ import {
 import { ruecklageAktualisieren, ruecklageAnlegen, ruecklageRateLoeschen } from "../../dienste";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
+import { Kaestchen } from "../bausteine/Kaestchen";
 import { CategoryPicker } from "../bausteine/CategoryPicker";
 import { Datumsfeld } from "../bausteine/Datumsfeld";
 import { IconButton, IconLeiste } from "../bausteine/IconButton";
@@ -109,6 +110,8 @@ export function RuecklageDialog({
   const [beginn, setBeginn] = useState(r?.beginn ?? heute);
   const [kontoId, setKontoId] = useState(r?.kontoId ?? "");
   const [kategorieId, setKategorieId] = useState(r?.kategorieId ?? "");
+  /** Den Altbestand zum Sparziel machen — nur auf ausdrücklichen Wunsch, nie vorbelegt. */
+  const [alsSparziel, setAlsSparziel] = useState(false);
   /** Ab welchem Monat die eingetippte Rate gilt — beim Bearbeiten der laufende. */
   const [rateAb, setRateAb] = useState(laufend);
   // Kauf und Nutzungsdauer (Migration 82) — nur für die Anzeige des Wertverlusts, nur bei
@@ -189,6 +192,7 @@ export function RuecklageDialog({
       // Ein Wertverlust schickt nur eine Kategorie, die schon dranhing und nicht gelöst wurde.
       kategorieId: (istWertverlust ? (alteKategorie && kategorieId === alteKategorie ? alteKategorie : "") : kategorieId) || undefined,
       gruppe,
+      alsSparzielFuehren: r && istAltbestand(r) && !istWertverlust && !kategorieId ? alsSparziel : undefined,
       // Kauf und Nutzungsdauer gehen immer mit — auch bei einer Sparrate: dort ruhen
       // sie, und wer wieder auf Wertverlust stellt, findet sie vor.
       kaufDatum: kaufDatum || undefined,
@@ -245,6 +249,14 @@ export function RuecklageDialog({
               nicht an, seit auch ein neues Sparziel ohne Kategorie auskommt. */}
           {r && istAltbestand(r) && !kategorieId && (
             <div className="hinweis" style={{ marginTop: 6 }}>{t("ruecklagen.kategorieNachtragen")}</div>
+          )}
+          {/* Die Umstellung entscheidet der Nutzer: eine Rücklage, die bisher ausgebucht
+              wurde, wird sonst nie von selbst abgeschlossen. */}
+          {r && istAltbestand(r) && !kategorieId && (
+            <div style={{ marginTop: 6 }}>
+              <Kaestchen an={alsSparziel} aufAendern={setAlsSparziel}>{t("ruecklagen.alsSparzielFuehren")}</Kaestchen>
+              <div className="hinweis" style={{ marginTop: 4 }}>{t("ruecklagen.alsSparzielFuehrenHinweis")}</div>
+            </div>
           )}
           {/* Lösen ändert, was die Rücklage in vergangenen Monaten trug. */}
           {r?.kategorieId && !kategorieId && (

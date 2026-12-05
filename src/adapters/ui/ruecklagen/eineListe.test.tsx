@@ -128,4 +128,30 @@ describe("Rücklagen — der eine Dialog", () => {
     expect(nachher.findetAb).toBeUndefined();
     expect(within(await eintrag("Quelvin")).getByRole("button", { name: i18n.t("ruecklagen.ausbuchen") })).toBeInTheDocument();
   });
+  it("führt den Altbestand auf Wunsch als Sparziel: Schalter angekreuzt, gespeichert, danach abschliessen statt ausbuchen", async () => {
+    await sqliteRuecklagenRepository.speichern({ id: "r-alt2", bezeichnung: "Drumhel", ziel: 60000, fristMonate: 12, beginn: "2026-01-01" });
+    const nutzer = userEvent.setup();
+    rendere(<RuecklagenScreen />);
+    const alt = await eintrag("Drumhel");
+    await nutzer.click(within(alt).getByRole("button", { name: i18n.t("ruecklagen.bearbeiten") }));
+    await nutzer.click(await screen.findByRole("checkbox", { name: i18n.t("ruecklagen.alsSparzielFuehren") }));
+    await nutzer.click(screen.getByRole("button", { name: /^speichern$/i }));
+    await waitFor(async () => expect((await sqliteRuecklagenRepository.alle())[0].findetAb).toBeTruthy());
+    const nachher = (await sqliteRuecklagenRepository.alle())[0];
+    expect(nachher.kategorieId).toBeUndefined();
+    const liste = await eintrag("Drumhel");
+    expect(within(liste).queryByRole("button", { name: i18n.t("ruecklagen.ausbuchen") })).toBeNull();
+    expect(within(liste).getByRole("button", { name: i18n.t("ruecklagen.abschliessen") })).toBeInTheDocument();
+  });
+
+  it("zeigt den Schalter nicht bei einer Rücklage, die schon ein Fundfenster hat", async () => {
+    await sqliteKategorieRepository.speichern({ id: "kat-zumbek", name: "Zumbek", defaultCharakter: "Aufwand" });
+    await sqliteRuecklagenRepository.speichern({ id: "r-neu", bezeichnung: "Fenstrow", ziel: 60000, fristMonate: 12, beginn: "2026-01-01", findetAb: "2026-01-01" });
+    const nutzer = userEvent.setup();
+    rendere(<RuecklagenScreen />);
+    const neu = await eintrag("Fenstrow");
+    await nutzer.click(within(neu).getByRole("button", { name: i18n.t("ruecklagen.bearbeiten") }));
+    await screen.findByText(i18n.t("ruecklagen.modalBearbeiten"));
+    expect(screen.queryByRole("checkbox", { name: i18n.t("ruecklagen.alsSparzielFuehren") })).toBeNull();
+  });
 });
