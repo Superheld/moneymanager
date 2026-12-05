@@ -184,6 +184,16 @@ pub async fn pool_anlegen_klartext(pfad: &Path) -> Result<SqlitePool, sqlx::Erro
     pool_von(pfad, &Oeffnung { datei: String::new(), pragma: None, anlegen: true }).await
 }
 
+/// Legt eine NEUE verschluesselte Datei an. Nur fuer Tests (die Vorlagen in `vorlagen.rs`).
+#[cfg(test)]
+pub async fn pool_anlegen_mit_schluessel(pfad: &Path, pragma: &str) -> Result<SqlitePool, sqlx::Error> {
+    pool_von(
+        pfad,
+        &Oeffnung { datei: String::new(), pragma: Some(pragma.to_string()), anlegen: true },
+    )
+    .await
+}
+
 /// Dasselbe mit Schluessel — fuer die Pruefung der frisch ueberfuehrten Datei.
 pub async fn pool_mit_schluessel(pfad: &Path, pragma: &str) -> Result<SqlitePool, sqlx::Error> {
     pool_von(
