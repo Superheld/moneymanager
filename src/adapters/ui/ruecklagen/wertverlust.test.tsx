@@ -86,7 +86,8 @@ describe("Wertverlust neben einer Rücklage", () => {
     const nutzer = userEvent.setup();
     await mitRuecklage({ datum: "2015-01-10", preis: 120000, nutzungsdauerMonate: 60 });
     await nutzer.click(screen.getByRole("button", { name: i18n.t("ruecklagen.verlaufAuf", { name: "Ostmann" }) }));
-    await screen.findByText(i18n.t("ruecklagen.wertverlust.legende"));
+    // Zweimal: in der Legende und in der Wertzeile des vorgewählten Monats.
+    await screen.findAllByText(i18n.t("ruecklagen.wertverlust.legende"));
     expect(document.querySelector("[data-zweite-linie]")).not.toBeNull();
   });
 
