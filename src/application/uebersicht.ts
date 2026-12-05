@@ -49,7 +49,9 @@ import type {
   RuecklagenzuordnungRepository,
   UmsatzRepository,
   VertragRepository,
+  VertragserkennungRepository,
   VertragszuordnungRepository,
+  VormerkungRepository,
   ZahlungskontoRepository,
   ZahlungsregelRepository,
 } from "./ports";
@@ -70,6 +72,14 @@ export interface UebersichtDeps {
   /** Die ausdrücklichen Zuordnungen zu einer Rücklage — Einordnung und Budgets lesen sie. */
   readonly ruecklagenzuordnungRepo: RuecklagenzuordnungRepository;
   readonly vertragRepo: VertragRepository;
+  /**
+   * Für „Was noch kommt": was die Bank schon kennt und noch nicht gebucht hat. Die
+   * Vorschau zeigt es als „vorgemerkt", nimmt es aber nicht aus der Summe — der Stand
+   * daneben kommt aus den Buchungen und enthält es nicht.
+   */
+  readonly vormerkungRepo: VormerkungRepository;
+  /** Woran eine Vormerkung ihrem Vertrag zugerechnet wird (`vertragFuerVormerkung`). */
+  readonly erkennungRepo: VertragserkennungRepository;
   /**
    * Für die Zeile Vorsorge: hat der Haushalt ein Ziel, kostet der Monat dessen Rate.
    * Pflicht, nicht optional — fehlte es still, rechneten die Karten wieder mit der
@@ -163,7 +173,7 @@ export async function uebersichtLaden(
   heute: string,
 ): Promise<Uebersichtsdaten> {
   const bestand = vermoegensbestandLaden(deps.vorsorge);
-  const [buchungen, kategorien, regeln, budgets, umsaetze, zuordnungen, konten, rb, vertragsnamen, vorsorge] =
+  const [buchungen, kategorien, regeln, budgets, umsaetze, zuordnungen, konten, rb, vertragsnamen, vorsorge, vormerkungen, erkennungen] =
     await Promise.all([
       deps.ledger.alle(),
       deps.kategorieRepo.alle(),
@@ -175,6 +185,8 @@ export async function uebersichtLaden(
       ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
       vertragsnamenLaden(deps.zuordnungRepo, deps.vertragRepo),
       ergebnisvorsorgeLaden(deps.vorsorge, bestand),
+      deps.vormerkungRepo.alle(),
+      deps.erkennungRepo.alle(),
     ]);
   const { ruecklagen, beendete, ausbuchungen, ruecklagenzuordnungen } = rb;
   // Die Schulden für die Teilung der Kreditraten: derselbe Bestand wie im Bereich
@@ -233,8 +245,19 @@ export async function uebersichtLaden(
     hatPlandaten: regeln.length > 0 || budgets.length > 0 || ruecklagen.length > 0,
     hatBuchungen: buchungen.length > 0,
     // Dieselbe Zuordnung wie für die Monatskarten entscheidet, welche Fälligkeit schon
-    // gebucht ist — sie steht dann nicht noch einmal unter „Was noch kommt".
-    vorschau: vorschauAlleKonten({ konten, regeln, buchungen, vertragJeBuchung, heute, tage: VORSCHAU_TAGE }),
+    // gebucht ist — sie steht dann nicht noch einmal unter „Was noch kommt". Vormerkungen
+    // stehen dort mit, als „vorgemerkt": die Stände dieser Übersicht kommen aus den
+    // Buchungen und enthalten sie nicht, die Zahlung geht also noch ab.
+    vorschau: vorschauAlleKonten({
+      konten,
+      regeln,
+      buchungen,
+      vertragJeBuchung,
+      vormerkungen,
+      erkennungen,
+      heute,
+      tage: VORSCHAU_TAGE,
+    }),
     kontoNamen: new Map(konten.map((k) => [k.id, k.bezeichnung])),
     vermoegen: bilanzJeKlasse(staendeJeKlasse(konten, buchungen), belegung.jeKonto),
     anspruchNamen: belegung.namen,

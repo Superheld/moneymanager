@@ -312,9 +312,17 @@ Die stand vorher im Konto-Register (`buchung/kontoregister.ts`) und projizierte 
 selbst: eine schon gebuchte Rate stand noch einmal als kommend da. Bei der Buchung
 konnte sie es nicht besser wissen — ob etwas gebucht ist, sagt die Zuordnung zum
 Vertrag, und die Buchung kennt keinen Vertrag über sich. Das Register führt seither nur
-noch das Gebuchte. **Die Vorschau der Übersicht nimmt die Vormerkungen NICHT mit:** sie
-führt keinen Stand, in dem eine vorgemerkte Rate schon stecken könnte — was die Bank
-erst vorgemerkt hat, kommt noch und steht weiter da.
+noch das Gebuchte. **Die Vorschau der Übersicht zeigt die Vormerkungen als „vorgemerkt"
+(seit 2026-12-05), zieht sie aber NICHT aus der Summe ab.** Der Stand neben ihr kommt aus
+den Buchungen (`staendeJeKlasse`) und enthält keine Vormerkung — die Zahlung geht von dort
+noch ab. Nähme man eine vorgemerkte Rate aus der Liste, verschwände sie ganz, obwohl das
+Geld im gezeigten Stand noch liegt. Die Zurechnung ist dieselbe wie oben
+(`vertragFuerVormerkung`, nächstgelegene Fälligkeit), aber ihre Wirkung die umgekehrte:
+die Vormerkung ERSETZT die offene Rate in der Zeile (Tag und Betrag der Bank statt der der
+Regel, eine Zeile, nicht zwei); erledigt wird nichts, `erledigteFaelligkeiten` wird dort
+ohne Vormerkungen gefragt. Was keine offene Fälligkeit trifft, steht als eigene Zeile da;
+`INFO` fehlt. Die Liquiditätsvorschau macht es anders, weil ihr Startwert die Vormerkungen
+schon abzieht.
 
 **„Stand heute" und der erste Punkt der Kurve sind nicht dieselbe Zahl.** Die Spalte
 zeigt den Stand, bevor fällt, was heute noch fällig ist (`start`); die Kurve beginnt mit
