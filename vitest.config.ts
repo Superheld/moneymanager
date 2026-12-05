@@ -19,7 +19,11 @@ export default defineConfig({
     // fremden Branch als eigene — eine Messung, die schlimmer ist als keine. Die
     // Vorgabe-Ausschlüsse (node_modules, dist) gehen dabei verloren, deshalb stehen sie
     // hier wieder mit.
-    exclude: ["**/node_modules/**", "**/dist/**", ".claude/worktrees/**"],
+    //
+    // `server/` ebenso: es ist eine eigene Shell mit eigenem `node_modules` (das native
+    // SQLCipher-Modul) und eigener Konfiguration; seine Tests laufen mit
+    // `npm --prefix server test`.
+    exclude: ["**/node_modules/**", "**/dist/**", ".claude/worktrees/**", "server/**"],
     coverage: {
       provider: "v8",
       all: true,
