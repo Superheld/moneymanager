@@ -3,6 +3,42 @@
 Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.0.0/); Versionierung [SemVer](https://semver.org/lang/de/).
 
+## [0.31.0-pre.7] — 2026-12-05
+
+Erstattungen in den Budgets, und die Vorschau kennt, was die Bank vorgemerkt hat. Eine
+Migration (91): die Vormerkung bekommt zwei Spalten, am Bestand ändert sich nichts.
+
+**Neu:** Eine **Erstattung** zählt im Budget in dem Monat, in dem sie eingeht, und steht
+im Balken als grünes Stück: im Budgetposten, in der Liste, im Verlauf und in der
+Übersicht, jeweils mit „zurück" und dem Betrag. Der verbrauchte Betrag daneben bleibt
+netto. Eine Rücksendung zählt, sobald sie eine Ausgaben-Kategorie trägt; kennt die App den
+Händler aus früheren Käufen, schlägt sie dessen Kategorie vor.
+
+**Neu:** **„Was noch kommt"** in der Übersicht zeigt, was die Bank schon vorgemerkt hat:
+eine Rate trägt dann das Wort „vorgemerkt" mit Tag und Betrag der Bank, eine Vormerkung
+ohne Vertrag steht als eigene Zeile. Beides zählt weiter zu dem, was noch abgeht.
+
+**Neu:** Eine alte Rücklage ohne Kategorie lässt sich im Dialog **als Sparziel führen**.
+Sie wird danach abgeschlossen statt ausgebucht; Stand und frühere Ausbuchungen bleiben.
+Umgestellt wird nur auf Wunsch, und zurückstellen lässt es sich nicht.
+
+**Geändert:** Eine Rücklage **ohne Rate im Monat** steht in der Übersicht trotzdem, ohne
+Betrag; ist ihr Ziel erreicht, steht es daneben.
+
+**Geändert:** Liegt auf einer Kategorie eine Rücklage, nennt die Liste im Bereich
+**Budgets** sie beim Namen und führt mit einem Klick dorthin, statt nur „kein Budget" zu
+sagen.
+
+**Geändert:** Der **Tacho der Rücklagen** zählt Geld nicht mehr mit, das auf einem
+Rücklagenkonto für Budgets gebunden ist; der Betrag steht weiter daneben.
+
+**Geändert:** Eine **überfällige Rate**, die noch nicht gebucht ist, bleibt in „Reicht das
+Geld?" und in der Vorschau stehen, auf heute und als überfällig benannt.
+
+**Behoben:** „Reicht das Geld?" zog eine Rate doppelt ab, wenn sie schon gebucht oder von
+der Bank vorgemerkt war. Das gilt jetzt auch für Lastschriften, die über die
+Gläubiger-ID erkannt werden, und für Umbuchungen zwischen eigenen Konten.
+
 ## [0.31.0-pre.6] — 2026-12-01
 
 Rückmeldungen aus dem Test der Vorabversion 5: Bedienung mit der Tastatur, die
