@@ -748,7 +748,13 @@ kann:
   für eine Zeile, die aufklappt und selbst das Bedienteil ist, ohne Baustein zu sein
   (Monatskarten der Übersicht, Kopfzeile je Konto im Abgleich, schmal die Zeile je
   Rücklage): sie trägt
-  `.aufklappzeile`, und der Test führt sie in einer eigenen Liste. **Keine
+  `.aufklappzeile`, und der Test führt sie in einer eigenen Liste. Die Buchungszeile unter einer
+  Auswertung (`.buchungszeile`) ist dasselbe: als Knopf in den Monatskarten mit `min-height`,
+  als `tr` in `Aufklapptabelle`/`Buchungsliste` mit `height` (an einer Tabellenzeile gilt
+  nur diese als Mindesthöhe). **Trefferfläche ist nicht sichtbare Grösse:** die kompakte
+  Kategorie-Pille (`.kategorie-pille`) bleibt klein und trägt die 44 px als unsichtbare
+  Fläche (`::after`), wie das Kästchen ohne Text — als 44er Kasten sähe sie wie ein Knopf
+  aus und machte die Zeilen höher. **Keine
   Mindestbreite an Knöpfen mit Text:** in einer Flex-Zeile ersetzt sie das `auto`, das
   einen Knopf nie schmaler werden lässt als seine Beschriftung — so lief der Seitenkopf
   aus dem Bild.

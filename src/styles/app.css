@@ -2314,9 +2314,34 @@ select.field.tabellenfilter {
    Bereich gebaut: die Zeilen der Monatskarten in der Übersicht (40 px) und die Kopfzeile
    je Konto im Abgleich (23 px), schmal dazu die Zeile je Rücklage. Der Inhalt rückt in die Mitte der gewonnenen Höhe; ohne
    `align-content` stünde die Abgleichzeile (Flex mit Umbruch) oben und darunter Leere. */
-.aufklappzeile {
+.aufklappzeile,
+.buchungszeile {
   min-height: var(--trefferflaeche);
   align-content: center;
+}
+/* Die Buchungszeile unter einer Auswertung ist als Knopf (Monatskarten) ein Grid, das
+   `min-height` trägt, und als `tr` in `Aufklapptabelle` eine Tabellenzeile, die dafür
+   `height` braucht: an einer Tabellenzeile gilt sie als Mindesthöhe, `min-height` dagegen
+   nicht. Beide stellen dieselbe Fläche her. */
+tr.buchungszeile {
+  height: var(--trefferflaeche);
+}
+/* Die Kategorie in einer Tabellenzeile bleibt als Pille klein zu sehen (so gross wie eine
+   `Zeilenauswahl` breit) — als 44er Kasten sähe sie aus wie ein Knopf, und die Zeilen
+   würden höher. Die Fläche liegt unsichtbar darum, mittig zur Pille, wie beim Kästchen
+   ohne Text. Sie reicht nur nach oben und unten: die Breite der Pille trägt ein Finger.
+   Sie bleibt innerhalb der Zeile, die schmal ohnehin zwei Zeilen hoch ist, und
+   überdeckt damit keine Nachbarin. */
+.kategorie-pille {
+  position: relative;
+}
+.kategorie-pille::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc((100% - var(--trefferflaeche)) / 2);
+  bottom: calc((100% - var(--trefferflaeche)) / 2);
 }
 /* Ein Kästchen ohne Text bleibt 16 px gross zu sehen — als 44er Kasten sähe es aus wie
    ein Knopf. Die Fläche liegt deshalb unsichtbar darum. Mit Text trifft man das Label,
@@ -2356,9 +2381,16 @@ select.field.tabellenfilter {
   .registerleiste-reiter {
     flex-shrink: 1;
   }
-  .aufklappzeile {
+  .aufklappzeile,
+  .buchungszeile {
     min-height: auto;
     align-content: normal;
+  }
+  tr.buchungszeile {
+    height: auto;
+  }
+  .kategorie-pille::after {
+    content: none;
   }
   .kaestchen-feld:not(.kaestchen > .kaestchen-feld)::after {
     content: none;

@@ -166,7 +166,7 @@ export function CategoryPicker({
         type="button"
         aria-label={ariaLabel}
         title={ariaLabel}
-        className={kompakt ? undefined : "field"}
+        className={kompakt ? "kategorie-pille" : "field"}
         style={
           kompakt
             ? {
