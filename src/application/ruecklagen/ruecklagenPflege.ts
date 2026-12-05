@@ -75,6 +75,13 @@ export interface RuecklagenEingabe {
    * (`kaufbuchungPruefen`, `zustaendigkeit`). An einer Sparrate fällt sie weg.
    */
   kaufBuchungId?: string;
+  /**
+   * Der Altbestand (ohne Kategorie, ohne Fundfenster) wird auf ausdrücklichen Wunsch ein
+   * Sparziel ohne Kategorie: das Speichern setzt `findetAb` auf `heute`. Nur beim
+   * BEARBEITEN eines Altbestands; sonst weist `ruecklageAktualisieren` es ab. Ohne die
+   * Angabe bleibt der Altbestand, was er ist — es wird nie still umgestellt.
+   */
+  alsSparzielFuehren?: boolean;
 }
 
 /**
@@ -267,7 +274,12 @@ export async function ruecklageAktualisieren(
   if (gebaut.kategorieId !== vorher?.kategorieId) await kategoriePruefen(budgetRepo, gebaut.kategorieId);
   const reihe = vorher?.raten ?? [];
   const nachgetragen = !!gebaut.kategorieId && !vorher?.kategorieId;
-  const findetAb = nachgetragen ? heute : vorher?.findetAb;
+  // Die Umstellung des Altbestands ist eine Entscheidung des Nutzers, keine Folge des
+  // Speichers: ohne Kategorie erfände ihm ein Fundfenster still das Abschliessen statt
+  // des Ausbuchens. Ab `heute` und nicht ab dem Beginn, damit kein vergangener Monat
+  // anders rechnet; Ausbuchungen und Stand bleiben, wie sie sind (`ruecklagenGeschichte`).
+  if (e.alsSparzielFuehren && !(vorher && istAltbestand(vorher))) throw new FachlicherFehler("ruecklage.keinAltbestand");
+  const findetAb = nachgetragen || e.alsSparzielFuehren ? heute : vorher?.findetAb;
 
   let raten = reihe;
   if (gebaut.rate) {

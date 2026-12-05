@@ -236,7 +236,12 @@ export function ruecklagenGeschichte(
   bestand?: Abschlussbestand,
 ): Ausbuchungszeile[] {
   const beendetIds = new Set(beendete.map((r) => r.id));
-  const ohneAusbuchen = new Set((bestand?.ruecklagen ?? []).filter((r) => !istAltbestand(r)).map((r) => r.id));
+  // Welche Rücklage nicht ausgebucht, sondern abgeschlossen wird — und ab wann. Wurde ein
+  // Altbestand auf Wunsch zum Sparziel gemacht, tragen seine früheren Ausbuchungen keinen
+  // Abschluss nach: sie bleiben, was sie waren (`findetAb` ist der Tag der Umstellung).
+  const ohneAusbuchen = new Map(
+    (bestand?.ruecklagen ?? []).filter((r) => !istAltbestand(r)).map((r) => [r.id, r.findetAb] as const),
+  );
   // Je Rücklage einmal: der Stand jedes ihrer Zyklen am Abschlusstag (`abschlussstaende`).
   const staende = new Map<string, ReadonlyMap<string, Abschlussstand>>();
   const standVon = (a: RuecklagenAusbuchung): Abschlussstand | undefined => {
@@ -267,7 +272,8 @@ export function ruecklagenGeschichte(
     // Ausbuchung aus der Zeit davor trägt eine Buchung oder einen Betrag und wird gezeigt
     // wie bisher. Die Kategorie braucht es dafür nicht: ein Sparziel ohne sie und ein
     // Wertverlust werden abgeschlossen, nur der Altbestand nicht (`istAltbestand`).
-    const abgeschlossen = !!a.kategorieId || ohneAusbuchen.has(a.ruecklageId);
+    const abgeschlossen =
+      !!a.kategorieId || (ohneAusbuchen.has(a.ruecklageId) && a.datum >= (ohneAusbuchen.get(a.ruecklageId) ?? ""));
     const stand = !a.istbuchungId && a.betrag === 0 && abgeschlossen && hatGeschichte(a) ? standVon(a) : undefined;
     if (stand) {
       return {

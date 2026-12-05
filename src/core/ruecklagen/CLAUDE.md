@@ -56,6 +56,19 @@ nie einer. Das Speichern ohne Kategorie erfindet dem Altbestand kein Fundfenster
 bliebe sonst ohne sein Ausbuchen, und niemand hätte das entschieden. Der Dialog sagt
 bei ihm, dass er noch ausgebucht wird.
 
+**Nicht still, aber auf ausdrücklichen Wunsch** (seit 2026-12-05): im Dialog einer
+solchen Rücklage steht der Schalter „Als Sparziel führen" (`alsSparzielFuehren` an
+`RuecklagenEingabe`, nie vorbelegt). Das Speichern setzt dann `findet_ab` auf den Tag des
+Speicherns, und die Rücklage ist ein Sparziel ohne Kategorie: Zuordnungen, Abschliessen
+statt Ausbuchen. Was dabei gilt: der Stand ist davor und danach derselbe (ohne Kategorie
+findet sie nichts, und eine Zuordnung gibt es erst nachher; `alsSparzielFuehren.test.ts`);
+frühere Ausbuchungen bleiben Ausbuchungen — die Geschichte zählt nur das als Abschluss,
+was am oder nach dem Fundfenster liegt (`ruecklagenGeschichte`); der Schritt ist nicht
+umkehrbar, `findet_ab` wird nirgends wieder geleert, und der Hinweis im Dialog sagt es.
+Der Wunsch an einer Rücklage, die kein Altbestand ist, wird abgewiesen
+(`ruecklage.keinAltbestand`). Grenze: eine Ausbuchung am selben Tag wie die Umstellung,
+ohne Buchung und ohne Betrag, ist von einem Abschluss nicht zu unterscheiden.
+
 **Eine gesetzte Kategorie lässt sich lösen** (Knopf im Dialog). Das ändert, was die
 Rücklage in vergangenen Monaten trug — wie ein Wechsel der Kategorie auch; der Hinweis
 daneben sagt es.
@@ -212,7 +225,7 @@ Drei Fälle, die man kennen muss:
   Budget an der Kategorie einer Rücklage (`budget.kategorieHatRuecklage` in
   `budgetAnlegen`); ein Altfall bleibt stehen, und die Rücklage findet dort nur
   ausdrücklich Zugeordnetes.
-- **Der Altbestand rechnet wie vorher** (oben); ein Sparziel ohne Kategorie trägt, was
+- **Der Altbestand rechnet wie vorher** (oben, bis der Nutzer ihn umstellt); ein Sparziel ohne Kategorie trägt, was
   ihm zugeordnet ist.
 
 Eine Rücklage auf einer Unterkategorie nimmt dem Budget darüber ihre Buchungen
