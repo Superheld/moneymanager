@@ -281,6 +281,8 @@ export function uebersicht(heute: string): Promise<Uebersichtsdaten> {
       ruecklagenRepo: sqliteRuecklagenRepository,
       ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
       vertragRepo: sqliteVertragRepository,
+      vormerkungRepo: sqliteVormerkungRepository,
+      erkennungRepo: sqliteVertragserkennungRepository,
       vorsorge: VORSORGE_DEPS,
     },
     heute,

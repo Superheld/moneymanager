@@ -260,10 +260,19 @@ export interface Vorschauzeile {
   readonly betrag: Cent;
   readonly charakter: Charakter;
   readonly kontoId: string;
-  /** Die Regel und ihre EIGENTLICHE Fälligkeit — auch bei einer überfälligen. */
-  readonly planRef: PlanRef;
+  /**
+   * Die Regel und ihre EIGENTLICHE Fälligkeit — auch bei einer überfälligen. Fehlt bei
+   * einer Vormerkung, die keinem Vertrag zugerechnet wird: es gibt keine Regel dazu.
+   */
+  readonly planRef?: PlanRef;
   /** Nur bei einer überfälligen: seit wann sie aussteht. */
   readonly ueberfaelligSeit?: string;
+  /**
+   * Die Bank kennt diese Zahlung schon und hat sie noch nicht gebucht. `datum` und
+   * `betrag` sind dann die der Vormerkung, nicht die der Regel — die Bank weiss es
+   * genauer als die Rechnung.
+   */
+  readonly vorgemerkt?: true;
 }
 
 export interface VorschauEingabe {
@@ -275,6 +284,14 @@ export interface VorschauEingabe {
   readonly heute: string;
   /** Wie weit die Vorschau reicht — der letzte Tag zählt mit. */
   readonly tage: number;
+  /**
+   * Was die Bank kennt und noch nicht gebucht hat — wirksam nur zusammen mit
+   * `erkennungen`: ohne sie lässt sich keine Vormerkung einem Vertrag zurechnen, und
+   * jede stünde als eigene Zeile da, neben der Rate, die sie meint.
+   */
+  readonly vormerkungen?: readonly Vormerkung[];
+  /** Die Erkennungsregeln der Verträge — woran eine Vormerkung ihrem Vertrag zugerechnet wird. */
+  readonly erkennungen?: readonly Vertragserkennung[];
 }
 
 /**
@@ -290,9 +307,23 @@ export interface VorschauEingabe {
  * mehrere Konten hinweg gibt es keinen, den man fortschreiben könnte. Den Verlauf des
  * Stands rechnet die Liquiditätsvorschau.
  *
- * **Vormerkungen spielen hier keine Rolle**, anders als dort: diese Liste führt keinen
- * Stand, in dem eine vorgemerkte Rate schon stecken könnte. Was die Bank erst vorgemerkt
- * hat, kommt noch — und steht deshalb weiter da.
+ * **Vormerkungen stehen als „vorgemerkt" in der Liste, erledigen aber nichts.** Anders
+ * als in der Liquiditätsvorschau führt diese Liste keinen Stand, in dem eine vorgemerkte
+ * Rate schon abgezogen wäre; der Stand, neben dem sie steht, kommt aus den Buchungen
+ * (`staendeJeKlasse`), und dort ist die Vormerkung nicht enthalten. Nähme man eine Rate
+ * deshalb aus der Liste, sobald die Bank sie vormerkt, verschwände sie ganz — das Geld
+ * wäre im gezeigten Stand noch da und stünde nirgends mehr als abgehend. Sie bleibt
+ * deshalb eine Zeile und zählt zur Summe; die Vormerkung ersetzt nur, WAS die Zeile sagt:
+ * Tag und Betrag der Bank statt der der Regel. `erledigteFaelligkeiten` wird dafür
+ * bewusst OHNE Vormerkungen gefragt.
+ *
+ * Zugerechnet wird mit derselben Regel wie in der Liquiditätsvorschau
+ * (`vertragFuerVormerkung`, dann die nächstgelegene Fälligkeit des Vertrags). Findet sich
+ * keine offene Fälligkeit dazu — kein Vertrag erkennt sie, zwei erkennen sie, die
+ * Fälligkeit ist schon gebucht —, steht die Vormerkung als eigene Zeile da: sie IST eine
+ * Zahlung, die vom Stand noch abgeht. Zwei Vormerkungen für dieselbe Fälligkeit ersetzen
+ * sie nicht beide; die zweite steht für sich. `INFO` fehlt ganz: die Bank bucht sie nicht
+ * (`vormerkungslast`).
  */
 export function vorschauAlleKonten(e: VorschauEingabe): Vorschauzeile[] {
   const bis = toIso(addTage(parseIso(e.heute), e.tage));
@@ -305,7 +336,7 @@ export function vorschauAlleKonten(e: VorschauEingabe): Vorschauzeile[] {
   const gefuehrt = new Set(e.konten.filter(istAktiv).map((k) => k.id));
 
   const zeilen: Vorschauzeile[] = [];
-  for (const r of e.regeln) {
+    for (const r of e.regeln) {
     if (!r.kontoId || !gefuehrt.has(r.kontoId)) continue;
     for (const p of offeneFaelligkeiten(r, e.heute, monate, erledigt.get(r.id))) {
       if (p.datum > bis) continue;
@@ -320,7 +351,65 @@ export function vorschauAlleKonten(e: VorschauEingabe): Vorschauzeile[] {
       });
     }
   }
+  vormerkungenEinsetzen(zeilen, e, gefuehrt, bis);
   // Nach Datum, bei Gleichstand nach Konto — damit zwei Läufe dieselbe Reihenfolge
   // liefern und nicht die der Regelliste, die sich beim Umbenennen ändert.
-  return zeilen.sort((a, b) => a.datum.localeCompare(b.datum) || a.kontoId.localeCompare(b.kontoId));
+  return zeilen.sort(
+    (a, b) =>
+      a.datum.localeCompare(b.datum) ||
+      a.kontoId.localeCompare(b.kontoId) ||
+      a.bezeichnung.localeCompare(b.bezeichnung),
+  );
+}
+
+/**
+ * Legt die Vormerkungen in die Zeilen: eine zugerechnete ersetzt die offene Rate, die sie
+ * meint, jede andere kommt als eigene Zeile dazu. Warum nichts herausfällt, steht an
+ * `vorschauAlleKonten`.
+ */
+function vormerkungenEinsetzen(
+  zeilen: Vorschauzeile[],
+  e: VorschauEingabe,
+  gefuehrt: ReadonlySet<string>,
+  bis: string,
+): void {
+  const umbuchung = { regeln: e.regeln, konten: e.konten };
+  // In fester Reihenfolge, damit bei zwei Vormerkungen für dieselbe Fälligkeit nicht die
+  // Reihenfolge des Repositorys entscheidet, welche sie ersetzt.
+  const vormerkungen = [...(e.vormerkungen ?? [])].sort((a, b) => a.id.localeCompare(b.id));
+  for (const v of vormerkungen) {
+    if (v.buchungsstand === "INFO" || !gefuehrt.has(v.zahlungskontoId)) continue;
+    const tag = v.datum ?? e.heute;
+    const vertragId = vertragFuerVormerkung(e.erkennungen ?? [], v, e.heute, umbuchung);
+    const regel = vertragId ? e.regeln.find((r) => r.vertragId === vertragId) : undefined;
+    const gemeint = regel ? gebuchteFaelligkeiten(regel, [{ datum: tag, betrag: v.betrag }]) : undefined;
+    const i = regel
+      ? zeilen.findIndex(
+          (z) => !z.vorgemerkt && z.planRef?.quelleId === regel.id && gemeint?.has(z.planRef.faelligkeit),
+        )
+      : -1;
+    if (i >= 0) {
+      const rate = zeilen[i];
+      zeilen[i] = {
+        datum: tag,
+        bezeichnung: rate.bezeichnung,
+        betrag: v.betrag,
+        charakter: rate.charakter,
+        kontoId: v.zahlungskontoId,
+        planRef: rate.planRef,
+        vorgemerkt: true,
+      };
+      if (!(tag <= bis)) zeilen.splice(i, 1);
+      continue;
+    }
+    if (tag > bis) continue;
+    zeilen.push({
+      datum: tag,
+      bezeichnung: v.gegenpartei.trim() || v.verwendungszweck.trim(),
+      betrag: v.betrag,
+      charakter: v.betrag < 0 ? "Aufwand" : "Ertrag",
+      kontoId: v.zahlungskontoId,
+      vorgemerkt: true,
+    });
+  }
 }
