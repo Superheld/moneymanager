@@ -131,14 +131,24 @@ export function VorschauKarte({ zeilen, kontoNamen }: Props) {
                 key: "bez",
                 label: t("uebersicht.vorschauSpalteBeschreibung"),
                 maxWidth: 260,
-                render: (z: Vorschauzeile) => (
+                render: (z: Vorschauzeile) => {
+                  // Eine Vormerkung ohne Vertrag trägt, was die Bank nennt — und das kann leer sein.
+                  const name = z.bezeichnung || t("uebersicht.vorschauOhneEmpfaenger");
+                  return (
                   <span
-                    title={z.bezeichnung}
+                    title={name}
                     style={{ display: "inline-flex", alignItems: "center", gap: 7, flexWrap: "nowrap", maxWidth: "100%" }}
                   >
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {z.bezeichnung}
+                      {name}
                     </span>
+                    {/* Ein Zustand, also ein Wort — und ruhig: die Zahlung ist nichts
+                        Verspätetes, die Bank kennt sie nur noch nicht als Buchung. */}
+                    {z.vorgemerkt && (
+                      <Pill variant="neutral" style={{ flexShrink: 0 }}>
+                        <span title={t("uebersicht.vorschauVorgemerktHinweis")}>{t("uebersicht.vorschauVorgemerkt")}</span>
+                      </Pill>
+                    )}
                     {z.charakter === "Umschichtung" && (
                       <Pill variant="um">{charakterLabel("Umschichtung")}</Pill>
                     )}
@@ -150,7 +160,8 @@ export function VorschauKarte({ zeilen, kontoNamen }: Props) {
                       </Pill>
                     )}
                   </span>
-                ),
+                  );
+                },
               },
               {
                 key: "betrag",

@@ -192,3 +192,16 @@ nicht. Gerechnet wird im Kern (`tilgungAbspalten`, Regeln in `src/core/CLAUDE.md
 Einnahmen nicht verteilt werden, ist dort eine Grenze der Kostenrechnung; für die
 Übersicht ist es seit 2026-11-22 genau richtig, weil sie nach Fälligkeit zeigt. Der Kauf aus einer Rücklage wird seit Migration 76 gegen das
 Angesparte geprüft; was darüber hinausgeht, steht als Kosten in der Zeile der Rücklagen.
+
+## „Was noch kommt" zeigt Vormerkungen (seit 2026-12-05)
+
+Eine Zahlung, die die Bank kennt und noch nicht gebucht hat, steht in der Vorschau mit dem
+Wort „vorgemerkt" (Pille `neutral`, kein Warnton) in der Zeit-Reihenfolge der Liste, nicht
+in einem eigenen Block. Zugerechnet wird in `core/vertraege/offeneFaelligkeiten.ts`
+(`vorschauAlleKonten`), die Übersicht rechnet nichts dazu: eine Rate mit Vormerkung bleibt
+EINE Zeile, mit Tag und Betrag der Bank; eine Vormerkung ohne Vertrag ist eine eigene Zeile.
+
+**Die Summe zählt sie mit, und das ist Absicht:** die Stände dieser Seite kommen aus den
+Buchungen und enthalten Vormerkungen nicht, die Zahlung geht also noch ab. Wer sie aus der
+Liste nähme, ließe das Geld im Stand stehen und aus der Vorschau verschwinden. Die
+Liquiditätsvorschau der Analyse rechnet umgekehrt (ihr Startwert enthält sie schon).
