@@ -686,6 +686,21 @@ das bedeutet, ist enger als es klingt, und die Grenze gehört benannt:
     sie sind dann der Weg hinein.
 
   Geprüft in `kontoauszug/schmal.test.tsx` und `ruecklagen/schmal.test.tsx`.
+- **Verträge und Budgets sind in den Tabellen zugeschnitten** (seit 2026-12-05): das Raster
+  der Bereiche bleibt, aber jede Tabelle sagt über `column.schmal`, was eine Zeile ist.
+  - **Verträge:** wer (Anbieter mit seinen Pillen), wie viel (Betrag), darunter die nächste
+    Zahlung mit Namen und die Zeilenaktionen. **Löschen bleibt in der Zeile**: der
+    Vertragsdialog kennt es nicht, und eine Zeile tippen öffnet die Zahlungen unter der
+    Tabelle, nicht den Dialog. Rhythmus, Inhaber, Charakter, Kündigung, je Monat, Zahlungen
+    und Rücklage fallen schmal weg. Die Vorschläge zeigen Anbieter, Betrag, Rhythmus und die
+    drei Knöpfe, die Zahlungen Datum, Betrag, Charakter. Im Erkennungsabschnitt steht, was
+    ein Merkmal „trifft nie" heisst, als Hinweiszeile unter ihm statt als `title`.
+  - **Budgets:** die Liste ordnet sich in CSS um (`.kliste-*`), beide Vorschlagskarten
+    zeigen Kategorie, vorgeschlagenen Betrag, darunter bisher (und bei den monatlichen den
+    Verlauf) und die Knöpfe.
+
+  Geprüft in `vertraege/schmal.test.tsx` und `budgets/schmal.test.tsx` — für die Liste nur,
+  welche Teile im Markup stehen, die Anordnung sieht man am Bildschirm.
 - **Die übrigen BEREICHE sind es nicht.** Ihre Raster stehen weiter als `max-width`-Abfragen
   (`ausblick-karten`) oder tragen sich über `auto-fit` selbst (`karten-paar`, `kpis`). Sie
   funktionieren schmal, aber sie sind nicht dafür entworfen. Ein Registerband rollt
