@@ -111,6 +111,7 @@ const AUFKLAPPZEILEN: [datei: string, klasse: string][] = [
   ["uebersicht/ErgebnisKarten.tsx", "aufklappzeile"],
   ["kontenverwaltung/AbgleichBereich.tsx", "aufklappzeile"],
   ["ruecklagen/RuecklagenScreen.tsx", "aufklappzeile"],
+  ["uebersicht/ErgebnisKarten.tsx", "buchungszeile"],
 ];
 
 /** Felder, die den Fokus bekommen und tippen oder wählen lassen. */
@@ -168,6 +169,28 @@ describe("Trefferflächen schmal", () => {
     expect(wert(klasse, "min-height", SCHMAL)).toBe("var(--trefferflaeche)");
     expect(wert(klasse, "min-height", BREIT)).toBe("auto");
     expect(regelnAm(klasse, SCHMAL).filter((r) => r.dekl.has("min-height")).map((r) => r.dekl.get("min-height"))).toEqual(["var(--trefferflaeche)"]);
+  });
+
+  // Die Buchungszeile ist auch in `Aufklapptabelle` (und damit in `Buchungsliste`) das
+  // Bedienteil, dort als `tr`: eine Tabellenzeile kennt `height` statt `min-height`.
+  it("gibt der Buchungszeile als Tabellenzeile schmal 44 px Höhe, breit wie vorher", () => {
+    expect(readFileSync(join(BAUSTEINE, "Aufklapptabelle.tsx"), "utf8")).toContain('"buchungszeile"');
+    const hoehe = (breite: number) => REGELN.filter((r) => r.medien.every((m) => greift(m, breite)) && r.auswahl.includes("tr.buchungszeile") && r.dekl.has("height")).map((r) => r.dekl.get("height"));
+    expect(hoehe(SCHMAL)).toEqual(["var(--trefferflaeche)"]);
+    expect(hoehe(BREIT)).toEqual(["var(--trefferflaeche)", "auto"]);
+  });
+
+  const letzte = <T,>(liste: T[]): T | undefined => liste[liste.length - 1];
+
+  // Die kompakte Kategorie-Pille bleibt klein zu sehen; die Fläche liegt unsichtbar darum.
+  it("legt um die kompakte Kategorie-Pille eine unsichtbare Fläche von 44 px, breit keine", () => {
+    expect(readFileSync(join(BAUSTEINE, "CategoryPicker.tsx"), "utf8")).toContain('"kategorie-pille"');
+    const flaeche = (breite: number) => REGELN.filter((r) => r.medien.every((m) => greift(m, breite)) && r.auswahl.includes(".kategorie-pille::after"));
+    const schmal = letzte(flaeche(SCHMAL));
+    expect(schmal?.dekl.get("position")).toBe("absolute");
+    expect(schmal?.dekl.get("top")).toBe("calc((100% - var(--trefferflaeche)) / 2)");
+    expect(schmal?.dekl.get("bottom")).toBe("calc((100% - var(--trefferflaeche)) / 2)");
+    expect(letzte(flaeche(BREIT))?.dekl.get("content")).toBe("none");
   });
 
   it("legt um ein Kästchen ohne Text eine unsichtbare Fläche von 44 px", () => {

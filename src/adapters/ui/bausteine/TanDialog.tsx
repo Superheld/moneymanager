@@ -103,7 +103,7 @@ export function TanDialog({ frage, onFertig }: { frage: TanFrage; onFertig: () =
             value={tan}
             onChange={(e) => setTan(e.target.value)}
             onKeyDown={beiEnter(() => beantworten(tan), !!tan.trim())}
-            autoFocus
+            data-erstes-feld
           />
         </FormField>
       )}

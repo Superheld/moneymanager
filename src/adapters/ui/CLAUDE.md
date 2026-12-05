@@ -119,6 +119,7 @@ brauchen nichts über dem Abruf. Was beide zeigen, die Herkunft der Zeilen eines
 | Enter bestätigt | im Dialog `Modal` selbst: Enter in einem Eingabefeld drückt den EINEN `primary`-Knopf im `footer` (`bausteine/CLAUDE.md`). `beiEnter` nur für ein Feld ausserhalb eines Dialogs oder eines, das Enter an eine Bedingung knüpft (PIN, TAN) — es verbraucht die Taste |
 | Klick auf eine ganze Tabellenzeile | `zeilenklick.ts` — was der Zeile gehört und was einem Bedienteil oder Dialog darin |
 | Schmales Fenster in JS | `useSchmal` — nur wenn sich das Markup ändert, sonst CSS |
+| Bedient ein Finger das Gerät? | `useTouch` — Bedienart, nicht Breite; bisher nur `Modal` (kein Schreibfeld fokussieren, siehe `bausteine/CLAUDE.md`) |
 | Hervorhebung in Fliesstext | `betonung` mit `<Trans>` |
 | Ein Bereich, in dem noch nichts steht | `LeererZustand` — Satz, Erklärung, Knöpfe; keine Karte (unten, „Leere Zustände") |
 | Ein Schritt der Einrichtung samt Knopf in seinen Bereich | `Einrichtungsschritt` (`EinrichtungsschrittZeile`, `EINRICHTUNG_ZIEL`) |
@@ -762,7 +763,13 @@ kann:
   für eine Zeile, die aufklappt und selbst das Bedienteil ist, ohne Baustein zu sein
   (Monatskarten der Übersicht, Kopfzeile je Konto im Abgleich, schmal die Zeile je
   Rücklage): sie trägt
-  `.aufklappzeile`, und der Test führt sie in einer eigenen Liste. **Keine
+  `.aufklappzeile`, und der Test führt sie in einer eigenen Liste. Die Buchungszeile unter einer
+  Auswertung (`.buchungszeile`) ist dasselbe: als Knopf in den Monatskarten mit `min-height`,
+  als `tr` in `Aufklapptabelle`/`Buchungsliste` mit `height` (an einer Tabellenzeile gilt
+  nur diese als Mindesthöhe). **Trefferfläche ist nicht sichtbare Grösse:** die kompakte
+  Kategorie-Pille (`.kategorie-pille`) bleibt klein und trägt die 44 px als unsichtbare
+  Fläche (`::after`), wie das Kästchen ohne Text — als 44er Kasten sähe sie wie ein Knopf
+  aus und machte die Zeilen höher. **Keine
   Mindestbreite an Knöpfen mit Text:** in einer Flex-Zeile ersetzt sie das `auto`, das
   einen Knopf nie schmaler werden lässt als seine Beschriftung — so lief der Seitenkopf
   aus dem Bild.
