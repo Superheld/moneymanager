@@ -216,6 +216,12 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
       {
         key: "anbieter",
         label: t("vertraege.spalteAnbieter"),
+        // Schmal ist eine Zeile: wer (samt Pillen), wie viel, wann als Nächstes — dazu
+        // die beiden Zeilenaktionen. Alles Übrige (Inhaber, Charakter, Rhythmus, Kündigung,
+        // je Monat, Zahlungen, Rücklage) fällt schmal weg und ist in der Zeile und im
+        // Dialog zum Bearbeiten erreichbar. Löschen bleibt in der Zeile: der Vertragsdialog
+        // kennt es nicht, und ein Weg, den es schmal nicht gäbe, wäre eine Funktion weniger.
+        schmal: "titel",
         // Nur der Dauervertrag bekommt eine Pille — er ist der Sonderfall. Eine Pille an
         // jeder Zeile („Abo") sagte nichts und kostete eine Spaltenbreite.
         render: (v) => (
@@ -259,6 +265,9 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
       {
         key: "naechste",
         label: t("vertraege.spalteNaechste"),
+        schmal: "zweitzeile",
+        // Ein Datum allein sagt nicht, WELCHES — links trägt eine Spalte sonst keinen Namen.
+        zweitzeileName: true,
         render: (v) => zeileZu.get(v.id)?.naechsteZahlung ?? <span className="muted">—</span>,
       },
       {
@@ -279,6 +288,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
         key: "betrag",
         label: `${t("vertraege.spalteBetrag")} ${geld.symbol}`,
         align: "right",
+        schmal: "wert",
         render: (v) => {
           const r = regelZuVertrag.get(v.id);
           return r ? geld.format(r.betrag) : "—";
@@ -328,11 +338,12 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
       });
     }
     s.push(
-      { key: "_e", label: "", align: "right", render: (v) => <IconButton icon="bearbeiten" label={t("vertraege.bearbeiten")} onClick={() => bearbeiten(v)} /> },
+      { key: "_e", label: "", align: "right", schmal: "zweitzeile", render: (v) => <IconButton icon="bearbeiten" label={t("vertraege.bearbeiten")} onClick={() => bearbeiten(v)} /> },
       {
         key: "_x",
         label: "",
         align: "right",
+        schmal: "zweitzeile",
         render: (v) => (
           <IconButton
             icon="loeschen"
@@ -551,7 +562,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
             sortable
             pageSize={10}
             columns={[
-              { key: "anbieter", label: t("vertraege.spalteAnbieter"), render: (k: Vertragskandidat) => k.anbieter },
+              { key: "anbieter", label: t("vertraege.spalteAnbieter"), schmal: "titel", render: (k: Vertragskandidat) => k.anbieter },
               {
                 key: "charakter",
                 label: t("vertraege.spalteCharakter"),
@@ -560,11 +571,14 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
                   <Pill variant={CHARAKTER_PILL[k.charakter]}>{t(`charakter.${k.charakter}`)}</Pill>
                 ),
               },
-              { key: "rhythmus", label: t("vertraege.spalteRhythmus"), render: (k: Vertragskandidat) => t(`vertraege.rhythmus.${k.rhythmus}`) },
+              { key: "rhythmus", label: t("vertraege.spalteRhythmus"), schmal: "zweitzeile", render: (k: Vertragskandidat) => t(`vertraege.rhythmus.${k.rhythmus}`) },
               {
                 key: "betrag",
                 label: `${t("vertraege.spalteBetrag")} ${geld.symbol}`,
                 align: "right",
+                // Schmal: wer, wie viel, wie oft und die drei Knöpfe. Charakter, Stabilität,
+                // Anzahl und letzte Zahlung zeigt der Befund hinter „Details".
+                schmal: "wert",
                 sortValue: (k: Vertragskandidat) => k.betrag,
                 render: (k: Vertragskandidat) => geld.format(k.betrag),
               },
@@ -589,6 +603,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
                 label: "",
                 align: "right",
                 sortable: false,
+                schmal: "zweitzeile",
                 render: (k: Vertragskandidat) => (
                   <IconButton icon="details" label={t("vertraege.erkennung.aktion")} onClick={() => setBefund(k)} />
                 ),
@@ -598,6 +613,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
                 label: "",
                 align: "right",
                 sortable: false,
+                schmal: "zweitzeile",
                 render: (k: Vertragskandidat) => (
                   <IconButton icon="uebernehmen" label={t("vertraege.vorschlagUebernehmen")} onClick={() => vorschlagUebernehmen(k)} />
                 ),
@@ -607,6 +623,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
                 label: "",
                 align: "right",
                 sortable: false,
+                schmal: "zweitzeile",
                 render: (k: Vertragskandidat) => (
                   <IconButton icon="verwerfen" label={t("vertraege.vorschlagVerwerfen")} onClick={() => vorschlagVerwerfen(k)} />
                 ),
@@ -761,11 +778,12 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
               sortable
               pageSize={15}
               columns={[
-                { key: "datum", label: t("konten.spalteDatum") },
+                { key: "datum", label: t("konten.spalteDatum"), schmal: "titel" },
                 {
                   key: "betrag",
                   label: `${t("konten.spalteBetrag")} ${geld.symbol}`,
                   align: "right" as const,
+                  schmal: "wert",
                   render: (b: IstBuchung) => (
                     <span style={{ color: geldFarbe(b.betrag) }}>{geld.format(b.betrag)}</span>
                   ),
@@ -773,6 +791,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
                 {
                   key: "charakter",
                   label: t("vertraege.spalteCharakter"),
+                  schmal: "zweitzeile",
                   render: (b: IstBuchung) => t(`charakter.${b.charakter}`),
                 },
               ]}
@@ -796,10 +815,11 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
               <DataTable
                 pageSize={10}
                 columns={[
-                  { key: "datum", label: t("konten.spalteDatum"), render: (k: Zuordnungsvorschlag) => k.buchung.datum },
+                  { key: "datum", label: t("konten.spalteDatum"), schmal: "zweitzeile", render: (k: Zuordnungsvorschlag) => k.buchung.datum },
                   {
                     key: "gegenpartei",
                     label: t("vertraege.kandidaten.spalteGegenpartei"),
+                    schmal: "titel",
                     // Eine von Hand erfasste Buchung hat keinen Beleg; dann trägt die Notiz
                     // den Namen, unter dem man sie kennt.
                     render: (k: Zuordnungsvorschlag) => (
@@ -813,6 +833,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
                     key: "betrag",
                     label: `${t("konten.spalteBetrag")} ${geld.symbol}`,
                     align: "right" as const,
+                    schmal: "wert",
                     render: (k: Zuordnungsvorschlag) => (
                       <span style={{ color: geldFarbe(k.buchung.betrag) }}>{geld.format(k.buchung.betrag)}</span>
                     ),
@@ -821,6 +842,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
                     key: "_z",
                     label: "",
                     align: "right" as const,
+                    schmal: "zweitzeile",
                     render: (k: Zuordnungsvorschlag) => (
                       <IconButton
                         icon="uebernehmen"
