@@ -638,3 +638,83 @@ describe("Rangfolge der Bereiche", () => {
     expect(falsch).toEqual([]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Der Server — eine eigene Shell auf der Stufe von `src-tauri/`
+// ---------------------------------------------------------------------------
+//
+// `server/` ist die Shell ohne Fenster: sie setzt die Datenbank-Naht und lauscht. Wie
+// `src-tauri/` kennt sie `src/`, und `src/` kennt sie nicht — sonst hinge die App an einem
+// Prozess, den es nur auf dem Pi gibt. Die erste Hälfte gilt für ALLES unter `src/`, auch
+// für Tests. Die zweite begrenzt, WAS der Server aus `src/` zieht: die Persistenz (Naht,
+// `migrate`, die Repositories), die Fassaden und `dienste`, die Version und den Spielstand.
+// Die Oberfläche und die Interna der Anwendung gehören nicht dazu.
+//
+// `importierteSchichten` oben übergeht alles ausserhalb von `src/` (`aufgeloest.startsWith(SRC)`)
+// und sähe einen Import von `server/` deshalb nie — die Prüfung hier löst selbst auf.
+
+const SERVER = resolve(SRC, "..", "server");
+
+/** Was der Server aus `src/` beziehen darf, relativ zu `src/`, ohne Endung. */
+const SERVER_DARF = [
+  /^adapters\/persistence\/[^/]+$/,
+  /^adapters\/dienste$/,
+  /^application\/(index|ports)$/,
+  /^core\/index$/,
+  /^version$/,
+  // Der erfundene Spielstand für `MM_SPIELSTAND=1` — Werkzeug, aber das einzige Stück
+  // aus `testwerkzeug/`, das der Server ausdrücklich braucht.
+  /^testwerkzeug\/seedDaten$/,
+];
+
+function alleDateien(verzeichnis: string, ausser: readonly string[] = ["node_modules", "dist"]): string[] {
+  const raus: string[] = [];
+  for (const eintrag of readdirSync(verzeichnis)) {
+    if (ausser.includes(eintrag)) continue;
+    const voll = join(verzeichnis, eintrag);
+    if (statSync(voll).isDirectory()) raus.push(...alleDateien(voll, ausser));
+    else if (/\.(ts|tsx|mjs)$/.test(eintrag)) raus.push(voll);
+  }
+  return raus;
+}
+
+/** Alle relativen Importe einer Datei, aufgelöst zu absoluten Pfaden (ohne Endung). */
+function aufgeloesteImporte(datei: string): string[] {
+  const quelle = readFileSync(datei, "utf8");
+  return [...quelle.matchAll(/from\s*"(\.[^"]*)"/g)].map(([, pfad]) => resolve(dirname(datei), pfad).replace(/\.(tsx?|mjs)$/, ""));
+}
+
+describe("Der Server", () => {
+  const serverDateien = alleDateien(SERVER);
+  const srcDateien = alleDateien(SRC);
+
+  it("sieht überhaupt etwas — der Server trägt Dateien und zieht aus src/", () => {
+    expect(serverDateien.map((d) => relative(SERVER, d))).toContain("datenbank.ts");
+    const bezuege = serverDateien.flatMap(aufgeloesteImporte).filter((p) => p.startsWith(SRC));
+    expect(bezuege.length, "kein einziger Bezug des Servers auf src/ gefunden").toBeGreaterThan(0);
+  });
+
+  it("nichts unter src/ kennt den Server", () => {
+    const verstoesse = srcDateien
+      .filter((d) => aufgeloesteImporte(d).some((p) => p === SERVER || p.startsWith(SERVER + "/")))
+      .map(kurz);
+    expect(verstoesse).toEqual([]);
+  });
+
+  it("der Server zieht aus src/ nur Persistenz, Fassaden, Version und Spielstand", () => {
+    const verstoesse = serverDateien.flatMap((d) =>
+      aufgeloesteImporte(d)
+        .filter((p) => p.startsWith(SRC + "/"))
+        .map((p) => relative(SRC, p).split("\\").join("/"))
+        .filter((p) => !SERVER_DARF.some((erlaubt) => erlaubt.test(p)))
+        .map((p) => `${relative(SERVER, d)} → src/${p}`),
+    );
+    expect(verstoesse).toEqual([]);
+  });
+
+  it("der Server benutzt die Oberfläche nicht, auch nicht an der Fassade vorbei", () => {
+    // Der Schutz vor einer Erlaubnis, die zu weit gefasst wurde.
+    const ui = serverDateien.flatMap(aufgeloesteImporte).filter((p) => p.startsWith(join(SRC, "adapters", "ui")));
+    expect(ui).toEqual([]);
+  });
+});

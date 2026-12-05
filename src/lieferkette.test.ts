@@ -38,6 +38,13 @@ describe("Die Abhängigkeits-Vorschläge", () => {
     expect(eintraege.length).toBeGreaterThanOrEqual(3);
   });
 
+  it("kennt auch die Abhängigkeiten des Servers, die ein eigenes Lockfile haben", () => {
+    // Ein zweites npm-Projekt wird von Dependabot nur gesehen, wenn man es nennt — und
+    // `server/` trägt das native SQLCipher-Modul, das genau die Sorte Paket ist, die man
+    // nicht unbemerkt veralten lassen will.
+    expect(DEPENDABOT).toMatch(/package-ecosystem: npm\n\s+directory: \/server\n/);
+  });
+
   it("richtet JEDEN Eintrag auf develop", () => {
     for (const eintrag of eintraege) {
       const oekosystem = eintrag.split("\n")[0].trim();

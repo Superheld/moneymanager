@@ -17,13 +17,22 @@
 // ausdruecklich freigeben, und dieser Moment ist die Gelegenheit, hinzusehen.
 //
 // Freigeben:  npm install-scripts approve <paket>
+// Verweigern: npm install-scripts deny <paket>
 // Ansehen:    npm install-scripts ls
+//
+// Ohne Argument prueft es das Projekt hier; mit einem Ordner (`node scripts/… server`) das
+// dortige — `server/` hat eigene Abhaengigkeiten und eigene Freigaben. Dort steht das native
+// SQLCipher-Modul auf „verweigert": es bringt eine binding.gyp mit, und ohne Verweigerung
+// riefe npm `node-gyp rebuild` ungefragt auf. Die vorgebauten Dateien im Paket tragen es.
 
 import { execFileSync } from "node:child_process";
 
+const ordner = process.argv[2];
+const praefix = ordner ? ["--prefix", ordner] : [];
+
 let roh;
 try {
-  roh = execFileSync("npm", ["install-scripts", "ls", "--json"], { encoding: "utf8" });
+  roh = execFileSync("npm", [...praefix, "install-scripts", "ls", "--json"], { encoding: "utf8" });
 } catch (fehler) {
   // Ein Waechter, der nicht arbeiten kann, bricht ab statt zu beruhigen — dieselbe Regel
   // wie beim Wert-Abgleich der Privatsphaere.
@@ -34,7 +43,7 @@ try {
 
 const offen = JSON.parse(roh).allowScripts ?? [];
 if (offen.length === 0) {
-  console.log("Install-Skripte: alle freigegeben.");
+  console.log(`Install-Skripte${ordner ? ` (${ordner})` : ""}: alle entschieden.`);
   process.exit(0);
 }
 
@@ -44,6 +53,7 @@ for (const paket of offen) {
   console.error(`  ${paket.name}${schluessel ? `  (${schluessel})` : ""}`);
 }
 console.error("\nAnsehen, was das Skript tut, DANN freigeben:");
-console.error("  npm install-scripts ls");
-console.error("  npm install-scripts approve <paket>");
+const npm = ["npm", ...praefix].join(" ");
+console.error(`  ${npm} install-scripts ls`);
+console.error(`  ${npm} install-scripts approve <paket>`);
 process.exit(1);

@@ -1,33 +1,21 @@
-// SQLite-Zugang über EIGENE Kommandos, nicht mehr über tauri-plugin-sql. Eine geöffnete
-// Datenbank pro App, im App-Datenverzeichnis (lokal first). Schema über ein einfaches,
-// versioniertes Migrationssystem — vorwärts und append-only.
+// Schema und Zugang: `migrate` zieht das Schema auf den aktuellen Stand, `getDb` gibt der
+// Anwendung die Datenbank — samt Tagessicherung und Migrationen beim ersten Mal.
 //
-// **Warum nicht mehr das Plugin.** Eine verschlüsselte Datenbank verlangt `PRAGMA key`,
-// und das gilt pro Verbindung. Das Plugin hält einen Pool und holt für jedes Statement
-// eine beliebige daraus; ein einmal gesetzter Schlüssel erwischt genau eine davon. Der
-// eigene Pool in `src-tauri/src/datenbank.rs` setzt ihn stattdessen in den
-// Verbindungsoptionen — damit bekommt ihn jede Verbindung, die je entsteht.
-//
-// **Die Naht ist absichtlich schmal.** Nach oben sieht das aus wie vorher: `select` und
-// `execute`, dieselben Signaturen. Kein einziges Repository musste angefasst werden.
+// **Woher die Zugriffe kommen, steht hier nicht.** Das entscheidet die Naht (`naht.ts`):
+// die Shell setzt beim Start ihre Umsetzung, ohne gesetzte gilt die Tauri-Umsetzung
+// (`tauriNaht.ts`, eigene Kommandos an den Rust-Pool — Gründe dort). Kein Repository
+// musste dafür angefasst werden: sie holen sich weiter `getDb()`.
 //
 // Wo unten vom Plugin die Rede ist (bei `migrate`), ist das Geschichte und als solche
 // stehengelassen: sie erklärt, warum die Migrationen zusätzlich einzeln wiederholbar sind.
 
-import { invoke } from "@tauri-apps/api/core";
 import { MIGRATIONS } from "./migrations";
 import { fremdschluesselPruefen } from "./transaktion";
-import { sicherungPflegen } from "../../application/sicherung";
-import { heute, tauriSicherungPort } from "./sicherung";
+import { sicherungPflegen, type SicherungPort } from "../../application/sicherung";
+import { heute } from "./sicherung";
+import { aktuelleNaht, type Datenbankzugang, type MigrationsDb } from "./naht";
 
-/**
- * Das Minimum, das `migrate` von einer Datenbank braucht. Hält die Migrationslogik
- * unabhängig von tauri-plugin-sql und damit testbar (sql.js im Test, echte DB in der App).
- */
-export interface MigrationsDb {
-  execute(sql: string, werte?: unknown[]): Promise<unknown>;
-  select<T>(sql: string): Promise<T>;
-}
+export type { Datenbankzugang, MigrationsDb } from "./naht";
 
 /** `ALTER TABLE x ADD COLUMN y …` → Tabelle und Spalte; sonst null. */
 function spaltenZugang(sql: string): { tabelle: string; spalte: string } | null {
@@ -114,7 +102,7 @@ async function spalteExistiert(db: MigrationsDb, tabelle: string, spalte: string
  * auf anderen, das `COMMIT` irgendwo — eine Klammer, die aussah wie Sicherheit. Statt
  * ihrer wurde jedes Statement WIEDERHOLBAR gemacht. Seit dem eigenen Pool gilt der Grund
  * nicht mehr; `db` ist hier eine Sitzung auf EINER festgehaltenen Verbindung
- * (`inSchemasitzung` unten, `src-tauri/src/transaktion.rs`).
+ * (`schemasitzung` der Naht, in der App `src-tauri/src/transaktion.rs`).
  *
  * **Die Wiederholbarkeit bleibt trotzdem stehen**, als zweites Netz und weil die
  * bestehenden Versionen darauf gebaut sind:
@@ -197,66 +185,6 @@ export async function migrate(db: MigrationsDb): Promise<void> {
   if (gelaufen) await fremdschluesselPruefen(db);
 }
 
-/**
- * Eine Sitzung auf EINER festgehaltenen Verbindung, mit abgeschalteten Fremdschlüsseln.
- *
- * Alles, was `arbeit` über das übergebene `db` schickt, läuft auf derselben Verbindung —
- * das ist die Voraussetzung dafür, dass `BEGIN`, die Statements, die Blicke auf den
- * Zwischenstand und `COMMIT` zusammengehören. Beendet wird in jedem Fall: eine Sitzung,
- * die hängenbleibt, hält eine Schreibsperre, und an ihr wartet auch das Sperren der App.
- *
- * Die drei `invoke`-Zweige erreicht kein Test dieser Datei (sie laufen nur in der
- * Tauri-Shell); was die Sitzung leistet, prüft `src-tauri/src/transaktion.rs`, und was
- * `migrate` mit ihr anfängt, läuft im Test wortgleich über sql.js.
- */
-async function inSchemasitzung<T>(arbeit: (db: MigrationsDb) => Promise<T>): Promise<T> {
-  await invoke("schemasitzung_beginnen");
-  try {
-    return await arbeit({
-      execute: (sql, werte = []) => invoke("schemasitzung_execute", { sql, werte }),
-      select: <T,>(sql: string) => invoke<T>("schemasitzung_select", { sql, werte: [] }),
-    });
-  } finally {
-    await invoke("schemasitzung_beenden");
-  }
-}
-
-/**
- * Was die Anwendung von der Datenbank sieht — dieselben zwei Methoden wie zuvor beim
- * Plugin, damit der Tausch nach oben unsichtbar bleibt.
- */
-export interface Datenbankzugang {
-  select<T>(sql: string, werte?: unknown[]): Promise<T>;
-  execute(sql: string, werte?: unknown[]): Promise<{ rowsAffected: number; lastInsertId: number }>;
-}
-
-const zugang: Datenbankzugang = {
-  select: <T,>(sql: string, werte: unknown[] = []) => invoke<T>("db_select", { sql, werte }),
-  execute: (sql: string, werte: unknown[] = []) =>
-    invoke<{ rowsAffected: number; lastInsertId: number }>("db_execute", { sql, werte }),
-};
-
-// **Ein `datenbankOeffnen` gibt es hier nicht mehr (seit 2026-11-10).** Geöffnet wird
-// ausschliesslich über den Zugang (`zugang.ts` → `zugang_entsperren` und Verwandte), also
-// mit einem Schlüssel, den nur Rust kennt. Die Funktion stammte aus der Zeit vor der
-// Verschlüsselung und reichte den Wert für `PRAGMA key` durch den Webview — das Gegenteil
-// der Zusage in `application/zugang.ts`, dass die Anwendung den Schlüssel nie sieht.
-
-/** Die Datenbank schliessen — der Bestand ist danach wieder zu. */
-export function datenbankSchliessen(): Promise<void> {
-  return invoke<void>("datenbank_schliessen");
-}
-
-/**
- * Ob gerade offen.
- *
- * Gebraucht nach einem Neuladen des Webviews: die Oberfläche weiss dann nicht mehr, ob
- * schon entsperrt wurde, der Rust-Teil aber schon.
- */
-export function datenbankIstOffen(): Promise<boolean> {
-  return invoke<boolean>("datenbank_ist_offen");
-}
-
 let dbPromise: Promise<Datenbankzugang> | null = null;
 
 /**
@@ -270,9 +198,9 @@ let dbPromise: Promise<Datenbankzugang> | null = null;
  * sehen; dass keine Sicherung entstand, ist kein Grund, ihm das zu verweigern. Es steht
  * in der Konsole und sonst nirgends — dieselbe Abwägung wie bei der Update-Prüfung.
  */
-async function sicherungVersuchen(): Promise<void> {
+async function sicherungVersuchen(port: SicherungPort): Promise<void> {
   try {
-    await sicherungPflegen(tauriSicherungPort, heute());
+    await sicherungPflegen(port, heute());
   } catch (fehler) {
     console.warn("Sicherung nicht möglich:", fehler);
   }
@@ -296,9 +224,12 @@ async function sicherungVersuchen(): Promise<void> {
 export function getDb(): Promise<Datenbankzugang> {
   if (!dbPromise) {
     const zusage = (async () => {
-      await sicherungVersuchen();
-      await inSchemasitzung(migrate);
-      return zugang;
+      const naht = aktuelleNaht();
+      // Eine Naht ohne Sicherung (der Server, noch) überspringt sie ausdrücklich — nicht
+      // stillschweigend: `sicherung` ist in der Form optional, und das steht dort begründet.
+      if (naht.sicherung) await sicherungVersuchen(naht.sicherung);
+      await naht.schemasitzung(migrate);
+      return naht;
     })();
     dbPromise = zusage;
     zusage.catch(() => {

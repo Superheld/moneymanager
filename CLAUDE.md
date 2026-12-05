@@ -61,12 +61,34 @@ import/ fints/    orchestriert, keine  kein IO, kein React,
 | **application** | `src/application/` | nur `core` |
 | **adapters** | `src/adapters/` | `application`; `persistence/` zusätzlich `core` |
 | **shell** | `src-tauri/` | — (lädt die Web-App, kennt die TS-Schichten nicht) |
+| **shell** | `server/` | `src/`, aber nur Persistenz, Fassaden, Version und Spielstand (siehe unten); `src/` kennt `server/` nicht |
 
-**Logisch getrennt, nicht physisch.** Die Hexagonal-Architektur trennt Backend und Frontend
-im **Code**, nicht im Betrieb: es gibt keinen eigenen Backend-Prozess und keine API. `core`,
-`application`, `adapters/persistence` und die React-UI laufen alle im **selben
-Webview-Prozess**. „Kern" meint die Code-Mitte, kein separat laufendes Backend. Wer echte
-Prozesstrennung will, braucht eine neue Entscheidung, keinen Refactor.
+**Logisch getrennt — und seit dem Server auch physisch trennbar.** Die Hexagonal-Architektur
+trennt Backend und Frontend im **Code**. Die Desktop-App läuft weiterhin als EIN Prozess:
+`core`, `application`, `adapters/persistence` und die React-UI im selben Webview-Prozess,
+kein eigener Backend-Prozess, keine API. „Kern" meint dort die Code-Mitte, kein separat
+laufendes Backend.
+
+**Daneben gibt es eine zweite Betriebsart: den Server ohne Fenster** (`server/`, siehe
+`server/CLAUDE.md`). Er hält den Bestand in einem Container auf einem Raspberry Pi, erreichbar
+nur über Tailscale; Desktop-App und Handy sind dann Fenster darauf, und der Bankabruf kann
+nachts laufen, ohne dass ein Rechner offen steht. Das war die „neue Entscheidung", die für
+echte Prozesstrennung verlangt war. Die Gründe:
+
+- **Ein Abruf braucht jemanden, der zuhört.** Die Bank wird nur abgerufen, wenn ein Prozess
+  läuft; auf einem Laptop ist das der Zufall, wann er offen ist. Ein Gerät, das immer läuft,
+  macht aus „wenn ich dran denke" einen Zeitplan.
+- **Mehrere Fenster auf EINEN Bestand.** Eine Datei, die auf zwei Geräten liegt, hat zwei
+  Wahrheiten; ein Bestand hinter einem Prozess hat eine.
+- **Der Kern muss dafür nicht umgebaut werden.** Weil er schon ohne IO und ohne Uhr
+  geschrieben ist und die Datenbank hinter einer Naht steht (`adapters/persistence/naht.ts`),
+  ist der Server eine zweite Shell, kein zweites Programm. **Die Desktop-App bleibt allein
+  lauffähig, wie sie ist** — der Server ist ein Zusatz, keine Voraussetzung.
+
+**Was daraus folgt:** `server/` steht auf der Stufe von `src-tauri/` (eine Shell, kein
+Bereich), kennt `src/` und wird von `src/` nicht gekannt; welche Teile von `src/` er ziehen
+darf, hält `src/architektur.test.ts` („Der Server"). Die Prozessgrenze verläuft damit
+zwischen Shell und Kern, nicht mitten durch ihn.
 
 ### Wie die Schichten innen gegliedert sind
 
@@ -277,6 +299,13 @@ Es gibt deshalb genau **drei** Wege nach draussen, und zwei davon setzen ein Zut
 Die dritte Zeile ist leer, und das wird von `src/absicherung.test.ts` durchgesetzt. Die CSP,
 die das absichert, steht in `src-tauri/CLAUDE.md`.
 
+**Der Server ändert die Tabelle nicht, weil er nicht hinausspricht, sondern lauscht.** Er
+öffnet in Stufe 1 keine einzige ausgehende Verbindung, und `server/ausgang.test.ts` hält das
+fest (kein `fetch`, kein `node:https`/`net`/`tls`, nur der Server von `node:http`). Sobald er
+nachts bei der Bank abruft (Stufe 3), ist das derselbe Weg wie der Bankabruf der App — eine
+Zeile, die in dieser Tabelle schon steht — und die Prüfung wird dann bewusst für genau diesen
+Weg geöffnet.
+
 **Ein Befund zum Abruf gehört in `ergebnis.warnungen`, nicht in `hinweise`.** Beide stehen
 an `AbrufErgebnis`, aber `abrufAusfuehren` liest nur die erste (sie landet im
 `AbrufBefund`); die zweite fällt dort ohne Meldung auf den Boden.
@@ -371,6 +400,8 @@ npm run dev         # nur Frontend (ohne Tauri-Naht: weisse Seite, siehe `vorsch
 npm run vorschau    # dasselbe MIT Attrappe und Spielstand, im Netz — fuer den Blick aufs Handy
 npm test            # Vitest: Kern, Use-Cases, Repositories, UI, Schichtgrenzen
 npm run test:rust   # die wenigen Rust-Tests der Shell (Dateirechte) — laufen NICHT in `npm test`
+npm --prefix server ci && npm --prefix server test   # der Server: eigenes node_modules, eigene Tests —
+                    # laufen NICHT in `npm test`; Bundle: `npm --prefix server run bauen`
 npm run coverage    # dito + Coverage über das GESAMTE Projekt (Ziel: 90 %); wird ROT,
                     # wenn sie unter die Schwelle in vitest.config.ts fällt — so läuft die CI
 npm run typecheck
@@ -540,6 +571,7 @@ Sie stehen dort, wo man sie beim Schreiben liest — diese Datei zeigt nur, was 
 | `src/adapters/ui/uebersicht/CLAUDE.md` | was die Übersicht rechnet und zeigt |
 | `src/adapters/ui/training/CLAUDE.md` | das Training als Werkbank |
 | `src-tauri/CLAUDE.md` | CSP, Verschlüsselung, Sicherungen |
+| `server/CLAUDE.md` | der Server ohne Fenster: was er kann und was nicht, Schlüssel, Warteschlange, Image |
 | `scripts/CLAUDE.md` | der Muster-Guard und was er nicht kann |
 | `src/testwerkzeug/CLAUDE.md` | wann der Spielstand neu geschrieben wird |
 

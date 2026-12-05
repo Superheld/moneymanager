@@ -17,6 +17,8 @@ mod krypto;
 pub mod schluessel;
 mod sicherung;
 mod transaktion;
+#[cfg(test)]
+mod vorlagen;
 mod zugang;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

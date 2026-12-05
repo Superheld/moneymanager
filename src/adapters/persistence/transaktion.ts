@@ -6,10 +6,13 @@
 // `COMMIT` wieder woanders — eine Klammer, die aussieht wie Sicherheit und keine ist.
 // Ausführlich steht das in `db.ts` bei `migrate` und in `src-tauri/src/transaktion.rs`.
 //
-// Deshalb zwei Wege, die dasselbe leisten:
+// Deshalb drei Wege, die dasselbe leisten:
 //
-//  • **In der App** geht die ganze Liste in EINEM Aufruf an den Rust-Command. Der nimmt
-//    sich mit `pool.begin()` eine Verbindung und hält sie bis zum Ende.
+//  • **Mit gesetzter Naht** (der Server) geht die ganze Liste an deren `transaktion`.
+//    Sie sorgt dafür, dass sich keine zweite Transaktion dazwischenschiebt.
+//  • **In der App** geht die ganze Liste in EINEM Aufruf an den Rust-Command (Vorgabe der
+//    Naht, `tauriNaht.ts`). Der nimmt sich mit `pool.begin()` eine Verbindung und hält sie
+//    bis zum Ende.
 //  • **Im Test** (sql.js) gibt es nur eine Verbindung, dort ist die direkte Klammer echt.
 //
 // Beide rollen bei einem Fehler zurück, und der Test prüft genau das — die Zusicherung
@@ -21,13 +24,10 @@
 // als Ganzes prüfbar und über die Prozessgrenze schickbar. Wer zwischendurch lesen muss,
 // liest vorher.
 
-import { invoke } from "@tauri-apps/api/core";
+import { gesetzteNaht, type Anweisung } from "./naht";
+import { tauriNaht } from "./tauriNaht";
 
-/** Ein Statement mit seinen Parametern. */
-export interface Anweisung {
-  readonly sql: string;
-  readonly werte?: readonly unknown[];
-}
+export type { Anweisung } from "./naht";
 
 /** Das Minimum, das der Fallback-Weg braucht — dieselbe Form wie `MigrationsDb`. */
 export interface AusfuehrbareDb {
@@ -45,12 +45,6 @@ function inTauri(): boolean {
   return typeof globalThis === "object" && "__TAURI_INTERNALS__" in globalThis;
 }
 
-// Den `invoke`-Zweig darunter erreicht kein Test dieser Datei, und das lässt sich
-// nicht ändern: er läuft nur in der Tauri-Shell. Sein Gegenstück — der Fallback-Weg und
-// die Prüfung — sind geprüft, und was der Rust-Command leistet, steht in
-// `src-tauri/src/transaktion.rs`. Wer die Zweige „abdecken" will, indem er `invoke`
-// wegmockt, testet die Attrappe und nicht den Weg.
-
 /**
  * Führt alle Anweisungen in EINER Transaktion aus; bei einem Fehler wird nichts davon
  * wirksam.
@@ -61,10 +55,10 @@ function inTauri(): boolean {
 export async function inTransaktion(db: AusfuehrbareDb, anweisungen: readonly Anweisung[]): Promise<void> {
   if (anweisungen.length === 0) return;
 
-  if (inTauri()) {
-    await invoke("transaktion", {
-      anweisungen: anweisungen.map((a) => ({ sql: a.sql, werte: [...(a.werte ?? [])] })),
-    });
+  // Gesetzte Naht vor Tauri-Erkennung: wer eine Umsetzung setzt, will sie auch hier.
+  const naht = gesetzteNaht() ?? (inTauri() ? tauriNaht : null);
+  if (naht) {
+    await naht.transaktion(anweisungen);
     return;
   }
 

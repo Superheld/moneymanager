@@ -18,6 +18,15 @@ Vier Wächter in der CI (`.github/workflows/ci.yml`), und sie finden verschieden
 | `npm audit signatures` | **Herkunft**: kam das Paket wirklich von der Registry | — |
 | `scripts/install-skripte-pruefen.mjs` | **Ausführung beim Installieren** | `allowScripts` in `package.json` |
 
+**`server/` ist ein zweites npm-Projekt** mit eigenem Lockfile und eigenem `node_modules`; die
+CI fährt dieselben drei npm-Wächter dort noch einmal (`npm --prefix server audit …`,
+`audit signatures`, `node scripts/install-skripte-pruefen.mjs server`), und Dependabot hat
+einen eigenen Eintrag (`directory: /server`). Sein einziges Laufzeitpaket,
+`better-sqlite3-multiple-ciphers`, bringt eine `binding.gyp` mit und steht deshalb
+**verweigert** in `allowScripts` (`npm install-scripts deny`): die vorgebauten Dateien im
+Paket tragen es, und ein `node-gyp rebuild` soll nie laufen. Warum und was an dem Paket
+hängt (exakter Pin, die Vorlagen der Chiffre), steht in `server/CLAUDE.md`.
+
 Die dritte und vierte Zeile fangen etwas anderes als die ersten beiden: nicht „bekannte
 Lücke", sondern „untergeschoben" bzw. „läuft ungefragt". **Der vierte ist der wichtigste**
 — ein `postinstall` läuft mit den Rechten dessen, der `npm ci` tippt, vor jedem Test und

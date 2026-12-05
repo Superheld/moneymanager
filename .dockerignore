@@ -1,0 +1,29 @@
+# Was in den Build-Kontext gelangt, kann im Image landen — auch in einer Schicht, die man
+# spaeter „loescht". Deshalb andersherum als ueblich: alles zu, dann nur das Noetige auf.
+# Eine neue Datei im Projektordner (ein `.env.lokal`, ein Export, eine Datenbank) kommt so
+# nicht still hinein, nur weil niemand an sie gedacht hat.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.node.json
+!src
+!server
+
+# Und innerhalb des Aufgemachten wieder zu.
+**/node_modules
+**/dist
+**/*.db
+**/*.db-*
+# Die Vorlagen sind Testdaten (mit Testschluessel) und gehoeren nicht ins Image.
+server/vorlagen
+**/*.test.ts
+**/*.test.tsx
+
+# AUSDRUECKLICH, auch wenn `*` sie schon deckt: `.env` traegt die FinTS-Produktnummer der
+# Deutschen Kreditwirtschaft, `.privacy-terms` die Namen, die der Muster-Guard sucht. Beide
+# duerfen NIE in ein Image — und `src/serverimage.test.ts` haelt diese Zeilen fest, damit
+# eine spaetere Umstellung der Liste sie nicht still verliert.
+.env
+.env.*
+.privacy-terms
