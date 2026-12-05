@@ -500,7 +500,7 @@ export function BankzugaengeScreen({
               onChange={(e) => setPinText(e.target.value)}
               onKeyDown={beiEnter(() => void pruefen(pin.zugang, pinText), !!pinText.trim() && !busy)}
               autoComplete="off"
-              autoFocus
+              data-erstes-feld
             />
           </FormField>
         </Modal>

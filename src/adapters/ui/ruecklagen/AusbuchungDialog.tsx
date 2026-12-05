@@ -63,9 +63,9 @@ export function AusbuchungDialog({
           <Datumsfeld ariaLabel={t("ruecklagen.feldAusDatum")} wert={datum} aufAenderung={setDatum} />
         </FormField>
         <FormField label={`${t("ruecklagen.feldAusBetrag")} ${geld.symbol}`}>
-          {/* `autoFocus`: davor steht das Datum, und das ist vorbelegt — getippt wird
+          {/* `data-erstes-feld`: davor steht das Datum, und das ist vorbelegt — getippt wird
               hier zuerst der Betrag. Ohne die Angabe nähme `Modal` das erste Feld. */}
-          <input className="field" autoFocus inputMode="decimal" value={betrag} onChange={(e) => setBetrag(e.target.value)} placeholder={geld.format(0)} />
+          <input className="field" data-erstes-feld inputMode="decimal" value={betrag} onChange={(e) => setBetrag(e.target.value)} placeholder={geld.format(0)} />
         </FormField>
         {/* Die Verknüpfung leistet zweierlei: sie hält fest, wofür die Rücklage
             draufging, UND sie nimmt die Ausgabe aus der Budgetbewertung. Deshalb

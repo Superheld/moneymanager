@@ -166,7 +166,7 @@ export function CategoryPicker({
         type="button"
         aria-label={ariaLabel}
         title={ariaLabel}
-        className={kompakt ? undefined : "field"}
+        className={kompakt ? "kategorie-pille" : "field"}
         style={
           kompakt
             ? {
@@ -197,7 +197,7 @@ export function CategoryPicker({
         <Modal title={t("kategoriePicker.titel")} onClose={() => setOffen(false)} z={60}>
           <input
             className="field"
-            autoFocus
+            data-erstes-feld
             placeholder={t("kategoriePicker.suche")}
             value={suche}
             onChange={(e) => {

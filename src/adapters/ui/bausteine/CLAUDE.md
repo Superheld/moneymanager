@@ -180,17 +180,35 @@ es nie, eine Escape schloss Dialog und Schublade zugleich.
 **Wohin der Fokus beim Öffnen geht, entscheidet `Modal`, nicht Base UI.** Base UI nimmt
 das erste fokussierbare Element — bei uns der Schliessknopf im Kopf. Wer einen Dialog
 öffnet, um etwas einzutragen, landete auf „schliessen". `Modal` nimmt deshalb, in dieser
-Reihenfolge: das Feld mit `autoFocus`; sonst das erste **Feld zum Schreiben** im INHALT
+Reihenfolge: das Feld mit `data-erstes-feld` (und beschreibbar); sonst das erste **Feld zum Schreiben** im INHALT
 (`input` für Text oder Zahl, `textarea` — nicht gesperrt, nicht nur lesbar, nicht
 versteckt); sonst das erste Ziel im Inhalt; und erst wenn dort keins ist, den Standard.
 Das Feld steht vor dem ersten Ziel, weil vorn oft ein Knopf sitzt (eine `Auswahl`, ein
 `Umschalter`, eine `Optionsgruppe`) — dann stand der Zeiger beim Öffnen in keinem Feld,
 obwohl es eines gab.
 
-**Steht das gemeinte Feld nicht vorn, sagt der Dialog es mit `autoFocus`.** Der häufige
-Fall: ein vorbelegtes Datum vor dem Betrag (Umbuchung, Kontostand festhalten, Rücklage
-ausbuchen, der Buchungsdialog). `Modal` rät nicht, welches Feld gemeint ist; wer einen
-Dialog baut, in dem das erste Feld schon ausgefüllt dasteht, setzt die Angabe.
+**Steht das gemeinte Feld nicht vorn, sagt der Dialog es mit `data-erstes-feld`.** Der
+häufige Fall: ein vorbelegtes Datum vor dem Betrag (Umbuchung, Kontostand festhalten,
+Rücklage ausbuchen, der Buchungsdialog). `Modal` rät nicht, welches Feld gemeint ist; wer
+einen Dialog baut, in dem das erste Feld schon ausgefüllt dasteht, setzt die Angabe. Ein
+gesperrtes Feld mit der Angabe zählt nicht, dann gilt wieder die Reihenfolge oben.
+
+**Nicht `autoFocus`, und das ist der Grund für das Attribut (seit 2026-12-05):** React
+fokussiert ein `autoFocus`-Feld beim Einhängen, also vor jeder Regel in `Modal`, und die
+Entscheidung „Tastatur ja oder nein" liesse sich nur an jeder der Stellen einzeln
+bedingen. Mit `data-erstes-feld` sagt das Feld nur, WAS gemeint ist, und `Modal` entscheidet
+an einer Stelle, OB fokussiert wird. Eine Ausnahme bleibt: das Zahlenfeld „eigener
+Zeitraum" im `AbrufDialog` entsteht erst nach einer Wahl im schon offenen Dialog — dort
+ist die Tastatur die Antwort auf das Antippen, kein Aufspringen beim Öffnen.
+
+**Mit dem Finger geht der Fokus auf den Dialog selbst** (`useTouch`, Abfrage
+`(hover: none) and (pointer: coarse)`). Ein fokussiertes Schreibfeld lässt die
+Bildschirmtastatur aufspringen und verdeckt den Inhalt — beim `CategoryPicker` die Liste,
+aus der man antippen will. Tastatur und Vorlesehilfe bleiben im Dialog (Escape schliesst,
+Tab geht hinein). Entschieden wird an der Bedienart und **nicht** an der Breite
+(`useSchmal`): ein schmales Fenster am Rechner hat eine Tastatur, ein Tablet ein breites
+Fenster ohne. Ohne `matchMedia` (jsdom) gilt „kein Touch", wie bei `useSchmal`; Tests
+stellen die Abfrage selbst (`Modal.test.tsx`).
 
 **Enter in einem Eingabefeld löst die Hauptaktion aus** (seit 2026-12-01) — einmal hier,
 nicht an jedem Feld. Die Dialoge sind kein `<form>`, das Absenden per Enter gibt es also
