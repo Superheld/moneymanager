@@ -327,11 +327,15 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
             sortable
             pageSize={10}
             columns={[
-              { key: "kategorie", label: t("budgets.spalteKategorie"), render: (v: Budgetvorschlag) => v.name },
+              { key: "kategorie", label: t("budgets.spalteKategorie"), schmal: "titel", render: (v: Budgetvorschlag) => v.name },
               {
                 key: "median",
                 label: `${t("budgets.spalteBisher")} ${geld.symbol}`,
                 align: "right",
+                // Schmal: Kategorie, vorgeschlagener Betrag, darunter bisher, ob der Betrag
+                // schwankt, und die Knöpfe. Die Zahl der Monate fällt weg.
+                schmal: "zweitzeile",
+                zweitzeileName: t("budgets.spalteBisher"),
                 // OHNE die Vertragsraten: was ein Vertrag abbucht, steuert kein Budget, und
                 // die Karte zeigt nur, wogegen eines zählte. Bis 2026-12-01 stand hier die
                 // ganze Summe und daneben eine Spalte „davon Vertrag".
@@ -342,6 +346,7 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
                 key: "vorschlag",
                 label: `${t("budgets.spalteVorschlag")} ${geld.symbol}`,
                 align: "right",
+                schmal: "wert",
                 sortValue: (v: Budgetvorschlag) => v.vorschlag,
                 render: (v: Budgetvorschlag) => <b>{geld.format(v.vorschlag)}</b>,
               },
@@ -351,6 +356,7 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
                 key: "schwankung",
                 label: t("budgets.spalteSchwankung"),
                 align: "right",
+                schmal: "zweitzeile",
                 sortValue: (v: Budgetvorschlag) => v.schwankung,
                 render: (v: Budgetvorschlag) =>
                   v.schwankung <= 2 ? (
@@ -365,6 +371,7 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
                 label: "",
                 align: "right",
                 sortable: false,
+                schmal: "zweitzeile",
                 render: (v: Budgetvorschlag) => (
                   <IconLeiste>
                     <IconButton icon="uebernehmen" label={t("budgets.vorschlagUebernehmen")} onClick={() => vorschlagUebernehmen(v)} />

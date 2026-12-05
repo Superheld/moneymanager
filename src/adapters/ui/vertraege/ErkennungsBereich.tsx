@@ -306,20 +306,7 @@ export function ErkennungsBereich({
                     gewarnt und nicht bloss angezeigt: ein Muster, das nie trifft, sieht
                     sonst genauso gueltig aus wie eins, das die ganze Arbeit macht. */}
                 {m.muster.trim() !== "" && zahl !== undefined && (
-                  <span
-                    style={{ flex: "0 0 auto" }}
-                    title={
-                      zahl === 0
-                        ? m.pflicht
-                          // Eine Null an einem PFLICHTmerkmal ist kein schlafendes
-                          // Merkmal mehr, sondern das Ende der ganzen Regel: sie muss
-                          // treffen, und sie trifft nie. Derselbe Wert, andere Tragweite
-                          // — also ein anderer Hinweis.
-                          ? t("vertraege.regel.pflichtTrifftNieHinweis")
-                          : t("vertraege.regel.merkmalTrifftNieHinweis")
-                        : undefined
-                    }
-                  >
+                  <span style={{ flex: "0 0 auto" }}>
                     <Pill variant={zahl === 0 ? "warn" : "neutral"}>
                       {zahl === 0
                         ? t("vertraege.regel.merkmalTrifftNie")
@@ -332,6 +319,16 @@ export function ErkennungsBereich({
                   label={t("vertraege.regel.merkmalEntfernen")}
                   onClick={() => merkmalEntfernen(i)}
                 />
+                {/* Was „trifft nie" FOLGEN hat, stand als `title` an der Pille — am Handy gibt es
+                    kein Überfahren, und gerade die Warnung muss man lesen können. Eine eigene
+                    Zeile unter dem Merkmal, wie jeder Hinweis der App (`.hinweis`). Eine Null
+                    an einem PFLICHTmerkmal ist kein schlafendes Merkmal mehr, sondern das
+                    Ende der ganzen Regel: derselbe Wert, andere Tragweite, anderer Text. */}
+                {m.muster.trim() !== "" && zahl === 0 && (
+                  <div className="hinweis" style={{ flexBasis: "100%" }}>
+                    {m.pflicht ? t("vertraege.regel.pflichtTrifftNieHinweis") : t("vertraege.regel.merkmalTrifftNieHinweis")}
+                  </div>
+                )}
               </div>
             );
           })}

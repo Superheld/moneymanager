@@ -45,11 +45,16 @@ export function UebertragVorschlaege({
         sortable
         pageSize={10}
         columns={[
-          { key: "kategorie", label: t("budgets.uebertragVorschlaege.spalteKategorie"), render: (v: Uebertragvorschlag) => v.name },
+          { key: "kategorie", label: t("budgets.uebertragVorschlaege.spalteKategorie"), schmal: "titel", render: (v: Uebertragvorschlag) => v.name },
           {
             key: "bisher",
             label: `${t("budgets.uebertragVorschlaege.spalteBisher")} ${geld.symbol}`,
             align: "right",
+            // Schmal: Kategorie, vorgeschlagener Betrag, darunter was bisher war und die
+            // Knöpfe. Die Zahl der Monate fällt weg — sie stützt den Vorschlag, trägt ihn
+            // aber nicht.
+            schmal: "zweitzeile",
+            zweitzeileName: t("budgets.uebertragVorschlaege.spalteBisher"),
             // Ohne die Vertragsraten, wie in der Karte der monatlichen: kein Budget zählt sie.
             sortValue: (v: Uebertragvorschlag) => v.steuerbar,
             render: (v: Uebertragvorschlag) => geld.format(v.steuerbar),
@@ -58,6 +63,7 @@ export function UebertragVorschlaege({
             key: "vorschlag",
             label: `${t("budgets.uebertragVorschlaege.spalteVorschlag")} ${geld.symbol}`,
             align: "right",
+            schmal: "wert",
             sortValue: (v: Uebertragvorschlag) => v.vorschlag,
             render: (v: Uebertragvorschlag) => <b>{geld.format(v.vorschlag)}</b>,
           },
@@ -67,6 +73,7 @@ export function UebertragVorschlaege({
             label: "",
             align: "right",
             sortable: false,
+            schmal: "zweitzeile",
             render: (v: Uebertragvorschlag) => (
               <IconLeiste>
                 <IconButton icon="uebernehmen" label={t("budgets.uebertragVorschlaege.uebernehmen")} onClick={() => onUebernehmen(v)} />
