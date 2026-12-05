@@ -65,9 +65,9 @@ export function UmbuchungModal({ konten, vonId, heute, onClose, onSaved }: { kon
           <Datumsfeld ariaLabel={t("konten.feldDatum")} wert={datum} aufAenderung={setDatum} />
         </FormField>
         <FormField label={t("konten.feldBetrag")} required>
-          {/* `autoFocus`: davor steht das Datum, und das ist vorbelegt — getippt wird
+          {/* `data-erstes-feld`: davor steht das Datum, und das ist vorbelegt — getippt wird
               hier zuerst der Betrag. Ohne die Angabe nähme `Modal` das erste Feld. */}
-          <input className="field" autoFocus inputMode="decimal" value={betrag} onChange={(e) => setBetrag(e.target.value)} placeholder={geld.format(0)} />
+          <input className="field" data-erstes-feld inputMode="decimal" value={betrag} onChange={(e) => setBetrag(e.target.value)} placeholder={geld.format(0)} />
         </FormField>
         <FormField label={t("konten.feldBezeichnung")} hint={t("konten.optional")}>
           <input className="field" aria-label={t("konten.feldBezeichnung")} value={notiz} onChange={(e) => setNotiz(e.target.value)} placeholder={t("konten.umbuchung.notizPlatzhalter")} />

@@ -6,7 +6,7 @@
 // dafür sind sie da.
 
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import i18n from "../../../i18n/i18n";
@@ -178,14 +178,69 @@ describe("Modal — Fokus", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Erste Antwort" })));
   });
 
-  it("lässt ein Feld mit autoFocus dort, wo es sich hingesetzt hat", async () => {
+  it("nimmt das Feld mit data-erstes-feld, auch wenn ein anderes davor steht", async () => {
     render(
       <Modal title="Titel" onClose={() => {}}>
         <input aria-label="Erstes" />
-        <input aria-label="Gemeint" autoFocus />
+        <input aria-label="Gemeint" data-erstes-feld />
       </Modal>,
     );
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Gemeint")));
+  });
+
+  it("überspringt ein gesperrtes data-erstes-feld und nimmt das erste Feld zum Schreiben", async () => {
+    render(
+      <Modal title="Titel" onClose={() => {}}>
+        <input aria-label="Gesperrt" data-erstes-feld disabled />
+        <input aria-label="Frei" />
+      </Modal>,
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Frei")));
+  });
+
+  describe("mit dem Finger als Hauptbedienung", () => {
+    afterEach(() => {
+      Reflect.deleteProperty(window, "matchMedia");
+    });
+
+    function touchStellen() {
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: (media: string) => ({
+          matches: media.includes("pointer: coarse"), media, onchange: null,
+          addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+          addListener() {}, removeListener() {},
+        }),
+      });
+    }
+
+    it("fokussiert kein Schreibfeld, damit keine Tastatur aufspringt — der Fokus bleibt im Dialog", async () => {
+      touchStellen();
+      render(
+        <Modal title="Titel" onClose={() => {}}>
+          <input aria-label="Erstes" />
+          <input aria-label="Gemeint" data-erstes-feld />
+        </Modal>,
+      );
+      const dialog = await screen.findByRole("dialog");
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+      expect(document.activeElement).not.toBe(screen.getByLabelText("Erstes"));
+      expect(document.activeElement).not.toBe(screen.getByLabelText("Gemeint"));
+    });
+
+    it("schliesst mit Escape wie sonst", async () => {
+      touchStellen();
+      const zu = vi.fn();
+      render(
+        <Modal title="Titel" onClose={zu}>
+          <input aria-label="Feld" />
+        </Modal>,
+      );
+      await screen.findByRole("dialog");
+      await userEvent.keyboard("{Escape}");
+      expect(zu).toHaveBeenCalled();
+    });
   });
 
   it("gibt den Fokus beim Schliessen an den Knopf zurück, der ihn geöffnet hat", async () => {

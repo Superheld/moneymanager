@@ -162,7 +162,7 @@ export function AbrufDialog({
                 onChange={(e) => setPin(e.target.value)}
                 onKeyDown={beiEnter(() => void abrufen(), !!pin.trim() && !busy)}
                 autoComplete="off"
-                autoFocus
+                data-erstes-feld
               />
             </FormField>
             <FormField

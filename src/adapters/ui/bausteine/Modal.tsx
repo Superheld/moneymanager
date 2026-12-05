@@ -27,6 +27,7 @@ import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useTouch } from "./useTouch";
 
 /** Was als erstes Ziel für die Tastatur taugt — im INHALT, nicht im Kopf. */
 const FOKUSZIEL =
@@ -130,18 +131,30 @@ export function Modal({
   // Element im Dialog — und das ist bei uns der Schliessknopf im Kopf. Wer einen Dialog
   // öffnet, um etwas einzutragen, landete damit auf „schliessen".
   //
-  // Deshalb: hat ein Feld sich per `autoFocus` schon selbst genommen (React fokussiert beim
-  // Einhängen, also vor diesem Aufruf), bleibt es dabei. Sonst das erste FELD ZUM
-  // SCHREIBEN im Inhalt — nicht das erste Ziel überhaupt: das ist oft ein Knopf (eine
-  // Auswahl, ein Umschalter, eine Optionsgruppe), und dann stand der Zeiger beim Öffnen
-  // in keinem Feld, obwohl es eines gab. Erst ohne Feld das erste Ziel, und erst wenn
-  // auch dort keins ist, der Standard.
+  // Deshalb: trägt ein Feld `data-erstes-feld` (und lässt sich beschreiben), geht der Fokus
+  // dorthin. Sonst das erste FELD ZUM SCHREIBEN im Inhalt — nicht das erste Ziel überhaupt:
+  // das ist oft ein Knopf (eine Auswahl, ein Umschalter, eine Optionsgruppe), und dann stand
+  // der Zeiger beim Öffnen in keinem Feld, obwohl es eines gab. Erst ohne Feld das erste
+  // Ziel, und erst wenn auch dort keins ist, der Standard.
   //
   // Steht das gemeinte Feld nicht vorn (ein vorbelegtes Datum vor dem Betrag), sagt der
-  // Dialog es mit `autoFocus` — die Reihenfolge hier rät nicht, was gemeint ist.
+  // Dialog es mit `data-erstes-feld` — die Reihenfolge hier rät nicht, was gemeint ist.
+  // Kein `autoFocus` dafür: React setzt es beim Einhängen, vor jeder Regel hier, und liesse
+  // sich nur an jeder Stelle einzeln bedingen.
+  //
+  // **Mit dem Finger als Hauptbedienung geht der Fokus auf den Dialog selbst.** Ein
+  // fokussiertes Schreibfeld lässt die Bildschirmtastatur aufspringen, und die verdeckt den
+  // Inhalt — beim Kategorie-Wähler die Liste, aus der man antippen will. Tastatur und
+  // Vorlesehilfe bleiben im Dialog (Escape schliesst, Tab geht hinein); wer schreiben will,
+  // tippt das Feld an. Entschieden an der Bedienart (`useTouch`), nicht an der Breite: ein
+  // schmales Fenster am Rechner hat eine Tastatur.
+  const touch = useTouch();
   const ersterFokus = () => {
+    if (touch) return popup.current ?? true;
     const aktiv = document.activeElement;
     if (aktiv instanceof HTMLElement && popup.current?.contains(aktiv)) return aktiv;
+    const gemeint = Array.from(inhalt.current?.querySelectorAll<HTMLElement>("[data-erstes-feld]") ?? []).find(istSchreibfeld);
+    if (gemeint) return gemeint;
     const feld = Array.from(inhalt.current?.querySelectorAll<HTMLElement>("input, textarea") ?? []).find(istSchreibfeld);
     return feld ?? inhalt.current?.querySelector<HTMLElement>(FOKUSZIEL) ?? true;
   };

@@ -4,14 +4,14 @@
 // Sie ist an vielen Stellen eingebaut (Buchung, Budget, Topf, Vertrag). Ein Fehler hier
 // wirkt sich überall aus, deshalb eigene Tests statt nur nebenbei über die Screens.
 
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Kategorie } from "../../../core";
 // Seiteneffekt-Import: initialisiert i18next. Ohne ihn rendert t() den Schlüsselpfad
 // statt des Textes — die Komponente wird hier bewusst ohne den EinstellungenProvider
 // gerendert (sie braucht keine Datenbank), also muss die Übersetzung von Hand her.
-import "../../../i18n/i18n";
+import i18n from "../../../i18n/i18n";
 import { CategoryPicker } from "./CategoryPicker";
 
 const kategorien: Kategorie[] = [
@@ -168,5 +168,38 @@ describe("CategoryPicker", () => {
     await nutzer.click(screen.getAllByRole("button")[0]);
     // Kein Absturz, und der Platzhalter bleibt stehen.
     expect(document.body.textContent).toMatch(/wählen/);
+  });
+
+  describe("Fokus beim Öffnen", () => {
+    afterEach(() => {
+      Reflect.deleteProperty(window, "matchMedia");
+    });
+
+    const suchfeld = () => screen.findByPlaceholderText(i18n.t("kategoriePicker.suche") as string);
+
+    it("steht am Rechner im Suchfeld", async () => {
+      render(<CategoryPicker kategorien={kategorien} value="" onChange={() => {}} />);
+      await userEvent.click(screen.getAllByRole("button")[0]);
+      const feld = await suchfeld();
+      await waitFor(() => expect(document.activeElement).toBe(feld));
+    });
+
+    it("bleibt mit dem Finger aus dem Suchfeld, damit die Tastatur die Liste nicht verdeckt", async () => {
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: (media: string) => ({
+          matches: media.includes("pointer: coarse"), media, onchange: null,
+          addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+          addListener() {}, removeListener() {},
+        }),
+      });
+      render(<CategoryPicker kategorien={kategorien} value="" onChange={() => {}} />);
+      await userEvent.click(screen.getAllByRole("button")[0]);
+      const feld = await suchfeld();
+      const dialog = await screen.findByRole("dialog");
+      await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+      expect(document.activeElement).not.toBe(feld);
+    });
   });
 });

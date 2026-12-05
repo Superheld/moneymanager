@@ -89,7 +89,7 @@ export function VermoegenswertDialog({
     >
       <div className="form-grid">
         <FormField label={t("vermoegen.feldBezeichnung")} required>
-          <input className="field" autoFocus value={bezeichnung} onChange={(e) => setBezeichnung(e.target.value)} />
+          <input className="field" data-erstes-feld value={bezeichnung} onChange={(e) => setBezeichnung(e.target.value)} />
         </FormField>
         <FormField label={t("vermoegen.feldArt")}>
           <Auswahl
@@ -180,7 +180,7 @@ export function SchuldDialog({
     >
       <div className="form-grid">
         <FormField label={t("vermoegen.feldBezeichnung")} required>
-          <input className="field" autoFocus value={bezeichnung} onChange={(e) => setBezeichnung(e.target.value)} />
+          <input className="field" data-erstes-feld value={bezeichnung} onChange={(e) => setBezeichnung(e.target.value)} />
         </FormField>
         <FormField label={t("vermoegen.feldArt")}>
           <Auswahl

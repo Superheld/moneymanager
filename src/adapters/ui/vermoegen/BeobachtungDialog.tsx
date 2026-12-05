@@ -81,7 +81,7 @@ export function BeobachtungDialog({
         >
           <input
             className="field"
-            autoFocus
+            data-erstes-feld
             inputMode="decimal"
             value={betrag}
             onChange={(e) => setBetrag(e.target.value)}

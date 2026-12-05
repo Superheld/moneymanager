@@ -197,7 +197,7 @@ export function CategoryPicker({
         <Modal title={t("kategoriePicker.titel")} onClose={() => setOffen(false)} z={60}>
           <input
             className="field"
-            autoFocus
+            data-erstes-feld
             placeholder={t("kategoriePicker.suche")}
             value={suche}
             onChange={(e) => {

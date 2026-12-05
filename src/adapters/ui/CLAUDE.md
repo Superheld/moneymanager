@@ -119,6 +119,7 @@ brauchen nichts über dem Abruf. Was beide zeigen, die Herkunft der Zeilen eines
 | Enter bestätigt | im Dialog `Modal` selbst: Enter in einem Eingabefeld drückt den EINEN `primary`-Knopf im `footer` (`bausteine/CLAUDE.md`). `beiEnter` nur für ein Feld ausserhalb eines Dialogs oder eines, das Enter an eine Bedingung knüpft (PIN, TAN) — es verbraucht die Taste |
 | Klick auf eine ganze Tabellenzeile | `zeilenklick.ts` — was der Zeile gehört und was einem Bedienteil oder Dialog darin |
 | Schmales Fenster in JS | `useSchmal` — nur wenn sich das Markup ändert, sonst CSS |
+| Bedient ein Finger das Gerät? | `useTouch` — Bedienart, nicht Breite; bisher nur `Modal` (kein Schreibfeld fokussieren, siehe `bausteine/CLAUDE.md`) |
 | Hervorhebung in Fliesstext | `betonung` mit `<Trans>` |
 | Ein Bereich, in dem noch nichts steht | `LeererZustand` — Satz, Erklärung, Knöpfe; keine Karte (unten, „Leere Zustände") |
 | Ein Schritt der Einrichtung samt Knopf in seinen Bereich | `Einrichtungsschritt` (`EinrichtungsschrittZeile`, `EINRICHTUNG_ZIEL`) |
