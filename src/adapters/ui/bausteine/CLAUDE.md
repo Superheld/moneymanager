@@ -66,6 +66,18 @@ Analyse, und die Skala fasst beide. Ein negativer Monat trägt keines — sein B
 grün nach unten und IST der Rückfluss. Die Legende nennt die Farbe
 (`verlaufChart.legendeZurueck`), sobald ein Monat sie in einer der beiden Formen trägt.
 
+**`VerlaufChart` ist am Handy bedienbar** (seit 2026-12-05, Muster der `LiquiditaetKurve`):
+er misst seine Breite und zeichnet in echten Pixeln (Schrift `--fs-xs`; Rückfallwert
+`VORGABE_BREITE` ohne Messung, etwa in jsdom). Antippen, Ziehen mit gedrücktem Finger bzw.
+gedrückter Maustaste und die Pfeiltasten (Pos1/Ende) wählen einen Monat, dessen Angaben
+als Zeile UNTER dem Diagramm stehen (`aria-live`, keine Blase); der `<title>` bleibt für
+die Maus. **Die Auswahl ist eine:** gibt der Aufrufer `aktivIndex` vor (Budgets,
+Rücklagen — sie zeigen darunter die Buchungen des Monats), gehört sie ihm und jede Wahl
+geht über `onMonatClick`; ohne `aktivIndex` hält der Chart sie selbst. Die Maus über einem
+Monat wählt nichts, weil ein Aufrufer darunter nachladen könnte. Die Messung der Breite
+steht noch einmal in `analyse/LiquiditaetKurve.tsx`; ein dritter messender Chart wäre der
+Anlass für einen gemeinsamen Hook.
+
 `index.ts` bündelt diesen Block, damit ein Screen `from "../bausteine"` schreiben kann. Die
 eigenen Bausteine daneben werden einzeln importiert.
 

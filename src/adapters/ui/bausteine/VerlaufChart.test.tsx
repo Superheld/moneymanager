@@ -13,10 +13,11 @@ const halter = vi.hoisted(() => {
 });
 vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
-import { waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { fireEvent, waitFor } from "@testing-library/react";
 import { frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import type { Fortschreibungsmonat } from "../../../application";
-import { VerlaufChart } from "./VerlaufChart";
+import { VORGABE_BREITE, VerlaufChart } from "./VerlaufChart";
 import i18n from "../../../i18n/i18n";
 
 let db: Database;
@@ -175,5 +176,122 @@ describe("VerlaufChart — was zurückkam", () => {
     expect(einziger).toContain(anfang);
     // Monat, verfügbar, verbraucht, Rest — und nichts dahinter.
     expect(einziger.match(/\d+,\d\d/g)).toHaveLength(3);
+  });
+});
+
+describe("VerlaufChart — einen Monat wählen", () => {
+  const reihe = [monat(0, 10000, 4000), monat(1, 10000, 12000), monat(2, 10000, 3000)];
+  const zeile = (container: HTMLElement) => container.querySelector('[data-testid="verlauf-monat"]');
+
+  /**
+   * jsdom misst keine Breite: der Chart zeichnet mit seinem Rückfallwert, und die Fläche
+   * des `<svg>` bekommt genau diese Breite, damit Pixel und Zeichnung deckungsgleich sind.
+   */
+  async function flaeche(container: HTMLElement) {
+    await waitFor(() => expect(container.querySelector("svg")).not.toBeNull());
+    const svg = container.querySelector("svg")!;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: VORGABE_BREITE, height: 220, right: VORGABE_BREITE, bottom: 220, x: 0, y: 0, toJSON: () => ({}) });
+    return svg;
+  }
+  /** Die x-Mitte des Monats `i`, aus dem Balken gelesen statt nachgerechnet. */
+  const mitteVon = (container: HTMLElement, i: number) => {
+    const gruppen = [...container.querySelectorAll("svg > g")].filter((g) => g.querySelector(":scope > title"));
+    const balken = gruppen[i].querySelector(":scope > rect")!;
+    return Number(balken.getAttribute("x")) + Number(balken.getAttribute("width")) / 2;
+  };
+
+  it("zeichnet in der Rückfallbreite, wenn nichts zu messen ist", async () => {
+    const { container } = rendere(<VerlaufChart monate={reihe} art="monatlich" />);
+    await flaeche(container);
+    expect(container.querySelector("svg")!.getAttribute("width")).toBe(String(VORGABE_BREITE));
+  });
+
+  it("zeigt zuerst einen Hinweis und wählt nichts vor", async () => {
+    const { container } = rendere(<VerlaufChart monate={reihe} art="monatlich" />);
+    await flaeche(container);
+    expect(zeile(container)).toBeNull();
+    expect(container.textContent).toContain(i18n.t("verlaufChart.waehlen"));
+  });
+
+  it("wählt mit dem Finger einen Monat und zeigt seine Werte unter dem Diagramm", async () => {
+    const { container } = rendere(<VerlaufChart monate={reihe} art="monatlich" />);
+    const svg = await flaeche(container);
+    fireEvent.pointerDown(svg, { clientX: mitteVon(container, 1), buttons: 1 });
+    expect(zeile(container)?.textContent).toContain("2026-02");
+    // Der zweite Monat ist der überzogene: 120,00 verbraucht.
+    expect(zeile(container)?.textContent).toContain("120,00");
+    expect(zeile(container)?.textContent).not.toContain("30,00");
+  });
+
+  it("folgt dem Finger beim Ziehen, aber nicht der Maus ohne Taste", async () => {
+    const { container } = rendere(<VerlaufChart monate={reihe} art="monatlich" />);
+    const svg = await flaeche(container);
+    fireEvent.pointerDown(svg, { clientX: mitteVon(container, 0), buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: mitteVon(container, 2), buttons: 0 });
+    expect(zeile(container)?.textContent).toContain("2026-01");
+    fireEvent.pointerMove(svg, { clientX: mitteVon(container, 2), buttons: 1 });
+    expect(zeile(container)?.textContent).toContain("2026-03");
+  });
+
+  it("wählt mit den Pfeiltasten, Pos1 und Ende, und bleibt an den Rändern stehen", async () => {
+    const { container } = rendere(<VerlaufChart monate={reihe} art="monatlich" />);
+    const svg = await flaeche(container);
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
+    expect(zeile(container)?.textContent).toContain("2026-01");
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
+    expect(zeile(container)?.textContent).toContain("2026-03");
+    fireEvent.keyDown(svg, { key: "ArrowLeft" });
+    expect(zeile(container)?.textContent).toContain("2026-02");
+    fireEvent.keyDown(svg, { key: "Home" });
+    expect(zeile(container)?.textContent).toContain("2026-01");
+    fireEvent.keyDown(svg, { key: "End" });
+    expect(zeile(container)?.textContent).toContain("2026-03");
+  });
+
+  it("sagt der Vorlesehilfe, was sich geändert hat", async () => {
+    const { container } = rendere(<VerlaufChart monate={reihe} art="monatlich" />);
+    await flaeche(container);
+    expect(container.querySelector("[aria-live=polite]")).not.toBeNull();
+  });
+
+  it("meldet jede Wahl an den Aufrufer, und seine Auswahl gewinnt", async () => {
+    const gemeldet: number[] = [];
+    function Gehaeuse() {
+      const [i, setI] = useState(2);
+      return <VerlaufChart monate={reihe} art="monatlich" aktivIndex={i} onMonatClick={(k) => { gemeldet.push(k); setI(k); }} />;
+    }
+    const { container } = rendere(<Gehaeuse />);
+    await flaeche(container);
+    // Vorgegeben: der letzte Monat steht schon in der Zeile.
+    expect(zeile(container)?.textContent).toContain("2026-03");
+    const svg = await flaeche(container);
+    fireEvent.pointerDown(svg, { clientX: mitteVon(container, 0), buttons: 1 });
+    fireEvent.keyDown(svg, { key: "ArrowRight" });
+    expect(gemeldet).toEqual([0, 1]);
+    expect(zeile(container)?.textContent).toContain("2026-02");
+  });
+
+  it("lässt die Auswahl bei einem Aufrufer, der sie vorgibt, bei ihm — auch ohne Rückmeldung", async () => {
+    const { container } = rendere(<VerlaufChart monate={reihe} art="monatlich" aktivIndex={0} onMonatClick={() => {}} />);
+    fireEvent.keyDown(await flaeche(container), { key: "End" });
+    expect(zeile(container)?.textContent).toContain("2026-01");
+  });
+
+  it("nennt neben den Werten die zweite Linie des gewählten Monats", async () => {
+    const punkte = [{ monat: "2026-01", betrag: 2000 }, { monat: "2026-02", betrag: 1500 }, { monat: "2026-03", betrag: 1000 }];
+    const { container } = rendere(<VerlaufChart monate={reihe} art="ruecklage" zweiteLinie={{ name: "Gegenstand", punkte }} />);
+    fireEvent.keyDown(await flaeche(container), { key: "End" });
+    expect(zeile(container)?.textContent).toContain("Gegenstand");
+    expect(zeile(container)?.textContent).toContain("10,00");
+  });
+
+  it("wählt in den leeren Monaten vor der Reihe nichts", async () => {
+    const punkte = ["2025-12", "2026-01", "2026-02"].map((m, i) => ({ monat: m, betrag: 1000 * (i + 1) }));
+    const { container } = rendere(<VerlaufChart monate={[monat(1, 10000, 1000)]} art="ruecklage" zweiteLinie={{ name: "G", punkte }} />);
+    const svg = await flaeche(container);
+    fireEvent.pointerDown(svg, { clientX: 70 /* ganz links, im ersten leeren Monat */, buttons: 1 });
+    expect(zeile(container)).toBeNull();
   });
 });

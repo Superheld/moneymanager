@@ -1467,6 +1467,8 @@ const de = {
     legendeOhnePlan: "ohne Budget",
     ohnePlanKurz: "noch kein Budget · ausgegeben {{verbraucht}}",
     ohnePlanKurzZurueck: "noch kein Budget · zurück {{verbraucht}}",
+    name: "Verlauf je Monat",
+    waehlen: "Einen Monat antippen oder mit den Pfeiltasten wählen.",
   },
   bankzugaenge: {
     format: {
@@ -4319,6 +4321,8 @@ const en: typeof de = {
     legendeOhnePlan: "no budget yet",
     ohnePlanKurz: "no budget yet · spent {{verbraucht}}",
     ohnePlanKurzZurueck: "no budget yet · refunded {{verbraucht}}",
+    name: "History by month",
+    waehlen: "Tap a month or use the arrow keys to choose one.",
   },
   bankzugaenge: {
     format: {
