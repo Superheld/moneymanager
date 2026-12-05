@@ -1,7 +1,44 @@
 # `persistence/` — SQLite hinter den Ports
 
-Umsetzung der Ports aus `application/ports.ts`, über eigene Tauri-Kommandos. Diese Schicht darf
-`core` kennen (sie baut Domänenobjekte), aber niemand kennt sie außer `adapters/dienste.ts`.
+Umsetzung der Ports aus `application/ports.ts`, über die Naht unten (in der App: eigene
+Tauri-Kommandos). Diese Schicht darf `core` kennen (sie baut Domänenobjekte), aber niemand
+kennt sie außer `adapters/dienste.ts` — und die Shell `server/`, die ihre Umsetzung der
+Naht einsetzt und `migrate` fährt.
+
+## Die Naht: woher die Zugriffe kommen
+
+Die Repositories holen sich `getDb()` und reden mit einer beschriebenen Form, nicht mit
+Tauri (`naht.ts`, Typ `Datenbanknaht`):
+
+| | tut | wer es braucht |
+|---|---|---|
+| `select`, `execute` | lesen, schreiben; Platzhalter `$1`…, Ganzzahlen bleiben Ganzzahlen | alle Repositories |
+| `transaktion(anweisungen)` | eine FERTIGE Liste atomar | `inTransaktion` |
+| `schemasitzung(arbeit)` | eine festgehaltene Verbindung, Fremdschlüssel aus, danach wieder an | `migrate` über `getDb` |
+| `sicherung?` | die Sicherung des Tages vor den Migrationen; fehlt sie, entfällt sie | `getDb` |
+
+Die Shell setzt ihre Umsetzung beim Start mit `nahtSetzen(…)`, **vor** dem ersten
+`getDb()`. **Ohne gesetzte Umsetzung gilt `tauriNaht`** (`tauriNaht.ts`): eigene Kommandos
+an den Rust-Pool, wie vor der Naht — die Desktop-App setzt nichts und merkt nichts. Eine
+zweite, andere Umsetzung nach der ersten wirft, statt still mitten im Betrieb zu wechseln.
+
+Zwei Entscheidungen, die man der Form ansehen soll:
+
+- **Kein `begin()`/`commit()` nach aussen.** Eine Transaktion über mehrere `await`s auf
+  geteilter Verbindung ist die Falle, die der Pool in Rust nie hatte (jede Transaktion hält
+  dort ihre eigene). `transaktion` nimmt deshalb die fertige Liste, `schemasitzung` hält die
+  Verbindung für die Dauer ihrer Arbeit allein. Eine Umsetzung mit EINER Verbindung (der
+  Server) muss beides serialisieren — die Umsetzung dort beschreibt, wie.
+- **`inTransaktion` fragt zuerst die gesetzte Naht, dann `__TAURI_INTERNALS__`, dann fällt
+  es auf die direkte Klammer zurück.** Der dritte Weg ist der Test (sql.js, eine
+  Verbindung). Die gesetzte Naht steht vorn, weil der Server nicht in Tauri läuft und die
+  Erkennung ihn sonst auf den dritten Weg schickte — und der liefe an seiner Warteschlange
+  vorbei.
+
+**Tests der Naht** stehen in `naht.test.ts`: ohne gesetzte Umsetzung geht alles an
+`invoke`, mit gesetzter an sie und nie daran vorbei. `invoke` ist dort ersetzt, weil
+geprüft wird, WELCHER Weg gewählt wird, nicht was Rust leistet. Repository-Tests setzen
+keine Naht; sie mocken weiter `./db` (`getDb`).
 
 ## Migrationen
 

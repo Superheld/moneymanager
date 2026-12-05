@@ -3,7 +3,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Schluesselwechsel, ZugangPort, Zugangsstand } from "../../application/zugang";
 import { DATEINAME } from "./datenbankdatei";
-import { datenbankSchliessen, zugangVergessen } from "./db";
+import { zugangVergessen } from "./db";
+import { datenbankSchliessen } from "./tauriNaht";
 
 const datei = DATEINAME;
 
