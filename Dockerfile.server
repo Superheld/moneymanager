@@ -1,0 +1,77 @@
+# syntax=docker/dockerfile:1
+#
+# Der Moneymanager-Server ohne Fenster (siehe server/CLAUDE.md).
+#
+#   docker build --platform linux/arm64 -f Dockerfile.server -t moneymanager-server .
+#
+#   docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
+#     -v moneymanager-daten:/daten \
+#     -v "$PWD/schluessel.txt:/run/secrets/mm_schluessel:ro" \
+#     moneymanager-server
+#
+# `--read-only` geht, weil das Image nur in `/daten` schreibt. Der Schluessel (der
+# Wiederherstellungscode der App) kommt als DATEI hinein — ein Docker-Secret liegt ohnehin
+# unter /run/secrets/ —, nie als Umgebungsvariable und nie ins Image.
+#
+# Die Basis haengt an einem Digest, nicht an einem Tag: ein Tag wandert, und ein Image, das
+# beim naechsten Bau anders aussieht als beim letzten, ist keines, das man pruefen kann.
+# Auffrischen: `docker buildx imagetools inspect node:26-slim` (der Digest des Index).
+# Die Hauptversion steht an drei Stellen und muss zusammenpassen: hier, in `mise.toml` und
+# in der CI.
+ARG NODE_BASIS=node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
+
+# --- 1. Buendeln: Quelltext + Entwicklungsabhaengigkeiten der Wurzel -> EINE Datei -------
+FROM ${NODE_BASIS} AS buendeln
+# lib-fints kommt als git-Abhaengigkeit (package.json) und braucht git zum Installieren.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /bau
+COPY package.json package-lock.json ./
+# Wie die CI: `npm ci`, mit den Install-Skripten, die `allowScripts` erlaubt. Ein
+# `--ignore-scripts` wuerde `lib-fints` ohne sein `prepare` lassen, und sobald der Server
+# den Bankabruf buendelt (Stufe 3), fehlte ihm dort sein dist/ — gemessen, siehe Skill
+# `abhaengigkeiten`.
+RUN npm ci --no-audit --no-fund
+COPY tsconfig.json tsconfig.node.json ./
+COPY src ./src
+COPY server ./server
+RUN node server/bauen.mjs
+
+# --- 2. Laufzeit-Abhaengigkeit: nur das native Modul ---------------------------------------
+FROM ${NODE_BASIS} AS modul
+WORKDIR /m
+COPY server/package.json server/package-lock.json ./
+# Das Paket bringt eine binding.gyp mit; ohne Verweigerung (`allowScripts` in
+# server/package.json) und ohne --ignore-scripts riefe npm <= 11 ungefragt `node-gyp rebuild`
+# auf, und das scheitert hier ohne Compiler. Beides steht da, Guertel und Hosentraeger: die
+# vorgebauten Binaerdateien liegen im Paket (prebuilds/), nichts wird uebersetzt.
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
+    # Prebuilds fuer alle Plattformen und die C-Quellen sind Ballast: nur linux-arm64 (glibc) bleibt.
+    && cd node_modules/better-sqlite3-multiple-ciphers \
+    && rm -rf deps src \
+    && find prebuilds -type f ! -name 'linux-arm64.node' -delete \
+    # Der Image-Bau scheitert, wenn die Datei fehlt, statt erst beim ersten Start.
+    && test -f prebuilds/linux-arm64.node
+
+# --- 3. Laufzeit --------------------------------------------------------------------------
+FROM ${NODE_BASIS}
+ENV NODE_ENV=production \
+    MM_DATEI=/daten/moneymanager-server.db \
+    MM_SCHLUESSELDATEI=/run/secrets/mm_schluessel \
+    MM_PORT=3000 \
+    MM_HOST=0.0.0.0
+WORKDIR /app
+COPY --from=modul /m/node_modules ./node_modules
+COPY --from=buendeln /bau/server/dist ./
+# Das Datenverzeichnis gehoert dem Benutzer `node` (UID 1000), nicht root; der Rest des
+# Dateisystems bleibt unveraendert und kann schreibgeschuetzt eingehaengt werden.
+RUN mkdir /daten && chown node:node /daten
+USER node
+VOLUME /daten
+EXPOSE 3000
+# Prueft /health vom Container aus gegen sich selbst — kein Netz nach draussen. Ein 503
+# (Schema hinter dem Stand dieses Codes, Datenbank nicht erreichbar) gilt als nicht gesund.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.MM_PORT||3000)+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+CMD ["node", "server.mjs"]

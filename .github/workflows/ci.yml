@@ -53,6 +53,26 @@ jobs:
       - name: Build (Frontend)
         run: npx vite build
 
+      # Der Server (`server/`) ist eine eigene Shell mit eigenem `node_modules` und eigenem
+      # Lockfile. Dieselbe Node-Hauptversion wie oben (derselbe Job, dieselbe Einrichtung);
+      # sein Bündel braucht ausserdem das `node_modules` der Wurzel, weil es `src/`
+      # mitbündelt — der Install oben hat es schon geholt. Drei Schritte statt einem, damit
+      # ein Fehler sagt, WO: Installieren (das native Modul kommt vorgebaut, `npm ci` ruft
+      # kein node-gyp auf), Typen, Tests (echtes SQLCipher, auch die Vorlagen der Rust-Seite).
+      - name: Server (Install)
+        run: npm --prefix server ci
+
+      - name: Server (Typecheck)
+        run: npm --prefix server run typecheck
+
+      - name: Server (Tests)
+        run: npm --prefix server test
+
+      # Und das Bündel selbst: es ist das, was ins Image geht. Ein Import, den nur der Test
+      # auflöst, fiele sonst erst beim Bau des Images auf.
+      - name: Server (Bündel)
+        run: npm --prefix server run bauen
+
       # Der Waechter fuer die npm-Seite. `--omit=dev` mit Absicht: eine Schwachstelle in
       # Vitest oder jsdom erreicht niemanden, der die App benutzt, und Dauerrot aus dem
       # Werkzeugkasten kostet den Waechter seine Glaubwuerdigkeit. `high` als Schwelle,
@@ -61,16 +81,25 @@ jobs:
       - name: Abhaengigkeiten (npm)
         run: npm audit --omit=dev --audit-level=high
 
+      - name: Abhaengigkeiten (Server)
+        run: npm --prefix server audit --omit=dev --audit-level=high
+
       # Kommen die Pakete wirklich von der Registry? Prueft die Signaturen und
       # Herkunftsnachweise dessen, was installiert wurde. Faengt eine andere Sorte
       # Angriff als `npm audit`: nicht „bekannte Luecke", sondern „untergeschoben".
       - name: Signaturen (npm)
         run: npm audit signatures
 
+      - name: Signaturen (Server)
+        run: npm --prefix server audit signatures
+
       # Kein Paket fuehrt beim Installieren unbemerkt Code aus. Siehe den Kopf des
       # Skripts — warum es eine Allowlist ist und keine `ignore-scripts=true`.
       - name: Install-Skripte
         run: node scripts/install-skripte-pruefen.mjs
+
+      - name: Install-Skripte (Server)
+        run: node scripts/install-skripte-pruefen.mjs server
 
   # Die Rust-Seite. Ein EIGENER Job, weil er absichtlich NICHTS baut: `cargo-deny` liest
   # die Cargo.lock und die RustSec-Datenbank, mehr nicht. Damit bleibt die Entscheidung

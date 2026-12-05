@@ -28,7 +28,7 @@ Zwei Entscheidungen, die man der Form ansehen soll:
   geteilter Verbindung ist die Falle, die der Pool in Rust nie hatte (jede Transaktion hält
   dort ihre eigene). `transaktion` nimmt deshalb die fertige Liste, `schemasitzung` hält die
   Verbindung für die Dauer ihrer Arbeit allein. Eine Umsetzung mit EINER Verbindung (der
-  Server) muss beides serialisieren — die Umsetzung dort beschreibt, wie.
+  Server) muss beides serialisieren; wie, steht in `server/CLAUDE.md`.
 - **`inTransaktion` fragt zuerst die gesetzte Naht, dann `__TAURI_INTERNALS__`, dann fällt
   es auf die direkte Klammer zurück.** Der dritte Weg ist der Test (sql.js, eine
   Verbindung). Die gesetzte Naht steht vorn, weil der Server nicht in Tauri läuft und die

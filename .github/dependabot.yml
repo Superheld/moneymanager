@@ -25,6 +25,15 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
 
+  # Der Server hat eigene Abhaengigkeiten und ein eigenes Lockfile (`server/`): fuer
+  # Dependabot ein zweites npm-Projekt, das es nur sieht, wenn man es nennt.
+  - package-ecosystem: npm
+    directory: /server
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+
   - package-ecosystem: cargo
     directory: /src-tauri
     target-branch: develop

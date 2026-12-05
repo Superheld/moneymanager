@@ -29,6 +29,10 @@ await build({
     target: "node24",
     minify: false,
     rollupOptions: {
+      // Auch hier und nicht nur unter `ssr.external`: im Bau-Schritt des Images gibt es das
+      // Modul nicht (es steht erst im Laufzeit-Schritt), und ein Import, der sich dort nicht
+      // auflösen lässt, bricht den Bau ab, statt als „extern" durchzugehen.
+      external: ["better-sqlite3-multiple-ciphers"],
       output: { entryFileNames: "server.mjs", format: "esm" },
     },
   },
