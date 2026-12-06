@@ -45,7 +45,7 @@ eigenem Token und Rechten (Abschnitt „Der Eingang für Agenten“).
 **Kann (Stufe 3f):** seinen Bestand selbst sichern, wie die App — Abschnitt „Sicherungen“.
 
 **Kann (Stufe 3c):** bei der Bank abrufen und einen Bankzugang prüfen, mit TAN-Rückweg zum Gerät —
-Abschnitt „Der Abruf auf dem Server“. Auf dem Pi geht er erst mit 3e hinaus.
+Abschnitt „Der Abruf auf dem Server“. Auf dem Pi geht er nur über den Vermittler hinaus — „Der Weg nach draussen (3e)“.
 
 **Kann ausdrücklich noch nicht** — und jedes davon ist eine eigene Entscheidung, kein
 vergessener Rest:
