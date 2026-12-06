@@ -26,6 +26,7 @@ import { Button, Card, FormField, Pill } from "../bausteine";
 import { Stapel } from "../bausteine/Anordnung";
 import { fehlerNachricht } from "../bausteine/einstellungenKontext";
 import { oberflaecheNeuLaden } from "../bausteine/neuladen";
+import { ServerVerwaltung } from "./ServerVerwaltung";
 import { SchalterZeile } from "./VerhaltenKarten";
 
 export function ServerKarte() {
@@ -185,6 +186,9 @@ export function ServerKarte() {
                 />
               </>
             )}
+
+            {/* Nur mit dem Recht `verwalten`, und nur solange die App ohnehin mit dem Server arbeitet. */}
+            <ServerVerwaltung aktiv={anschluss.betrieb} />
 
             <div>
               <Button variant="link" onClick={abmelden} disabled={laeuft}>

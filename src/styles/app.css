@@ -2626,3 +2626,33 @@ tr.buchungszeile {
     display: none;
   }
 }
+
+/* Server verwalten (einstellungen/ServerVerwaltung): Zeilen mit Name links und Knöpfen rechts,
+   schmal untereinander. Handy zuerst: Knöpfe und Felder haben hier 44 px Trefferfläche. */
+.verwaltung .btn,
+.verwaltung .field {
+  min-height: var(--trefferflaeche);
+}
+.verwaltung-zeile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--line);
+}
+.verwaltung-knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+@media (min-width: 700px) {
+  .verwaltung-zeile {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .verwaltung .btn,
+  .verwaltung .field {
+    min-height: auto;
+  }
+}

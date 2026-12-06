@@ -3,8 +3,9 @@
 // Sie ersetzt dort die Karte „Server“ der Desktop-App (die gehört zu einer App, die zwischen
 // zwei Beständen wählt; ein Browser hat nur einen). Abmelden löscht das Cookie dieses
 // Browsers und lädt neu — danach steht das Startbild „Dieses Gerät anmelden“ da. **Das Gerät
-// bleibt am Server freigegeben:** widerrufen kann es nur der Betreiber an der
-// Kommandozeile des Servers; ein Weg über das Netz, der Freigaben zurücknähme, wäre einer,
+// bleibt am Server freigegeben:** widerrufen kann es der Betreiber an der
+// Kommandozeile des Servers oder ein Verwaltungsgerät (`ServerVerwaltung`, darunter); ein
+// Weg, den jedes Gerät hätte und der Freigaben zurücknähme, wäre einer,
 // jedes Gerät hinauszuwerfen.
 
 import { useState } from "react";
@@ -14,6 +15,7 @@ import { Stapel } from "../bausteine/Anordnung";
 import { fehlerNachricht } from "../bausteine/einstellungenKontext";
 import { oberflaecheNeuLaden } from "../bausteine/neuladen";
 import { fensterAbmelden } from "../../dienstzugang";
+import { ServerVerwaltung } from "./ServerVerwaltung";
 
 export function FensterKarte() {
   const { t } = useTranslation();
@@ -43,6 +45,8 @@ export function FensterKarte() {
             {t("fenster.abmelden")}
           </Button>
         </div>
+        {/* Das Fenster arbeitet immer mit dem Server; der Abschnitt zeigt sich nur mit dem Recht `verwalten`. */}
+        <ServerVerwaltung aktiv />
         {fehler && (
           <div role="alert" className="err">
             {fehler}
