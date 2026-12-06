@@ -91,6 +91,13 @@ export interface Bankzugang {
    * FinTS-Zugänge brauchen ihn nicht.
    */
   readonly token?: string;
+  /**
+   * Ob der Server diesen Zugang jede Nacht selbst abruft. Vorgabe aus, gefragt wird beim
+   * Einrichten: es passt für eine Bank, die den Abruf für längere Zeit freigibt, nicht für
+   * eine, die bei jedem Abruf eine Bestätigung verlangt. Nur der Server wertet es aus
+   * (`server/zeitplan.ts`); in der Desktop-App ohne Wirkung. Fehlt es, gilt aus.
+   */
+  readonly taeglicherAbruf?: boolean;
 }
 
 /**

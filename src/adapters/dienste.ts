@@ -243,6 +243,7 @@ import {
   sqliteBankzugangRepository,
   sqliteKontozuordnungRepository,
 } from "./persistence/sqliteBankzugangRepositories";
+import { sqliteAbrufFreigabenLeser } from "./persistence/sqliteAbrufFreigaben";
 import { sqlitePersonRepository } from "./persistence/sqliteStammdatenRepositories";
 import { sqliteBudgetRepository } from "./persistence/sqliteBudgetRepository";
 import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
@@ -514,6 +515,9 @@ export function abrufstand(heute: string): Promise<Abrufstand> {
     zugangRepo: sqliteBankzugangRepository,
     zuordnungRepo: sqliteKontozuordnungRepository,
     kontoRepo: sqliteZahlungskontoRepository,
+    // Offene Freigaben des täglichen Abrufs: der Server schreibt sie, hier wird nur gelesen
+    // (in der Desktop-App ist die Tabelle leer).
+    freigaben: sqliteAbrufFreigabenLeser,
   });
 }
 

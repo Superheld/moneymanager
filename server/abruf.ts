@@ -8,6 +8,7 @@
 // | `stand` | `{auftrag}` | `{zustand, frage?, fortschritt?, ergebnis?, fehler?, …}` |
 // | `tan` | `{auftrag, frage, tan}` | beantwortet die offene Frage (nur abtippen; decoupled hat keine TAN) |
 // | `abbrechen` | `{auftrag}` | beendet ihn |
+// | `freigaben` | — | `{freigaben: [{zugangId, seit}]}`: wo der tägliche Abruf eine Freigabe der Bank nicht bekam (Stufe 3d) |
 //
 // **Dieselben Prüfungen wie Verwaltung und Leitung, in derselben Reihenfolge** (jede Zeile
 // sagt weniger als die nächste): Methode (405), Anmeldung am Tor (401 — dieselbe Antwort für
@@ -31,24 +32,30 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import * as dienste from "../src/adapters/dienste";
 import { FachlicherFehler } from "../src/application/index";
-import type { Abrufadapter } from "../src/application/index";
+import type { Abrufadapter, TanFrager } from "../src/application/index";
 import { dekodieren, fehlerKodieren, kodieren, KodierungsFehler } from "../src/adapters/leitung/kodierung";
 import { ABRUFAKTIONEN, PRAEFIX_ABRUF, type Auftragsart } from "../src/adapters/leitung/abrufform";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
 import type { Auftraege } from "./abrufauftraege";
 import type { AdapterWahl } from "./abrufadapter";
 import { pinGeprueft, pinLesen } from "./bankgeheimnisse";
+import { freigabeLoeschen, freigabenOffen } from "./zeitplanzustand";
 import { jsonTyp, koerperLesen, sendenJson, versionPruefen, ZuGross, type LeitungOptionen } from "./leitung";
 import { abweisung, geraetAusweisen, type Tor } from "./tor";
 
 /** Ein Auftrag trägt ein paar Kennungen und höchstens eine PIN oder TAN. */
 const MAX_KOERPER = 8 * 1024;
 
-/** Alles, was die Endpunkte brauchen: die Aufträge und die Wahl des Adapters. */
-export interface AbrufEinrichtung {
+/** Alles, was ein Auftrag braucht: die Aufträge und die Wahl des Adapters. */
+export interface AuftragEinrichtung {
   readonly auftraege: Auftraege;
   readonly adapterFuer: AdapterWahl;
+  /** Der Entwicklungsserver mit Probebank: sie braucht keine Produktnummer. */
+  readonly probebank?: boolean;
 }
+
+/** Alles, was die Endpunkte brauchen. */
+export type AbrufEinrichtung = AuftragEinrichtung;
 
 type Aktion = (typeof ABRUFAKTIONEN)[number];
 
@@ -97,6 +104,70 @@ function fachlich(antwort: ServerResponse, fehler: FachlicherFehler): void {
   sendenJson(antwort, 422, JSON.parse(`{"fehler":${fehlerKodieren(fehler)}}`) as unknown);
 }
 
+/** Was ein Auftrag zum Start braucht — von einem Gerät (HTTP) oder vom Zeitplan. */
+export interface AuftragAnlage {
+  readonly art: Auftragsart;
+  readonly zugangId: string;
+  /** Nur für diesen einen Auftrag; fehlt sie, gilt die hinterlegte. */
+  readonly pin?: string;
+  readonly rueckgriffTage?: number;
+  /** Heute als ISO-Datum; Pflicht für `abruf`. */
+  readonly heute: string;
+  /** Gerätename oder „Zeitplan“ — nur für Anzeige und Protokoll. */
+  readonly starter: string;
+  /**
+   * Gesetzt NUR vom Zeitplan: die Antwort auf jede Rückfrage der Bank, statt sie einem Gerät
+   * zu stellen. Nachts beantwortet niemand etwas (`server/zeitplan.ts`); der Lauf bekommt die
+   * Antwort des Zeitplans, nicht die des Auftrags.
+   */
+  readonly nachts?: TanFrager;
+}
+
+/**
+ * Legt einen Auftrag an — die EINE Stelle, an der der Server einen Abruf startet, für ein
+ * Gerät wie für den Zeitplan: derselbe Zugang aus dem Bestand, derselbe Adapter, dieselbe PIN-
+ * Regel, dieselbe Ausführung. Wirft `FachlicherFehler` (Schlüssel), wenn es nicht geht.
+ *
+ * Ein erfolgreich durchgelaufener Auftrag nimmt eine offene „Freigabe nötig“ dieses Zugangs
+ * weg, egal wer ihn gestartet hat: gelaufen ist, was die Freigabe verlangte. Der Zeitplan
+ * entscheidet das für seine eigenen Läufe selbst (er weiss, ob er eine Rückfrage unbeantwortet
+ * lassen musste), deshalb nicht hier.
+ */
+export async function auftragAnlegen(db: Datenbankzugang, abruf: AuftragEinrichtung, a: AuftragAnlage): Promise<string> {
+  // Den Zugang liest der Server aus SEINEM Bestand — nie aus der Anfrage: ein Gerät soll weder
+  // eine andere Adresse noch fremde Bankparameter mitbringen können.
+  const zugang = (await dienste.bankzugaenge()).find((z) => z.id === a.zugangId);
+  if (!zugang) throw new FachlicherFehler("server.abruf.zugangUnbekannt");
+
+  // Zuerst der Adapter (Art des Zugangs, Produktnummer, Probebank), dann die PIN: fehlt dem
+  // Betreiber die Produktnummer, hilft keine PIN, und der Hinweis soll auf das Eigentliche zeigen.
+  const adapter = await abruf.adapterFuer(zugang, { nachts: a.nachts !== undefined });
+  let pin: string;
+  if (a.pin !== undefined && a.pin !== "") {
+    // Für diesen einen Auftrag: benutzt, nicht gespeichert.
+    const gegeben = pinGeprueft(a.pin);
+    if (gegeben === null) throw new FachlicherFehler("server.abruf.pinFehlt");
+    pin = gegeben;
+  } else {
+    const hinterlegt = await pinLesen(db, zugang.id);
+    if (hinterlegt === null) throw new FachlicherFehler("server.abruf.pinFehlt");
+    pin = hinterlegt;
+  }
+
+  const auftrag = abruf.auftraege.starten(a.art, zugang.id, a.starter, [pin], async ({ frageTan, fortschritt }) => {
+    const m = mitFortschritt(adapter, fortschritt);
+    const frager = a.nachts ?? frageTan;
+    const ergebnis =
+      a.art === "abruf"
+        ? await dienste.bankAbrufenMit(m, zugang, pin, frager, a.heute, a.rueckgriffTage)
+        : await dienste.bankzugangPruefenMit(m, zugang, pin, frager);
+    if (a.nachts === undefined) await freigabeLoeschen(db, zugang.id);
+    return ergebnis;
+  });
+  console.log(`Abruf: "${a.starter}" hat einen Auftrag (${a.art}) gestartet.`);
+  return auftrag;
+}
+
 async function starten(
   db: Datenbankzugang,
   koerper: Record<string, unknown>,
@@ -112,34 +183,14 @@ async function starten(
   if (art === "abruf" && !istTag(koerper.heute)) return eingabeUngueltig(antwort);
   if (koerper.pin !== undefined && typeof koerper.pin !== "string") return eingabeUngueltig(antwort);
 
-  // Den Zugang liest der Server aus SEINEM Bestand — nie aus der Anfrage: ein Gerät soll weder
-  // eine andere Adresse noch fremde Bankparameter mitbringen können.
-  const zugang = (await dienste.bankzugaenge()).find((z) => z.id === koerper.zugangId);
-  if (!zugang) throw new FachlicherFehler("server.abruf.zugangUnbekannt");
-
-  // Zuerst der Adapter (Art des Zugangs, Produktnummer, Probebank), dann die PIN: fehlt dem
-  // Betreiber die Produktnummer, hilft keine PIN, und der Hinweis soll auf das Eigentliche zeigen.
-  const adapter = await abruf.adapterFuer(zugang);
-  let pin: string;
-  if (koerper.pin !== undefined && koerper.pin !== "") {
-    // Für diesen einen Auftrag: benutzt, nicht gespeichert.
-    const gegeben = pinGeprueft(koerper.pin);
-    if (gegeben === null) throw new FachlicherFehler("server.abruf.pinFehlt");
-    pin = gegeben;
-  } else {
-    const hinterlegt = await pinLesen(db, zugang.id);
-    if (hinterlegt === null) throw new FachlicherFehler("server.abruf.pinFehlt");
-    pin = hinterlegt;
-  }
-
-  const heute = koerper.heute as string;
-  const auftrag = abruf.auftraege.starten(art as Auftragsart, zugang.id, geraetName, [pin], async ({ frageTan, fortschritt }) => {
-    const a = mitFortschritt(adapter, fortschritt);
-    return art === "abruf"
-      ? dienste.bankAbrufenMit(a, zugang, pin, frageTan, heute, rueckgriff as number | undefined)
-      : dienste.bankzugangPruefenMit(a, zugang, pin, frageTan);
+  const auftrag = await auftragAnlegen(db, abruf, {
+    art,
+    zugangId: koerper.zugangId,
+    pin: koerper.pin as string | undefined,
+    rueckgriffTage: rueckgriff as number | undefined,
+    heute: koerper.heute as string,
+    starter: geraetName,
   });
-  console.log(`Abruf: Gerät "${geraetName}" hat einen Auftrag (${art}) gestartet.`);
   sendenJson(antwort, 200, { auftrag });
 }
 
@@ -231,6 +282,12 @@ export async function abrufBehandeln(
         abruf.auftraege.tan(koerper.auftrag, koerper.frage, koerper.tan);
         console.log(`Abruf: Gerät "${geraet.name}" hat eine Rückfrage beantwortet.`);
         sendenJson(antwort, 200, {});
+        break;
+      }
+      case "freigaben": {
+        // Für jedes entsperrte Gerät, wie der Rest: wo eine Freigabe fehlt, soll es sie geben
+        // können. Nur Kennung und Zeitpunkt, nie ein Text der Bank.
+        sendenJson(antwort, 200, { freigaben: await freigabenOffen(db) });
         break;
       }
       case "abbrechen": {

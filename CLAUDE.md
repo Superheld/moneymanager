@@ -225,7 +225,7 @@ Fachgliederung schon vergeben hat, der vierte, weil ein Reiter keinen Navigation
 
 ### Das Datenmodell
 
-38 Tabellen, angelegt über `adapters/persistence/migrations.ts`. Welche heute leben, sagt
+40 Tabellen, angelegt über `adapters/persistence/migrations.ts`. Welche heute leben, sagt
 weder die Migrationskette (append-only, enthält auch Gedroppte) noch eine Übersicht — hier
 ist sie. Die ausführbare Gegenprobe steht in `migrations.test.ts`: `ERWARTETE_TABELLEN`
 prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Test rot:
@@ -260,7 +260,8 @@ prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Te
   entsperrt, seit Migration 95; dazu `geraet.eingang`, siehe `server/CLAUDE.md`) ·
   `server_geheimnis` (was nur der Server hält, seit Migration 94: der Hash
   des Server-Passworts, seit Stufe 3b Produktnummer und PINs — die PIN nur dort, siehe
-  `server/CLAUDE.md`); die Desktop-App legt sie mit an und
+  `server/CLAUDE.md`) · `server_zeitplan` + `server_zeitplan_zugang` (Einstellung
+  des täglichen Abrufs und sein Zustand je Zugang, seit Migration 96); die Desktop-App legt sie mit an und
   benutzt sie nicht, siehe `server/CLAUDE.md`
 
 Gedroppt und nicht wiederzubeleben: `topf`, `szenario`, `szenario_posten` — aufgegangen in

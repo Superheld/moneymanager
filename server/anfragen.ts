@@ -83,7 +83,7 @@ export function anfrageBehandeln(
   return async (anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> => {
     if (await leitungBehandeln(db, anfrage, antwort, leitung, tor)) return;
     // Die Verwaltung hängt an `/api/` und hat CORS und Vorabfrage von der Leitung geerbt.
-    if (await verwaltungBehandeln(db, anfrage, antwort, leitung, sperren, tor)) return;
+    if (await verwaltungBehandeln(db, anfrage, antwort, leitung, sperren, tor, abruf)) return;
     // Die Abrufaufträge ebenso (`abruf.ts`): dasselbe Tor, jedes entsperrte Gerät.
     if (abruf && (await abrufBehandeln(db, anfrage, antwort, leitung, tor, abruf))) return;
     // Der Passkey ebenso: er steht VOR dem Tor (er öffnet es), prüft aber selbst das Geräte-Cookie.

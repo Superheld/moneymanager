@@ -30,7 +30,7 @@ import {
   type PasskeyZustand,
 } from "./leitung/passkey";
 import { verwaltungAufrufen } from "./leitung/verwaltungsclient";
-import type { VerwaltungAgent, VerwaltungGeheimnisse, VerwaltungIch, VerwaltungZugang } from "./leitung/verwaltungsform";
+import type { VerwaltungAgent, VerwaltungGeheimnisse, VerwaltungIch, VerwaltungZeitplan, VerwaltungZugang } from "./leitung/verwaltungsform";
 import { weicheBauen, type Betrieb } from "./leitung/weiche";
 import { sqliteEinstellungenRepository } from "./persistence/sqliteEinstellungenRepository";
 import {
@@ -82,7 +82,7 @@ export { LeitungFehler } from "./leitung/client";
 export { PasskeyFehler } from "./leitung/passkey";
 export type { PasskeyZustand } from "./leitung/passkey";
 export { VerwaltungFehler } from "./leitung/verwaltungsclient";
-export type { VerwaltungAgent, VerwaltungFehlercode, VerwaltungGeheimnisse, VerwaltungIch, VerwaltungZugang } from "./leitung/verwaltungsform";
+export type { VerwaltungAgent, VerwaltungFehlercode, VerwaltungGeheimnisse, VerwaltungIch, VerwaltungZeitplan, VerwaltungZugang, VerwaltungZugangslauf } from "./leitung/verwaltungsform";
 export { NichtImServerbetrieb } from "./leitung/serverbetrieb";
 
 const weiche = weicheBauen(() => dienste, {
@@ -471,3 +471,15 @@ export const verwaltungPinSetzen = (zugang: string, pin: string, passwort: strin
 
 export const verwaltungPinLoeschen = (zugang: string, passwort: string) =>
   verwaltet<VerwaltungGeheimnisse>("pin-loeschen", { zugang, passwort });
+
+// --- Der tägliche Abruf des Servers (Stufe 3d) -------------------------------
+//
+// Einstellung (an/aus, Uhrzeit) und der Schalter je Zugang vergeben keinen Zugang und öffnen
+// nichts: sie brauchen das Recht `verwalten`, aber kein Passwort (`server/verwaltung.ts`).
+
+/** Einstellung, Schalter und letzter Lauf je FinTS-Zugang. */
+export const verwaltungZeitplan = () => verwaltet<VerwaltungZeitplan>("zeitplan");
+
+/** Ändert die Einstellung (`an`, `uhrzeit`) und/oder den Schalter eines Zugangs (`zugang` + `taeglich`). */
+export const verwaltungZeitplanSetzen = (neu: { an?: boolean; uhrzeit?: string; zugang?: string; taeglich?: boolean }) =>
+  verwaltet<VerwaltungZeitplan>("zeitplan-setzen", neu);

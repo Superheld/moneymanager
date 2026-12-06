@@ -27,6 +27,7 @@ interface ZugangZeile {
   tan_verfahren_id: number | null;
   tan_medium: string | null;
   profil: string | null;
+  taeglicher_abruf: number;
 }
 
 interface ZuordnungZeile {
@@ -43,7 +44,7 @@ export const sqliteBankzugangRepository: BankzugangRepository = {
     const db = await getDb();
     const zeilen = await db.select<ZugangZeile[]>(
       `SELECT id, bezeichnung, art, token, url, blz, benutzer, kunden_id, bankparameter,
-              tan_verfahren_id, tan_medium, profil
+              tan_verfahren_id, tan_medium, profil, taeglicher_abruf
          FROM bankzugang ORDER BY bezeichnung`,
     );
     return zeilen.map((z) => ({
@@ -61,6 +62,7 @@ export const sqliteBankzugangRepository: BankzugangRepository = {
       tanVerfahrenId: z.tan_verfahren_id ?? undefined,
       tanMedium: z.tan_medium ?? undefined,
       profil: z.profil ?? undefined,
+      taeglicherAbruf: z.taeglicher_abruf !== 0,
     }));
   },
 
@@ -68,8 +70,8 @@ export const sqliteBankzugangRepository: BankzugangRepository = {
     const db = await getDb();
     await db.execute(
       `INSERT INTO bankzugang (id, bezeichnung, art, token, url, blz, benutzer, kunden_id,
-                               bankparameter, tan_verfahren_id, tan_medium, profil, angelegt_am)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+                               bankparameter, tan_verfahren_id, tan_medium, profil, taeglicher_abruf, angelegt_am)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        ON CONFLICT(id) DO UPDATE SET bezeichnung      = excluded.bezeichnung,
                                      art              = excluded.art,
                                      token            = excluded.token,
@@ -80,7 +82,8 @@ export const sqliteBankzugangRepository: BankzugangRepository = {
                                      bankparameter    = excluded.bankparameter,
                                      tan_verfahren_id = excluded.tan_verfahren_id,
                                      tan_medium       = excluded.tan_medium,
-                                     profil           = excluded.profil`,
+                                     profil           = excluded.profil,
+                                     taeglicher_abruf = excluded.taeglicher_abruf`,
       [
         z.id,
         z.bezeichnung,
@@ -94,6 +97,7 @@ export const sqliteBankzugangRepository: BankzugangRepository = {
         z.tanVerfahrenId ?? null,
         z.tanMedium ?? null,
         z.profil ?? null,
+        z.taeglicherAbruf ? 1 : 0,
         new Date().toISOString(),
       ],
     );

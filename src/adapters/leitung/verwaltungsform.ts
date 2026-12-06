@@ -24,6 +24,8 @@ export const VERWALTUNGSAKTIONEN = [
   "produktnummer-loeschen",
   "pin-setzen",
   "pin-loeschen",
+  "zeitplan",
+  "zeitplan-setzen",
 ] as const;
 export type Verwaltungsaktion = (typeof VERWALTUNGSAKTIONEN)[number];
 
@@ -74,6 +76,30 @@ export interface VerwaltungGeheimnisse {
   readonly produktnummerSeit: string | null;
   /** Je Bankzugang mit hinterlegter PIN die Kennung und seit wann. Wer fehlt, hat keine. */
   readonly pins: readonly { readonly zugang: string; readonly seit: string }[];
+}
+
+/** Der letzte Lauf des täglichen Abrufs für einen Bankzugang (`server/zeitplan.ts`). */
+export interface VerwaltungZugangslauf {
+  readonly zugangId: string;
+  readonly bezeichnung: string;
+  /** Ob der Server ihn nachts abruft (Schalter am Zugang). */
+  readonly taeglich: boolean;
+  /** Wann der Zeitplan ihn zuletzt versucht hat (ISO), oder `null`. */
+  readonly laufAm: string | null;
+  readonly ergebnis: "ok" | "freigabeNoetig" | "pinFehlt" | "fehler" | "uebersprungen" | null;
+  /** Der Schlüssel (`fehler.server.abruf.*`) bei `fehler` und `uebersprungen`; nie ein Text der Bank. */
+  readonly fehler: string | null;
+  readonly freigabeSeit: string | null;
+}
+
+/** Der tägliche Abruf: Einstellung, Schalter und letzter Lauf je FinTS-Zugang. Nur für Verwalter. */
+export interface VerwaltungZeitplan {
+  readonly an: boolean;
+  /** `HH:MM`, Berlin. */
+  readonly uhrzeit: string;
+  /** Ohne Produktnummer läuft nichts (nicht in der Probebank). */
+  readonly produktnummerFehlt: boolean;
+  readonly zugaenge: readonly VerwaltungZugangslauf[];
 }
 
 /**
