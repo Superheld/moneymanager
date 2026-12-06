@@ -8,8 +8,8 @@ die Naht zur Datenbank in `src/adapters/persistence/CLAUDE.md`.
 Dieselbe App, ohne Fenster: eine zweite **Shell** neben `src-tauri/`. Sie setzt beim Start
 ihre Umsetzung der Datenbank-Naht (SQLCipher über Node), fährt die Migrationen und lauscht.
 Von `src/` benutzt sie die Persistenz, die Fassaden, die Version und den Spielstand — **der
-Kern ist derselbe**, nur der Prozess drumherum ist ein anderer. Warum es ihn gibt (mehrere Fenster,
-EIN Bestand; der nächtliche Abruf ist zurückgestellt, siehe unten) und warum das keinen
+Kern ist derselbe**, nur der Prozess drumherum ist ein anderer. Warum es ihn gibt (der Abruf
+braucht jemanden, der immer da ist; mehrere Fenster, EIN Bestand) und warum das keinen
 Umbau des Kerns verlangt, steht in der `CLAUDE.md` der Wurzel unter „Logisch getrennt".
 
 Er ist ein **Zusatz**: die Desktop-App läuft allein wie zuvor, auch ohne ihn.
@@ -37,7 +37,7 @@ vergessener Rest:
 |---|---|---|
 | **Leitung** zu den Geräten (Endpunkte für Desktop-App und Handy) | 2 | ein halb gedachter Endpunkt wird benutzt, bevor er bewacht ist |
 | **Anmeldung** | 2 | gehört zur Leitung; ohne sie darf es keine Leitung geben |
-| **Bankabruf** | zurückgestellt | die Produktnummer der DK bleibt in der Desktop-App (nächster Abschnitt) |
+| **Bankabruf** (nachts) | 3 | öffnet den ersten Weg nach draussen (`ausgang.test.ts`); die Produktnummer trägt der Betreiber ein (nächster Abschnitt) |
 | **Sicherungen** (Tagessicherung vor den Migrationen, Rotation) | 3 | die Naht trägt keine (`sicherung?` fehlt) — der Server überspringt sie ausdrücklich, statt so zu tun |
 | **Passphrase-Hülle** | offen | siehe unten |
 | **Neuverschlüsseln, Schlüsselwechsel, Zeitsperre** | offen | die App kann es, der Server nicht; er hat keinen Nutzer, der entsperrt |
@@ -53,23 +53,32 @@ einer Datei. Ob er die Hülle trotzdem nachbaut (um dieselbe Datei neben der App
 um den Schlüssel zu wechseln), ist offen und zu entscheiden, wenn die Datei des Servers
 und die der App zusammenkommen sollen.
 
-## Die Produktnummer bleibt in der App
+## Die Produktnummer trägt der Betreiber ein
 
-Entschieden am 2026-12-06: Der Server ruft nicht bei der Bank ab und bekommt die
-Produktregistrierungsnummer der DK nicht — weder im Image noch als Secret zur Laufzeit. Sie
-bleibt, wo sie ist: in der Desktop-App, zur Bauzeit aus dem Repository-Secret eingebacken
-(Skill `ausliefern`). Jeder weitere Ort, an dem sie liegt, ist einer, von dem aus sie
-wandern kann — und der Server ist ganz aus dem öffentlichen Repo gebaut.
+Entschieden am 2026-12-06. Der Server bringt die Produktregistrierungsnummer der DK **nicht
+mit** — nicht im Repo, nicht im Bündel, nicht im Image, nicht in der CI. Wer ihn betreibt,
+trägt in einer Verwaltung des Servers eine Nummer ein, für die er berechtigt ist; ohne sie
+ist der Abruf gesperrt, alles andere läuft. Das ist dieselbe Produktgrenze wie beim Fork
+der Desktop-App (Skill `ausliefern`): wer selbst baut, hat keine Nummer und braucht eine
+eigene. Die Desktop-App bleibt, wie sie ist — dort steckt die Nummer zur Bauzeit aus dem
+Repository-Secret.
 
-**Was das kostet:** kein Abruf ohne laufende Desktop-App, also keiner nachts und keiner vom
-Handy. Die App ruft ab wie bisher und schreibt das Ergebnis über die Leitung in den Bestand
-auf dem Server. Der TAN-Dialog bleibt damit, wo er ist, und der Server braucht keinen
-Rückkanal dafür. Das Handy bietet den Abruf nicht an.
+Wie sie gehalten wird:
 
-**Wer das zurückholt, entscheidet neu und nicht nebenbei.** Der Weg wäre ein Docker-Secret
-zur Laufzeit (eine Datei, nie `-e`, nie im Log), `ausgang.test.ts` öffnet sich für genau
-diesen Weg, und die beiden Sperren gegen die `.env` (`envDir: false` im Bündel, die
-Positivliste des Kontexts) bleiben stehen.
+- **Im verschlüsselten Bestand**, wo auch die PIN des Bankzugangs hinkommt — nicht als Datei neben
+  dem Container, nicht als Umgebungsvariable. Wer die Datenbank ohne Schlüssel hat, hat
+  auch die Nummer nicht.
+- **Nur schreiben, nie zurücklesen.** Die Verwaltung zeigt „hinterlegt" oder „fehlt" und
+  lässt sie ersetzen oder löschen; die Nummer selbst geht nach dem Eintragen nie wieder
+  über die Leitung. Sie geht genau einmal hin, beim Eintragen, über Tailscale.
+- **Nur nach der Anmeldung** (Stufe 2) — die Verwaltung ist ein Endpunkt wie jeder andere
+  und kommt nicht vor ihr.
+- **In keinem Export und keinem Protokoll.** Konfigurations- und Bestandsexport lassen sie
+  aus; ein Fehler beim Abruf nennt sie nicht.
+
+Die beiden Sperren gegen die `.env` (`envDir: false` im Bündel, die Positivliste des
+Docker-Kontexts) bleiben stehen: dass der Server keine Nummer mitbringt, soll nicht davon
+abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 
 ## Aufbau
 
@@ -156,9 +165,8 @@ wieder nur ihre eigene Datei.
 
 **Der Server hat keinen Weg nach draussen.** `ausgang.test.ts` hält fest: kein `fetch`, kein
 `node:https`/`net`/`tls`/`dgram`/`dns`/`child_process`, von `node:http` nur der Server. Er
-lauscht und spricht nicht. In Frage käme nur der Bankabruf, und der ist zurückgestellt
-(oben); ein Weg hinaus wäre eine ausdrückliche Entscheidung und öffnete den Test für genau
-diesen einen.
+lauscht und spricht nicht. Der erste Weg hinaus (der Bankabruf, Stufe 3) ist eine
+ausdrückliche Entscheidung und öffnet den Test für genau diesen Weg.
 
 **`src/` kennt `server/` nicht, und `server/` zieht aus `src/` nur, was dort steht:**
 Persistenz, Fassaden (`application/index`, `application/ports`, `core/index`),
@@ -197,7 +205,7 @@ docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
   stehen zusätzlich ausdrücklich darin, **hinter** allen Öffnungen, weil die letzte passende Zeile
   gilt. `src/serverimage.test.ts` hält das fest — die beiden Dateien sind gitignoriert und
   fehlen deshalb in der CI, der Fehler zeigte sich nur auf der Maschine, auf der sie liegen.
-  Der Server braucht die Produktnummer nicht; sie bleibt in der Desktop-App (oben).
+  Der Server bringt die Produktnummer nicht mit; der Betreiber trägt sie ein (oben).
 - **Die Basis hängt an einem Digest**, nicht an einem Tag; Auffrischen steht im Kopf des
   Dockerfiles. Dependabot sieht sie nicht, das ist eine Wiedervorlage beim Heben von Node.
 - **`HEALTHCHECK`** fragt `/health` vom Container aus gegen sich selbst. 503 (Schema hinter
@@ -218,8 +226,7 @@ docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
 
 - Die **Leitung**: welche Endpunkte, in welcher Form die Aufrufe der Desktop-App und des
   Handys ankommen (die Naht ist die Grenze nach unten; nach oben gibt es noch nichts).
-  `/health` ist die einzige Anfrage und trägt keine Zahlen aus dem Bestand. Der Abruf
-  gehört nicht dazu: im Fenster auf dem Server (Handy) wird er nicht angeboten.
+  `/health` ist die einzige Anfrage und trägt keine Zahlen aus dem Bestand.
 - **Anmeldung** — vor dem ersten Endpunkt, der Daten liefert.
 - **Eine Datei für App und Server** und was dazu gehört (die Passphrase-Hülle, siehe oben).
 - **Sicherungen** auf dem Server (heute überspringt er sie, weil die Naht keine trägt).

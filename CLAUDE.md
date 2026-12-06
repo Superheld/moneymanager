@@ -71,16 +71,15 @@ laufendes Backend.
 
 **Daneben gibt es eine zweite Betriebsart: den Server ohne Fenster** (`server/`, siehe
 `server/CLAUDE.md`). Er hält den Bestand in einem Container auf einem Raspberry Pi, erreichbar
-nur über Tailscale; Desktop-App und Handy sind dann Fenster darauf. Bei der Bank ruft
-weiterhin nur die Desktop-App ab (erster Grund unten). Das war die „neue Entscheidung", die für
+nur über Tailscale; Desktop-App und Handy sind dann Fenster darauf, und der Bankabruf kann
+nachts laufen, ohne dass ein Rechner offen steht. Das war die „neue Entscheidung", die für
 echte Prozesstrennung verlangt war. Die Gründe:
 
-- **Ein Abruf braucht jemanden, der zuhört** — der ursprüngliche Grund, und er ist seit
-  2026-12-06 zurückgestellt. Die Bank wird nur abgerufen, wenn ein Prozess läuft; ein
-  Gerät, das immer läuft, machte aus „wenn ich dran denke" einen Zeitplan. Dafür bräuchte
-  der Server die Produktnummer der DK, und die bleibt vorerst in der Desktop-App
-  (`server/CLAUDE.md`, „Die Produktnummer bleibt in der App"). Die App ruft also weiter
-  selbst ab und schreibt das Ergebnis in den Bestand auf dem Server.
+- **Ein Abruf braucht jemanden, der zuhört.** Die Bank wird nur abgerufen, wenn ein Prozess
+  läuft; auf einem Laptop ist das der Zufall, wann er offen ist. Ein Gerät, das immer läuft,
+  macht aus „wenn ich dran denke" einen Zeitplan. Die Produktnummer der DK liefert der
+  Server dafür nicht mit, der Betreiber trägt seine eigene ein (`server/CLAUDE.md`, „Die
+  Produktnummer trägt der Betreiber ein").
 - **Mehrere Fenster auf EINEN Bestand.** Eine Datei, die auf zwei Geräten liegt, hat zwei
   Wahrheiten; ein Bestand hinter einem Prozess hat eine.
 - **Der Kern muss dafür nicht umgebaut werden.** Weil er schon ohne IO und ohne Uhr
@@ -304,11 +303,10 @@ die das absichert, steht in `src-tauri/CLAUDE.md`.
 
 **Der Server ändert die Tabelle nicht, weil er nicht hinausspricht, sondern lauscht.** Er
 öffnet in Stufe 1 keine einzige ausgehende Verbindung, und `server/ausgang.test.ts` hält das
-fest (kein `fetch`, kein `node:https`/`net`/`tls`, nur der Server von `node:http`). Er ruft
-auch nicht bei der Bank ab: die Produktnummer der DK bleibt in der Desktop-App (seit
-2026-12-06, `server/CLAUDE.md`). Wer das ändert, öffnet die Prüfung bewusst für genau diesen
-Weg — es wäre derselbe wie der Bankabruf der App, eine Zeile, die in dieser Tabelle schon
-steht.
+fest (kein `fetch`, kein `node:https`/`net`/`tls`, nur der Server von `node:http`). Sobald er
+nachts bei der Bank abruft (Stufe 3), ist das derselbe Weg wie der Bankabruf der App — eine
+Zeile, die in dieser Tabelle schon steht — und die Prüfung wird dann bewusst für genau diesen
+Weg geöffnet.
 
 **Ein Befund zum Abruf gehört in `ergebnis.warnungen`, nicht in `hinweise`.** Beide stehen
 an `AbrufErgebnis`, aber `abrufAusfuehren` liest nur die erste (sie landet im
