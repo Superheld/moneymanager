@@ -126,7 +126,7 @@ afterEach(async () => {
 const url = (pfad: string) => `http://127.0.0.1:${laufend.port}${pfad}`;
 const kopf = { "content-type": "application/json", [KOPF_LEITUNG]: String(LEITUNG_VERSION) };
 
-async function geraet(name: string, rechte: string[] = []): Promise<string> {
+async function geraet(name: string, rechte: readonly "verwalten"[] = []): Promise<string> {
   const a = await fetch(url("/api/anmelden"), { method: "POST", headers: kopf, body: JSON.stringify({ geraetename: name }) });
   const { token, freigabecode } = (await a.json()) as { token: string; freigabecode: string };
   await freigeben(laufend.db, freigabecode, uhr, rechte);

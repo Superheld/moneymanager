@@ -6,7 +6,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { getDb, zugangVergessen } from "../src/adapters/persistence/db";
 import { nahtSetzen, type Datenbanknaht } from "../src/adapters/persistence/naht";
 import { seedEinspielen } from "../src/testwerkzeug/seedDaten";
@@ -280,7 +280,7 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
 
   const behandeln = anfrageBehandeln(
     db,
-    { ...LEITUNG_VORGABEN, herkuenfte: konfig.herkuenfte ?? [], ursprung: konfig.ursprung ?? null, ...konfig.leitung },
+    { ...LEITUNG_VORGABEN, exportKennung: basename(konfig.datei), herkuenfte: konfig.herkuenfte ?? [], ursprung: konfig.ursprung ?? null, ...konfig.leitung },
     oberflaeche,
     tagessicherung,
     abruf,

@@ -30,8 +30,10 @@ import {
   type PasskeyZustand,
 } from "./leitung/passkey";
 import { verwaltungAufrufen } from "./leitung/verwaltungsclient";
-import type { VerwaltungAgent, VerwaltungGeheimnisse, VerwaltungIch, VerwaltungZeitplan, VerwaltungZugang } from "./leitung/verwaltungsform";
+import { dateiHerunterladen } from "./leitung/download";
+import type { VerwaltungAgent, VerwaltungExport, VerwaltungGeheimnisse, VerwaltungIch, VerwaltungZeitplan, VerwaltungZugang } from "./leitung/verwaltungsform";
 import { weicheBauen, type Betrieb } from "./leitung/weiche";
+import { tauriExportZiel } from "./persistence/export";
 import { sqliteEinstellungenRepository } from "./persistence/sqliteEinstellungenRepository";
 import {
   adresseTesten,
@@ -483,3 +485,25 @@ export const verwaltungZeitplan = () => verwaltet<VerwaltungZeitplan>("zeitplan"
 /** Ändert die Einstellung (`an`, `uhrzeit`) und/oder den Schalter eines Zugangs (`zugang` + `taeglich`). */
 export const verwaltungZeitplanSetzen = (neu: { an?: boolean; uhrzeit?: string; zugang?: string; taeglich?: boolean }) =>
   verwaltet<VerwaltungZeitplan>("zeitplan-setzen", neu);
+
+// --- Die beiden Exporte im Server-Betrieb ------------------------------------
+//
+// `konfigurationExport` und `bestandExport` bleiben ausserhalb der Leitung (`aufrufe.ts`): ein
+// Aufruf, den jedes freigegebene Gerät ohne Weiteres ruft, wäre ein Weg, den ganzen Bestand
+// auf ein Gerät zu ziehen. Der Weg geht über die Verwaltung (Recht `verwalten`, Server-Passwort,
+// dieselbe Sperre wie `agent-anlegen`). Der Server liefert den Inhalt, den die App lokal selbst
+// erzeugt hätte; geschrieben wird hier, auf dem Gerät, das ihn angefordert hat.
+
+/** Wo die Datei gelandet ist: ein Pfad (Desktop-App) oder ein Download des Browsers (Fenster). */
+export type ExportErgebnis = { readonly art: "pfad"; readonly pfad: string } | { readonly art: "download"; readonly name: string };
+
+/** Holt einen Export vom Server und legt ihn auf diesem Gerät ab. */
+export async function serverExportAusgeben(art: "konfiguration" | "bestand", passwort: string): Promise<ExportErgebnis> {
+  const datei = await verwaltet<VerwaltungExport>(art === "bestand" ? "export-bestand" : "export-konfiguration", { passwort });
+  if (aktuellerBetrieb.art === "fenster") {
+    dateiHerunterladen(datei.name, datei.inhalt, datei.typ);
+    return { art: "download", name: datei.name };
+  }
+  // Dasselbe Kommando wie lokal: Download-Ordner, einfacher Dateiname, Pfad als Antwort.
+  return { art: "pfad", pfad: await tauriExportZiel.schreiben(datei.name, datei.inhalt) };
+}

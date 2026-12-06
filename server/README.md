@@ -212,6 +212,47 @@ Abschnitt 8) lässt vom Server keine ausgehende Verbindung zu. Das ändert Stufe
 der nur die Bankadressen der Liste durchlässt); bis dahin scheitert ein Abruf dort am Netz — am
 Server selbst ist nichts weiter zu tun. Der nächtliche Abruf nach Zeitplan ist Stufe 3d.
 
+### Täglicher Abruf
+
+Der Server kann selbst abrufen, einmal am Tag. Das passt nur zu Banken, die den Abruf für längere Zeit
+freigeben (etwa drei Monate). Verlangt eine Bank bei jedem Abruf eine Bestätigung, ruf von Hand ab: nachts
+ginge dort nichts als Push-Nachrichten ins Leere.
+
+1. Beim Einrichten eines Online-Kontos in der App fragt sie „Täglich automatisch abrufen?“ (Vorgabe: aus).
+   Später stellst du es je Bankzugang um: Bankzugänge → Spalte „Täglicher Abruf“, oder „Server verwalten“ →
+   „Täglicher Abruf“.
+2. Der Server ruft nur ab, wenn für den Zugang die PIN hinterlegt ist (siehe oben) und die Produktnummer
+   eingetragen ist. Die PIN allein genügt nicht: der Schalter muss an sein.
+3. Die Uhrzeit (Berlin, Vorgabe 06:00) und ein Gesamtschalter stehen in „Server verwalten“ → „Täglicher
+   Abruf“. Dort steht auch je Zugang der letzte Lauf. War der Server zur Uhrzeit aus, holt er den Abruf am
+   selben Tag nach, sobald er läuft.
+4. **„Freigabe nötig“** heisst: die Bank wollte beim nächtlichen Abruf eine TAN oder Freigabe, und nachts
+   antwortet niemand. Die App zeigt es in der Übersicht mit dem Bankzugang; **„Jetzt abrufen“** startet den
+   normalen Abruf mit TAN-Dialog, und danach ist der Hinweis weg. Ist die Uhrzeit ungünstig (die Bank schickt
+   zur Abrufzeit eine Push-Nachricht), stell sie auf eine Zeit, zu der du das Handy zur Hand hast.
+
+Im Entwicklungsserver lässt sich der Weg mit der Probebank ansehen: sie fragt nachts „Freigabe nötig“; mit
+`MM_PROBEBANK_NACHTS=frei` in der Compose-Datei geht der nächtliche Lauf ohne Rückfrage durch.
+
+### Exportieren, wenn die App mit dem Server arbeitet
+
+Einstellungen → Export (der Reiter erscheint, wenn der Schalter „Export“ in „Über die App“ an
+ist). Mit dem Server arbeitet die App auf dessen Bestand, und der Export holt die Datei von dort:
+
+1. Das Gerät braucht das Recht „Zugänge verwalten“. Ohne es sind beide Knöpfe ausgegraut, mit
+   einem Hinweis.
+2. Knopf drücken, das **Server-Passwort** eingeben (dasselbe wie für „Agent anlegen“; es wird
+   nicht gemerkt). Nach fünf Fehlversuchen ist das Gerät für eine Viertelstunde gesperrt, auch
+   für das Passwort, das stimmt.
+3. In der Desktop-App liegt die Datei danach im Download-Ordner (der volle Pfad steht da), im
+   Fenster auf dem Handy oder im Browser startet ein Download.
+
+Der Server schreibt nichts: die Datei entsteht nur auf dem Gerät, das exportiert. Der Name trägt
+die Art und den Namen der Datenbankdatei des Servers (`bestand-moneymanager-server-<tag>.json`).
+Die Bestandsdatei ist der ganze Kontoauszug im Klartext — nach Gebrauch löschen. Über 64 MiB
+liefert der Server nichts aus (Fehler „Export zu gross“). Das Einlesen einer Konfiguration geht
+wie bisher ohne Passwort.
+
 ## Lokal entwickeln
 
 Wer an der App oder am Server entwickelt, arbeitet nicht gegen den Server im Betrieb, sondern
@@ -379,13 +420,57 @@ ssh -t <server> sudo sh /tmp/mm-haertung/einrichten.sh
 | SSH | nur mit Schlüssel, kein root, nur dein Benutzer (übersprungen, solange du keinen Schlüssel hinterlegt hast) |
 | Updates | Sicherheitsupdates von Debian täglich (`unattended-upgrades`) |
 | Protokoll | `auditd` schreibt mit, wer den Schlüssel liest oder die Einrichtung ändert: `sudo ausearch -k mm_schluessel` |
-| Netz | der Container beginnt keine Verbindung, weder ins Netz noch zum Rechner selbst ([`haertung/sperre.nft`](haertung/sperre.nft)); Antworten an App und Handy bleiben |
+| Netz | der Container beginnt keine Verbindung, weder ins Netz noch zum Rechner selbst ([`haertung/sperre.nft`](haertung/sperre.nft)); Antworten an App und Handy bleiben. Einzige Ausnahme: der Vermittler (unten) |
+| Vermittler | `tinyproxy` auf dem Rechner reicht dem Container Verbindungen zu den Banken durch, zu sonst nichts (siehe „Der Vermittler“) |
 | Dateien | die compose.yaml gehört root; Schlüssel und Daten gehören nur der UID des Servers (10001), dein Benutzer liest sie nicht |
 | Docker | dein Benutzer verlässt die Gruppe `docker`; Aktualisieren und Geräte gehen über `sudo moneymanager-aktualisieren` und `sudo moneymanager-geraete` |
 
 Die Compose-Vorlage passt dazu (eigene UID, eigenes Netz `br-moneymanager`, Grenzen für
 Prozesse und CPU). Wer seine compose.yaml aus einer älteren Vorlage hat, übernimmt diese Zeilen
 vor dem Einrichten.
+
+### Der Vermittler (Stufe 3e)
+
+Der Bankabruf braucht einen Weg nach draussen, und der Container hat keinen. Statt die Sperre
+für Adressen der Banken zu öffnen (die wechseln, und ein Container, der ins Netz darf, darf
+überall hin), läuft auf dem Rechner ein Vermittler: `tinyproxy`, nur auf `172.30.99.1:8888`, der
+Adresse des Rechners auf der Brücke des Containers. Er reicht **nur HTTPS-Verbindungen (`CONNECT`,
+Port 443) zu den Hosts aus [`haertung/vermittler-banken.txt`](haertung/vermittler-banken.txt)** durch;
+alles andere bekommt `403`. Die Sperre hat dafür genau eine Ausnahme im `input`-Hook (diese Adresse,
+dieser Port), im `forward`-Hook keine. Der Container nimmt ihn über `HTTPS_PROXY` (Compose-Vorlage).
+
+`einrichten.sh` installiert das Paket, legt Konfiguration und Liste nach `/etc/moneymanager/`,
+härtet die systemd-Einheit und prüft am Ende, dass der Dienst läuft und nur auf `172.30.99.1`
+lauscht. Danach, vom Rechner aus:
+
+```bash
+sudo moneymanager-vermittler-pruefen
+```
+
+Es startet einen Wegwerf-Container im Netz des Servers und prüft: eine Bank der Liste ist per
+`CONNECT` erreichbar (Tunnel und TLS-Handshake, kein FinTS); `example.com` und eine IP-Adresse sind
+abgewiesen; direkt ins Netz und zum SSH-Port des Rechners kommt nichts durch; Namen lassen sich im
+Container nicht auflösen (das tut der Vermittler). Ist eine Bank gerade nicht erreichbar, nimmst du
+mit `sudo moneymanager-vermittler-pruefen <host>` eine andere aus der Liste.
+
+**Was bleibt:** der Vermittler prüft den Namen, nicht den Inhalt. Ein kompromittierter Container
+könnte über einen Bank-Host auch unverschlüsselt (`http://<bank>/`, Port 80 der Bank) fragen; er
+erreicht damit nur die Bank, nie ein anderes Ziel. Ein Log des Vermittlers (`journalctl -u
+tinyproxy`) nennt Hostnamen, nie Inhalte (der Tunnel ist verschlüsselt).
+
+**Wenn eine Bank ihren Endpunkt ändert:** die Liste kommt aus derselben Quelle wie die
+Capability der Desktop-App.
+
+```bash
+npm run bankenliste                 # erzeugt Capability UND server/haertung/vermittler-banken.txt
+# nur die Filterdatei neu aus der Capability: npm run vermittler:banken
+scp -r server/haertung <server>:/tmp/mm-haertung
+ssh -t <server> sudo sh /tmp/mm-haertung/einrichten.sh     # legt die neue Liste ab und startet neu
+```
+
+Beide Dateien gehören in denselben Commit (`src/servervorlage.test.ts` wird rot, wenn sie
+auseinanderlaufen). Bis das Skript neu gelaufen ist, scheitert ein Abruf bei der geänderten Bank
+mit `403` im Log des Vermittlers.
 
 **Was danach nicht mehr passieren darf:**
 

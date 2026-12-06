@@ -19,6 +19,7 @@ const CODES: readonly VerwaltungFehlercode[] = [
   "letzterVerwalter",
   "unbekannt",
   "ungueltig",
+  "exportZuGross",
 ];
 
 export class VerwaltungFehler extends Error {

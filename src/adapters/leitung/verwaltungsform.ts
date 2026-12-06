@@ -26,6 +26,8 @@ export const VERWALTUNGSAKTIONEN = [
   "pin-loeschen",
   "zeitplan",
   "zeitplan-setzen",
+  "export-konfiguration",
+  "export-bestand",
 ] as const;
 export type Verwaltungsaktion = (typeof VERWALTUNGSAKTIONEN)[number];
 
@@ -103,6 +105,21 @@ export interface VerwaltungZeitplan {
 }
 
 /**
+ * Die Antwort eines Exports: die Datei, wie die App sie lokal schriebe. Der Server schreibt
+ * nichts; die Datei gehört auf das Gerät, das sie anfordert (`server/CLAUDE.md`, „Exporte“).
+ */
+export interface VerwaltungExport {
+  /** Dateiname-Vorschlag; er trägt die Art (`konfiguration-…` darf man weitergeben, `bestand-…` nicht). */
+  readonly name: string;
+  readonly typ: "application/json";
+  /** Der Inhalt als Text — derselbe, den `konfigurationExportieren` bzw. `bestandExportieren` erzeugen. */
+  readonly inhalt: string;
+}
+
+/** Grösste Antwort eines Exports in Bytes; darüber meldet der Server `exportZuGross`. */
+export const EXPORT_MAX_BYTES = 64 * 1024 * 1024;
+
+/**
  * Die Fehlercodes im Körper (`{ "fehler": <code>, "meldung": … }`). Die Oberfläche übersetzt
  * sie über den Code; `meldung` ist für den, der den Endpunkt von Hand ruft.
  */
@@ -121,7 +138,9 @@ export type VerwaltungFehlercode =
   /** Kein Gerät mit dieser Kennung oder diesem Code (404). */
   | "unbekannt"
   /** Die Eingabe passt nicht (400). */
-  | "ungueltig";
+  | "ungueltig"
+  /** Der Export wäre grösser als `EXPORT_MAX_BYTES` (413). */
+  | "exportZuGross";
 
 export interface VerwaltungFehlerkoerper {
   readonly fehler: VerwaltungFehlercode;

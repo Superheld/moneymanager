@@ -123,9 +123,128 @@ describe("Härtung des Server-Rechners (server/haertung/)", () => {
   });
 
   it("die Skripte sind gültige Shell", () => {
-    for (const datei of ["einrichten.sh", "moneymanager-aktualisieren", "moneymanager-geraete", "moneymanager-passwort"]) {
+    for (const datei of [
+      "einrichten.sh",
+      "moneymanager-aktualisieren",
+      "moneymanager-geraete",
+      "moneymanager-passwort",
+      "moneymanager-vermittler-pruefen",
+    ]) {
       expect(() => execFileSync("sh", ["-n", join(HAERTUNG, datei)]), datei).not.toThrow();
     }
+  });
+});
+
+describe("Der Vermittler: der einzige Weg des Containers nach draussen", () => {
+  const CONF = readFileSync(join(HAERTUNG, "vermittler.conf"), "utf8");
+  const PRUEFEN = readFileSync(join(HAERTUNG, "moneymanager-vermittler-pruefen"), "utf8");
+  const LISTE = readFileSync(join(HAERTUNG, "vermittler-banken.txt"), "utf8");
+  const CAPABILITY = JSON.parse(
+    readFileSync(join(import.meta.dirname, "..", "src-tauri", "capabilities", "fints-banken.json"), "utf8"),
+  ) as { permissions: { allow: { url: string }[] }[] };
+  const ohneKommentar = (t: string) =>
+    t
+      .split("\n")
+      .map((z) => z.replace(/#.*$/, "").trim())
+      .filter((z) => z !== "");
+  const confZeilen = ohneKommentar(CONF);
+  const nftZeilen = ohneKommentar(SPERRE);
+
+  const adresseConf = confZeilen.find((z) => z.startsWith("Listen "))?.split(/\s+/)[1];
+  const portConf = confZeilen.find((z) => z.startsWith("Port "))?.split(/\s+/)[1];
+
+  it("die Filterdatei hat genau die Hosts der Capability der Desktop-App", () => {
+    // Sonst laufen App und Server auseinander: ein Host, den die App erreicht und der Server nicht,
+    // ist ein Abruf, der nachts still scheitert; ein Host mehr ist ein Weg, den niemand freigegeben hat.
+    const ausCapability = [
+      ...new Set(CAPABILITY.permissions.flatMap((p) => p.allow.map((a) => new URL(a.url).hostname))),
+    ].sort();
+    expect(ausCapability.length).toBeGreaterThan(50);
+    expect(ohneKommentar(LISTE)).toEqual(ausCapability);
+  });
+
+  it("die Filterdatei trägt nur Namen: keine Platzhalter, keine Adressen", () => {
+    for (const h of ohneKommentar(LISTE)) {
+      expect(h, h).toMatch(/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/);
+      expect(h, h).not.toMatch(/^[\d.]+$/);
+    }
+  });
+
+  it("die Adresse des Vermittlers ist in Compose, Sperre, Konfiguration und Prüfung dieselbe", () => {
+    expect(adresseConf).toBe("172.30.99.1");
+    expect(portConf).toMatch(/^\d+$/);
+    const proxy = wirksam.find((z) => /^\s*HTTPS_PROXY:/.test(z));
+    expect(proxy?.trim()).toBe(`HTTPS_PROXY: "http://${adresseConf}:${portConf}"`);
+    expect(PRUEFEN).toContain(`VERMITTLER=${adresseConf}:${portConf}`);
+    // Die Adresse gehört zur Brücke des Netzes in der Vorlage.
+    expect(VORLAGE).toMatch(/subnet:\s*172\.30\.99\.0\/24/);
+    expect(confZeilen).toContain("Allow 172.30.99.0/24");
+  });
+
+  it("der Container nimmt den Vermittler, und Node beachtet die Variable", () => {
+    expect(wirksam.map((z) => z.trim())).toContain('NODE_USE_ENV_PROXY: "1"');
+    expect(wirksam.map((z) => z.trim())).toContain('NO_PROXY: "localhost,127.0.0.1"');
+  });
+
+  it("die Entwicklung kennt keinen Vermittler", () => {
+    const ENTWICKLUNG = readFileSync(join(import.meta.dirname, "..", "server", "compose.entwicklung.yaml"), "utf8");
+    expect(ohneKommentar(ENTWICKLUNG).join("\n")).not.toMatch(/PROXY/);
+  });
+
+  it("die Ausnahme in der Sperre nennt nur Adresse und Port des Vermittlers", () => {
+    const ausnahmen = nftZeilen.filter((z) => /^iifname .*\baccept\b/.test(z));
+    expect(ausnahmen).toEqual([
+      `iifname "br-moneymanager" ip daddr ${adresseConf} tcp dport ${portConf} ct state new accept`,
+    ]);
+    // Und sie steht im input-Hook, VOR dem drop.
+    const input = /hook input priority -10;([^}]*)\}/s.exec(SPERRE)?.[1] ?? "";
+    expect(input.indexOf("ct state new accept")).toBeGreaterThan(-1);
+    expect(input.indexOf("ct state new accept")).toBeLessThan(input.indexOf("drop"));
+  });
+
+  it("forward bleibt ohne jede Ausnahme", () => {
+    const forward = /hook forward priority -10;([^}]*)\}/s.exec(SPERRE)?.[1] ?? "";
+    // `policy accept` steht im Kopf der Kette und ist keine Ausnahme: gemeint ist jede Regel mit accept.
+    expect(forward.replace("policy accept", "")).not.toMatch(/accept/);
+    expect(forward).toMatch(/iifname "br-moneymanager" ct state new counter drop/);
+  });
+
+  it("die Konfiguration lässt nur Banken auf 443 durch und hört nur auf der Brücke", () => {
+    expect(confZeilen.filter((z) => z.startsWith("ConnectPort "))).toEqual(["ConnectPort 443"]);
+    expect(confZeilen).toContain("FilterDefaultDeny Yes");
+    expect(confZeilen).toContain("FilterType fnmatch");
+    expect(confZeilen).toContain('Filter "/etc/moneymanager/vermittler-banken.txt"');
+    expect(confZeilen).toContain("DisableViaHeader Yes");
+    expect(confZeilen.filter((z) => z.startsWith("Listen "))).toHaveLength(1);
+    expect(confZeilen.filter((z) => z.startsWith("Allow "))).toEqual(["Allow 172.30.99.0/24"]);
+  });
+
+  it("einrichten.sh installiert, härtet und prüft den Vermittler", () => {
+    expect(EINRICHTEN).toMatch(/apt-get install -y -qq tinyproxy/);
+    expect(EINRICHTEN).toContain('install -m 644 "$HIER/vermittler.conf" /etc/moneymanager/vermittler.conf');
+    expect(EINRICHTEN).toContain('install -m 644 "$HIER/vermittler-banken.txt" /etc/moneymanager/vermittler-banken.txt');
+    expect(EINRICHTEN).toContain(
+      'install -m 755 "$HIER/moneymanager-vermittler-pruefen" /usr/local/sbin/moneymanager-vermittler-pruefen',
+    );
+    for (const zeile of [
+      "CapabilityBoundingSet=",
+      "NoNewPrivileges=yes",
+      "ProtectSystem=strict",
+      "PrivateTmp=yes",
+      "ProtectHome=yes",
+      "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX",
+    ]) {
+      expect(EINRICHTEN, zeile).toContain(`\n${zeile}\n`);
+    }
+    // Die Konfiguration liegt vor dem Paket: dessen Einrichtung startet den Dienst sofort.
+    expect(EINRICHTEN.indexOf("vermittler.conf /etc")).toBeLessThan(EINRICHTEN.indexOf("apt-get install -y -qq tinyproxy"));
+    expect(EINRICHTEN).toContain("ss -Hltn");
+  });
+
+  it("die Prüfung läuft im Netz des Containers und ohne zusätzliche Rechte", () => {
+    expect(PRUEFEN).toContain('--network "$NETZ"');
+    expect(PRUEFEN).toContain("--cap-drop ALL");
+    expect(PRUEFEN).toContain("NETZ=moneymanager_mm");
   });
 });
 

@@ -391,6 +391,7 @@ const de = {
       letzterVerwalter: "Das ist das letzte Verwaltungsgerät. Mache zuerst ein anderes zum Verwalter, sonst sperrst du dich aus.",
       unbekannt: "Dazu gibt es nichts (mehr): unbekannter Code oder schon widerrufen. Prüfe den Code am neuen Gerät; er gilt eine Stunde.",
       ungueltig: "Die Eingabe passt nicht.",
+      exportZuGross: "Der Export ist grösser, als der Server ausliefert.",
     },
   },
   shell: {
@@ -2463,6 +2464,14 @@ const de = {
       laeuft: "Wird geschrieben …",
       fertig: "Geschrieben nach:",
       fehler: "Der Export ist fehlgeschlagen: {{grund}}",
+      // Im Server-Betrieb kommt die Datei vom Server (Passwort, Recht `verwalten`).
+      server: {
+        keinRecht: "Im Server-Betrieb exportiert nur ein Gerät mit dem Recht „Zugänge verwalten“, und nur mit dem Server-Passwort. Dieses Gerät darf das nicht.",
+        pruefe: "Prüfe, was dieses Gerät am Server darf …",
+        passwortTitel: "Export vom Server holen",
+        passwortText: "Der Export zieht den ganzen Bestand des Servers auf dieses Gerät. Dafür braucht es das Server-Passwort.",
+        heruntergeladen: "Heruntergeladen als:",
+      },
       konfiguration: {
         titel: "Ordnung",
         text:
@@ -3518,6 +3527,7 @@ const en: typeof de = {
       letzterVerwalter: "This is the last managing device. Make another one a manager first, or you lock yourself out.",
       unbekannt: "Nothing there (any more): unknown code or already revoked. Check the code on the new device; it is valid for one hour.",
       ungueltig: "The input does not fit.",
+      exportZuGross: "The export is larger than the server delivers.",
     },
   },
   shell: {
@@ -5497,6 +5507,13 @@ const en: typeof de = {
       laeuft: "Writing …",
       fertig: "Written to:",
       fehler: "The export failed: {{grund}}",
+      server: {
+        keinRecht: "With a server, only a device with the \"manage access\" right can export, and only with the server password. This device may not.",
+        pruefe: "Checking what this device may do at the server …",
+        passwortTitel: "Fetch the export from the server",
+        passwortText: "The export pulls the server's entire data onto this device. It needs the server password.",
+        heruntergeladen: "Downloaded as:",
+      },
       konfiguration: {
         titel: "Structure",
         text:
