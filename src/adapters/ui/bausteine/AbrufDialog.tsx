@@ -12,7 +12,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { speicherzeitraumTage, type Abrufergebnis, type Bankprofil, type Bankzugang } from "../../../application";
-import { bankAbrufen, bankzugaenge } from "../../dienstzugang";
+import { bankAbrufen, bankzugaenge, serverBetrieb } from "../../dienstzugang";
 import { TanDialog, useTanFrage } from "./TanDialog";
 import { useGeld } from "./einstellungenKontext";
 import { Button, FormField } from ".";
@@ -112,7 +112,6 @@ export function AbrufDialog({
       setPin("");
       onFertig();
     } catch (e) {
-      // Im Server-Betrieb gibt es den Abruf noch nicht: ein fester Text statt des rohen Fehlers.
       setFehler(fehlerNachricht(t, e));
     } finally {
       setBusy(false);
@@ -157,13 +156,18 @@ export function AbrufDialog({
                 />
               </FormField>
             )}
-            <FormField label={t("bankabruf.feldPin")} required hint={t("bankabruf.feldPinHinweis")}>
+            {/* Mit dem Server ist die PIN freiwillig: leer heisst „die dort hinterlegte“. */}
+            <FormField
+              label={t("bankabruf.feldPin")}
+              required={!serverBetrieb()}
+              hint={serverBetrieb() ? t("bankabruf.feldPinServerHinweis") : t("bankabruf.feldPinHinweis")}
+            >
               <input
                 className="field"
                 type="password"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
-                onKeyDown={beiEnter(() => void abrufen(), !!pin.trim() && !busy)}
+                onKeyDown={beiEnter(() => void abrufen(), (serverBetrieb() || !!pin.trim()) && !busy)}
                 autoComplete="off"
                 data-erstes-feld
               />

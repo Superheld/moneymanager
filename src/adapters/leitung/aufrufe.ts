@@ -13,7 +13,9 @@
 // Argument oder liefert eine (geht nicht als JSON), es hängt an Tauri, Dateien oder dem
 // Schlüssel der Desktop-App (der Server hat dafür keine Entsprechung), es ist der
 // Updater der App, oder es ist der Bankabruf selbst (Funktionen als Argument, die PIN des
-// Nutzers; er kommt mit Stufe 3c als eigener Weg). Die Bankzugänge und ihre Zuordnungen
+// Nutzers). Den Abruf und die Prüfung eines Zugangs führt seit 3c der Server als AUFTRAG
+// (`abrufform.ts`, `abrufclient.ts`): ein eigener Weg mit Zustand statt eines Aufrufs, der
+// antwortet. Die Bankzugänge und ihre Zuordnungen
 // gehen seit 3b über die Leitung — ohne Geheimnis, siehe unten.
 //
 // **Die Namen der Aufrufe sind Teil der Schnittstelle** (`LEITUNG_VERSION`): wer die
@@ -181,9 +183,15 @@ export const AUSGESCHLOSSEN: Readonly<Record<string, string>> = {
   aktualisierungBetaSetzen:
     "Einstellung des Updaters der Desktop-App; über die Leitung geändert, bliebe sie ohne Wirkung.",
   bankAbrufen:
-    "Nimmt eine Funktion als Argument (`TanFrager`, Fortschritt) und die PIN des Nutzers; beides geht nicht über eine JSON-Leitung. Der Abruf auf dem Server kommt mit 3c als eigener Weg.",
+    "Nimmt eine Funktion als Argument (`TanFrager`) und die PIN des Nutzers und dauert Minuten mit Rückfragen; das geht nicht als ein Aufruf mit Antwort. Im Server-Betrieb führt die Weiche ihn als Auftrag (`/api/abruf/*`, `abrufclient.ts`).",
+  bankzugangPruefen:
+    "Wie `bankAbrufen`: eine Funktion als Argument (`TanFrager`) und Rückfragen zwischendurch; im Server-Betrieb ein Auftrag (`/api/abruf/*`).",
+  bankAbrufenMit:
+    "Nimmt einen Adapter mit Funktionen als Argument; nicht kodierbar. Nur der Server ruft ihn, mit seinem eigenen FinTS-Adapter (`server/abruf.ts`).",
+  bankzugangPruefenMit:
+    "Nimmt einen Adapter mit Funktionen als Argument; nicht kodierbar. Nur der Server ruft ihn (`server/abruf.ts`).",
   abrufAdapterFuer:
-    "Liefert einen Adapter mit Funktionen statt eines Datenwerts; nicht kodierbar.",
+    "Liefert einen Adapter mit Funktionen statt eines Datenwerts; nicht kodierbar — und kein Weg, mit einem Gerät den Adapter des Servers zu bekommen.",
   zugangsstand:
     "Passphrase und Datenschlüssel der Desktop-App (Tauri-Port); der Server hat keinen Nutzer, der entsperrt, sein Schlüssel liegt in einer Datei.",
   zugangEinrichten:
