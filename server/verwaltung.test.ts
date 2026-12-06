@@ -539,6 +539,15 @@ describe("Das Server-Passwort", () => {
     expect(await passwortStimmt(gespeichert, "ein-ganz-anderes-passwort")).toBe(true);
   });
 
+  it("meldet „ersetzt“ nur, wenn es wirklich ein früheres gab", async () => {
+    const erst: string[] = [];
+    await passwortBefehl([], befehlsUmgebung(erst, async () => PASSWORT));
+    expect(erst.join("\n")).not.toContain("ersetzt");
+    const zweit: string[] = [];
+    await passwortBefehl([], befehlsUmgebung(zweit, async () => "ein-ganz-anderes-passwort"));
+    expect(zweit.join("\n")).toContain("ersetzt");
+  });
+
   it("lehnt ein zu kurzes Passwort und ein Argument ab", async () => {
     const ausgabe: string[] = [];
     expect(await passwortBefehl([], befehlsUmgebung(ausgabe, async () => "kurz"))).toBe(1);

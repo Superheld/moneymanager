@@ -20,7 +20,7 @@ const halter = vi.hoisted(() => {
 vi.mock("./adapters/persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
 import * as dienste from "./adapters/dienste";
-import { betriebSetzen } from "./adapters/dienstzugang";
+import { betriebSetzen, fensterSperren, letztesKonto as letztesKontoStatisch } from "./adapters/dienstzugang";
 import { frischeDb, pluginApi, sqlLaden } from "./testwerkzeug/harness";
 import { leitungsattrappe } from "./testwerkzeug/leitungsattrappe";
 import App from "./App";
@@ -51,18 +51,28 @@ type Stand = "nichtAngemeldet" | "einrichten" | "gesperrt" | "entsperrt" | "nich
 function server(anfang: Stand) {
   const netz = leitungsattrappe(ECHT);
   const leitung = netz.getMockImplementation()!;
-  const s: { stand: Stand; gepostet: Record<string, unknown>; verweigern?: number; verweigernKoerper?: unknown } = {
-    stand: anfang,
-    gepostet: {},
-  };
+  const s: {
+    stand: Stand;
+    gepostet: Record<string, unknown>;
+    verweigern?: number;
+    verweigernKoerper?: unknown;
+    /** Wie der echte Server: „entsperrt“ gilt nur mit der Sitzung im Kopf, die er beim Entsperren herausgab. */
+    sitzungPruefen: boolean;
+    ausgegeben: string | null;
+    /** Der Kopf `x-mm-sitzung` je Anfrage, nach Pfad. */
+    koepfe: { pfad: string; sitzung: string | null }[];
+  } = { stand: anfang, gepostet: {}, sitzungPruefen: false, ausgegeben: null, koepfe: [] };
   netz.mockImplementation(async (eingabe, init) => {
     const pfad = new URL(String(eingabe)).pathname;
     const antwort = (status: number, koerper: unknown) => new Response(JSON.stringify(koerper), { status });
+    const kopf = new Headers(init?.headers).get("x-mm-sitzung");
+    s.koepfe.push({ pfad, sitzung: kopf });
+    const gueltig = !s.sitzungPruefen || (s.ausgegeben !== null && kopf === s.ausgegeben);
     if (pfad.startsWith("/api/passkey/")) {
       const aktion = pfad.slice("/api/passkey/".length);
       if (s.stand === "nichtAngemeldet") return antwort(401, { fehler: "nicht angemeldet" });
       s.gepostet[aktion] = JSON.parse(String(init?.body ?? "{}"));
-      if (aktion === "status") return antwort(200, { zustand: s.stand });
+      if (aktion === "status") return antwort(200, { zustand: s.stand === "entsperrt" && !gueltig ? "gesperrt" : s.stand });
       if (aktion === "einrichten-start") {
         return antwort(200, {
           challenge: DREI,
@@ -79,7 +89,8 @@ function server(anfang: Stand) {
       if (aktion === "einrichten-ende" || aktion === "entsperren-ende") {
         if (s.verweigern) return antwort(s.verweigern, s.verweigernKoerper);
         s.stand = "entsperrt";
-        return antwort(200, { zustand: "entsperrt" });
+        s.ausgegeben = `sitzung-${"x".repeat(30)}`;
+        return antwort(200, { zustand: "entsperrt", sitzung: s.ausgegeben });
       }
       if (aktion === "sperren") {
         s.stand = "gesperrt";
@@ -88,6 +99,7 @@ function server(anfang: Stand) {
     }
     if (pfad === "/api/abmelden") return antwort(200, {});
     if (s.stand === "nichtAngemeldet") return antwort(401, { fehler: "nicht angemeldet" });
+    if (s.stand === "entsperrt" && !gueltig) return antwort(401, { fehler: "appGesperrt", passkey: "vorhanden" });
     if (s.stand !== "entsperrt") return antwort(401, { fehler: "appGesperrt", passkey: s.stand === "einrichten" ? "fehlt" : "vorhanden" });
     return leitung(eingabe, init);
   });
@@ -310,5 +322,81 @@ describe("Der Server kennt das Gerät nicht", () => {
     render(<App />);
     expect(await screen.findByText(i18n.t("fenster.titel"))).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: i18n.t("fenster.sperre.entsperren") })).toBeNull();
+  });
+});
+
+describe("Jeder Start fragt nach dem Passkey: die Sitzung lebt nur im Speicher", () => {
+  const pruefend = (anfang: Stand) => Object.assign(server(anfang), { sitzungPruefen: true });
+
+  it("nach dem Entsperren gehen die Aufrufe mit dem Kopf hinaus — der Passkey-Weg selbst noch ohne", async () => {
+    const s = pruefend("gesperrt");
+    credentials();
+    const nutzer = userEvent.setup();
+    render(<App />);
+    await nutzer.click(await screen.findByRole("button", { name: i18n.t("fenster.sperre.entsperren") }));
+    await inDerApp();
+
+    const entsperrt = s.koepfe.findIndex((k) => k.pfad === "/api/passkey/entsperren-ende");
+    expect(s.koepfe[entsperrt]!.sitzung).toBeNull();
+    const danach = s.koepfe.slice(entsperrt + 1).filter((k) => k.pfad.startsWith("/api/aufruf/"));
+    expect(danach.length).toBeGreaterThan(0);
+    for (const k of danach) expect(k.sitzung, k.pfad).toBe(s.ausgegeben);
+  });
+
+  it("nichts landet in localStorage, sessionStorage oder einem Cookie", async () => {
+    const s = pruefend("gesperrt");
+    credentials();
+    const nutzer = userEvent.setup();
+    render(<App />);
+    await nutzer.click(await screen.findByRole("button", { name: i18n.t("fenster.sperre.entsperren") }));
+    await inDerApp();
+
+    expect(s.ausgegeben).not.toBeNull();
+    for (const speicher of [localStorage, sessionStorage]) {
+      expect(speicher.length).toBe(0);
+      expect(JSON.stringify({ ...speicher })).not.toContain(s.ausgegeben!);
+    }
+    expect(document.cookie).not.toContain(s.ausgegeben!);
+    expect(document.cookie).toBe("");
+  });
+
+  it("ein Neustart (Modul neu, Komponente neu gemountet) zeigt den Sperrbildschirm, obwohl der Server entsperrt wäre", async () => {
+    const s = pruefend("gesperrt");
+    credentials();
+    const nutzer = userEvent.setup();
+    const erste = render(<App />);
+    await nutzer.click(await screen.findByRole("button", { name: i18n.t("fenster.sperre.entsperren") }));
+    await inDerApp();
+    erste.unmount();
+
+    // Die App wird beendet und neu geöffnet: die Seite lädt neu, ihre Module mit ihr.
+    vi.resetModules();
+    const neu = await import("./App");
+    const { betriebSetzen: setzen } = await import("./adapters/dienstzugang");
+    setzen({ art: "fenster", adresse: "http://localhost:3999" });
+    const Neu = neu.default;
+    render(<Neu />);
+
+    // Der Server hält die Sitzung noch, aber diese Seite kennt ihr Token nicht mehr.
+    expect(s.stand).toBe("entsperrt");
+    expect(await screen.findByRole("button", { name: i18n.t("fenster.sperre.entsperren") })).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("shell.gruppeUeberblick"))).toBeNull();
+    setzen({ art: "lokal" });
+  });
+
+  it("Sperren verwirft das Token im Speicher: der nächste Aufruf geht ohne Kopf hinaus", async () => {
+    const s = pruefend("gesperrt");
+    credentials();
+    const nutzer = userEvent.setup();
+    render(<App />);
+    await nutzer.click(await screen.findByRole("button", { name: i18n.t("fenster.sperre.entsperren") }));
+    await inDerApp();
+
+    await fensterSperren();
+    s.koepfe.length = 0;
+    await letztesKontoStatisch().catch(() => {});
+    const aufrufe = s.koepfe.filter((k) => k.pfad.startsWith("/api/aufruf/"));
+    expect(aufrufe.length).toBeGreaterThan(0);
+    expect(aufrufe[aufrufe.length - 1]!.sitzung).toBeNull();
   });
 });

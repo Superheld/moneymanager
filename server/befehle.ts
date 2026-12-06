@@ -17,7 +17,7 @@ import { existsSync } from "node:fs";
 import { datenbankOeffnen, type KnotenDatenbank } from "./datenbank";
 import { agentAnlegen, auflisten, freigeben, GeraeteFehler, rechteSetzen, widerrufen, zugangZurKennung } from "./geraete";
 import { GERAETE_RECHTE_NAMEN, RECHTE_NAMEN, rechteZerlegen } from "./mcp/rechte";
-import { PasswortFehler, passwortSetzen } from "./passwort";
+import { PasswortFehler, passwortGesetzt, passwortSetzen } from "./passwort";
 import { passkeysZuruecksetzen } from "./passkey";
 import { schluesselAusDatei } from "./schluessel";
 import { konfigurationLesen } from "./start";
@@ -189,8 +189,10 @@ export async function passwortBefehl(argumente: readonly string[], u: BefehlsUmg
   if (typeof db === "number") return db;
   try {
     const passwort = await (u.passwortLesen ?? (() => passwortEinlesen(process.stdin, process.stdout)))();
+    // Vorher fragen, nicht nachher: danach gibt es immer eines, und „ersetzt“ wäre dann immer wahr.
+    const hatteEines = await passwortGesetzt(db);
     await passwortSetzen(db, passwort, (u.jetzt ?? (() => new Date()))());
-    u.ausgabe("Server-Passwort gesetzt. Ein früheres ist damit ersetzt.");
+    u.ausgabe(hatteEines ? "Server-Passwort gesetzt. Das frühere ist damit ersetzt." : "Server-Passwort gesetzt.");
     return 0;
   } catch (fehler) {
     if (fehler instanceof PasswortFehler) {

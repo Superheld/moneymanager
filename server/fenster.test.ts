@@ -15,6 +15,7 @@ import { FENSTER_CSP, oberflaecheOeffnen } from "./oberflaeche";
 import { ursprungLesen } from "./passkey";
 import { SoftwareAuthenticator } from "./softwareAuthenticator";
 import { COOKIE_SITZUNG } from "./sitzung";
+import { koepfeMit } from "./testSitzung";
 import { codeAusSchluessel } from "./schluessel";
 import { konfigurationLesen, starten, type Konfiguration, type LaufenderServer } from "./start";
 
@@ -294,7 +295,7 @@ const tokenAusCookie = (setCookie: string) => cookieWert(setCookie).split("=")[1
 async function aufrufMitCookie(cookie: string, koepfe: Record<string, string> = {}): Promise<Response> {
   return fetch(url("/api/aufruf/einstellungen"), {
     method: "POST",
-    headers: { cookie, "content-type": "application/json", [KOPF_LEITUNG]: String(LEITUNG_VERSION), ...koepfe },
+    headers: { ...koepfeMit(cookie), "content-type": "application/json", [KOPF_LEITUNG]: String(LEITUNG_VERSION), ...koepfe },
     body: "[]",
   });
 }
@@ -314,8 +315,8 @@ async function entsperrt(cookie: string): Promise<string> {
     body: JSON.stringify({ antwort: await auth.registrieren(optionen) }),
   });
   expect(ende.status).toBe(200);
-  const sitzung = ende.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE_SITZUNG}=`))!.split(";")[0]!;
-  return `${cookie}; ${sitzung}`;
+  const { sitzung } = (await ende.json()) as { sitzung: string };
+  return `${cookie}; sitzung=${sitzung}`;
 }
 
 describe("Anmelden aus dem Browser: das Token kommt als Cookie, nicht im Körper", () => {
@@ -384,7 +385,7 @@ describe("Anmelden aus dem Browser: das Token kommt als Cookie, nicht im Körper
     // Skript von dort löste dafür eine Vorabfrage aus, die der Server nicht freigibt.
     const ohneKopf = await fetch(url("/api/aufruf/buchungenLoeschen"), {
       method: "POST",
-      headers: { cookie, "content-type": "application/json" },
+      headers: { ...koepfeMit(cookie), "content-type": "application/json" },
       body: "[[]]",
     });
     expect(ohneKopf.status).toBe(426);
@@ -392,13 +393,13 @@ describe("Anmelden aus dem Browser: das Token kommt als Cookie, nicht im Körper
     for (const typ of ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"]) {
       const f = await fetch(url("/api/aufruf/einstellungen"), {
         method: "POST",
-        headers: { cookie, "content-type": typ, [KOPF_LEITUNG]: String(LEITUNG_VERSION) },
+        headers: { ...koepfeMit(cookie), "content-type": typ, [KOPF_LEITUNG]: String(LEITUNG_VERSION) },
         body: "[]",
       });
       expect(f.status, typ).toBe(415);
     }
     // Und ein GET mit Cookie (ein Bild, ein Link) ist kein Aufruf.
-    const get = await fetch(url("/api/aufruf/einstellungen"), { headers: { cookie } });
+    const get = await fetch(url("/api/aufruf/einstellungen"), { headers: koepfeMit(cookie) });
     expect(get.status).toBe(405);
   });
 
@@ -462,7 +463,7 @@ describe("Abmelden löscht das Cookie, nicht das Gerät", () => {
       headers: {
         "content-type": "application/json",
         [KOPF_LEITUNG]: String(LEITUNG_VERSION),
-        ...(cookie ? { cookie } : {}),
+        ...(cookie ? koepfeMit(cookie) : {}),
         ...koepfe,
       },
       body: "{}",
