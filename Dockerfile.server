@@ -54,6 +54,10 @@ RUN node server/bauen.mjs
 COPY index.html vite.fenster.config.ts ./
 COPY src-tauri/icons/128x128@2x.png src-tauri/icons/icon.png ./src-tauri/icons/
 RUN npx vite build -c vite.fenster.config.ts
+# Die DK-Bankenliste: sie liegt NEBEN der Oberfläche (`/app/oberflaeche/bankenliste.json`). Der Server
+# liest sie dort für die Prüfung der Bank-Endpunkte (`MM_BANKENLISTE`, Vorgabe), und das Fenster
+# lädt sie für die Banksuche. Der Fenster-Bau selbst nimmt `public/` nicht mit (`publicDir: false`).
+COPY public/bankenliste.json ./dist-fenster/bankenliste.json
 
 # --- 2. Laufzeit-Abhaengigkeit: nur das native Modul ---------------------------------------
 FROM ${NODE_BASIS} AS modul

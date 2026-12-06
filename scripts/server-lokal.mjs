@@ -140,6 +140,13 @@ Ein Gerät freigeben (Code aus der Karte „Server“); mit --verwalter darf es 
 Das Server-Passwort für heikle Aktionen der Verwaltung (Verwalter ernennen, Agent anlegen) setzen — mit Terminal, ohne Echo:
   docker compose -f server/compose.entwicklung.yaml exec moneymanager node server.mjs passwort-setzen
 
+Den Bankabruf ausprobieren (Probebank, erfunden — es geht nichts an eine echte Bank):
+  In der Entwicklungs-App (mit dem Server verbunden) oder im Fenster: Konten verwalten → Konto anlegen → online.
+  Bank von Hand eintragen:  Adresse https://probebank.invalid/fints · Bankleitzahl 99999900 · Benutzer beliebig · PIN beliebig
+  („Verbinden“ fragt einmal decoupled — die Freigabe kommt nach einigen Sekunden von selbst — und der Abruf danach
+  einmal per TAN: die Probe-TAN 123456 steht in der Frage; mit einer falschen schlägt er fehl.)
+  Eine PIN für den Zugang am Server hinterlegen (statt sie bei jedem Abruf zu tippen) geht in „Server verwalten“.
+
 Zurücksetzen: npm run server:neu    Anhalten: npm run server:aus`);
 }
 

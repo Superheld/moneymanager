@@ -15,6 +15,9 @@
 # ausser ihnen: dort liegen die Rust-Quellen und die Konfiguration der App).
 !src-tauri/icons/128x128@2x.png
 !src-tauri/icons/icon.png
+# Die DK-Bankenliste, und nur sie aus `public/`: der Server ruft nur bei Banken ab, die dort
+# stehen (`server/abrufadapter.ts`), und das Fenster sucht darin die Bank beim Anlegen eines Kontos.
+!public/bankenliste.json
 
 # Und innerhalb des Aufgemachten wieder zu.
 **/node_modules

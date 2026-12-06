@@ -148,6 +148,13 @@ describe("Compose-Datei des Entwicklungsservers", () => {
     for (const p of ports) expect(p, p).toMatch(/"127\.0\.0\.1:\d+:\d+"$/);
   });
 
+  it("schaltet die Probebank ein — und die Vorlage für den Betrieb nie", () => {
+    // Die Probebank legt erfundene Buchungen an; sie gehört in den Entwicklungsserver und
+    // nirgends sonst hin (der Server nimmt sie ohnehin nur auf einem Spielstand an).
+    expect(zeilenEntwicklung).toContain('      MM_PROBEBANK: "1"');
+    expect(VORLAGE).not.toMatch(/MM_PROBEBANK/);
+  });
+
   it("der Schlüsselordner ist gitignoriert", () => {
     // `check-ignore` antwortet mit den echten Regeln, nicht mit einem Textvergleich.
     expect(() =>
