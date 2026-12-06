@@ -199,10 +199,18 @@ Server“:
 
 Beide Werte gehen genau einmal zum Server und werden **nie wieder angezeigt**: die App zeigt
 nur „hinterlegt seit …“ oder „fehlt“. Löschst du einen Bankzugang, verschwindet seine PIN mit.
-Ein Abruf selbst läuft über den Server erst mit einer späteren Stufe; bis dahin sind die
-Einträge vorbereitet, und der Knopf „Abrufen“ sagt, dass der Abruf über den Server noch kommt.
-Ein Bankzugang kommt ebenfalls erst mit dem Abruf auf den Server; ohne Bankzugang gibt es
-noch keine PIN einzutragen.
+Der Abruf selbst läuft über den Server (seit Stufe 3c): der Knopf „Abrufen“ und „Prüfen“ am
+Bankzugang starten einen Auftrag auf dem Server; fragt die Bank nach einer TAN oder einer
+Freigabe in der Banking-App, erscheint die Frage auf dem Gerät, das gerade ansieht (und auf
+jedem anderen entsperrten, das den Auftrag öffnet). Ein PIN-Feld im Dialog bleibt leer, wenn
+am Server eine hinterlegt ist; eine dort getippte gilt nur für diesen einen Auftrag und wird
+nicht gespeichert. Ein Bankzugang muss in der Bankenliste der DK stehen, sonst meldet sich der
+Server dort nicht an.
+
+**Auf dem Pi geht der Abruf noch nicht hinaus:** die Sperre nach aussen (`haertung/sperre.nft`,
+Abschnitt 8) lässt vom Server keine ausgehende Verbindung zu. Das ändert Stufe 3e (ein Vermittler,
+der nur die Bankadressen der Liste durchlässt); bis dahin scheitert ein Abruf dort am Netz — am
+Server selbst ist nichts weiter zu tun. Der nächtliche Abruf nach Zeitplan ist Stufe 3d.
 
 ## Lokal entwickeln
 
@@ -222,7 +230,18 @@ Skript legt beim ersten Lauf einen Schlüssel in `server/.lokal/` an (gitignorie
 Spielstand) und spielt den Spielstand nur ein, solange das Volume noch keine Datenbank hat.
 Compose-Datei, Projektname und Volume (`moneymanager_entwicklung`) sind andere als im Betrieb.
 Am Ende des Laufs stehen die Befehle, mit denen du einen Agenten anlegst oder ein Gerät
-freigibst. Die Entwicklungs-App nimmt keine `…ts.net`-Adresse an: den Server im Betrieb
+freigibst, und wie du den Bankabruf ausprobierst.
+
+**Die Probebank:** in diesem Entwicklungsserver steht `MM_PROBEBANK=1`. Dann geht der Abruf an
+eine erfundene Bank, nie an eine echte (ein Zugang, der nicht auf sie zeigt, wird abgewiesen).
+Lege in der Entwicklungs-App oder im Fenster ein Online-Konto an, mit der Adresse
+`https://probebank.invalid/fints`, der Bankleitzahl `99999900` und beliebigem Benutzer und
+beliebiger PIN. Beim Anmelden fragt sie einmal decoupled (die Freigabe kommt nach einigen
+Sekunden von selbst), beim Umsatzabruf einmal per TAN: die Probe-TAN `123456` steht in der
+Frage, eine falsche lässt den Abruf scheitern. Der Server nimmt `MM_PROBEBANK` nur auf einem
+Bestand an, der beim Einspielen des Spielstands angelegt wurde; ein älteres Volume ohne diesen
+Merker bricht den Start ab — dann `npm run server:neu`. Im Betrieb (`compose.beispiel.yaml`)
+gibt es den Schalter nie. Die Entwicklungs-App nimmt keine `…ts.net`-Adresse an: den Server im Betrieb
 erreicht nur die ausgelieferte App.
 
 ## 5. Aktualisieren

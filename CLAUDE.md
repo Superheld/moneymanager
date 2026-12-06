@@ -307,7 +307,7 @@ Es gibt deshalb genau **drei** Wege nach draussen, und zwei davon setzen ein Zut
 
 | Weg | wann | abschaltbar |
 |---|---|---|
-| Bankabruf | nur wenn jemand ihn auslöst | entfällt (er IST die Handlung) |
+| Bankabruf | nur wenn jemand ihn auslöst — auch der auf dem Server (Auftrag eines Geräts, Stufe 3c), derselbe Weg; nachts erst mit Stufe 3d | entfällt (er IST die Handlung) |
 | Update-Prüfung | beim Start, still | ja (`aktualisierungPruefen`) |
 | Server | nur wenn eingetragen und eingeschaltet | ja (Karte Server) |
 | sonst | — | — |
@@ -319,12 +319,14 @@ Tailnet (`https://*.ts.net`) oder lokal; die Eingabe lehnt andere ab, die CSP sp
 Mit dem Schalter aus spricht die App nicht mit ihm, auch nicht „zur Probe": es gibt keine
 Nachfrage im Hintergrund.
 
-**Der Server ändert die Tabelle nicht, weil er nicht hinausspricht, sondern lauscht.** Er
-öffnet in Stufe 1 keine einzige ausgehende Verbindung, und `server/ausgang.test.ts` hält das
-fest (kein `fetch`, kein `node:https`/`net`/`tls`, nur der Server von `node:http`). Sobald er
-nachts bei der Bank abruft (Stufe 3), ist das derselbe Weg wie der Bankabruf der App — eine
-Zeile, die in dieser Tabelle schon steht — und die Prüfung wird dann bewusst für genau diesen
-Weg geöffnet.
+**Der Server ändert die Tabelle nicht, weil er nicht hinausspricht, sondern lauscht.** Sein
+eigener Code öffnet keine ausgehende Verbindung, und `server/ausgang.test.ts` hält das fest
+(kein `fetch`, kein `node:https`/`net`/`tls`, nur der Server von `node:http`). Seit Stufe 3c
+ruft er bei der Bank ab — derselbe Weg wie der Bankabruf der App, eine Zeile, die in dieser
+Tabelle schon steht — und die Prüfung ist bewusst für genau diesen Weg geöffnet: die Bibliothek
+`lib-fints`, nur über `fintsAdapter.ts`, nur an einen Endpunkt der DK-Bankenliste, nur wenn ein
+Gerät einen Auftrag startet (nachts erst mit 3d). Auf dem Pi sperrt die nftables-Sperre ihn, bis
+ein Vermittler (3e) die Bankadressen durchlässt.
 
 **Ein Agent, der über `/mcp` liest, ändert die Tabelle ebenfalls nicht — aber seine Antworten
 verlassen den Haushalt.** Der Server spricht auch dafür nicht hinaus (er lauscht, und

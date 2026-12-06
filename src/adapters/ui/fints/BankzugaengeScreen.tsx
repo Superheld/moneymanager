@@ -23,8 +23,8 @@ import type {
 } from "../../../application";
 import { fintsEinsatzbereit } from "../../fints";
 import {
-  abrufAdapterFuer,
   bankzugaenge,
+  bankzugangPruefen,
   bankzugangLoeschen,
   bankzugangSpeichern,
   kontozuordnungSpeichern,
@@ -117,41 +117,21 @@ export function BankzugaengeScreen({
     setBusy(true);
     setFehler(null);
     try {
-      // Welcher Weg: steht am Zugang. Fest verdrahtetes FinTS pruefte hier sonst einen
-      // Zugang, der gar nicht darueber laeuft — und meldete einen Fehler der falschen Bank.
-      const sitzung = await abrufAdapterFuer(zugang.art).anmelden(zugang, geheim, frageTan);
-      // Das Profil geht mit — es ist aus denselben Parametern abgeleitet und wäre sonst
-      // genau dann veraltet, wenn sich etwas geändert hat.
-      await bankzugangSpeichern({
-        ...zugang,
-        bankparameter: sitzung.bankparameter(),
-        profil: JSON.stringify(sitzung.profil),
-      });
-
-      const zeilen: KontoZeile[] = [];
-      for (const k of sitzung.konten) {
-        let saldo: number | undefined;
-        try {
-          saldo = (await sitzung.saldo(k))?.betrag;
-        } catch {
-          saldo = undefined; // Ein abgelehnter Saldo kippt die Anzeige nicht.
-        }
-        zeilen.push({ ...k, saldo });
-      }
-
+      // Welcher Weg, steht am Zugang — das entscheidet der Use-Case, nicht dieser Screen.
+      // Lokal läuft er hier, im Server-Betrieb als Auftrag auf dem Server.
+      const p = await bankzugangPruefen(zugang, geheim, frageTan);
       setPruefung({
         zugangId: zugang.id,
-        konten: zeilen,
-        hinweise: sitzung.hinweise,
-        bankNachrichten: sitzung.bankNachrichten,
-        tanVerfahren: sitzung.tanVerfahren,
-        profil: sitzung.profil,
+        konten: p.konten.map((k) => ({ ...k, saldo: p.salden[k.schluessel] })),
+        hinweise: p.hinweise,
+        bankNachrichten: p.bankNachrichten,
+        tanVerfahren: p.tanVerfahren,
+        profil: p.profil,
       });
       setPin(null);
       setPinText("");
       await laden();
     } catch (e) {
-      // Im Server-Betrieb gibt es das Prüfen noch nicht (3c): ein fester Text statt des rohen Fehlers.
       setFehler(fehlerNachricht(t, e));
     } finally {
       setBusy(false);
@@ -339,15 +319,15 @@ export function BankzugaengeScreen({
                 key: "_p",
                 label: "",
                 align: "right" as const,
-                // Prüfen meldet sich bei der Bank an: mit dem Server kommt das mit dem Abruf (3c).
-                render: (z: Bankzugang) =>
-                  serverBetrieb() ? null : (
-                    <IconButton
-                      icon="details"
-                      label={t("bankzugaenge.pruefen")}
-                      onClick={() => { setPin({ zugang: z }); setPinText(""); setFehler(null); }}
-                    />
-                  ),
+                // Prüfen meldet sich bei der Bank an — lokal von hier, im Server-Betrieb als
+                // Auftrag auf dem Server (`bankzugangPruefen`).
+                render: (z: Bankzugang) => (
+                  <IconButton
+                    icon="details"
+                    label={t("bankzugaenge.pruefen")}
+                    onClick={() => { setPin({ zugang: z }); setPinText(""); setFehler(null); }}
+                  />
+                ),
               },
               {
                 key: "_x",
@@ -367,7 +347,6 @@ export function BankzugaengeScreen({
             rows={zugaenge}
           />
         )}
-        {serverBetrieb() && <div className="hinweis" style={{ marginTop: "var(--sp-3)" }}>{t("bankabruf.serverKommt")}</div>}
         {fehler && !pin && <div className="err" style={{ marginTop: "var(--sp-3)" }}>{fehler}</div>}
       </Card>
 
@@ -498,13 +477,18 @@ export function BankzugaengeScreen({
             </>
           }
         >
-          <FormField label={t("bankabruf.feldPin")} required hint={t("bankabruf.feldPinHinweis")}>
+          {/* Mit dem Server ist die PIN freiwillig: leer heisst „die dort hinterlegte". */}
+          <FormField
+            label={t("bankabruf.feldPin")}
+            required={!serverBetrieb()}
+            hint={serverBetrieb() ? t("bankabruf.feldPinServerHinweis") : t("bankabruf.feldPinHinweis")}
+          >
             <input
               className="field"
               type="password"
               value={pinText}
               onChange={(e) => setPinText(e.target.value)}
-              onKeyDown={beiEnter(() => void pruefen(pin.zugang, pinText), !!pinText.trim() && !busy)}
+              onKeyDown={beiEnter(() => void pruefen(pin.zugang, pinText), (serverBetrieb() || !!pinText.trim()) && !busy)}
               autoComplete="off"
               data-erstes-feld
             />

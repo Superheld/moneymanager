@@ -69,7 +69,8 @@ export default defineConfig({
   plugins: [react(), startbildschirm()],
   envDir: false,
   envPrefix: "MM_FENSTER_",
-  // Das `public/` der App (Bankenliste) gehört nicht dazu: es gibt im Fenster keinen Bankabruf.
+  // Das `public/` der App gehört nicht dazu. Die Bankenliste (das einzige darin) legt das Image
+  // daneben (`Dockerfile.server`): der Server prüft damit seine Bank-Endpunkte, das Fenster sucht darin.
   publicDir: false,
   build: { outDir: "dist-fenster", emptyOutDir: true },
 });

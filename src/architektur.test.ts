@@ -675,6 +675,15 @@ const SERVER_DARF = [
   // (`server/sicherung.ts`) und führt denselben Lauf wie die App (`sicherungPflegen`).
   /^application\/sicherung$/,
   /^version$/,
+  // Der Bankabruf auf dem Server (Stufe 3c): der FinTS-Adapter, die DK-Bankenliste und die
+  // Probebank — und genau diese drei. NICHT `adapters/fints/index` (er liest die Produktnummer
+  // aus `import.meta.env`, und der Server bekommt seine aus der Verwaltung, nie aus der
+  // Umgebung) und NICHT `adapters/fints/transport` (der Tauri-Umleiter über `fetch`; auf dem
+  // Server gibt es kein CORS und nichts umzuleiten). Der Adapter bekommt die Freigabe des
+  // Endpunkts hereingereicht (`FintsAdapterOptionen.endpunktFreigeben`), der Server reicht
+  // eine Prüfung gegen die Bankenliste hinein. Ein weiterer Bezug auf `adapters/fints/` ist
+  // eine eigene Entscheidung und kommt hier mit Begründung hinzu.
+  /^adapters\/fints\/(fintsAdapter|bankenliste|probebank)$/,
   // Der erfundene Spielstand für `MM_SPIELSTAND=1` — Werkzeug, aber das einzige Stück
   // aus `testwerkzeug/`, das der Server ausdrücklich braucht.
   /^testwerkzeug\/seedDaten$/,
@@ -737,6 +746,13 @@ describe("Der Server", () => {
         .map((p) => `${relative(SERVER, d)} → src/${p}`),
     );
     expect(verstoesse).toEqual([]);
+  });
+
+  it("der Server zieht weder den Einstieg des FinTS-Adapters noch seinen Transport", () => {
+    // `index.ts` trägt die Produktnummer der Desktop-App (Bauzeit), `transport.ts` das Tauri-
+    // Plugin und einen Umleiter über das globale `fetch`. Beides gehört nicht in den Server.
+    const bezuege = serverDateien.flatMap(aufgeloesteImporte).map((p) => relative(SRC, p).split("\\").join("/"));
+    expect(bezuege.filter((p) => p === "adapters/fints/index" || p === "adapters/fints/transport" || p === "adapters/fints")).toEqual([]);
   });
 
   it("der Server benutzt die Oberfläche nicht, auch nicht an der Fassade vorbei", () => {
