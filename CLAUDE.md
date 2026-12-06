@@ -257,7 +257,8 @@ prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Te
   gültig ab einem Monat — wie `budget_betrag`), siehe `src/core/vermoegen/CLAUDE.md`
 - **Sonstiges:** `person` · `einstellung` · `geraet` (die am Server angemeldeten Geräte, seit
   Migration 92) · `server_geheimnis` (was nur der Server hält, seit Migration 94: der Hash
-  des Server-Passworts, mit Stufe 3b Produktnummer und PINs); die Desktop-App legt beide mit an und
+  des Server-Passworts, seit Stufe 3b Produktnummer und PINs — die PIN nur dort, siehe
+  `server/CLAUDE.md`); die Desktop-App legt beide mit an und
   benutzt sie nicht, siehe `server/CLAUDE.md`
 
 Gedroppt und nicht wiederzubeleben: `topf`, `szenario`, `szenario_posten` — aufgegangen in

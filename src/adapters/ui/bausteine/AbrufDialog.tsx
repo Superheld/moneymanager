@@ -1,8 +1,9 @@
 // Abrufen — der Knopf, hinter dem eine Banksitzung steckt.
 //
 // Gefragt wird nur nach der PIN: alles andere (Bank, Zugangsname, welche Konten) steht
-// schon am Zugang und an den Zuordnungen. Die PIN wird nicht gespeichert — sie lebt in
-// diesem State und ist mit dem Schließen weg.
+// schon am Zugang und an den Zuordnungen. Die PIN wird in der Desktop-App nicht gespeichert —
+// sie lebt in diesem State und ist mit dem Schließen weg. (Der Server hält sie für seinen
+// nächtlichen Abruf; das ist seine Ausnahme: `server/CLAUDE.md`.)
 //
 // Was danach passiert, ist genau der Weg des Dateiimports: die abgerufenen Umsätze
 // laufen durch dieselbe Übernahme mit Dedup, Kategorie-Vorschlag und Review-Inbox. Der
@@ -20,6 +21,7 @@ import { beiEnter } from "./beiEnter";
 import { Modal } from "./Modal";
 import { NumberField } from "@base-ui/react/number-field";
 import { fehlerMelden } from "./Meldungen";
+import { fehlerNachricht } from "./einstellungenKontext";
 
 function heuteIso(): string {
   const n = new Date();
@@ -110,7 +112,8 @@ export function AbrufDialog({
       setPin("");
       onFertig();
     } catch (e) {
-      setFehler(e instanceof Error ? e.message : String(e));
+      // Im Server-Betrieb gibt es den Abruf noch nicht: ein fester Text statt des rohen Fehlers.
+      setFehler(fehlerNachricht(t, e));
     } finally {
       setBusy(false);
     }

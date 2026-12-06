@@ -206,7 +206,7 @@ describe("Ablehnungen", () => {
 
   it("ausgeschlossener Aufruf: 403 — und er läuft nicht", async () => {
     const token = await angemeldetesGeraet();
-    for (const name of ["bankAbrufen", "zugangCodeZeigen", "bankzugaenge", "konfigurationExport"]) {
+    for (const name of ["bankAbrufen", "abrufAdapterFuer", "zugangCodeZeigen", "konfigurationExport"]) {
       const a = await aufruf(token, name);
       expect(a.status, name).toBe(403);
     }

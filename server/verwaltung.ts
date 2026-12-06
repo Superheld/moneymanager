@@ -6,6 +6,11 @@
 // öffnen). Das verlangt ein Recht (`verwalten`, `mcp/rechte.ts`), und für das Heikelste ein
 // zweites Mittel, das nicht auf dem Gerät liegt: das Server-Passwort (`passwort.ts`).
 //
+// **Geheimnisse (Stufe 3b):** Produktnummer der DK und PIN je Bankzugang gehen hier hinein
+// und nie wieder heraus. Setzen UND Löschen verlangen das Passwort wie `agent-anlegen`: ein
+// gestohlenes, entsperrtes Handy darf weder die PIN gegen eine eigene tauschen noch den
+// Abruf lahmlegen. Die Auskunft sagt nur „hinterlegt seit …“.
+//
 // **Was welche Aktion verlangt:**
 //
 // | Aktion | Recht | Passwort |
@@ -16,6 +21,9 @@
 // | `widerrufen` {kennung} | `verwalten` | nur, wenn das Ziel selbst Verwalter ist |
 // | `rechte` {kennung, rechte} | `verwalten` | immer: es vergibt oder nimmt Befugnisse |
 // | `agent-anlegen` {name, rechte} | `verwalten` | immer: es gibt ein Token heraus |
+// | `geheimnisse` | `verwalten` | nein — sagt nur, OB und seit wann, nie was |
+// | `produktnummer-setzen` {produktnummer} · `produktnummer-loeschen` | `verwalten` | immer |
+// | `pin-setzen` {zugang, pin} · `pin-loeschen` {zugang} | `verwalten` | immer |
 //
 // **Reihenfolge der Prüfungen** wie an der Leitung (jede Zeile sagt weniger als die nächste):
 // Methode (405), Anmeldung (401, dieselbe Antwort für jedes unbekannte Token, auch das eines
@@ -40,6 +48,16 @@ import {
   type Verwaltungsaktion,
 } from "../src/adapters/leitung/verwaltungsform";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
+import {
+  auskunftGeben,
+  pinGeprueft,
+  pinLoeschen,
+  pinSetzen,
+  produktnummerGeprueft,
+  produktnummerLoeschen,
+  produktnummerSetzen,
+  zugangVorhanden,
+} from "./bankgeheimnisse";
 import {
   agentAnlegen,
   auflisten,
@@ -209,6 +227,47 @@ async function ausfuehren(
     const g = await rechteSetzen(db, koerper.kennung, rechte, { verwalterBehalten: true });
     console.log(`Verwaltung: Gerät "${geraet.name}" hat die Rechte von "${g.name}" geändert.`);
     return sendenJson(antwort, 200, { kennung: g.id, name: g.name, rechte: g.rechte });
+  }
+
+  if (aktion === "geheimnisse") return sendenJson(antwort, 200, await auskunftGeben(db));
+
+  // Die Protokollzeilen nennen, WAS geändert wurde, nie den Wert. Eine Zeile je Aktion statt
+  // eines Textes aus der Eingabe: so kann auch ein künftiger Tippfehler keinen Wert hineinreichen.
+  if (aktion === "produktnummer-setzen") {
+    const nummer = produktnummerGeprueft(koerper.produktnummer);
+    if (nummer === null) return fehler(antwort, "ungueltig");
+    if (!(await mitPasswort())) return;
+    await produktnummerSetzen(db, nummer, jetzt);
+    console.log(`Verwaltung: Gerät "${geraet.name}" hat die Produktnummer hinterlegt.`);
+    return sendenJson(antwort, 200, await auskunftGeben(db));
+  }
+
+  if (aktion === "produktnummer-loeschen") {
+    if (!(await mitPasswort())) return;
+    await produktnummerLoeschen(db);
+    console.log(`Verwaltung: Gerät "${geraet.name}" hat die Produktnummer entfernt.`);
+    return sendenJson(antwort, 200, await auskunftGeben(db));
+  }
+
+  if (aktion === "pin-setzen") {
+    const pin = pinGeprueft(koerper.pin);
+    if (!istText(koerper.zugang, 64) || pin === null) return fehler(antwort, "ungueltig");
+    // Unbekannt wird 404, bevor nach dem Passwort gefragt wird (wie bei `rechte`): sonst
+    // liesse sich ohne Passwort nicht erkennen, dass die Kennung falsch ist.
+    if (!(await zugangVorhanden(db, koerper.zugang))) return fehler(antwort, "unbekannt", { meldung: "Kein Bankzugang mit dieser Kennung." });
+    if (!(await mitPasswort())) return;
+    await pinSetzen(db, koerper.zugang, pin, jetzt);
+    console.log(`Verwaltung: Gerät "${geraet.name}" hat die PIN eines Bankzugangs hinterlegt.`);
+    return sendenJson(antwort, 200, await auskunftGeben(db));
+  }
+
+  if (aktion === "pin-loeschen") {
+    // Ohne Prüfung auf den Zugang: löschen darf man auch, was keinen Zugang mehr hat.
+    if (!istText(koerper.zugang, 64)) return fehler(antwort, "ungueltig");
+    if (!(await mitPasswort())) return;
+    await pinLoeschen(db, koerper.zugang);
+    console.log(`Verwaltung: Gerät "${geraet.name}" hat die PIN eines Bankzugangs entfernt.`);
+    return sendenJson(antwort, 200, await auskunftGeben(db));
   }
 
   // agent-anlegen

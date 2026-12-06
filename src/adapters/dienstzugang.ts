@@ -22,7 +22,7 @@
 import * as dienste from "./dienste";
 import { abmelden as leitungAbmelden, anmelden as leitungAnmelden, aufrufen, LeitungFehler } from "./leitung/client";
 import { verwaltungAufrufen } from "./leitung/verwaltungsclient";
-import type { VerwaltungAgent, VerwaltungIch, VerwaltungZugang } from "./leitung/verwaltungsform";
+import type { VerwaltungAgent, VerwaltungGeheimnisse, VerwaltungIch, VerwaltungZugang } from "./leitung/verwaltungsform";
 import { weicheBauen, type Betrieb } from "./leitung/weiche";
 import { sqliteEinstellungenRepository } from "./persistence/sqliteEinstellungenRepository";
 import {
@@ -72,7 +72,7 @@ export function beiLeitungsstoerung(hoerer: (fehler: LeitungFehler) => void): ()
 
 export { LeitungFehler } from "./leitung/client";
 export { VerwaltungFehler } from "./leitung/verwaltungsclient";
-export type { VerwaltungAgent, VerwaltungFehlercode, VerwaltungIch, VerwaltungZugang } from "./leitung/verwaltungsform";
+export type { VerwaltungAgent, VerwaltungFehlercode, VerwaltungGeheimnisse, VerwaltungIch, VerwaltungZugang } from "./leitung/verwaltungsform";
 export { NichtImServerbetrieb } from "./leitung/serverbetrieb";
 
 const weiche = weicheBauen(() => dienste, {
@@ -402,3 +402,24 @@ export const verwaltungVerwalterSetzen = (kennung: string, verwalter: boolean, p
 /** Legt einen Agenten mit lesendem Zugriff an; das Token kommt genau einmal in der Antwort. */
 export const verwaltungAgentAnlegen = (name: string, passwort: string) =>
   verwaltungAufrufen<VerwaltungAgent>(verwaltungsverbindung(), "agent-anlegen", { name, rechte: ["lesen"], passwort });
+
+// --- Die Geheimnisse des Bankabrufs auf dem Server (Stufe 3b) ----------------
+//
+// Produktnummer und PIN gehen mit `…setzen` genau einmal zum Server und kommen nie zurück:
+// die Auskunft sagt nur, ob und seit wann. Der Wert steht hier nur als Argument — kein
+// Zustand, kein Ergebnis, kein Speicher hält ihn (`ServerVerwaltung`).
+
+/** Ob die Produktnummer und je Bankzugang eine PIN hinterlegt ist, und seit wann — nie was. */
+export const verwaltungGeheimnisse = () => verwaltungAufrufen<VerwaltungGeheimnisse>(verwaltungsverbindung(), "geheimnisse");
+
+export const verwaltungProduktnummerSetzen = (produktnummer: string, passwort: string) =>
+  verwaltungAufrufen<VerwaltungGeheimnisse>(verwaltungsverbindung(), "produktnummer-setzen", { produktnummer, passwort });
+
+export const verwaltungProduktnummerLoeschen = (passwort: string) =>
+  verwaltungAufrufen<VerwaltungGeheimnisse>(verwaltungsverbindung(), "produktnummer-loeschen", { passwort });
+
+export const verwaltungPinSetzen = (zugang: string, pin: string, passwort: string) =>
+  verwaltungAufrufen<VerwaltungGeheimnisse>(verwaltungsverbindung(), "pin-setzen", { zugang, pin, passwort });
+
+export const verwaltungPinLoeschen = (zugang: string, passwort: string) =>
+  verwaltungAufrufen<VerwaltungGeheimnisse>(verwaltungsverbindung(), "pin-loeschen", { zugang, passwort });

@@ -1,7 +1,9 @@
 // SQLite-Implementierung für Bankzugänge und Konto-Zuordnungen (Migrationen 26 und 37).
 //
-// Was hier NICHT liegt: die PIN. Sie wird pro Sitzung eingegeben, durchgereicht und
-// vergessen — deshalb kommt sie in keiner Spalte und in keinem Parameter dieser Datei vor.
+// Was hier NICHT liegt: die PIN. In der Desktop-App wird sie pro Sitzung eingegeben,
+// durchgereicht und vergessen — deshalb kommt sie in keiner Spalte und in keinem Parameter
+// dieser Datei vor. (Der Server legt sie in `server_geheimnis` ab, nicht hier und nur für
+// ihn: `server/CLAUDE.md`, „Geheimnisse des Bankabrufs“.)
 
 import type { Bankzugang } from "../../application/fints/abrufPort";
 import type {

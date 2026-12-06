@@ -120,10 +120,13 @@ describe("Aufrufe über die Weiche im Server-Betrieb", () => {
     expect(stoerungen).toEqual([]);
   });
 
-  it("was nicht auf den Server darf, geht auch nicht lokal: Bankzugänge sind nicht da", async () => {
+  it("was nicht auf den Server darf, geht auch nicht lokal: der Bankabruf ist nicht da (die Bankzugänge sind es seit 3b)", async () => {
     const token = await freigegebenesGeraet();
     const { weiche } = serverWeiche({ art: "server", adresse: adresse(), token });
-    await expect(weiche("bankzugaenge")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
+    await expect((weiche("bankAbrufen") as unknown as () => Promise<unknown>)()).rejects.toBeInstanceOf(NichtImServerbetrieb);
+    await expect(weiche("abrufAdapterFuer")("fints")).rejects.toBeInstanceOf(NichtImServerbetrieb);
+    // Die Bankzugänge gehen zum Server, ohne Ausweis.
+    expect(await weiche("bankzugaenge")()).toEqual(expect.any(Array));
   });
 
   it("falsches Token: nichtAngemeldet, gemeldet", async () => {

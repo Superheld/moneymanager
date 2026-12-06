@@ -175,15 +175,17 @@ describe("Was es mit dem Server nicht gibt, ist ausgeblendet", () => {
     expect(screen.queryByText(i18n.t("einstellungen.export.konfiguration.titel"))).toBeNull();
   });
 
-  it("die Bankzugänge der Kontenverwaltung zeigen einen Satz, und es wird keine Bank gelesen", async () => {
+  it("die Bankzugänge der Kontenverwaltung kommen vom Server und sagen, dass der Abruf dort noch kommt", async () => {
     const netz = await imServerbetrieb();
     const nutzer = userEvent.setup();
     rendere(<KontenVerwaltungScreen />);
     await registerWaehlen(nutzer, i18n.t("konten.registerZugaenge"));
-    expect(await screen.findByText(i18n.t("server.nichtVerfuegbar"))).toBeInTheDocument();
+    expect(await screen.findByText(i18n.t("bankabruf.serverKommt"))).toBeInTheDocument();
     const namen = netz.mock.calls.map(([u]) => String(u).split("/api/aufruf/")[1]);
     expect(namen).toContain("stammdaten");
-    expect(namen).not.toContain("bankzugaenge");
-    expect(namen).not.toContain("kontozuordnungen");
+    // Gelesen wird beim Server, nie lokal; die Leitung kennt sie seit 3b.
+    expect(namen).toContain("bankzugaenge");
+    expect(namen).toContain("kontozuordnungen");
+    expect(namen).not.toContain("bankAbrufen");
   });
 });

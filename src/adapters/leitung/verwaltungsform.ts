@@ -11,7 +11,19 @@
 
 export const PRAEFIX_VERWALTUNG = "/api/verwaltung/";
 
-export const VERWALTUNGSAKTIONEN = ["ich", "geraete", "freigeben", "widerrufen", "rechte", "agent-anlegen"] as const;
+export const VERWALTUNGSAKTIONEN = [
+  "ich",
+  "geraete",
+  "freigeben",
+  "widerrufen",
+  "rechte",
+  "agent-anlegen",
+  "geheimnisse",
+  "produktnummer-setzen",
+  "produktnummer-loeschen",
+  "pin-setzen",
+  "pin-loeschen",
+] as const;
 export type Verwaltungsaktion = (typeof VERWALTUNGSAKTIONEN)[number];
 
 /** Was das Gerät über sich selbst erfährt — für jedes angemeldete, nicht nur für Verwalter. */
@@ -44,6 +56,17 @@ export interface VerwaltungAgent {
   readonly rechte: readonly string[];
   /** Das Token — in genau dieser einen Antwort, danach nie wieder. */
   readonly token: string;
+}
+
+/**
+ * Was der Server über die Geheimnisse des Bankabrufs sagt: ob und seit wann, **nie was**.
+ * Weder die Produktnummer noch eine PIN hat in dieser Form einen Platz.
+ */
+export interface VerwaltungGeheimnisse {
+  /** Wann die Produktnummer eingetragen wurde (ISO), oder `null`: sie fehlt, und der Abruf ist gesperrt. */
+  readonly produktnummerSeit: string | null;
+  /** Je Bankzugang mit hinterlegter PIN die Kennung und seit wann. Wer fehlt, hat keine. */
+  readonly pins: readonly { readonly zugang: string; readonly seit: string }[];
 }
 
 /**

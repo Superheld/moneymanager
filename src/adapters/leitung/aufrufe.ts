@@ -12,9 +12,9 @@
 // **Was ausgeschlossen ist, hat einen von vier Gründen:** es nimmt eine Funktion als
 // Argument oder liefert eine (geht nicht als JSON), es hängt an Tauri, Dateien oder dem
 // Schlüssel der Desktop-App (der Server hat dafür keine Entsprechung), es ist der
-// Updater der App, oder es gehört zum Bankzugang und kommt mit Stufe 3 — dort liegen PIN
-// und Produktnummer im Bestand, und was sie lesen könnte, soll nicht schon vorher über
-// einen allgemeinen Aufruf erreichbar sein.
+// Updater der App, oder es ist der Bankabruf selbst (Funktionen als Argument, die PIN des
+// Nutzers; er kommt mit Stufe 3c als eigener Weg). Die Bankzugänge und ihre Zuordnungen
+// gehen seit 3b über die Leitung — ohne Geheimnis, siehe unten.
 //
 // **Die Namen der Aufrufe sind Teil der Schnittstelle** (`LEITUNG_VERSION`): wer die
 // Bedeutung eines erlaubten Aufrufs ändert, hebt die Version.
@@ -43,6 +43,16 @@ export const ERLAUBT: readonly string[] = [
   "kategorieAnlegen",
   "standardkategorienAnlegen",
   "abrufstand",
+  // Die Bankzugänge gehen über die Leitung, aber nie mit einem Geheimnis: PIN und
+  // Produktnummer sind nicht Teil von `Bankzugang`, und den Ausweis (`token`) schneidet der
+  // Server zu (`server/schnitt.ts`). Beides legt die Verwaltung ab (`/api/verwaltung/*`).
+  "bankzugaenge",
+  "bankzugangSpeichern",
+  "bankzugangLoeschen",
+  "kontozuordnungen",
+  "kontozuordnungenNachZugang",
+  "kontozuordnungSpeichern",
+  "kontozuordnungLoeschen",
   "personLoeschen",
   "kategorieLoeschen",
   "kontoLoeschen",
@@ -171,23 +181,9 @@ export const AUSGESCHLOSSEN: Readonly<Record<string, string>> = {
   aktualisierungBetaSetzen:
     "Einstellung des Updaters der Desktop-App; über die Leitung geändert, bliebe sie ohne Wirkung.",
   bankAbrufen:
-    "Nimmt eine Funktion als Argument (`TanFrager`, Fortschritt) und die PIN des Nutzers; beides geht nicht über eine JSON-Leitung. Der Abruf kommt mit Stufe 3 als eigener Weg.",
+    "Nimmt eine Funktion als Argument (`TanFrager`, Fortschritt) und die PIN des Nutzers; beides geht nicht über eine JSON-Leitung. Der Abruf auf dem Server kommt mit 3c als eigener Weg.",
   abrufAdapterFuer:
     "Liefert einen Adapter mit Funktionen statt eines Datenwerts; nicht kodierbar.",
-  bankzugaenge:
-    "Zugangsdaten zur Bank. Mit Stufe 3 kommen PIN und Produktnummer in den Bestand; ein Zugang soll nie über einen allgemeinen Aufruf lesbar werden, sondern über eine eigene Verwaltung ohne Geheimnisse.",
-  bankzugangSpeichern:
-    "Zugangsdaten zur Bank; siehe `bankzugaenge`.",
-  bankzugangLoeschen:
-    "Zugangsdaten zur Bank; siehe `bankzugaenge`.",
-  kontozuordnungen:
-    "Gehört zum Bankzugang (ordnet Bankkonten eigenen Konten zu) und kommt mit ihm in Stufe 3.",
-  kontozuordnungenNachZugang:
-    "Gehört zum Bankzugang; siehe `kontozuordnungen`.",
-  kontozuordnungSpeichern:
-    "Gehört zum Bankzugang; siehe `kontozuordnungen`.",
-  kontozuordnungLoeschen:
-    "Gehört zum Bankzugang; siehe `kontozuordnungen`.",
   zugangsstand:
     "Passphrase und Datenschlüssel der Desktop-App (Tauri-Port); der Server hat keinen Nutzer, der entsperrt, sein Schlüssel liegt in einer Datei.",
   zugangEinrichten:

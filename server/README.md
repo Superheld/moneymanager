@@ -149,6 +149,26 @@ sind diese Aktionen gesperrt, nicht offen. Fünf falsche Passwörter (oder Freig
 15 Minuten sperren das Gerät für 15 Minuten; ein Neustart des Servers hebt die Sperre auf.
 Das letzte Verwaltungsgerät kann sich über die App nicht aussperren; am Server geht alles.
 
+### Produktnummer und PIN für den Bankabruf eintragen
+
+Der Server bringt **keine** Produktnummer der DK mit; du trägst deine eigene ein. Dazu und für
+die PIN deiner Bankzugänge brauchst du ein Gerät mit dem Recht `verwalten` und das
+Server-Passwort. In der App, im selben Abschnitt „Server verwalten“, steht „Bankabruf auf dem
+Server“:
+
+- **Produktnummer:** „Eintragen“ (später „Ersetzen“ oder „Entfernen“). Ohne sie ist der Abruf am
+  Server gesperrt, alles andere läuft.
+- **PIN:** je Bankzugang „Hinterlegen“ (später „Ersetzen“ oder „Entfernen“). Die PIN braucht der
+  Server, damit der Abruf nachts ohne dich laufen kann; sie liegt verschlüsselt in der Datenbank
+  des Servers, genau wie die Produktnummer.
+
+Beide Werte gehen genau einmal zum Server und werden **nie wieder angezeigt**: die App zeigt
+nur „hinterlegt seit …“ oder „fehlt“. Löschst du einen Bankzugang, verschwindet seine PIN mit.
+Ein Abruf selbst läuft über den Server erst mit einer späteren Stufe; bis dahin sind die
+Einträge vorbereitet, und der Knopf „Abrufen“ sagt, dass der Abruf über den Server noch kommt.
+Ein Bankzugang kommt ebenfalls erst mit dem Abruf auf den Server; ohne Bankzugang gibt es
+noch keine PIN einzutragen.
+
 ## Lokal entwickeln
 
 Wer an der App oder am Server entwickelt, arbeitet nicht gegen den Server im Betrieb, sondern

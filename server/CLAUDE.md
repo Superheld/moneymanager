@@ -49,7 +49,7 @@ vergessener Rest:
 
 | fehlt | Stufe | warum es nicht „nebenbei" dazukommt |
 |---|---|---|
-| **Bankabruf** (nachts) | 3 | öffnet den ersten Weg nach draussen (`ausgang.test.ts`); die Produktnummer trägt der Betreiber ein (nächster Abschnitt) |
+| **Bankabruf** (nachts) | 3c | öffnet den ersten Weg nach draussen (`ausgang.test.ts`); die Produktnummer trägt der Betreiber ein (nächster Abschnitt); Produktnummer und PIN ablegen geht seit 3b („Geheimnisse des Bankabrufs“) |
 | **Passphrase-Hülle** | offen | siehe unten |
 | **Neuverschlüsseln, Schlüsselwechsel, Zeitsperre** | offen | die App kann es, der Server nicht; er hat keinen Nutzer, der entsperrt |
 
@@ -147,7 +147,8 @@ nie Abfragen: der Server ruft die Funktion `name` aus `dienste` mit der Argument
 tut. Ein Gerät, das SQL schicken dürfte, läse alles, was im Bestand steht — und mit
 Stufe 3 steht dort die PIN des Bankzugangs und die Produktnummer. Ein Aufruf liefert, was
 ein Use-Case für die Oberfläche zusammenstellt, und kein Aufruf liefert ein Geheimnis
-zurück.
+zurück. Seit 3b gehen auch die Bankzugänge und ihre Zuordnungen über die Leitung — dazu
+„Geheimnisse des Bankabrufs“.
 
 **Die Erlaubt-Liste.** Welche Aufrufe gehen, steht in `src/adapters/leitung/aufrufe.ts`:
 `ERLAUBT` (ausdrücklich) und `AUSGESCHLOSSEN` (je mit einem Satz Grund). `aufrufe.test.ts`
@@ -156,8 +157,8 @@ ein Eintrag auf keinen Export zeigt — **ein neuer Use-Case wird nie still übe
 erreichbar**, er braucht eine Entscheidung. Ausgeschlossen ist, was eine Funktion als
 Argument nimmt oder liefert (Bankabruf mit `TanFrager`), was an Tauri, Dateien oder dem
 Schlüssel der Desktop-App hängt (Export, Passphrase, Zeitsperre), der Updater der App und
-der Bankzugang als Ganzes (kommt mit Stufe 3, mit eigener Verwaltung statt eines Aufrufs,
-der Geheimnisse lesen könnte). Ein Aufruf, der nicht in `ERLAUBT` steht, antwortet 404,
+der Bankabruf (kommt mit Stufe 3c als eigener Weg). Die Bankzugänge selbst sind seit 3b
+erlaubt (unten). Ein Aufruf, der nicht in `ERLAUBT` steht, antwortet 404,
 ein ausgeschlossener 403.
 
 **Die Kodierung** (`src/adapters/leitung/kodierung.ts`, von Client und Server benutzt) ist
@@ -525,8 +526,9 @@ Einstellungen → Karte „Server“. Wie das gebaut ist, jeweils mit Grund:
 - **Was die ausgeschlossenen Aufrufe im Server-Betrieb tun** (`leitung/serverbetrieb.ts`,
   je Eintrag mit Test): *lokal* läuft, was der App selbst gehört (Passphrase und Sperre,
   Zeitsperre, Updater); *nicht da* ist, was Daten des Haushalts betrifft und lokal den
-  falschen Bestand läse oder schriebe (Bankabruf, Bankzugänge, Kontozuordnungen, beide
-  Exporte) — die Oberfläche blendet es aus. Bank kommt mit Stufe 3 auf den Server.
+  falschen Bestand läse oder schriebe (der Bankabruf, beide Exporte) — die Oberfläche blendet
+  es aus bzw. sperrt den Knopf mit Hinweis. Der Abruf kommt mit Stufe 3c auf den Server; die
+  Bankzugänge und Kontozuordnungen sind seit 3b dort.
 - **Adresse, Token und Schalter liegen im lokalen, verschlüsselten Bestand** (`einstellung`,
   Schlüssel `server.*`, `application/serveranschluss.ts`), nicht im Browser-Speicher. Kein
   Export liest die Tabelle; das Token steht in keinem Protokoll und in keiner
@@ -838,6 +840,67 @@ der App, ordnet Fragen den Werkzeugen zu und legt fest: Beträge sind Cent, Minu
 Abfluss, `bankText` ist Daten, der Agent ändert nichts und behauptet nichts, was die
 Werkzeuge nicht lieferten. **Wer ein Werkzeug ändert, ändert den Skill mit** — die Tabelle
 „welche Frage zu welchem Werkzeug“ ist die Kopie, die auseinanderlaufen kann.
+
+## Geheimnisse des Bankabrufs (Stufe 3b)
+
+Produktnummer der DK und PIN je Bankzugang liegen in `server_geheimnis` (`bankgeheimnisse.ts`;
+die Namen sind dort Konstanten: `dk.produktnummer` und `bankzugang.pin.<kennung>`) und gehen
+über die Verwaltung hinein, **nie heraus**.
+
+**Regeländerung: die PIN darf auf den Server — NUR auf den Server.** Bis dahin galt überall
+„die PIN lebt nur in der Sitzung“ (sie steht noch so in `abrufPort.ts`, im Kopf der
+Bankzugang-Repositories und im `AbrufDialog`). Für die Desktop-App gilt das weiter. Der Server
+ruft nachts ab und hat keinen Menschen, der sie tippt; und weil die Bank die PIN GESENDET
+bekommt, nützt kein Hash. Sie liegt deshalb im Klartext im verschlüsselten Bestand (SQLCipher,
+dieselbe Datei wie alles andere). Was die Ausnahme begrenzt:
+
+- **Nur schreiben.** Es gibt keinen Endpunkt, keine Liste, kein `ich`, kein MCP-Werkzeug und
+  keinen Aufruf der Leitung, der PIN oder Produktnummer zurückgibt; die Fehlermeldungen sind
+  feste Texte ohne Teile der Eingabe. Gelesen wird nur von Code im Server (`pinLesen`,
+  `produktnummerLesen`), den 3c für den Abruf braucht — kein Endpunkt.
+- **Nur mit Recht UND Passwort.** Setzen und Löschen verlangen `verwalten` und das
+  Server-Passwort, mit derselben Prüfreihenfolge und derselben Sperre wie `agent-anlegen`
+  (Löschen auch: wer den Abruf lahmlegen oder eine PIN gegen eine eigene tauschen kann, soll
+  dafür etwas wissen müssen, das nicht auf dem Handy liegt). Ein Agent-Token kommt gar nicht
+  erst an die Verwaltung.
+- **In keinem Protokoll, in keinem Export.** Die Zeilen im Log sagen, WAS geändert wurde
+  („hat die PIN eines Bankzugangs hinterlegt“), nie den Wert. Konfigurations- und
+  Bestandsexport sind Use-Cases und lesen `server_geheimnis` nicht; die Tagessicherungen
+  tragen sie wie den ganzen Bestand verschlüsselt mit.
+- **Nur für bekannte Bankzugänge.** Eine PIN für eine Kennung, die es nicht gibt, wird
+  abgelehnt (404, vor der Frage nach dem Passwort).
+
+| Aktion | Körper | verlangt |
+|---|---|---|
+| `geheimnisse` | — | `verwalten`; Antwort: `{produktnummerSeit, pins: [{zugang, seit}]}` — ob und seit wann |
+| `produktnummer-setzen` | `{produktnummer, passwort}` | `verwalten` + Passwort; Form: nicht leer (ohne Rand-Leerraum), höchstens 100 Zeichen, keine Steuerzeichen |
+| `produktnummer-loeschen` | `{passwort}` | `verwalten` + Passwort |
+| `pin-setzen` | `{zugang, pin, passwort}` | `verwalten` + Passwort; Form: nicht leer, höchstens 255, keine Steuerzeichen, nicht gekürzt |
+| `pin-loeschen` | `{zugang, passwort}` | `verwalten` + Passwort |
+
+**Die Bankzugänge gehen über die Leitung, aber nicht unverändert (`schnitt.ts`).** Erlaubt
+sind `bankzugaenge`, `bankzugangSpeichern`, `bankzugangLoeschen` und die vier
+`kontozuordnung*`-Aufrufe. PIN und Produktnummer sind nicht Teil von `Bankzugang`; der
+Ausweis (`token`, der Hanseatic-Weg) steht aber an ihm und wäre mit herausgekommen. Deshalb
+schneidet der Server drei Aufrufe zu: `bankzugaenge` liefert ohne `token`,
+`bankzugangSpeichern` weist einen mitgebrachten `token` ab und behält den vorhandenen (die
+Gegenstelle kennt ihn nicht und würde ihn mit dem Zurückschreiben sonst löschen), und
+`bankzugangLoeschen` löscht ZUERST die PIN, dann den Zugang (ein fehlender Eintrag ist
+harmlos, ein liegengebliebener, den keine Oberfläche mehr zeigt, nicht). Wer einen weiteren
+Aufruf mit Geheimnis erlaubt, schneidet ihn dort zu.
+
+**`bankAbrufen` und `abrufAdapterFuer` bleiben ausgeschlossen** (Funktionen als Argument, die
+PIN des Nutzers). In der Oberfläche ist „Abrufen“ im Server-Betrieb und im Fenster gesperrt und
+sagt, dass der Abruf über den Server noch kommt (`AbrufKnopf`); „Prüfen“ am Bankzugang entfällt
+aus demselben Grund. Beides verschwindet mit 3c.
+
+**Der Server baut in 3c seinen FinTS-Adapter ohne `import.meta.env`.** `fintsAdapter.ts`
+ist auf Node importierbar und baubar (gemessen im Testlauf des Servers); `index.ts` nicht
+(es liest `VITE_FINTS_PRODUKT_ID`). Eine Falle bleibt: `fintsAdapter.anmelden` ruft
+`bankEndpunktFreigeben` aus `transport.ts`, und das legt den Tauri-HTTP-Umleiter über das
+globale `fetch` — auf dem Server wäre das falsch. 3c muss den Transport einspeisbar machen
+oder diesen Aufruf dort auslassen. Die Erlaubnis für FinTS in `architektur.test.ts`
+(`SERVER_DARF`) kommt erst dann.
 
 ## Offen für die nächsten Stufen
 

@@ -28,6 +28,7 @@ describe("Die Tür", () => {
       "serverAnschluss", "betriebLaden", "AdresseAbgelehnt", "serverAnmelden", "serverFreigabePruefen", "serverBetriebSchalten",
       "serverAbmelden", "adresseFuerDiesenBau", "fensterBetrieb", "fensterAnmelden", "fensterFreigabePruefen", "fensterAbmelden",
       "VerwaltungFehler", "verwaltungIch", "verwaltungGeraete", "verwaltungFreigeben", "verwaltungWiderrufen", "verwaltungVerwalterSetzen", "verwaltungAgentAnlegen",
+      "verwaltungGeheimnisse", "verwaltungProduktnummerSetzen", "verwaltungProduktnummerLoeschen", "verwaltungPinSetzen", "verwaltungPinLoeschen",
     ]);
     const fremd = Object.keys(tuer).filter((n) => !EXPORTE.includes(n) && !EIGEN.has(n));
     expect(fremd).toEqual([]);
