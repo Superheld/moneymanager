@@ -1,12 +1,20 @@
-// Der Server spricht nach draussen nicht. Er lauscht.
+// Der Server spricht nach draussen nicht. Er lauscht — mit EINER Ausnahme.
 //
 // Die Tabelle „Was die App nach draussen spricht" in der `CLAUDE.md` der Wurzel zählt genau
 // die Wege auf, auf denen die App ihre Rechner verlässt; `src/absicherung.test.ts` hält sie
 // für die Oberfläche (CSP, Capabilities). Der Server hat keine CSP, und ein Server, der
 // still mit fremden Hosts redet, ist schlimmer als eine App, die es tut — er läuft nachts
-// und ohne dass jemand hinsieht. Stufe 1 hat keinen Weg hinaus; dieser Test hält es fest,
-// damit der erste (der Bankabruf, Stufe 3) eine ausdrückliche Entscheidung ist und nicht
-// ein Import, der mitkam.
+// und ohne dass jemand hinsieht.
+//
+// **Die Ausnahme ist der Bankabruf (Stufe 3c), und sie ist so eng wie möglich geschnitten.**
+// Der Server-Code selbst ruft weiterhin kein `fetch` und öffnet keine Verbindung (kein
+// `node:https`/`net`/`tls`, von `node:http` nur der Server). Der EINZIGE Weg hinaus ist die
+// Bibliothek `lib-fints` — und die ist nur über `src/adapters/fints/fintsAdapter.ts` zu
+// erreichen, gebaut in genau einer Server-Datei (`abrufadapter.ts`), mit einem Endpunkt, der
+// in der DK-Bankenliste steht (`endpunktFreigeben`). Dieselbe Bankenliste, aus der die
+// Capabilities der App erzeugt werden: eine Adresse, die dort fehlt, wird nie angesprochen.
+// Dieser Test hält das fest, damit ein weiterer Weg hinaus eine ausdrückliche Entscheidung ist
+// und kein Import, der mitkam.
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -56,6 +64,22 @@ describe("Der Server hat keinen Weg nach draussen", () => {
   it("ruft weder fetch noch http.request noch http.get auf", () => {
     const funde = produktiv.filter((datei) => /\bfetch\s*\(|\bhttps?\.(request|get)\s*\(|\bnew\s+WebSocket\b/.test(readFileSync(join(import.meta.dirname, datei), "utf8")));
     expect(funde).toEqual([]);
+  });
+
+  it("der einzige Weg hinaus ist lib-fints, nur über fintsAdapter.ts, in einer Datei, mit geprüftem Endpunkt", () => {
+    const quelle = (datei: string) => readFileSync(join(import.meta.dirname, datei), "utf8");
+    // Keine Server-Datei zieht die Bibliothek selbst.
+    expect(produktiv.filter((d) => /from\s*"lib-fints"/.test(quelle(d)))).toEqual([]);
+    // Den Adapter baut genau eine, und sie reicht die Prüfung des Endpunkts hinein.
+    const baut = produktiv.filter((d) => /fints\/fintsAdapter"/.test(quelle(d)));
+    expect(baut).toEqual(["abrufadapter.ts"]);
+    expect(quelle("abrufadapter.ts")).toMatch(/endpunktFreigeben:\s*k\.endpunktFreigeben/);
+    expect(quelle("abrufadapter.ts")).toMatch(/endpunktInListe\(liste, url\)/);
+    // Weder der Einstieg des Adapters (Produktnummer aus `import.meta.env`) noch sein
+    // Tauri-Transport kommen in den Server — auch nicht an der Prüfung vorbei.
+    expect(produktiv.filter((d) => /adapters\/fints\/(index|transport)"/.test(quelle(d)))).toEqual([]);
+    // Und die Produktnummer kommt nur aus der Verwaltung, nie aus der Umgebung.
+    expect(produktiv.filter((d) => /import\.meta\.env|VITE_FINTS/.test(quelle(d).replace(/\/\/.*$/gm, "")))).toEqual([]);
   });
 
   it("nimmt von `node:http` nur den Server", () => {

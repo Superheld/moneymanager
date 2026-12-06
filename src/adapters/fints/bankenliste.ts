@@ -74,3 +74,28 @@ export function bankenSuchen(alle: readonly Bankeintrag[], eingabe: string, max 
   });
   return treffer.slice(0, max);
 }
+
+/**
+ * Steht der Endpunkt in der Liste? Verglichen wird der Ursprung (Schema, Host, Port) — wie
+ * der Transport der App (`transport.ts`) und die Capabilities (`https://<host>/*`): was die
+ * DK für ein Institut nennt, ist ein Host, und unter ihm dürfen die Pfade wechseln.
+ *
+ * Nur `https`: ein Bankendpunkt im Klartext ist nie richtig. Eine unlesbare Adresse gilt
+ * als „nicht in der Liste".
+ */
+export function endpunktInListe(liste: readonly Pick<Bankeintrag, "url">[], url: string): boolean {
+  let ziel: URL;
+  try {
+    ziel = new URL(url);
+  } catch {
+    return false;
+  }
+  if (ziel.protocol !== "https:") return false;
+  return liste.some((b) => {
+    try {
+      return new URL(b.url).origin === ziel.origin;
+    } catch {
+      return false;
+    }
+  });
+}

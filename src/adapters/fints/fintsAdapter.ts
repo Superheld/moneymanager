@@ -41,7 +41,6 @@ import type {
   Vormerkungszeile,
 } from "../../application/fints/abrufPort";
 import { profilErheben } from "./bankprofil";
-import { bankEndpunktFreigeben } from "./transport";
 import {
   FINTS_QUELLE,
   bankbetragZuCent,
@@ -264,6 +263,20 @@ export interface FintsAdapterOptionen {
   readonly produktId: string;
   /** Produktversion — die Bank erlaubt MAXIMAL 5 Zeichen. */
   readonly produktVersion: string;
+  /**
+   * Gibt den Endpunkt der Bank frei, bevor der erste Dialog an ihn geht — oder wirft, wenn
+   * er nicht erlaubt ist.
+   *
+   * **Hereingereicht und nicht hier importiert**, weil die Freigabe je Shell etwas anderes
+   * ist: die Desktop-App legt den Tauri-Umleiter über `fetch` (`transport.ts`: CORS,
+   * Rust-Transport), der Server prüft nur, dass der Endpunkt in der DK-Bankenliste steht
+   * (`server/abrufadapter.ts`) — Node kennt weder CORS noch hat es einen Tauri-Transport.
+   * Wäre `transport.ts` hier eingebunden, zöge jeder Importeur dieses Adapters das
+   * Tauri-Plugin mit und legte auf dem Server einen Umleiter über sein globales `fetch`.
+   * Pflicht (kein Vorgabewert), damit keine Shell sie vergisst: ohne Freigabe liefe der
+   * Dialog entweder ins CORS oder ungeprüft an eine beliebige Adresse.
+   */
+  readonly endpunktFreigeben: (url: string) => void;
 }
 
 class FintsSitzung implements Abrufsitzung {
@@ -537,7 +550,7 @@ export function fintsAdapter(opt: FintsAdapterOptionen): Abrufadapter {
       // ersten Senden zurückgewiesen.
       const version = opt.produktVersion.slice(0, 5);
 
-      bankEndpunktFreigeben(zugang.url);
+      opt.endpunktFreigeben(zugang.url);
 
       const gespeichert = zugang.bankparameter
         ? (JSON.parse(zugang.bankparameter) as BankingInformation)

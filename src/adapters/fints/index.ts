@@ -3,6 +3,7 @@
 
 import { APP_VERSION } from "../../version";
 import { fintsAdapter } from "./fintsAdapter";
+import { bankEndpunktFreigeben } from "./transport";
 
 export * from "./uebersetzung";
 export { bankEndpunktFreigeben, transportInstallieren, transportEntfernen } from "./transport";
@@ -25,6 +26,8 @@ export const fintsAbruf = fintsAdapter({
   // Die Bank erlaubt maximal 5 Zeichen; der Adapter kürzt, die Quelle bleibt die
   // App-Version.
   produktVersion: APP_VERSION,
+  // Die Desktop-App: Endpunkte laufen über den Tauri-Transport (`transport.ts`).
+  endpunktFreigeben: bankEndpunktFreigeben,
 });
 
 /** Ob überhaupt eine Produktnummer hinterlegt ist — für den Hinweis in der Oberfläche. */

@@ -168,6 +168,15 @@ export async function aufrufen(verbindung: Verbindung, name: string, argumente: 
     koerper,
     verbindung.token ? { authorization: `Bearer ${verbindung.token}` } : {},
   );
+  return antwortAuswerten(status, text);
+}
+
+/**
+ * Was eine Antwort der Leitung ergibt: das dekodierte Ergebnis oder der Fehler dazu. Die
+ * Aufrufe und die Abrufaufträge (`abrufclient.ts`) sprechen dieselbe Kodierung und
+ * dieselben Statuswerte und teilen sich deshalb diese eine Zuordnung.
+ */
+export function antwortAuswerten(status: number, text: string): unknown {
   switch (status) {
     case 200:
       try {

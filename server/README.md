@@ -199,10 +199,18 @@ Server“:
 
 Beide Werte gehen genau einmal zum Server und werden **nie wieder angezeigt**: die App zeigt
 nur „hinterlegt seit …“ oder „fehlt“. Löschst du einen Bankzugang, verschwindet seine PIN mit.
-Ein Abruf selbst läuft über den Server erst mit einer späteren Stufe; bis dahin sind die
-Einträge vorbereitet, und der Knopf „Abrufen“ sagt, dass der Abruf über den Server noch kommt.
-Ein Bankzugang kommt ebenfalls erst mit dem Abruf auf den Server; ohne Bankzugang gibt es
-noch keine PIN einzutragen.
+Der Abruf selbst läuft über den Server (seit Stufe 3c): der Knopf „Abrufen“ und „Prüfen“ am
+Bankzugang starten einen Auftrag auf dem Server; fragt die Bank nach einer TAN oder einer
+Freigabe in der Banking-App, erscheint die Frage auf dem Gerät, das gerade ansieht (und auf
+jedem anderen entsperrten, das den Auftrag öffnet). Ein PIN-Feld im Dialog bleibt leer, wenn
+am Server eine hinterlegt ist; eine dort getippte gilt nur für diesen einen Auftrag und wird
+nicht gespeichert. Ein Bankzugang muss in der Bankenliste der DK stehen, sonst meldet sich der
+Server dort nicht an.
+
+**Auf dem Pi geht der Abruf noch nicht hinaus:** die Sperre nach aussen (`haertung/sperre.nft`,
+Abschnitt 8) lässt vom Server keine ausgehende Verbindung zu. Das ändert Stufe 3e (ein Vermittler,
+der nur die Bankadressen der Liste durchlässt); bis dahin scheitert ein Abruf dort am Netz — am
+Server selbst ist nichts weiter zu tun. Der nächtliche Abruf nach Zeitplan ist Stufe 3d.
 
 ## Lokal entwickeln
 
@@ -222,7 +230,18 @@ Skript legt beim ersten Lauf einen Schlüssel in `server/.lokal/` an (gitignorie
 Spielstand) und spielt den Spielstand nur ein, solange das Volume noch keine Datenbank hat.
 Compose-Datei, Projektname und Volume (`moneymanager_entwicklung`) sind andere als im Betrieb.
 Am Ende des Laufs stehen die Befehle, mit denen du einen Agenten anlegst oder ein Gerät
-freigibst. Die Entwicklungs-App nimmt keine `…ts.net`-Adresse an: den Server im Betrieb
+freigibst, und wie du den Bankabruf ausprobierst.
+
+**Die Probebank:** in diesem Entwicklungsserver steht `MM_PROBEBANK=1`. Dann geht der Abruf an
+eine erfundene Bank, nie an eine echte (ein Zugang, der nicht auf sie zeigt, wird abgewiesen).
+Lege in der Entwicklungs-App oder im Fenster ein Online-Konto an, mit der Adresse
+`https://probebank.invalid/fints`, der Bankleitzahl `99999900` und beliebigem Benutzer und
+beliebiger PIN. Beim Anmelden fragt sie einmal decoupled (die Freigabe kommt nach einigen
+Sekunden von selbst), beim Umsatzabruf einmal per TAN: die Probe-TAN `123456` steht in der
+Frage, eine falsche lässt den Abruf scheitern. Der Server nimmt `MM_PROBEBANK` nur auf einem
+Bestand an, der beim Einspielen des Spielstands angelegt wurde; ein älteres Volume ohne diesen
+Merker bricht den Start ab — dann `npm run server:neu`. Im Betrieb (`compose.beispiel.yaml`)
+gibt es den Schalter nie. Die Entwicklungs-App nimmt keine `…ts.net`-Adresse an: den Server im Betrieb
 erreicht nur die ausgelieferte App.
 
 ## 5. Aktualisieren
@@ -360,13 +379,57 @@ ssh -t <server> sudo sh /tmp/mm-haertung/einrichten.sh
 | SSH | nur mit Schlüssel, kein root, nur dein Benutzer (übersprungen, solange du keinen Schlüssel hinterlegt hast) |
 | Updates | Sicherheitsupdates von Debian täglich (`unattended-upgrades`) |
 | Protokoll | `auditd` schreibt mit, wer den Schlüssel liest oder die Einrichtung ändert: `sudo ausearch -k mm_schluessel` |
-| Netz | der Container beginnt keine Verbindung, weder ins Netz noch zum Rechner selbst ([`haertung/sperre.nft`](haertung/sperre.nft)); Antworten an App und Handy bleiben |
+| Netz | der Container beginnt keine Verbindung, weder ins Netz noch zum Rechner selbst ([`haertung/sperre.nft`](haertung/sperre.nft)); Antworten an App und Handy bleiben. Einzige Ausnahme: der Vermittler (unten) |
+| Vermittler | `tinyproxy` auf dem Rechner reicht dem Container Verbindungen zu den Banken durch, zu sonst nichts (siehe „Der Vermittler“) |
 | Dateien | die compose.yaml gehört root; Schlüssel und Daten gehören nur der UID des Servers (10001), dein Benutzer liest sie nicht |
 | Docker | dein Benutzer verlässt die Gruppe `docker`; Aktualisieren und Geräte gehen über `sudo moneymanager-aktualisieren` und `sudo moneymanager-geraete` |
 
 Die Compose-Vorlage passt dazu (eigene UID, eigenes Netz `br-moneymanager`, Grenzen für
 Prozesse und CPU). Wer seine compose.yaml aus einer älteren Vorlage hat, übernimmt diese Zeilen
 vor dem Einrichten.
+
+### Der Vermittler (Stufe 3e)
+
+Der Bankabruf braucht einen Weg nach draussen, und der Container hat keinen. Statt die Sperre
+für Adressen der Banken zu öffnen (die wechseln, und ein Container, der ins Netz darf, darf
+überall hin), läuft auf dem Rechner ein Vermittler: `tinyproxy`, nur auf `172.30.99.1:8888`, der
+Adresse des Rechners auf der Brücke des Containers. Er reicht **nur HTTPS-Verbindungen (`CONNECT`,
+Port 443) zu den Hosts aus [`haertung/vermittler-banken.txt`](haertung/vermittler-banken.txt)** durch;
+alles andere bekommt `403`. Die Sperre hat dafür genau eine Ausnahme im `input`-Hook (diese Adresse,
+dieser Port), im `forward`-Hook keine. Der Container nimmt ihn über `HTTPS_PROXY` (Compose-Vorlage).
+
+`einrichten.sh` installiert das Paket, legt Konfiguration und Liste nach `/etc/moneymanager/`,
+härtet die systemd-Einheit und prüft am Ende, dass der Dienst läuft und nur auf `172.30.99.1`
+lauscht. Danach, vom Rechner aus:
+
+```bash
+sudo moneymanager-vermittler-pruefen
+```
+
+Es startet einen Wegwerf-Container im Netz des Servers und prüft: eine Bank der Liste ist per
+`CONNECT` erreichbar (Tunnel und TLS-Handshake, kein FinTS); `example.com` und eine IP-Adresse sind
+abgewiesen; direkt ins Netz und zum SSH-Port des Rechners kommt nichts durch; Namen lassen sich im
+Container nicht auflösen (das tut der Vermittler). Ist eine Bank gerade nicht erreichbar, nimmst du
+mit `sudo moneymanager-vermittler-pruefen <host>` eine andere aus der Liste.
+
+**Was bleibt:** der Vermittler prüft den Namen, nicht den Inhalt. Ein kompromittierter Container
+könnte über einen Bank-Host auch unverschlüsselt (`http://<bank>/`, Port 80 der Bank) fragen; er
+erreicht damit nur die Bank, nie ein anderes Ziel. Ein Log des Vermittlers (`journalctl -u
+tinyproxy`) nennt Hostnamen, nie Inhalte (der Tunnel ist verschlüsselt).
+
+**Wenn eine Bank ihren Endpunkt ändert:** die Liste kommt aus derselben Quelle wie die
+Capability der Desktop-App.
+
+```bash
+npm run bankenliste                 # erzeugt Capability UND server/haertung/vermittler-banken.txt
+# nur die Filterdatei neu aus der Capability: npm run vermittler:banken
+scp -r server/haertung <server>:/tmp/mm-haertung
+ssh -t <server> sudo sh /tmp/mm-haertung/einrichten.sh     # legt die neue Liste ab und startet neu
+```
+
+Beide Dateien gehören in denselben Commit (`src/servervorlage.test.ts` wird rot, wenn sie
+auseinanderlaufen). Bis das Skript neu gelaufen ist, scheitert ein Abruf bei der geänderten Bank
+mit `403` im Log des Vermittlers.
 
 **Was danach nicht mehr passieren darf:**
 

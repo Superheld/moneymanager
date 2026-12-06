@@ -9,8 +9,8 @@
 // - **nicht da:** der Aufruf betrifft Daten des Haushalts (Bankabruf, Export). Lokal
 //   auszuführen hiesse, den Bestand AUF DIESEM RECHNER zu lesen, während die Oberfläche den
 //   des Servers zeigt — zwei Wahrheiten in einem Fenster. Er geht deshalb gar nicht und
-//   die Oberfläche blendet ihn aus. Bankabruf und Bankzugänge kommen mit Stufe 3 auf den
-//   Server; der Export ist ein Weg, den Bestand eines Geräts in eine Datei zu holen, und
+//   die Oberfläche blendet ihn aus. Der Bankabruf läuft seit 3c als Auftrag auf dem Server
+//   (eigene Seite „auftrag“, unten); der Export ist ein Weg, den Bestand eines Geräts in eine Datei zu holen, und
 //   dort ist er nicht der des Servers.
 //
 // `serverbetrieb.test.ts` hält fest, dass jeder ausgeschlossene Aufruf in genau einer
@@ -48,29 +48,46 @@ export const LOKAL_IM_SERVERBETRIEB: Readonly<Record<string, string>> = {
   zeitsperreSetzen: ZUGANG,
 };
 
-const BANK = "Der Bankabruf über den Server kommt mit Stufe 3c; bis dahin gibt es ihn im Server-Betrieb nicht (die Bankzugänge selbst gehen über die Leitung).";
+const ADAPTER =
+  "Nimmt oder liefert einen Adapter mit Funktionen statt eines Datenwerts; nur der Server selbst baut und benutzt ihn (`server/abruf.ts`), kein Gerät ruft ihn.";
 const EXPORT = "Ein Export schreibt eine Datei dieses Rechners; im Server-Betrieb wäre es nicht der Bestand, den die Oberfläche zeigt.";
 
 /** Gibt es im Server-Betrieb nicht — die Oberfläche blendet es aus. */
 export const NICHT_DA_IM_SERVERBETRIEB: Readonly<Record<string, string>> = {
   konfigurationExport: EXPORT,
   bestandExport: EXPORT,
-  bankAbrufen: BANK,
-  abrufAdapterFuer: BANK,
+  abrufAdapterFuer: ADAPTER,
+  bankAbrufenMit: ADAPTER,
+  bankzugangPruefenMit: ADAPTER,
 };
 
-export type Seite = "server" | "lokal" | "nichtDa";
+/**
+ * Läuft als AUFTRAG auf dem Server (`abrufclient.ts`, `server/abruf.ts`): der Aufruf selbst
+ * nimmt eine Funktion als Argument und geht deshalb nicht über die Leitung, aber seine
+ * Wirkung — der Abruf bei der Bank — gehört dem Server, der Bankzugänge, PIN und
+ * Produktnummer hält. Lokal auszuführen hiesse, mit dem Bestand dieses Rechners bei der Bank
+ * anzumelden, während die Oberfläche den des Servers zeigt. Der Mensch wird dabei weiter
+ * gefragt (`frageTan` bleibt hier, im Gerät); der Auftragsclient fragt den Server nach dem
+ * Stand und stellt die Fragen.
+ */
+export const AUFTRAG_IM_SERVERBETRIEB: Readonly<Record<string, string>> = {
+  bankAbrufen: "Der Abruf läuft als Auftrag auf dem Server; die Rückfragen der Bank beantwortet dieses Gerät mit seinem eigenen Dialog.",
+  bankzugangPruefen: "Die Prüfung läuft als Auftrag auf dem Server (er hält die PIN und die Produktnummer); die TAN-Fragen beantwortet dieses Gerät.",
+};
+
+export type Seite = "server" | "lokal" | "nichtDa" | "auftrag";
 
 /** Wohin ein Aufruf im Server-Betrieb geht. */
 export function seiteImServerbetrieb(name: string): Seite {
   if (name in LOKAL_IM_SERVERBETRIEB) return "lokal";
   if (name in NICHT_DA_IM_SERVERBETRIEB) return "nichtDa";
+  if (name in AUFTRAG_IM_SERVERBETRIEB) return "auftrag";
   if (name in AUSGESCHLOSSEN) throw new Error(`Aufruf ${name} ist ausgeschlossen, aber im Server-Betrieb nicht zugeordnet.`);
   return "server";
 }
 
 /**
- * Wohin ein Aufruf im Fenster geht: zum Server oder gar nicht. „Lokal“ gibt es dort nicht,
+ * Wohin ein Aufruf im Fenster geht: zum Server (auch als Auftrag) oder gar nicht. „Lokal“ gibt es dort nicht,
  * denn ein Browser hat keine Datenbank und keine Tauri-Naht; was die Desktop-App für sich
  * behält, steht dort schlicht nicht zur Verfügung.
  */

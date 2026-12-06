@@ -44,12 +44,16 @@ eigenem Token und Rechten (Abschnitt „Der Eingang für Agenten“).
 
 **Kann (Stufe 3f):** seinen Bestand selbst sichern, wie die App — Abschnitt „Sicherungen“.
 
+**Kann (Stufe 3c):** bei der Bank abrufen und einen Bankzugang prüfen, mit TAN-Rückweg zum Gerät —
+Abschnitt „Der Abruf auf dem Server“. Auf dem Pi geht er nur über den Vermittler hinaus — „Der Weg nach draussen (3e)“.
+
 **Kann ausdrücklich noch nicht** — und jedes davon ist eine eigene Entscheidung, kein
 vergessener Rest:
 
 | fehlt | Stufe | warum es nicht „nebenbei" dazukommt |
 |---|---|---|
-| **Bankabruf** (nachts) | 3c | öffnet den ersten Weg nach draussen (`ausgang.test.ts`); die Produktnummer trägt der Betreiber ein (nächster Abschnitt); Produktnummer und PIN ablegen geht seit 3b („Geheimnisse des Bankabrufs“) |
+| **Der nächtliche Abruf nach Zeitplan** | 3d | ein Zeitgeber, der einen Auftrag mit `gestartetVon: „Zeitplan“` startet und bei einer Rückfrage auf ein Gerät wartet (die Aufträge sind dafür gebaut) |
+| **Der Vermittler auf dem Pi** | 3e | die nftables-Sperre (`haertung/sperre.nft`) lässt den Server heute nichts nach draussen; der Abruf funktioniert dort erst, wenn ein Vermittler nur die Bankadressen der DK-Liste durchlässt |
 | **Passphrase-Hülle** | offen | siehe unten |
 | **Neuverschlüsseln, Schlüsselwechsel, Zeitsperre** | offen | die App kann es, der Server nicht; er hat keinen Nutzer, der entsperrt |
 
@@ -157,7 +161,7 @@ ein Eintrag auf keinen Export zeigt — **ein neuer Use-Case wird nie still übe
 erreichbar**, er braucht eine Entscheidung. Ausgeschlossen ist, was eine Funktion als
 Argument nimmt oder liefert (Bankabruf mit `TanFrager`), was an Tauri, Dateien oder dem
 Schlüssel der Desktop-App hängt (Export, Passphrase, Zeitsperre), der Updater der App und
-der Bankabruf (kommt mit Stufe 3c als eigener Weg). Die Bankzugänge selbst sind seit 3b
+der Bankabruf (seit 3c ein eigener Weg: Aufträge, „Der Abruf auf dem Server“). Die Bankzugänge selbst sind seit 3b
 erlaubt (unten). Ein Aufruf, der nicht in `ERLAUBT` steht, antwortet 404,
 ein ausgeschlossener 403.
 
@@ -347,6 +351,55 @@ Die beiden Sperren gegen die `.env` (`envDir: false` im Bündel, die Positivlist
 Docker-Kontexts) bleiben stehen: dass der Server keine Nummer mitbringt, soll nicht davon
 abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 
+## Der Weg nach draussen (3e)
+
+Der Bankabruf (3c) braucht EINEN Weg hinaus, und der ist ein **Vermittler auf dem Rechner**
+(Forward-Proxy, `tinyproxy` aus Debian, `haertung/vermittler.conf`), nicht ein Loch in der Sperre.
+Die Gründe, jeweils einer je Entscheidung:
+
+- **Auf dem Rechner, nicht im Container.** Ein kompromittierter Container könnte seinen eigenen
+  Filter sonst ändern. Konfiguration und Filter gehören root und liegen in `/etc/moneymanager/`.
+- **Der Filter wirkt auf den Hostnamen des `CONNECT`.** Gemessen mit tinyproxy 1.11.2 aus
+  Debian 13: `FilterType fnmatch` + `FilterDefaultDeny Yes` lässt `CONNECT bank:443` durch und
+  beantwortet jeden anderen Namen, auch eine IP-Adresse, mit 403; andere Ports als 443 lehnt
+  `ConnectPort` ab. fnmatch statt Regex: ein Name je Zeile, ganze Zeichenkette, nichts zu
+  maskieren. Gross geschriebene Namen passen nicht (Node schreibt klein).
+- **Die Liste ist die Capability der Desktop-App.** `scripts/vermittler-banken.mjs` erzeugt
+  `haertung/vermittler-banken.txt` aus `src-tauri/capabilities/fints-banken.json` (eingehängt in
+  `npm run bankenliste`); `src/servervorlage.test.ts` prüft Gleichheit. Zwei Listen wären zwei
+  Wahrheiten: ein Host mehr wäre ein Weg ohne Freigabe, einer weniger ein Abruf, der nachts scheitert.
+- **Die Sperre bekommt eine Ausnahme, keine Öffnung.** Im `input`-Hook: Brücke → `172.30.99.1`,
+  `tcp dport 8888`, `ct state new accept`, vor dem drop. Im `forward`-Hook nichts: der Container
+  erreicht kein Ziel jenseits des Rechners. Die Wächter in `servervorlage.test.ts` halten fest, dass
+  Adresse und Port in Compose, Sperre, Konfiguration und Prüfskript dieselben sind und dass die
+  Ausnahme nur diese eine ist.
+- **DNS braucht der Container nicht.** Mit `HTTPS_PROXY` schickt Node den Namen im `CONNECT` mit und
+  der Vermittler löst auf (gemessen: Node 26.14 baut den Tunnel zu einem Namen, den der Container
+  selbst nicht auflösen kann). Dockers eingebetteter DNS (127.0.0.11) fragt für fremde Namen aus
+  dem Netz des Containers weiter und bliebe im `forward`-Hook hängen; `moneymanager-vermittler-pruefen`
+  erwartet genau das. Auf dem Pi ist das noch nicht gelaufen.
+- **`NODE_USE_ENV_PROXY=1` ist Pflicht.** Ohne sie beachtet Node `HTTPS_PROXY` nicht (gemessen:
+  `fetch` und `https.get` gehen dann direkt); mit ihr beide (Node-Dokumentation „Built-in proxy
+  support“, `nodejs.org/api/http.html#built-in-proxy-support`). `NO_PROXY=localhost,127.0.0.1`,
+  damit der Healthcheck nie über den Vermittler geht. Die Compose-Datei der Entwicklung hat beides
+  nicht: dort gibt es weder Sperre noch Vermittler, und ein Bankabruf in der Entwicklung ist
+  verboten (Wurzel-`CLAUDE.md`).
+- **Er bindet an die Brücke, die Docker anlegt.** tinyproxy kennt kein `IP_FREEBIND`, und
+  `net.ipv4.ip_nonlocal_bind` gälte für den ganzen Rechner. Stattdessen: das Drop-in setzt
+  `After=docker.service` und `PartOf=docker.service` (Docker neu → der Vermittler bindet neu) und
+  prüft vor dem Start, ob die Adresse da ist; fehlt sie, scheitert der Start und `Restart=on-failure`
+  versucht es nach 5 Sekunden wieder, bis `docker compose up` die Brücke angelegt hat.
+- **Gehärtet** (Drop-in aus `einrichten.sh`, jede Zeile dort begründet): eigener Benutzer, keine
+  Capabilities, `ProtectSystem=strict`, `NoNewPrivileges`, nur IP und Unix-Sockets, Systemaufrufe
+  gefiltert. Er schreibt nichts (Log ins Journal). Gemessen: `systemd-analyze security` 1.8 (OK);
+  tinyproxy läuft unter `--user tinyproxy --cap-drop ALL --read-only` unverändert.
+- **Was der Vermittler nicht kann:** er prüft den Namen, nicht den Inhalt. Über einen Bank-Host
+  ginge auch Klartext-HTTP auf Port 80 der Bank (tinyproxy kennt keinen Schalter dagegen); er
+  erreicht damit nur die Bank. Ein Weg zu einem anderen Ziel entsteht dadurch nicht.
+
+Der Test `ausgang.test.ts` (3c) gilt weiter für den Quelltext des Servers; der Weg des Abrufs ist
+der Vermittler, die Prüfung des Betriebs `sudo moneymanager-vermittler-pruefen`.
+
 ## Aufbau
 
 | Datei | tut |
@@ -363,6 +416,7 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 | `geraete.ts` | Zugänge (Geräte und Agenten) anmelden bzw. anlegen, freigeben, prüfen, widerrufen, Rechte setzen (Tabelle `geraet`) |
 | `befehle.ts` | die Kommandozeile `geraete liste \| freigeben [--verwalter] \| widerrufen \| agent-anlegen \| rechte \| passkey-zuruecksetzen` und `passwort-setzen` |
 | `verwaltung.ts` | `POST /api/verwaltung/*`: Zugänge von einem Gerät mit dem Recht `verwalten` aus verwalten (Abschnitt „Server verwalten“) |
+| `abruf.ts`, `abrufauftraege.ts`, `abrufadapter.ts` | `POST /api/abruf/*` (Abschnitt „Der Abruf auf dem Server“), die Aufträge im Speicher, der Adapter des Servers samt Endpunkt-Prüfung und Probebank-Wahl |
 | `tor.ts` | wer an Leitung und Verwaltung darf und wie: Token im Kopf (Desktop-App) oder Geräte-Cookie plus Passkey-Sitzung im Kopf `x-mm-sitzung` (Fenster), `eingang` (Abschnitt „Das Fenster“, App-Sperre) |
 | `passkey.ts`, `passkeyEndpunkte.ts`, `sitzung.ts` | WebAuthn mit `@simplewebauthn/server` (`MM_URSPRUNG`, Herausforderungen, Passkeys in `geraet_passkey`), `POST /api/passkey/*`, die Sitzung im Speicher (Server und Fenster) |
 | `softwareAuthenticator.ts` | NUR für Tests: echte WebAuthn-Antworten mit WebCrypto; nicht im Bündel |
@@ -370,7 +424,7 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 | `mcp/` | der Eingang `/mcp` für Agenten: Rechte, Werkzeuge, Protokoll (Abschnitt „Der Eingang für Agenten“) |
 | `bauen.mjs` | bündelt den Server zu EINER Datei (`dist/server.mjs`) |
 | `vorlagen.ts`, `vorlagenErzeugen.ts`, `vorlagen/` | die festen Verschlüsselungs-Vorlagen, siehe unten |
-| `haertung/` | Härtung des Server-Rechners: `einrichten.sh`, die Sperre nach aussen (`sperre.nft`), `moneymanager-aktualisieren`, `moneymanager-geraete` und `moneymanager-passwort` (alle nur mit sudo); Anleitung in `README.md`, Abschnitt 8 |
+| `haertung/` | Härtung des Server-Rechners: `einrichten.sh`, die Sperre nach aussen (`sperre.nft`), der Vermittler (`vermittler.conf`, `vermittler-banken.txt`, `moneymanager-vermittler-pruefen`), `moneymanager-aktualisieren`, `moneymanager-geraete` und `moneymanager-passwort` (alle nur mit sudo); Anleitung in `README.md`, Abschnitt 8 |
 
 Getestet wird mit `npm --prefix server test` (eigene Vitest-Konfiguration, echtes SQLCipher,
 keine Attrappe) und `npm --prefix server run typecheck`. Das **Bündel** braucht zusätzlich das
@@ -442,14 +496,17 @@ roter Vorlagentest nach einem Update heisst: eine der Bibliotheken hat ihre Vore
 geändert. **Nicht die Vorlage neu erzeugen, bis man weiss welche** — sonst prüft jede Seite
 wieder nur ihre eigene Datei.
 
-**Der Server hat keinen Weg nach draussen.** `ausgang.test.ts` (auch für `server/mcp/`) hält fest: kein `fetch`, kein
-`node:https`/`net`/`tls`/`dgram`/`dns`/`child_process`, von `node:http` nur der Server. Er
-lauscht und spricht nicht. Der erste Weg hinaus (der Bankabruf, Stufe 3) ist eine
-ausdrückliche Entscheidung und öffnet den Test für genau diesen Weg.
+**Der Server hat genau einen Weg nach draussen: den Bankabruf.** `ausgang.test.ts` (auch für `server/mcp/`) hält fest: kein `fetch`, kein
+`node:https`/`net`/`tls`/`dgram`/`dns`/`child_process`, von `node:http` nur der Server. Der Server-Code selbst
+lauscht und spricht nicht. Der Weg hinaus ist die Bibliothek `lib-fints`, und nur sie: erreicht
+allein über `src/adapters/fints/fintsAdapter.ts`, gebaut in genau einer Datei (`abrufadapter.ts`), mit einem Endpunkt, der
+in der DK-Bankenliste steht. Der Test formuliert das (keine Server-Datei zieht `lib-fints`, nur `abrufadapter.ts` zieht
+`fintsAdapter`, weder `fints/index` noch `fints/transport`, keine Produktnummer aus der Umgebung).
 
 **`src/` kennt `server/` nicht, und `server/` zieht aus `src/` nur, was dort steht:**
 Persistenz, Fassaden (`application/index`, `application/ports`, `core/index`),
-`adapters/dienste`, die Sicherung (`application/sicherung`: Use-Case und Port), die Leitung (`adapters/leitung/`: Kodierung, Version, Liste der
+`adapters/dienste`, den FinTS-Adapter samt Bankenliste und Probebank (`adapters/fints/fintsAdapter|bankenliste|probebank` — nicht
+`index` und nicht `transport`, siehe „Der Abruf auf dem Server“), die Sicherung (`application/sicherung`: Use-Case und Port), die Leitung (`adapters/leitung/`: Kodierung, Version, Liste der
 Aufrufe, Client, Weiche — die Dateien, die Client und Server teilen), `version` und den Spielstand. Keine Oberfläche, keine Interna einzelner
 Bereiche. `src/architektur.test.ts` („Der Server") prüft beides; der Test löst die Importe
 selbst auf, weil der Schichtenprüfer alles ausserhalb von `src/` übergeht und einen Import
@@ -507,6 +564,8 @@ docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
 | `MM_MCP_PORT`, `MM_MCP_HOST` | der zweite Lauscher NUR für `/mcp`; ohne den Port gibt es ihn nicht (MCP aus); gleicher Port wie `MM_PORT` bricht den Start ab | aus, `127.0.0.1` (im Image Host `0.0.0.0`, der Port **nicht** gesetzt) |
 | `MM_OBERFLAECHE` | Verzeichnis mit der gebauten Oberfläche (das Fenster); ohne sie liefert der Server keine Dateien aus | leer (im Image `/app/oberflaeche`) |
 | `MM_URSPRUNG` | die Adresse, unter der die Oberfläche erreichbar ist, für Passkeys: `https://<name>.<tailnet>.ts.net[:8443]` oder lokal `http://localhost:<port>`; ohne sie bleibt das Fenster gesperrt (Desktop-App und Agenten nicht) | leer |
+| `MM_PROBEBANK=1` | die Probebank statt echter Banken; **nur auf einem Bestand mit Spielstand-Merker**, sonst bricht der Start ab; nie in `compose.beispiel.yaml` | aus |
+| `MM_BANKENLISTE` | die DK-Bankenliste (JSON); ohne Angabe `<MM_OBERFLAECHE>/bankenliste.json` (das Image legt sie dorthin, `Dockerfile.server`); ohne Liste ruft der Server bei keiner Bank ab | — |
 | `MM_HERKUNFT` | weitere Herkünfte für CORS, durch Komma getrennt; nur zum Entwickeln (`http://localhost:1420`) | leer |
 
 Die Befehle `geraete …` lesen dieselben Variablen (`MM_SCHLUESSELDATEI`, `MM_DATEI`); im Image
@@ -532,8 +591,9 @@ Einstellungen → Karte „Server“. Wie das gebaut ist, jeweils mit Grund:
 - **Was die ausgeschlossenen Aufrufe im Server-Betrieb tun** (`leitung/serverbetrieb.ts`,
   je Eintrag mit Test): *lokal* läuft, was der App selbst gehört (Passphrase und Sperre,
   Zeitsperre, Updater); *nicht da* ist, was Daten des Haushalts betrifft und lokal den
-  falschen Bestand läse oder schriebe (der Bankabruf, beide Exporte) — die Oberfläche blendet
-  es aus bzw. sperrt den Knopf mit Hinweis. Der Abruf kommt mit Stufe 3c auf den Server; die
+  falschen Bestand läse oder schriebe (beide Exporte, Aufrufe mit einem Adapter als Argument) — die Oberfläche
+  blendet es aus; *Auftrag* ist, was eine Funktion als Argument nimmt, dessen Wirkung aber dem Server gehört
+  (`bankAbrufen`, `bankzugangPruefen`, seit 3c): die Weiche führt es über den Auftragsclient. Die
   Bankzugänge und Kontozuordnungen sind seit 3b dort.
 - **Adresse, Token und Schalter liegen im lokalen, verschlüsselten Bestand** (`einstellung`,
   Schlüssel `server.*`, `application/serveranschluss.ts`), nicht im Browser-Speicher. Kein
@@ -710,10 +770,11 @@ für dieses Gerät einrichten“). Die Gründe stehen jeweils dabei:
 
 
 **Was es im Fenster nicht gibt:** alles, was im Server-Betrieb der Desktop-App schon fehlt
-(Bankabruf, Bankzugänge, beide Exporte), und was nur die Desktop-App hat: Updater,
+(beide Exporte), und was nur die Desktop-App hat: Updater,
 Passphrase und Zeitsperre (in `LOKAL_IM_SERVERBETRIEB`, im Fenster „nicht da“, `seiteImFenster`),
 dazu die Karte „Server“ — an ihrer Stelle steht „Dieses Gerät“ mit „Abmelden“.
-`serverbetrieb.test.ts` hält fest, dass jeder ausgeschlossene Aufruf dort „nicht da“ ist.
+`serverbetrieb.test.ts` hält fest, dass jeder ausgeschlossene Aufruf dort „nicht da“ ist — ausser dem Abruf
+und der Prüfung eines Zugangs, die als Auftrag laufen (der Bankabruf geht auch im Fenster).
 
 **Die Auslieferung** (`oberflaeche.ts`): nur Dateien unter `MM_OBERFLAECHE`. Pfad-Ausbruch
 wird zweimal geprüft — nach dem Auflösen von `..` und nach `realpath` (Symlinks) —, dazu
@@ -999,18 +1060,97 @@ Gegenstelle kennt ihn nicht und würde ihn mit dem Zurückschreiben sonst lösch
 harmlos, ein liegengebliebener, den keine Oberfläche mehr zeigt, nicht). Wer einen weiteren
 Aufruf mit Geheimnis erlaubt, schneidet ihn dort zu.
 
-**`bankAbrufen` und `abrufAdapterFuer` bleiben ausgeschlossen** (Funktionen als Argument, die
-PIN des Nutzers). In der Oberfläche ist „Abrufen“ im Server-Betrieb und im Fenster gesperrt und
-sagt, dass der Abruf über den Server noch kommt (`AbrufKnopf`); „Prüfen“ am Bankzugang entfällt
-aus demselben Grund. Beides verschwindet mit 3c.
+**`bankAbrufen` und `abrufAdapterFuer` bleiben in der Leitung ausgeschlossen** (Funktionen als
+Argument, die PIN des Nutzers). Der Abruf geht seit 3c einen eigenen Weg (nächster Abschnitt).
 
-**Der Server baut in 3c seinen FinTS-Adapter ohne `import.meta.env`.** `fintsAdapter.ts`
-ist auf Node importierbar und baubar (gemessen im Testlauf des Servers); `index.ts` nicht
-(es liest `VITE_FINTS_PRODUKT_ID`). Eine Falle bleibt: `fintsAdapter.anmelden` ruft
-`bankEndpunktFreigeben` aus `transport.ts`, und das legt den Tauri-HTTP-Umleiter über das
-globale `fetch` — auf dem Server wäre das falsch. 3c muss den Transport einspeisbar machen
-oder diesen Aufruf dort auslassen. Die Erlaubnis für FinTS in `architektur.test.ts`
-(`SERVER_DARF`) kommt erst dann.
+## Der Abruf auf dem Server (Stufe 3c)
+
+Der Bankabruf und das Prüfen eines Bankzugangs laufen auf dem Server, die Rückfragen der Bank
+beantwortet ein Gerät. Das Prinzip: **der Server hält die Bankverbindung, das Gerät hält den
+Menschen.**
+
+**Ablauf eines Auftrags**
+
+1. Das Gerät ruft `bankAbrufen` bzw. `bankzugangPruefen` wie lokal — die Weiche schickt es im
+   Server-Betrieb und im Fenster an den Auftragsclient (`leitung/abrufclient.ts`) und führt
+   `POST /api/abruf/starten {art, zugangId, pin?, rueckgriffTage?, heute}` aus → `{auftrag}`.
+2. Der Server lädt den Zugang aus SEINEM Bestand (nie aus der Anfrage), wählt den Adapter
+   (`abrufadapter.ts`), nimmt die PIN aus dem Auftrag (für diesen einen, nicht gespeichert) oder aus der
+   Verwaltung und startet `dienste.bankAbrufenMit` bzw. `bankzugangPruefenMit` im Hintergrund.
+3. Der Client fragt jede Sekunde `stand {auftrag}` ab: `laeuft`, `tanNoetig` (mit `frage`:
+   `{id, text?, bild?, decoupled}`), `fertig` (mit `ergebnis`, in der Kodierung der Leitung —
+   dasselbe Objekt, das der lokale Aufruf geliefert hätte), `fehler` (ein `FachlicherFehler`-Schlüssel)
+   oder `abgebrochen`.
+4. Bei `tanNoetig` ruft der Client das ÖRTLICHE `frageTan` des Aufrufers. *Abtippen:* die
+   eingegebene TAN geht mit `tan {auftrag, frage, tan}` zurück, `undefined` wird zu `abbrechen`.
+   *Decoupled:* es gibt keine TAN zu schicken, der Adapter fragt die Bank selbst; der Client zeigt die Anzeige und
+   zieht sie über das `AbortSignal` zurück, sobald der Stand die Frage nicht mehr nennt.
+5. Bei `fertig` gibt der Client das Ergebnis zurück; `fehler` wird als `FachlicherFehler` geworfen und über
+   `fehler.server.abruf.*` übersetzt, nie als Text der Bank.
+
+**Die Regeln, jeweils mit Grund**
+
+- **Ein Auftrag, nicht ein Aufruf.** Ein Abruf dauert Minuten und fragt zwischendurch den
+  Menschen; eine Funktion als Argument (`TanFrager`) geht nicht über eine JSON-Leitung. Abfragen statt
+  Strom: ein offener Strom bliebe über Tailscale ein Dauerzustand, den ein Handy beim Sperren verliert.
+- **Dasselbe Tor und dieselbe Prüfreihenfolge wie Verwaltung und Leitung** (Methode, Anmeldung, Version, Inhaltstyp,
+  Aktion, Grösse, JSON, Eingabe). Ein Agent kommt nicht durch (sein Token gilt nur am MCP-Lauscher, der den
+  Pfad nicht kennt), ein Fenster nur mit Passkey-Sitzung, die Desktop-App mit ihrem Token im Kopf.
+- **Aufträge gehören nicht einem Gerät allein.** Jedes entsperrte Gerät darf Stand lesen und eine Frage
+  beantworten; `gestartetVon` ist nur Anzeige. Das braucht 3d, wenn der nächtliche Abruf eine Freigabe
+  verlangt und irgendein Gerät sie geben soll.
+- **Ein laufender Auftrag je Bankzugang** (`laeuftSchon`): zwei Dialoge gegen dieselbe Bank mit derselben
+  Kennung stören einander, und zwei Abrufe schrieben dieselben Zeilen doppelt. „Läuft“ gilt, bis der Lauf zu
+  Ende ist, auch nach einem Abbruch: der Adapter steckt dann evtl. noch bei der Bank, und ein Lauf lässt
+  sich nicht von aussen unterbrechen.
+- **Eine offene Frage läuft nach fünf Minuten ab** (`FRAGE_FRIST_MS`): eine TAN gilt meist nur wenige
+  Minuten, und ein Gerät, das so lange nicht antwortet, tut es nicht mehr; länger offen hielte den Zugang für
+  nichts gesperrt. Dann endet der Auftrag mit `frageAbgelaufen`. Beendete Aufträge bleiben zehn Minuten
+  abholbar (`AUFBEWAHRUNG_MS`), höchstens fünfzig; alles liegt im Speicher, ein Neustart beendet laufende Aufträge.
+- **PIN und TAN stehen in keiner Antwort, keinem Stand und keinem Protokoll.** Die PIN lebt nur in der
+  Funktion, die den Lauf trägt; Fehlertexte im Protokoll werden um PIN und getippte TANs geschwärzt (eine Bank
+  wiederholt manchmal, was man ihr schickte). Nach aussen geht nur ein Schlüssel.
+- **Die Produktnummer kommt nur aus der Verwaltung** (`produktnummerLesen`), nie aus `import.meta.env` oder
+  der Umgebung: Fehlt sie, `produktnummerFehlt`. Ohne PIN im Auftrag und ohne hinterlegte: `pinFehlt`.
+- **Nur FinTS.** Ein Zugang der Art `hanseatic` wird mit `nurFints` abgewiesen: der Weg ist
+  experimentell, an die Desktop-App gebunden und hängt an einem Ausweis, den der Server nie hält.
+- **Der Endpunkt muss in der DK-Bankenliste stehen** (Vergleich des Ursprungs, nur `https`): die Adresse
+  kommt aus einem Bankzugang, den jedes freigegebene Gerät anlegen kann, und ohne die Prüfung wäre der Server ein
+  Weg, mit seinem Netz und der hinterlegten PIN an eine beliebige Adresse zu schicken. Ohne Liste ruft er bei
+  keiner Bank ab. Dieselbe Liste erzeugt die Capabilities der App.
+- **Transport einspeisbar.** `fintsAdapter.ts` importiert `transport.ts` nicht; `FintsAdapterOptionen.endpunktFreigeben`
+  ist Pflicht. Die Desktop-App reicht `bankEndpunktFreigeben` (Tauri-Umleiter) hinein, der Server die Prüfung gegen
+  die Liste — Node hat `fetch` und `Buffer`, und CORS gibt es dort nicht. `SERVER_DARF` erlaubt dem Server
+  `fintsAdapter`, `bankenliste` und `probebank`, nicht `index` (Produktnummer aus `import.meta.env`) und nicht
+  `transport` (Tauri-Plugin, Umleiter über das globale `fetch`).
+- **Abbrechen** beendet den Auftrag sofort; eine laufende Anfrage bei der Bank lässt sich nicht
+  unterbrechen — die nächste Rückfrage bekommt keine Antwort, und der Lauf endet meist dort (bei einem Abruf stehen die
+  Rückfragen vor dem Holen).
+- **Die Leitung bleibt bei Version 1.** Neue Endpunkte ändern die Bedeutung keines bestehenden Aufrufs; eine
+  App mit Abruf gegen einen Server ohne ihn bekommt `aufrufUnbekannt`.
+
+**Die Probebank** (`src/adapters/fints/probebank.ts`) ist ein erfundener Adapter für die Entwicklung: zwei
+Konten (IBANs der Bankleitzahlen `999999xx`), erfundene Umsätze mit sektorneutralen Namen, beim Anmelden einmal
+decoupled (Freigabe nach einigen Sekunden), beim Umsatzabruf einmal per abtippen (Probe-TAN `123456` steht in
+der Frage, eine falsche ist ein Fehler), beliebige nicht leere PIN. Ein Probe-Zugang trägt die Adresse
+`https://probebank.invalid/fints` (die TLD ist reserviert; es geht nichts hinaus).
+
+*So ist sie abgesichert:* sie gilt nur mit `MM_PROBEBANK=1` **und** einem Bestand, der beim Einspielen des
+Spielstands den Merker `server.spielstand` in `server_geheimnis` bekam (`start.ts`). Fehlt der Merker, bricht der
+Start mit klarer Meldung ab — ein falsch gesetztes `MM_PROBEBANK` auf dem Pi füllt nie die echte Datei mit
+erfundenen Buchungen. In dem Modus ist sie der EINZIGE Adapter: ein Zugang, der nicht auf sie zeigt, wird mit
+`nurProbebank` abgewiesen, damit ein Entwicklungsserver nie bei einer echten Bank anklopft; ohne den Modus
+steht die Probe-Adresse nicht in der DK-Liste und wird als `endpunktUnbekannt` abgewiesen. `compose.entwicklung.yaml` setzt den Schalter,
+`compose.beispiel.yaml` nie (`servervorlage.test.ts`). Ein Entwicklungs-Volume von vor 3c hat den Merker nicht
+und braucht `npm run server:neu`.
+
+**Was noch kommt:** 3d — der nächtliche Abruf nach Zeitplan (startet einen Auftrag ohne Gerät, wartet bei einer
+Rückfrage auf eines). 3e — ein Vermittler auf dem Pi: bis dahin sperrt die nftables-Sperre jede ausgehende
+Verbindung des Servers, und ein Abruf scheitert dort am Netz.
+
+**Nicht geprüft:** ein Abruf gegen eine echte Bank (auch nicht zur Probe, Wurzel-`CLAUDE.md`), `lib-fints` unter
+Node mit einem echten Endpunkt (die Bibliothek braucht `fetch` und `Buffer`, die Node mitbringt; der Test-Adapter
+und die Probebank ersetzen sie).
 
 ## Offen für die nächsten Stufen
 

@@ -20,11 +20,14 @@ vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
 /** Was die Attrappe beim Anmelden tut — je Test gesetzt. */
 const anmelden = vi.hoisted(() => ({ aktuell: null as null | ((geheim: string) => Promise<unknown>) }));
-vi.mock("../../dienste", async (original) => {
-  const echt = await original<typeof import("../../dienste")>();
+// Der FinTS-Adapter der Desktop-App (`adapters/fints/index.ts`), den `dienste.abrufAdapterFuer` für
+// einen FinTS-Zugang wählt: an seiner Stelle steht die Attrappe. Der Use-Case (`bankzugangPruefen`)
+// läuft echt, nur die Bank nicht.
+vi.mock("../../fints", async (original) => {
+  const echt = await original<typeof import("../../fints")>();
   return {
     ...echt,
-    abrufAdapterFuer: () => ({ anmelden: (_z: unknown, geheim: string) => anmelden.aktuell!(geheim) }),
+    fintsAbruf: { id: "fints", name: "Attrappe", anmelden: (_z: unknown, geheim: string) => anmelden.aktuell!(geheim) },
   };
 });
 

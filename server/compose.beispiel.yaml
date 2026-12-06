@@ -25,21 +25,33 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     # Der MCP-Eingang für einen Agenten auf DIESEM Rechner (README: „Einen Agenten anschliessen“).
-    # Zum Einschalten beide Zeilen einkommentieren (und `environment:` unten gleich mit). Er hat einen
+    # Zum Einschalten beide Zeilen einkommentieren (und die Zeile unter `environment:` unten). Er hat einen
     # eigenen Port und hängt nur an 127.0.0.1 des Hosts: NIE über `tailscale serve` weiterreichen —
     # das leitet nur den App-Port (3000) ins Tailnet, und genau so soll /mcp dort nie erreichbar sein.
     #   - "127.0.0.1:3001:3001"
-    # und in `environment:`  MM_MCP_PORT: "3001"
-    # Für den ERSTEN Start mit dem erfundenen Spielstand einkommentieren und danach wieder
-    # auskommentieren: bei einer bestehenden Datei bricht der Server sonst den Start ab
-    # (mit Absicht — er soll nie einen echten Bestand überschreiben).
-    # environment:
-    #   MM_SPIELSTAND: "1"
-    #
-    # Die Adresse, unter der die Oberfläche erreichbar ist (die aus `tailscale serve`, mit Port
-    # 8443 wenn du den gewählt hast, ohne Schrägstrich). Ohne sie bleibt das Handy gesperrt:
-    # Passkeys (Face ID) brauchen den Namen des Servers. README, Abschnitt 4.
-    #   MM_URSPRUNG: "https://<name>.<tailnet>.ts.net:8443"
+    # und unter `environment:`  MM_MCP_PORT: "3001"
+    environment:
+      # Der einzige Weg des Containers nach draussen ist der Vermittler auf dem Rechner
+      # (server/haertung/vermittler.conf): er reicht nur Verbindungen zu den Banken aus der Liste
+      # durch. Die Sperre (sperre.nft) lässt vom Container nur genau diese Adresse und diesen Port zu;
+      # Adresse und Port stehen in sperre.nft, vermittler.conf und hier, und müssen dieselben sein (src/servervorlage.test.ts).
+      # Node 26 beachtet HTTPS_PROXY für `fetch` (undici) und `https` nur mit NODE_USE_ENV_PROXY=1
+      # (Node-Dokumentation, „Built-in proxy support“, nodejs.org/api/http.html#built-in-proxy-support;
+      # ohne die Variable geht ein Aufruf direkt hinaus, gemessen mit Node 26.14). Mit einem Proxy
+      # löst er den Namen nicht selbst auf, der Container braucht keinen DNS-Weg.
+      HTTPS_PROXY: "http://172.30.99.1:8888"
+      NODE_USE_ENV_PROXY: "1"
+      # Alles Lokale (Healthcheck, MCP) geht nie über den Vermittler.
+      NO_PROXY: "localhost,127.0.0.1"
+      # Für den ERSTEN Start mit dem erfundenen Spielstand einkommentieren und danach wieder
+      # auskommentieren: bei einer bestehenden Datei bricht der Server sonst den Start ab
+      # (mit Absicht — er soll nie einen echten Bestand überschreiben).
+      #   MM_SPIELSTAND: "1"
+      #
+      # Die Adresse, unter der die Oberfläche erreichbar ist (die aus `tailscale serve`, mit Port
+      # 8443 wenn du den gewählt hast, ohne Schrägstrich). Ohne sie bleibt das Handy gesperrt:
+      # Passkeys (Face ID) brauchen den Namen des Servers. README, Abschnitt 4.
+      #   MM_URSPRUNG: "https://<name>.<tailnet>.ts.net:8443"
     volumes:
       - daten:/daten
       - ./geheim/mm_schluessel:/run/secrets/mm_schluessel:ro
