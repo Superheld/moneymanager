@@ -5,25 +5,38 @@
 //   MM_DATEI            Datenbankdatei (./daten/moneymanager-server.db)
 //   MM_SPIELSTAND=1     erfundenen Spielstand in eine NEUE Datei einspielen
 //   MM_PORT, MM_HOST    3000, 127.0.0.1
+//
+// Mit dem Wort `geraete` als erstem Argument startet kein Server, sondern ein Befehl der
+// Verwaltung (`befehle.ts`): `node server.mjs geraete liste`.
 
+import { geraeteBefehl } from "./befehle";
 import { konfigurationLesen, starten } from "./start";
 
-try {
-  const laufend = await starten(konfigurationLesen(process.env));
-  const beenden = (signal: string) => {
-    console.log(`${signal}: fahre herunter.`);
-    laufend.herunterfahren().then(
-      () => process.exit(0),
-      (fehler) => {
-        console.error("Herunterfahren gescheitert:", fehler instanceof Error ? fehler.message : fehler);
-        process.exit(1);
-      },
-    );
-  };
-  process.once("SIGTERM", () => beenden("SIGTERM"));
-  process.once("SIGINT", () => beenden("SIGINT"));
-} catch (fehler) {
-  // Nur die Meldung, nie das Objekt: eine Fehlerinstanz kann Teile ihrer Ursache mitführen.
-  console.error("Start gescheitert:", fehler instanceof Error ? fehler.message : String(fehler));
-  process.exit(1);
+if (process.argv[2] === "geraete") {
+  try {
+    process.exitCode = await geraeteBefehl(process.argv.slice(3), { umgebung: process.env, ausgabe: console.log });
+  } catch (fehler) {
+    console.error("Befehl gescheitert:", fehler instanceof Error ? fehler.message : String(fehler));
+    process.exitCode = 1;
+  }
+} else {
+  try {
+    const laufend = await starten(konfigurationLesen(process.env));
+    const beenden = (signal: string) => {
+      console.log(`${signal}: fahre herunter.`);
+      laufend.herunterfahren().then(
+        () => process.exit(0),
+        (fehler) => {
+          console.error("Herunterfahren gescheitert:", fehler instanceof Error ? fehler.message : fehler);
+          process.exit(1);
+        },
+      );
+    };
+    process.once("SIGTERM", () => beenden("SIGTERM"));
+    process.once("SIGINT", () => beenden("SIGINT"));
+  } catch (fehler) {
+    // Nur die Meldung, nie das Objekt: eine Fehlerinstanz kann Teile ihrer Ursache mitführen.
+    console.error("Start gescheitert:", fehler instanceof Error ? fehler.message : String(fehler));
+    process.exit(1);
+  }
 }

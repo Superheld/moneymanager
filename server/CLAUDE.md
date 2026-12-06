@@ -19,24 +19,27 @@ Raspberry Pi, `linux/arm64`), erreichbar nur über Tailscale. Das Netz ist Stufe
 nicht beschrieben; der Server selbst nimmt keine Rücksicht darauf, WER ihn erreicht, und
 bindet ohne Anweisung nur an `127.0.0.1`.
 
-## Was Stufe 1 kann — und was ausdrücklich noch nicht
+## Was der Server kann — und was ausdrücklich noch nicht
 
-**Kann:**
+**Kann (Stufe 1):**
 
 - eine verschlüsselte Datei öffnen (SQLCipher 4, Rohschlüssel — dasselbe Format wie die App),
 - die Migrationen fahren, mit Fremdschlüsselprüfung danach (`migrate` aus der Persistenz,
   wortgleich zur App),
 - auf Verlangen den erfundenen Spielstand in eine NEUE Datei einspielen (`MM_SPIELSTAND=1`),
 - `GET /health` beantworten: App-Version, Stand des Schemas in der Datenbank und Stand,
-  den dieser Code erwartet; 200, wenn beide gleich sind, sonst 503.
+  den dieser Code erwartet, dazu die Version der Leitung; 200, wenn beide gleich sind,
+  sonst 503.
+
+**Kann (Stufe 2a):** die Leitung und die Anmeldung, siehe nächster Abschnitt. Es gibt noch
+keinen Client dafür (Stufe 2b).
 
 **Kann ausdrücklich noch nicht** — und jedes davon ist eine eigene Entscheidung, kein
 vergessener Rest:
 
 | fehlt | Stufe | warum es nicht „nebenbei" dazukommt |
 |---|---|---|
-| **Leitung** zu den Geräten (Endpunkte für Desktop-App und Handy) | 2 | ein halb gedachter Endpunkt wird benutzt, bevor er bewacht ist |
-| **Anmeldung** | 2 | gehört zur Leitung; ohne sie darf es keine Leitung geben |
+| **Client** der Leitung (Desktop-App und Handy als Fenster auf den Server) | 2b | die Seite, die ruft; der Server ist fertig, aber noch niemand ruft ihn |
 | **Bankabruf** (nachts) | 3 | öffnet den ersten Weg nach draussen (`ausgang.test.ts`); die Produktnummer trägt der Betreiber ein (nächster Abschnitt) |
 | **Sicherungen** (Tagessicherung vor den Migrationen, Rotation) | 3 | die Naht trägt keine (`sicherung?` fehlt) — der Server überspringt sie ausdrücklich, statt so zu tun |
 | **Passphrase-Hülle** | offen | siehe unten |
@@ -52,6 +55,101 @@ nehmen, und eine, die er in einer Datei findet, ist nichts anderes als der Schl�
 einer Datei. Ob er die Hülle trotzdem nachbaut (um dieselbe Datei neben der App zu teilen,
 um den Schlüssel zu wechseln), ist offen und zu entscheiden, wenn die Datei des Servers
 und die der App zusammenkommen sollen.
+
+## Die Leitung (Stufe 2a)
+
+Zwei Wege, beide nur `POST`, beide mit dem Kopf `x-mm-leitung` (die Version, s. u.):
+
+- `POST /api/anmelden` mit `{"geraetename": "…"}` — ohne Token. Legt ein Gerät **wartend**
+  an und gibt `token` und `freigabecode` zurück. Das Token tut nichts, bis der Betreiber
+  freigibt.
+- `POST /api/aufruf/<name>` mit `Authorization: Bearer <token>` — der Körper ist die
+  Argumentliste des Aufrufs, die Antwort sein Ergebnis, beides in der Kodierung unten.
+
+`GET /health` bleibt offen und ohne Zahlen aus dem Bestand; er meldet zusätzlich `leitung`.
+
+**Aufrufe statt SQL.** Über die Leitung gehen Use-Case-Aufrufe aus `adapters/dienste.ts`,
+nie Abfragen: der Server ruft die Funktion `name` aus `dienste` mit der Argumentliste, wie es die Oberfläche lokal
+tut. Ein Gerät, das SQL schicken dürfte, läse alles, was im Bestand steht — und mit
+Stufe 3 steht dort die PIN des Bankzugangs und die Produktnummer. Ein Aufruf liefert, was
+ein Use-Case für die Oberfläche zusammenstellt, und kein Aufruf liefert ein Geheimnis
+zurück.
+
+**Die Erlaubt-Liste.** Welche Aufrufe gehen, steht in `src/adapters/leitung/aufrufe.ts`:
+`ERLAUBT` (ausdrücklich) und `AUSGESCHLOSSEN` (je mit einem Satz Grund). `aufrufe.test.ts`
+wird rot, wenn ein Export von `dienste.ts` in keiner der beiden steht, in beiden oder wenn
+ein Eintrag auf keinen Export zeigt — **ein neuer Use-Case wird nie still über die Leitung
+erreichbar**, er braucht eine Entscheidung. Ausgeschlossen ist, was eine Funktion als
+Argument nimmt oder liefert (Bankabruf mit `TanFrager`), was an Tauri, Dateien oder dem
+Schlüssel der Desktop-App hängt (Export, Passphrase, Zeitsperre), der Updater der App und
+der Bankzugang als Ganzes (kommt mit Stufe 3, mit eigener Verwaltung statt eines Aufrufs,
+der Geheimnisse lesen könnte). Ein Aufruf, der nicht in `ERLAUBT` steht, antwortet 404,
+ein ausgeschlossener 403.
+
+**Die Kodierung** (`src/adapters/leitung/kodierung.ts`, von Client und Server benutzt) ist
+getaggtes JSON: `Map`, `Set`, `Date`, `undefined`, `BigInt`, `NaN` und `-0` tragen ein
+Objekt `{"$mm": "…"}`; ein Objekt, das selbst einen Schlüssel `$mm` hat, geht eingepackt,
+damit es nicht mit einem Tag verwechselt wird. Ein `FachlicherFehler` kommt mit Code und
+Werten (Status 422) und bei der Gegenseite als `FachlicherFehler` an — die Oberfläche
+übersetzt ihn über den Code, genau wie lokal. Jeder andere Fehler (Status 500) verlässt den
+Server nur als „Interner Fehler": sein Text kann einen Wert aus dem Bestand tragen, sein
+Stacktrace Pfade. Der Text bleibt im Protokoll, die Argumente stehen nirgends.
+
+**Die Version** (`LEITUNG_VERSION`, `src/adapters/leitung/version.ts`) ist eine ganze Zahl.
+Der Client schickt sie bei jedem Aufruf; der Server nimmt die eigene und die vorige an und
+antwortet sonst 426 — mit beiden Versionen im Körper, damit der Client sagen kann, wer
+aktualisieren muss. **Wer die Bedeutung eines Aufrufs ändert** (ein Argument, ein Ergebnis,
+eine Regel dahinter) **oder die Kodierung, hebt die Version.** Weil der Server die vorige
+mitversteht, lassen sich Server und Geräte nacheinander aktualisieren; ein Handy
+aktualisiert sich nie zugleich mit dem Pi.
+
+**Anmeldung per Gerätetoken, Freigabe am Server.** Der Server hat keinen Nutzer, der sich
+ausweist, und Tailscale sagt nur, wer den Port erreicht, nicht wozu. Ein Gerät meldet sich
+deshalb selbst an und zeigt den `freigabecode` an; der Betreiber gibt es **an der
+Kommandozeile des Servers** frei — das Netz kennt diesen Weg nicht. Das erste Gerät kann
+sich so nicht selbst freigeben, und das ist der Zweck.
+
+```bash
+docker exec <container> node server.mjs geraete liste
+docker exec <container> node server.mjs geraete freigeben ABC-DEF
+docker exec <container> node server.mjs geraete widerrufen 9475e43e
+```
+
+`widerrufen` nimmt die Kennung aus der Liste oder ihren Anfang (mindestens vier Zeichen,
+eindeutig). Der Befehl öffnet die Datenbank als zweiter Prozess mit demselben Schlüssel
+aus derselben Datei, fährt keine Migration und legt keine Datei an.
+
+Was dabei gilt, jeweils mit Grund:
+
+- **Nur der SHA-256 des Tokens wird gespeichert** (Tabelle `geraet`, Migration 92), nie das
+  Token. Es ist 32 zufällige Bytes; ein Salz oder eine Dehnung wie bei einer Passphrase
+  brächte nichts. Wer die Datei samt Schlüssel hat, kann sich damit nicht als Gerät
+  ausgeben. Die Desktop-App legt die Tabelle mit an (eine Migrationskette verzweigt nicht)
+  und benutzt sie nie.
+- **Jeder Aufruf prüft** das Token gegen einen freigegebenen, nicht widerrufenen Eintrag.
+  Kein Token, ein falsches, ein wartendes und ein widerrufenes Gerät bekommen dieselbe 401,
+  Byte für Byte: die Antwort sagt nicht, ob es das Gerät gibt. `zuletzt_am` wird höchstens
+  einmal je Minute fortgeschrieben, damit nicht jeder lesende Aufruf schreibt.
+- **Wartende sind begrenzt** (fünf gleichzeitig, je eine Stunde): wer den Port erreicht, kann
+  sonst die Tabelle füllen. Die Grenze gilt in EINEM Statement — erst zählen, dann einfügen
+  liesse zwei gleichzeitige Anmeldungen beide durch. Das heisst auch: wer den Port erreicht,
+  kann die Plätze belegen und eine echte Anmeldung eine Stunde lang aussperren; dagegen
+  hilft Tailscale, nicht diese Tabelle.
+- **Der Freigabecode ist ein kurzer Name** (sechs Zeichen ohne 0, 1, I, O), kein Passwort:
+  erraten lässt er sich nicht online, weil es online keine Freigabe gibt. Er steht nur,
+  solange das Gerät wartet, in keinem Protokoll und nicht in der Liste (er gehört dem Gerät,
+  der Betreiber vergleicht ihn mit dem, was das Gerät zeigt).
+- **Reihenfolge der Prüfungen:** Methode (405), Anmeldung (401), Version (426), Inhaltstyp
+  (415), Aufruf (404/403), Körpergrösse (413), Kodierung (400). Wer nicht angemeldet ist,
+  erfährt nichts über die Aufrufe, und sein Körper wird nicht einmal gelesen.
+- **Der Körper ist begrenzt** (413; auch ohne `Content-Length` zählt der Server mit), nur
+  `application/json`, und **es gibt keine CORS-Freigabe**: der Client in Stufe 2b ist
+  eine App und kein fremder Browser-Ursprung, und eine Freigabe lässt sich nachziehen,
+  aber nicht zurücknehmen, wenn jemand sich darauf verlassen hat.
+- **Aufrufe laufen nebeneinander, die Naht hintereinander.** Zwei Anfragen können zwischen
+  zwei Datenbankzugriffen eines Use-Cases dazwischenfahren; jede Transaktion ist trotzdem
+  ein Block (`transaktion`). Ein Use-Case, der über mehrere `await`s „lesen, dann
+  schreiben" meint, hat dasselbe Problem mit zwei Fenstern, ob lokal oder hier.
 
 ## Die Produktnummer trägt der Betreiber ein
 
@@ -84,12 +182,15 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 
 | Datei | tut |
 |---|---|
-| `index.ts` | der Prozess: Umgebung lesen, starten, SIGTERM/SIGINT sauber beenden |
+| `index.ts` | der Prozess: Umgebung lesen, starten, SIGTERM/SIGINT sauber beenden; mit dem Wort `geraete` stattdessen ein Befehl |
 | `start.ts` | `konfigurationLesen`, `starten`: Datei öffnen, Naht setzen, Migrationen, Spielstand, lauschen |
 | `datenbank.ts` | die Node-Umsetzung der Naht auf `better-sqlite3-multiple-ciphers` |
 | `warteschlange.ts` | jeder Zugriff nacheinander |
 | `schluessel.ts` | Wiederherstellungscode lesen, `PRAGMA key`-Wert bilden |
-| `anfragen.ts` | die Anfragen (nur `/health`) |
+| `anfragen.ts` | die Anfragen: `/health`, alles unter `/api/` geht an `leitung.ts` |
+| `leitung.ts` | die Leitung: Anmelden und Aufrufe, die Prüfungen in ihrer Reihenfolge |
+| `geraete.ts` | Geräte anmelden, freigeben, prüfen, widerrufen (Tabelle `geraet`) |
+| `befehle.ts` | die Kommandozeile `geraete liste \| freigeben \| widerrufen` |
 | `bauen.mjs` | bündelt den Server zu EINER Datei (`dist/server.mjs`) |
 | `vorlagen.ts`, `vorlagenErzeugen.ts`, `vorlagen/` | die festen Verschlüsselungs-Vorlagen, siehe unten |
 
@@ -170,7 +271,8 @@ ausdrückliche Entscheidung und öffnet den Test für genau diesen Weg.
 
 **`src/` kennt `server/` nicht, und `server/` zieht aus `src/` nur, was dort steht:**
 Persistenz, Fassaden (`application/index`, `application/ports`, `core/index`),
-`adapters/dienste`, `version` und den Spielstand. Keine Oberfläche, keine Interna einzelner
+`adapters/dienste`, die Leitung (`adapters/leitung/`: Kodierung, Version, Liste der
+Aufrufe — die Dateien, die Client und Server teilen), `version` und den Spielstand. Keine Oberfläche, keine Interna einzelner
 Bereiche. `src/architektur.test.ts` („Der Server") prüft beides; der Test löst die Importe
 selbst auf, weil der Schichtenprüfer alles ausserhalb von `src/` übergeht und einen Import
 von `server/` nie sähe.
@@ -222,12 +324,16 @@ docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
 | `MM_SPIELSTAND=1` | erfundenen Spielstand einspielen; **nur in eine neue Datei**, sonst Abbruch | aus |
 | `MM_PORT`, `MM_HOST` | wo er lauscht | `3000`, `127.0.0.1` (im Image `0.0.0.0`) |
 
+Die Befehle `geraete …` lesen dieselben Variablen (`MM_SCHLUESSELDATEI`, `MM_DATEI`); im Image
+stehen sie schon, `docker exec` erbt sie.
+
 ## Offen für die nächsten Stufen
 
-- Die **Leitung**: welche Endpunkte, in welcher Form die Aufrufe der Desktop-App und des
-  Handys ankommen (die Naht ist die Grenze nach unten; nach oben gibt es noch nichts).
-  `/health` ist die einzige Anfrage und trägt keine Zahlen aus dem Bestand.
-- **Anmeldung** — vor dem ersten Endpunkt, der Daten liefert.
+- Der **Client** der Leitung (Stufe 2b): Desktop-App und Handy rufen `dienste` über das
+  Netz statt lokal. Dort ist offen, wie er die Anmeldung zeigt (Code anzeigen, auf die
+  Freigabe warten — der Server meldet Wartende und Freigegebene gleich als 401) und was mit
+  den ausgeschlossenen Aufrufen geschieht, die ein Gerät lokal trotzdem braucht
+  (Zeitsperre, Export).
 - **Eine Datei für App und Server** und was dazu gehört (die Passphrase-Hülle, siehe oben).
 - **Sicherungen** auf dem Server (heute überspringt er sie, weil die Naht keine trägt).
 - Die Basis des Images an Dependabot oder eine andere Wiedervorlage hängen.

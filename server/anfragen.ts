@@ -1,17 +1,19 @@
-// Die Anfragen des Servers — Stufe 1 kennt genau eine: `/health`.
-//
-// Alles Weitere (die Leitung zu den Geräten, Anmeldung) ist Stufe 2 und steht bewusst
-// noch nicht hier: ein Endpunkt, der halb gedacht ist, wird benutzt, bevor er bewacht ist.
+// Die Anfragen des Servers: `/health` (offen, ohne Zahlen aus dem Bestand) und alles unter
+// `/api/` (die Leitung, siehe `leitung.ts` — angemeldet, ausser dem Anmelden selbst).
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { MIGRATIONS } from "../src/adapters/persistence/migrations";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
 import { APP_VERSION } from "../src/version";
+import { LEITUNG_VERSION } from "../src/adapters/leitung/version";
+import { leitungBehandeln, LEITUNG_VORGABEN, type LeitungOptionen } from "./leitung";
 
 /** Was `/health` meldet. Keine Pfade, keine Zählungen aus dem Bestand: der Endpunkt ist offen für jeden, der den Port erreicht. */
 export interface Gesundheit {
   ok: boolean;
   version: string;
+  /** Die Version der Leitung (`LEITUNG_VERSION`): was ein Gerät wissen muss, bevor es etwas aufruft. */
+  leitung: number;
   /** Der Stand des Schemas in der Datenbank. */
   migration: number;
   /** Der Stand, den dieser Code erwartet. Gleich heisst: die Kette ist durch. */
@@ -23,7 +25,7 @@ export const ERWARTETE_MIGRATION = MIGRATIONS.reduce((hoechste, m) => Math.max(h
 export async function gesundheit(db: Datenbankzugang): Promise<Gesundheit> {
   const zeilen = await db.select<{ v: number }[]>("SELECT COALESCE(MAX(version), 0) AS v FROM _migration");
   const migration = zeilen[0]?.v ?? 0;
-  return { ok: migration === ERWARTETE_MIGRATION, version: APP_VERSION, migration, erwartet: ERWARTETE_MIGRATION };
+  return { ok: migration === ERWARTETE_MIGRATION, version: APP_VERSION, leitung: LEITUNG_VERSION, migration, erwartet: ERWARTETE_MIGRATION };
 }
 
 function senden(antwort: ServerResponse, status: number, koerper: unknown, kopfzeilen: Record<string, string> = {}): void {
@@ -37,8 +39,9 @@ function senden(antwort: ServerResponse, status: number, koerper: unknown, kopfz
 }
 
 /** Der Handler für `node:http`. Eine Datenbank, die nicht antwortet, ist „nicht gesund" und kein Absturz. */
-export function anfrageBehandeln(db: Datenbankzugang) {
+export function anfrageBehandeln(db: Datenbankzugang, leitung: LeitungOptionen = LEITUNG_VORGABEN) {
   return async (anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> => {
+    if (await leitungBehandeln(db, anfrage, antwort, leitung)) return;
     const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
     if (pfad !== "/health") return senden(antwort, 404, { fehler: "unbekannt" });
     if (anfrage.method !== "GET" && anfrage.method !== "HEAD") {

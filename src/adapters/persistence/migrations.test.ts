@@ -89,7 +89,9 @@ const ERWARTETE_TABELLEN = [
   "budget_betrag",
   "depot", "depotposition", "depotwert", // v38 — Depots: Beobachtungen statt Buchungen
   "dubletten_freigabe", // v34 — „kein Duplikat", von Hand festgehalten
-  "einstellung", "import_lauf", "ist_buchung",
+  "einstellung",
+  "geraet", // v92 — Geräte am Server; die App legt die Tabelle an und benutzt sie nicht
+  "import_lauf", "ist_buchung",
   "ist_buchung_aufteilung", "kategorie", "klassifikator_modell",
   "kontostand_anker", // v35 — was an einem Stichtag wirklich auf dem Konto lag
   "merkmal_ausschluss",
