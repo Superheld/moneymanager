@@ -124,6 +124,19 @@ describe("Dockerfile.server", () => {
     expect(befehle.filter((z) => z.startsWith("FROM ")).every((z) => z.startsWith("FROM ${NODE_BASIS}"))).toBe(true);
   });
 
+  it("installiert die Abhängigkeiten des Servers, bevor es bündelt", () => {
+    // `server/node_modules` kommt nicht in den Kontext (`.dockerignore`). Was nur in
+    // server/package.json steht (das MCP-SDK), fand der Bündler deshalb nicht — der Bau brach
+    // im Image ab, während das Bündel auf dem Entwicklungsrechner gelang, wo das Verzeichnis liegt.
+    // Von der ersten Stufe (`FROM … AS buendeln`) bis zur zweiten; davor steht das `ARG` der Basis.
+    const stufen = befehle.flatMap((z, i) => (z.startsWith("FROM ") ? [i] : []));
+    const bauStufe = befehle.slice(stufen[0], stufen[1]);
+    const installieren = bauStufe.findIndex((z) => /^RUN npm ci --prefix server\b/.test(z));
+    const buendeln = bauStufe.findIndex((z) => z === "RUN node server/bauen.mjs");
+    expect(installieren, "npm ci --prefix server in der Bau-Stufe").toBeGreaterThan(-1);
+    expect(installieren).toBeLessThan(buendeln);
+  });
+
   it("legt nur /daten schreibbar an", () => {
     expect(DOCKERFILE).toMatch(/mkdir \/daten && chown node:node \/daten/);
     expect(DOCKERFILE).toMatch(/^VOLUME \/daten$/m);
