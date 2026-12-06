@@ -8,13 +8,15 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { getDb, zugangVergessen } from "../src/adapters/persistence/db";
-import { nahtSetzen } from "../src/adapters/persistence/naht";
+import { nahtSetzen, type Datenbanknaht } from "../src/adapters/persistence/naht";
 import { seedEinspielen } from "../src/testwerkzeug/seedDaten";
 import { anfrageBehandeln, gesundheit, mcpAnfrageBehandeln } from "./anfragen";
 import { LEITUNG_VORGABEN, type LeitungOptionen } from "./leitung";
 import { oberflaecheOeffnen } from "./oberflaeche";
 import { binden, datenbankOeffnen, platzhalterUebersetzen, type KnotenDatenbank } from "./datenbank";
+import { heuteInBerlin } from "./mcp/heute";
 import { schluesselAusDatei } from "./schluessel";
+import { tagessicherungStarten, type Tagessicherung } from "./sicherung";
 
 export interface Konfiguration {
   /** Die Datenbankdatei. */
@@ -40,8 +42,10 @@ export interface Konfiguration {
    * Server keine Dateien aus: Tests und ein Betrieb ohne Handy-Fenster verhalten sich wie bisher.
    */
   oberflaeche?: string;
-  /** Nur für Tests: kleinere Grenzen und eine feste Uhr für die Leitung. */
+  /** Nur für Tests: kleinere Grenzen und eine feste Uhr für die Leitung (die Uhr gilt auch für die Sicherungen). */
   leitung?: Partial<LeitungOptionen>;
+  /** Nur für Tests: wie oft der Zeitgeber der Tagessicherung nachsieht. */
+  sicherungsintervallMs?: number;
 }
 
 /**
@@ -95,6 +99,8 @@ export interface LaufenderServer {
   readonly mcpServer?: Server;
   /** Die tatsächliche Adresse des MCP-Lauschers; nur mit `mcpServer`. */
   readonly mcpPort?: number;
+  /** Der Zeitgeber der Tagessicherung im Betrieb. */
+  readonly tagessicherung: Tagessicherung;
   herunterfahren(): Promise<void>;
 }
 
@@ -136,7 +142,7 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
   if (neu) mkdirSync(dirname(konfig.datei), { recursive: true, mode: 0o700 });
 
   const schluessel = schluesselAusDatei(konfig.schluesselDatei);
-  let db: KnotenDatenbank;
+  let db: ReturnType<typeof datenbankOeffnen>;
   try {
     db = datenbankOeffnen(konfig.datei, schluessel, neu);
   } finally {
@@ -146,10 +152,17 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
     schluessel.fill(0);
   }
 
+  const jetzt = konfig.leitung?.jetzt ?? LEITUNG_VORGABEN.jetzt;
+  const stichtag = () => heuteInBerlin(jetzt());
   try {
-    nahtSetzen(db);
-    // Dieselbe Strecke wie in der App: (Sicherung entfällt, die Naht trägt keine), dann
-    // `migrate` in der Schemasitzung, mit Fremdschlüsselprüfung danach.
+    // **Eine NEUE Datei wird vor ihren ersten Migrationen nicht gesichert.** Es gäbe nichts
+    // zu sichern, aber eine leere Sicherung mit dem Namen von heute: der Zeitgeber hielte den
+    // Tag dann für erledigt und legte die erste echte erst morgen an. (Die App sichert auch
+    // eine frische Datei; sie startet täglich neu, der Server nicht.)
+    const kern: Datenbanknaht = { ...db, stichtag, sicherung: neu ? undefined : db.sicherung };
+    nahtSetzen(kern);
+    // Dieselbe Strecke wie in der App: Tagessicherung VOR den Migrationen (`getDb`, über
+    // `kern.sicherung`), dann `migrate` in der Schemasitzung, mit Fremdschlüsselprüfung danach.
     await getDb();
     if (konfig.spielstand) {
       await spielstandEinspielen(db);
@@ -164,10 +177,16 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
     throw fehler;
   }
 
+  // Im Betrieb einmal je Tag, weil der Server wochenlang läuft. Der Port ist derselbe wie
+  // der der Naht; der Zeitgeber sitzt erst hier, damit ein gescheiterter Start keinen
+  // Timer zurücklässt.
+  const tagessicherung = tagessicherungStarten(db.sicherung, stichtag, { intervallMs: konfig.sicherungsintervallMs });
+
   const behandeln = anfrageBehandeln(
     db,
     { ...LEITUNG_VORGABEN, herkuenfte: konfig.herkuenfte ?? [], ...konfig.leitung },
     oberflaeche,
+    tagessicherung,
   );
   // Beide Lauscher fangen einen gescheiterten Handler ab: ein nicht gefangener Fehler in
   // einem Versprechen beendete sonst den Prozess.
@@ -191,7 +210,7 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
   const server = lauscher(behandeln);
   const mcpServer =
     konfig.mcpPort !== undefined
-      ? lauscher(mcpAnfrageBehandeln(db, { jetzt: konfig.leitung?.jetzt ?? LEITUNG_VORGABEN.jetzt }))
+      ? lauscher(mcpAnfrageBehandeln(db, { jetzt }, tagessicherung))
       : undefined;
   const lauschende = () => [server, mcpServer].filter((s): s is Server => s !== undefined);
   let port: number;
@@ -202,6 +221,7 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
   } catch (fehler) {
     // Schlug der zweite Lauscher fehl, darf der erste nicht offen bleiben.
     for (const s of lauschende()) if (s.listening) s.close();
+    await tagessicherung.beenden();
     nahtSetzen(null);
     zugangVergessen();
     await db.schliessen();
@@ -216,7 +236,10 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
     port,
     mcpServer,
     mcpPort,
+    tagessicherung,
     async herunterfahren() {
+      // Zuerst: ein laufender Lauf hält die Warteschlange, und `schliessen` wartet auf sie.
+      await tagessicherung.beenden();
       const zu = lauschende().map((s) => new Promise<void>((fertig) => s.close(() => fertig())));
       // Eine offene Verbindung (Keep-Alive) hielte das Schliessen sonst bis zu ihrem Ablauf auf.
       for (const s of lauschende()) s.closeAllConnections();

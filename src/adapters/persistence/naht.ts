@@ -78,10 +78,20 @@ export interface Datenbanknaht extends Datenbankzugang {
   schemasitzung<T>(arbeit: (db: MigrationsDb) => Promise<T>): Promise<T>;
 
   /**
-   * Die Sicherung des Tages. Fehlt sie, gibt es sie an dieser Stelle nicht: der Server
-   * sichert (noch) nicht, und eine Naht, die so tut, als ob, wäre schlimmer als keine.
+   * Die Sicherung des Tages. Fehlt sie, gibt es sie an dieser Stelle nicht, und eine Naht,
+   * die so tut, als ob, wäre schlimmer als keine. Die App hat sie über Tauri, der Server
+   * über Dateien neben der Datenbank (`server/sicherung.ts`); eine Umsetzung ohne Ort
+   * (im Speicher) hat keine.
    */
   readonly sicherung?: SicherungPort;
+
+  /**
+   * Welcher Tag es für die Sicherung ist (`JJJJ-MM-TT`). Ohne Angabe gilt die Ortszeit der
+   * Maschine (`persistence/sicherung.ts`) — richtig für die App, die auf dem Rechner ihres
+   * Nutzers läuft. Der Server rechnet in der Zeitzone des Haushalts und sagt es hier, damit
+   * die Sicherung vor den Migrationen und die im Betrieb denselben Tag meinen.
+   */
+  readonly stichtag?: () => string;
 }
 
 let gesetzt: Datenbanknaht | null = null;

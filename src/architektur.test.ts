@@ -671,6 +671,9 @@ const SERVER_DARF = [
   /^adapters\/leitung\/[^/]+$/,
   /^application\/(index|ports)$/,
   /^core\/index$/,
+  // Die Sicherung: der Use-Case und sein Port. Der Server setzt den Port der Naht um
+  // (`server/sicherung.ts`) und führt denselben Lauf wie die App (`sicherungPflegen`).
+  /^application\/sicherung$/,
   /^version$/,
   // Der erfundene Spielstand für `MM_SPIELSTAND=1` — Werkzeug, aber das einzige Stück
   // aus `testwerkzeug/`, das der Server ausdrücklich braucht.

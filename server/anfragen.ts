@@ -27,6 +27,17 @@ export interface Gesundheit {
   migration: number;
   /** Der Stand, den dieser Code erwartet. Gleich heisst: die Kette ist durch. */
   erwartet: number;
+  /**
+   * Ob für den heutigen Tag eine Sicherung vorliegt — ja oder nein, kein Pfad, kein Name.
+   * Eine fehlende Sicherung macht den Server nicht „ungesund": der Dienst läuft, und ein
+   * Neustart durch den HEALTHCHECK wäre die falsche Antwort auf eine Sicherung, die nicht klappt.
+   */
+  sicherungHeute?: boolean;
+}
+
+/** Was `/health` über die Sicherung wissen will. */
+export interface SicherungsAuskunft {
+  heuteGesichert(): Promise<boolean>;
 }
 
 export const ERWARTETE_MIGRATION = MIGRATIONS.reduce((hoechste, m) => Math.max(hoechste, m.version), 0);
@@ -53,7 +64,12 @@ function senden(antwort: ServerResponse, status: number, koerper: unknown, kopfz
  * Ohne `oberflaeche` liefert der Server keine Dateien aus (`MM_OBERFLAECHE` nicht gesetzt):
  * alles ausser `/health` und `/api/` ist dann 404 — auch `/mcp`, das hat einen eigenen Lauscher.
  */
-export function anfrageBehandeln(db: Datenbankzugang, leitung: LeitungOptionen = LEITUNG_VORGABEN, oberflaeche?: Oberflaeche) {
+export function anfrageBehandeln(
+  db: Datenbankzugang,
+  leitung: LeitungOptionen = LEITUNG_VORGABEN,
+  oberflaeche?: Oberflaeche,
+  sicherung?: SicherungsAuskunft,
+) {
   // Die Zähler der Fehlversuche leben so lang wie dieser Handler, also wie der Server.
   const sperren = neueSperren();
   return async (anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> => {
@@ -65,16 +81,22 @@ export function anfrageBehandeln(db: Datenbankzugang, leitung: LeitungOptionen =
       if (oberflaeche) return oberflaecheBehandeln(oberflaeche, anfrage, antwort);
       return senden(antwort, 404, { fehler: "unbekannt" });
     }
-    return gesundheitBeantworten(db, anfrage, antwort);
+    return gesundheitBeantworten(db, anfrage, antwort, sicherung);
   };
 }
 
-async function gesundheitBeantworten(db: Datenbankzugang, anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> {
+async function gesundheitBeantworten(
+  db: Datenbankzugang,
+  anfrage: IncomingMessage,
+  antwort: ServerResponse,
+  sicherung?: SicherungsAuskunft,
+): Promise<void> {
   if (anfrage.method !== "GET" && anfrage.method !== "HEAD") {
     return senden(antwort, 405, { fehler: "nur GET" }, { allow: "GET, HEAD" });
   }
   try {
     const befund = await gesundheit(db);
+    if (sicherung) befund.sicherungHeute = await sicherung.heuteGesichert();
     senden(antwort, befund.ok ? 200 : 503, befund);
   } catch (fehler) {
     // Die Meldung von SQLite bleibt im Log; nach aussen steht nur, DASS etwas fehlt.
@@ -88,11 +110,11 @@ async function gesundheitBeantworten(db: Datenbankzugang, anfrage: IncomingMessa
  * die Oberfläche. Der Lauscher ist nur für den Agenten auf diesem Rechner da und soll nichts
  * beantworten, was zur App gehört.
  */
-export function mcpAnfrageBehandeln(db: Datenbankzugang, optionen: { jetzt: () => Date }) {
+export function mcpAnfrageBehandeln(db: Datenbankzugang, optionen: { jetzt: () => Date }, sicherung?: SicherungsAuskunft) {
   return async (anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> => {
     if (await mcpBehandeln(db, anfrage, antwort, optionen)) return;
     const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
-    if (pfad === "/health") return gesundheitBeantworten(db, anfrage, antwort);
+    if (pfad === "/health") return gesundheitBeantworten(db, anfrage, antwort, sicherung);
     return senden(antwort, 404, { fehler: "unbekannt" });
   };
 }

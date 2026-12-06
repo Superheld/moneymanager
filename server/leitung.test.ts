@@ -439,7 +439,9 @@ describe("Gesundheit bleibt offen und ohne Zahlen aus dem Bestand", () => {
     expect(a.status).toBe(200);
     const koerper = (await a.json()) as Record<string, unknown>;
     expect(koerper.leitung).toBe(LEITUNG_VERSION);
-    expect(Object.keys(koerper).sort()).toEqual(["erwartet", "leitung", "migration", "ok", "version"]);
+    expect(Object.keys(koerper).sort()).toEqual(["erwartet", "leitung", "migration", "ok", "sicherungHeute", "version"]);
+    // Ein Wahrheitswert, kein Pfad und kein Name.
+    expect(typeof koerper.sicherungHeute).toBe("boolean");
   });
 });
 
