@@ -248,6 +248,18 @@ const de = {
       lokal: "Mit dem Bestand auf diesem Rechner arbeiten",
     },
   },
+  // Das Fenster: die Oberfläche im Browser eines Handys, ausgeliefert vom Server.
+  fenster: {
+    titel: "Dieses Gerät anmelden",
+    text: "Dieses Gerät arbeitet mit dem Bestand auf dem Server. Gib ihm einen Namen, an dem du es später wiedererkennst.",
+    geraetename: "Name dieses Geräts",
+    geraetenameVorgabe: "Browser",
+    karteTitel: "Dieses Gerät",
+    karteUntertitel: "Angemeldet am Server, von dem diese Seite kommt.",
+    karteText:
+      "Abmelden entfernt nur die Anmeldung in diesem Browser. Ob das Gerät am Server freigegeben bleibt, entscheidet der Betreiber des Servers; er kann es dort widerrufen.",
+    abmelden: "Abmelden",
+  },
   shell: {
     gruppeUeberblick: "Überblick",
     gruppeVerwaltung: "Verwaltung",
@@ -3196,6 +3208,18 @@ const en: typeof de = {
       erneut: "Try again",
       lokal: "Work with the data on this computer",
     },
+  },
+  // The window: the interface in a phone's browser, served by the server.
+  fenster: {
+    titel: "Sign in this device",
+    text: "This device works with the data on the server. Give it a name you will recognise later.",
+    geraetename: "Name of this device",
+    geraetenameVorgabe: "Browser",
+    karteTitel: "This device",
+    karteUntertitel: "Signed in at the server this page comes from.",
+    karteText:
+      "Signing out only removes the sign-in in this browser. Whether the device stays approved at the server is up to the server's operator, who can revoke it there.",
+    abmelden: "Sign out",
   },
   shell: {
     gruppeUeberblick: "Overview",

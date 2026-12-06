@@ -121,3 +121,65 @@ describe("Weiche", () => {
     expect(netz).not.toHaveBeenCalled();
   });
 });
+
+describe("Weiche im Fenster", () => {
+  const FENSTER: Betrieb = { art: "fenster", adresse: "http://127.0.0.1:9" };
+
+  it("schickt das Cookie des eigenen Ursprungs und kein Token; nie lokal", async () => {
+    const fetchen = vi.fn(async () => antwort(200, kodieren("vom-server")));
+    const { weiche, lokal } = bauen(FENSTER, fetchen as unknown as typeof fetch);
+    expect(await weiche("budgetuebersicht")("2026-12")).toBe("vom-server");
+    expect(lokal.budgetuebersicht).not.toHaveBeenCalled();
+    const [url, init] = fetchen.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://127.0.0.1:9/api/aufruf/budgetuebersicht");
+    const kopf = init.headers as Record<string, string>;
+    expect(kopf).not.toHaveProperty("authorization");
+    expect(kopf[KOPF_LEITUNG]).toBe(String(LEITUNG_VERSION));
+    expect(kopf["content-type"]).toBe("application/json");
+    expect(init.credentials).toBe("same-origin");
+  });
+
+  it("was nur die Desktop-App hat, gibt es nicht — und das Netz wird nicht berührt", async () => {
+    const netz = vi.fn();
+    const { weiche, lokal } = bauen(FENSTER, netz as unknown as typeof fetch);
+    await expect(weiche("zugangsstand")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
+    await expect(weiche("bankzugaenge")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
+    expect(lokal.zugangsstand).not.toHaveBeenCalled();
+    expect(netz).not.toHaveBeenCalled();
+  });
+
+  it("ein 401 wird gemeldet (der Anlass, sich neu anzumelden)", async () => {
+    const { weiche, stoerungen } = bauen(FENSTER, (async () => antwort(401, "{}")) as unknown as typeof fetch);
+    await expect(weiche("budgetuebersicht")("x")).rejects.toMatchObject({ art: "nichtAngemeldet" });
+    expect(stoerungen.map((f) => f.art)).toEqual(["nichtAngemeldet"]);
+  });
+});
+
+describe("Client: Anmelden und Abmelden mit Cookie", () => {
+  it("bittet um das Cookie, nimmt nur den Code entgegen und übernimmt kein Token", async () => {
+    const { anmelden } = await import("./client");
+    const fetchen = vi.fn(async () => antwort(201, JSON.stringify({ freigabecode: "ABC-DEF", wartezeitMinuten: 60, token: "T".repeat(43) })));
+    const a = await anmelden({ adresse: "http://127.0.0.1:9", cookie: true, fetch: fetchen as unknown as typeof fetch }, "Handy");
+    expect(a).toEqual({ token: null, freigabecode: "ABC-DEF", wartezeitMinuten: 60 });
+    const [, init] = fetchen.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ geraetename: "Handy", cookie: true });
+    expect(init.credentials).toBe("same-origin");
+  });
+
+  it("die Desktop-App bittet nicht um das Cookie und verlangt das Token", async () => {
+    const { anmelden } = await import("./client");
+    const ohneToken = vi.fn(async () => antwort(201, JSON.stringify({ freigabecode: "ABC-DEF" })));
+    await expect(anmelden({ adresse: "http://127.0.0.1:9", fetch: ohneToken as unknown as typeof fetch }, "Desktop")).rejects.toMatchObject({ art: "antwort" });
+    const [, init] = ohneToken.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ geraetename: "Desktop" });
+    expect(init.credentials).toBe("omit");
+  });
+
+  it("abmelden ruft den Weg und meldet Fehler", async () => {
+    const { abmelden } = await import("./client");
+    const gut = vi.fn(async () => antwort(200, "{}"));
+    await abmelden({ adresse: "http://127.0.0.1:9", cookie: true, fetch: gut as unknown as typeof fetch });
+    expect((gut.mock.calls[0] as unknown as [string])[0]).toBe("http://127.0.0.1:9/api/abmelden");
+    await expect(abmelden({ adresse: "http://127.0.0.1:9", cookie: true, fetch: (async () => antwort(500, "{}")) as unknown as typeof fetch })).rejects.toMatchObject({ art: "server" });
+  });
+});

@@ -10,11 +10,17 @@
 // einem Screen zusammenkommen.
 
 import { aufrufen, LeitungFehler, type Verbindung } from "./client";
-import { NichtImServerbetrieb, seiteImServerbetrieb } from "./serverbetrieb";
+import { NichtImServerbetrieb, seiteImFenster, seiteImServerbetrieb } from "./serverbetrieb";
 
 export type Betrieb =
   | { readonly art: "lokal" }
-  | { readonly art: "server"; readonly adresse: string; readonly token: string };
+  | { readonly art: "server"; readonly adresse: string; readonly token: string }
+  /**
+   * Das Fenster: die Oberfläche läuft im Browser, ausgeliefert vom Server selbst, und
+   * arbeitet nur mit dessen Bestand. Die Adresse ist der eigene Ursprung; ein Token gibt
+   * es hier nicht, die Anmeldung ist ein Cookie, das der Browser mitschickt.
+   */
+  | { readonly art: "fenster"; readonly adresse: string };
 
 export interface WeicheOptionen {
   readonly betrieb: () => Betrieb;
@@ -33,14 +39,18 @@ export function weicheBauen<T extends Record<string, unknown>>(lokal: () => T, o
   return function weiche<K extends keyof T & string>(name: K): T[K] {
     const aufruf = (...argumente: unknown[]): unknown => {
       const betrieb = optionen.betrieb();
-      const seite = betrieb.art === "lokal" ? "lokal" : seiteImServerbetrieb(name);
+      const seite = betrieb.art === "lokal" ? "lokal" : betrieb.art === "fenster" ? seiteImFenster(name) : seiteImServerbetrieb(name);
       if (seite === "lokal") {
         // Zur Aufrufzeit nachgeschlagen (nicht beim Bauen): ein ersetzter Export (Test) gilt sofort.
         return Reflect.apply(lokal()[name] as Aufrufbar, undefined, argumente);
       }
       if (seite === "nichtDa") return Promise.reject(new NichtImServerbetrieb(name));
-      if (betrieb.art !== "server") throw new Error("unerreichbar"); // schon oben ausgeschlossen
-      return aufrufen({ adresse: betrieb.adresse, token: betrieb.token, fetch: optionen.fetch }, name, argumente).catch(
+      if (betrieb.art === "lokal") throw new Error("unerreichbar"); // schon oben ausgeschlossen
+      const verbindung: Verbindung =
+        betrieb.art === "fenster"
+          ? { adresse: betrieb.adresse, cookie: true, fetch: optionen.fetch }
+          : { adresse: betrieb.adresse, token: betrieb.token, fetch: optionen.fetch };
+      return aufrufen(verbindung, name, argumente).catch(
         (fehler: unknown) => {
           // Gemeldet wird, was nur der Server-Zustand erklärt; ein FachlicherFehler ist die
           // normale Antwort eines Use-Cases und kein Grund, den Bildschirm zu ersetzen.

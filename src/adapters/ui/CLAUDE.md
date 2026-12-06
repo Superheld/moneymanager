@@ -12,7 +12,9 @@ Richtungen:
   selbst importiert die Oberfläche nicht (`architektur.test.ts`): ein Screen, der daran
   vorbeiginge, läse im Server-Betrieb still den Bestand dieses Rechners. Was die Tür sonst
   noch anbietet: `serverBetrieb()` (arbeitet die App gerade mit dem Server?), damit ein
-  Screen Bankabruf und Export ausblenden kann, statt einen Fehler zu werfen.
+  Screen Bankabruf und Export ausblenden kann, statt einen Fehler zu werfen, und
+  `fensterBetrieb()` (läuft die Oberfläche als Fenster im Browser, vom Server ausgeliefert?):
+  dort fehlt zusätzlich, was nur die Desktop-App hat (Updater, Passphrase, Karte „Server“).
 
 Was AUSWÄHLT oder RECHNET, liegt hinter einem Use-Case, auch beim reinen Lesen: ein Screen
 bekommt fertige Sichten, keine Rohteile. Eine Domänenregel, die die UI umgehen KANN, umgeht

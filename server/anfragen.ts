@@ -1,5 +1,6 @@
-// Die Anfragen des Servers: `/health` (offen, ohne Zahlen aus dem Bestand) und alles unter
-// `/api/` (die Leitung, siehe `leitung.ts` — angemeldet, ausser dem Anmelden selbst).
+// Die Anfragen des Servers: `/health` (offen, ohne Zahlen aus dem Bestand), alles unter
+// `/api/` (die Leitung, siehe `leitung.ts` — angemeldet, ausser dem Anmelden selbst) und,
+// wenn der Betreiber sie nennt, die Dateien der Oberfläche (`oberflaeche.ts`).
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { MIGRATIONS } from "../src/adapters/persistence/migrations";
@@ -7,6 +8,7 @@ import type { Datenbankzugang } from "../src/adapters/persistence/naht";
 import { APP_VERSION } from "../src/version";
 import { LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import { leitungBehandeln, LEITUNG_VORGABEN, type LeitungOptionen } from "./leitung";
+import { oberflaecheBehandeln, type Oberflaeche } from "./oberflaeche";
 
 /** Was `/health` meldet. Keine Pfade, keine Zählungen aus dem Bestand: der Endpunkt ist offen für jeden, der den Port erreicht. */
 export interface Gesundheit {
@@ -38,12 +40,20 @@ function senden(antwort: ServerResponse, status: number, koerper: unknown, kopfz
   antwort.end(JSON.stringify(koerper));
 }
 
-/** Der Handler für `node:http`. Eine Datenbank, die nicht antwortet, ist „nicht gesund" und kein Absturz. */
-export function anfrageBehandeln(db: Datenbankzugang, leitung: LeitungOptionen = LEITUNG_VORGABEN) {
+/**
+ * Der Handler für `node:http`. Eine Datenbank, die nicht antwortet, ist „nicht gesund" und kein Absturz.
+ *
+ * Ohne `oberflaeche` liefert der Server keine Dateien aus (`MM_OBERFLAECHE` nicht gesetzt):
+ * alles ausser `/health` und `/api/` ist dann 404, wie bisher.
+ */
+export function anfrageBehandeln(db: Datenbankzugang, leitung: LeitungOptionen = LEITUNG_VORGABEN, oberflaeche?: Oberflaeche) {
   return async (anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> => {
     if (await leitungBehandeln(db, anfrage, antwort, leitung)) return;
     const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
-    if (pfad !== "/health") return senden(antwort, 404, { fehler: "unbekannt" });
+    if (pfad !== "/health") {
+      if (oberflaeche) return oberflaecheBehandeln(oberflaeche, anfrage, antwort);
+      return senden(antwort, 404, { fehler: "unbekannt" });
+    }
     if (anfrage.method !== "GET" && anfrage.method !== "HEAD") {
       return senden(antwort, 405, { fehler: "nur GET" }, { allow: "GET, HEAD" });
     }

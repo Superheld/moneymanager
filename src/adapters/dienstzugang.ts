@@ -20,7 +20,7 @@
 // Token, Schalter) und der Zustand „nicht erreichbar".
 
 import * as dienste from "./dienste";
-import { anmelden as leitungAnmelden, aufrufen, LeitungFehler } from "./leitung/client";
+import { abmelden as leitungAbmelden, anmelden as leitungAnmelden, aufrufen, LeitungFehler } from "./leitung/client";
 import { weicheBauen, type Betrieb } from "./leitung/weiche";
 import { sqliteEinstellungenRepository } from "./persistence/sqliteEinstellungenRepository";
 import {
@@ -49,11 +49,17 @@ export function betriebSetzen(betrieb: Betrieb): void {
 
 export const betrieb = (): Betrieb => aktuellerBetrieb;
 
-/** Arbeitet die Oberfläche gerade mit dem Server? */
-export const serverBetrieb = (): boolean => aktuellerBetrieb.art === "server";
+/** Arbeitet die Oberfläche gerade mit dem Server (als Desktop-App oder im Fenster)? */
+export const serverBetrieb = (): boolean => aktuellerBetrieb.art !== "lokal";
+
+/**
+ * Läuft die Oberfläche als Fenster im Browser, ausgeliefert vom Server? Dann gibt es
+ * zusätzlich nicht, was nur die Desktop-App hat (Updater, Passphrase, Karte „Server“).
+ */
+export const fensterBetrieb = (): boolean => aktuellerBetrieb.art === "fenster";
 
 /** Die Adresse des Servers im Server-Betrieb, sonst `null` — für die Anzeige. */
-export const serverAdresse = (): string | null => (aktuellerBetrieb.art === "server" ? aktuellerBetrieb.adresse : null);
+export const serverAdresse = (): string | null => (aktuellerBetrieb.art === "lokal" ? null : aktuellerBetrieb.adresse);
 
 /** Meldet sich an, wenn die Leitung versagt (Netz, Anmeldung, Version). Gibt die Abmeldung zurück. */
 export function beiLeitungsstoerung(hoerer: (fehler: LeitungFehler) => void): () => void {
@@ -264,6 +270,8 @@ export async function serverAnmelden(adresse: string, geraetename: string): Prom
   if (!befund.ok) throw new AdresseAbgelehnt(befund.grund);
   const name = geraetename.trim();
   const angemeldet = await leitungAnmelden({ adresse: befund.adresse }, name);
+  // Ohne Cookie-Wunsch liefert der Server das Token; fehlt es, ist die Antwort nicht seine.
+  if (!angemeldet.token) throw new LeitungFehler("antwort");
   await serveranschlussSpeichern(sqliteEinstellungenRepository, {
     adresse: befund.adresse,
     geraetename: name,
@@ -305,4 +313,37 @@ export function serverBetriebSchalten(an: boolean): Promise<void> {
 export async function serverAbmelden(): Promise<void> {
   await serverAbmeldenUseCase(sqliteEinstellungenRepository);
   betriebSetzen({ art: "lokal" });
+}
+
+// --- Was nur das Fenster hat: Anmelden und Abmelden im Browser --------------
+//
+// Der Browser hat kein Token in der Hand: der Server legt es in ein Cookie (`HttpOnly`),
+// das nur er und der Browser sehen. Alles hier geht an den eigenen Ursprung.
+
+const fensterVerbindung = () => ({ adresse: window.location.origin, cookie: true });
+
+/** Meldet diesen Browser an. Der Code, den der Betreiber am Server vergleicht, kommt zurück. */
+export async function fensterAnmelden(geraetename: string): Promise<{ freigabecode: string; wartezeitMinuten: number }> {
+  const a = await leitungAnmelden(fensterVerbindung(), geraetename.trim());
+  return { freigabecode: a.freigabecode, wartezeitMinuten: a.wartezeitMinuten };
+}
+
+/**
+ * Ist dieser Browser freigegeben? Derselbe Aufruf wie in der Karte „Server“: einer, der nichts
+ * verändert. Wartende und Unbekannte meldet der Server gleich (401), mehr als „noch nicht“
+ * gibt es nicht zu sagen.
+ */
+export async function fensterFreigabePruefen(): Promise<"freigegeben" | "wartet"> {
+  try {
+    await aufrufen(fensterVerbindung(), "letztesKonto", []);
+  } catch (fehler) {
+    if (fehler instanceof LeitungFehler && fehler.art === "nichtAngemeldet") return "wartet";
+    throw fehler;
+  }
+  return "freigegeben";
+}
+
+/** Löscht das Cookie dieses Browsers; das Gerät bleibt am Server freigegeben, bis der Betreiber es widerruft. */
+export function fensterAbmelden(): Promise<void> {
+  return leitungAbmelden(fensterVerbindung());
 }

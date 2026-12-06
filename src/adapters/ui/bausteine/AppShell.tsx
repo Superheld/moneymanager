@@ -17,7 +17,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { serverAdresse } from "../../dienstzugang";
+import { fensterBetrieb, serverAdresse } from "../../dienstzugang";
 import { APP_IST_VORAB, APP_VERSION } from "../../../version";
 import { AktualisierungKnopf } from "./AktualisierungKnopf";
 import { Icon } from "./IconButton";
@@ -250,7 +250,8 @@ export function AppShell({
             </div>
           )}
           {/* Erscheint nur, wenn wirklich etwas bereitliegt — sonst rendert er nichts. */}
-          <AktualisierungKnopf />
+          {/* Ein Update gehört der Desktop-App; ein Browser bekommt mit der Seite die neue Fassung. */}
+          {!fensterBetrieb() && <AktualisierungKnopf />}
         </div>
       </aside>
 

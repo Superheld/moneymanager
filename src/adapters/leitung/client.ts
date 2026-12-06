@@ -11,7 +11,8 @@
 // den Code wie bisher.
 //
 // Die Datei kennt weder Tauri noch React: Adresse und Token kommen herein, `fetch` lässt
-// sich ersetzen. Ein Fenster im Browser (Handy) kann sie unverändert benutzen.
+// sich ersetzen. Ein Fenster im Browser (Handy) benutzt sie mit `cookie: true`: dann gibt
+// es kein Token in JavaScript, der Browser schickt das Cookie des Servers selbst mit.
 
 import { dekodieren, kodieren } from "./kodierung";
 import { KOPF_LEITUNG, LEITUNG_VERSION } from "./version";
@@ -53,8 +54,14 @@ export class LeitungFehler extends Error {
 export interface Verbindung {
   /** Ursprung des Servers, ohne Pfad (`adresseTesten` in der Anwendung liefert ihn). */
   readonly adresse: string;
-  /** Das Token des Geräts; fehlt beim Anmelden. */
+  /** Das Token des Geräts; fehlt beim Anmelden und im Fenster. */
   readonly token?: string;
+  /**
+   * Das Fenster im Browser: die Anmeldung steht in einem Cookie des Servers, das der Browser
+   * selbst mitschickt und das kein Skript lesen kann (`HttpOnly`). Gilt nur für denselben
+   * Ursprung (`credentials: "same-origin"`); die Adresse ist dort der eigene Ursprung.
+   */
+  readonly cookie?: boolean;
   /** Ersetzbar für Tests; sonst das globale `fetch`. */
   readonly fetch?: typeof fetch;
   /** Wie lange eine Antwort dauern darf. */
@@ -79,8 +86,9 @@ async function senden(
       headers: { "content-type": "application/json", [KOPF_LEITUNG]: String(LEITUNG_VERSION), ...kopfzeilen },
       body: koerper,
       signal: abbruch.signal,
-      // Weder Cookies noch gespeicherte Anmeldedaten: die Anmeldung ist das Token.
-      credentials: "omit",
+      // Die Desktop-App schickt weder Cookies noch gespeicherte Anmeldedaten: ihre Anmeldung
+      // ist das Token. Das Fenster schickt das Cookie des eigenen Servers und nur das.
+      credentials: verbindung.cookie ? "same-origin" : "omit",
     });
     return { status: antwort.status, text: await antwort.text() };
   } catch {
@@ -113,7 +121,7 @@ function versionsfehler(text: string): LeitungFehler {
  * Aufruf es geliefert hätte.
  */
 export async function aufrufen(verbindung: Verbindung, name: string, argumente: readonly unknown[]): Promise<unknown> {
-  if (!verbindung.token) throw new LeitungFehler("nichtAngemeldet");
+  if (!verbindung.token && !verbindung.cookie) throw new LeitungFehler("nichtAngemeldet");
   let koerper: string;
   try {
     koerper = kodieren([...argumente]);
@@ -122,9 +130,12 @@ export async function aufrufen(verbindung: Verbindung, name: string, argumente: 
     // Aufrufer, nicht des Netzes.
     throw new LeitungFehler("antwort");
   }
-  const { status, text } = await senden(verbindung, `/api/aufruf/${encodeURIComponent(name)}`, koerper, {
-    authorization: `Bearer ${verbindung.token}`,
-  });
+  const { status, text } = await senden(
+    verbindung,
+    `/api/aufruf/${encodeURIComponent(name)}`,
+    koerper,
+    verbindung.token ? { authorization: `Bearer ${verbindung.token}` } : {},
+  );
   switch (status) {
     case 200:
       try {
@@ -157,25 +168,51 @@ export async function aufrufen(verbindung: Verbindung, name: string, argumente: 
 }
 
 export interface Anmeldung {
-  readonly token: string;
+  /** Das Token; im Fenster (`cookie`) gibt es keines: der Server legt es in ein Cookie, nicht in die Antwort. */
+  readonly token: string | null;
   readonly freigabecode: string;
   readonly wartezeitMinuten: number;
 }
 
-/** Meldet dieses Gerät an. Es wartet danach auf die Freigabe am Server. */
+/**
+ * Meldet dieses Gerät an. Es wartet danach auf die Freigabe am Server. Mit `verbindung.cookie`
+ * (Fenster) bittet es um das Cookie und bekommt nur den Code zurück.
+ */
 export async function anmelden(verbindung: Verbindung, geraetename: string): Promise<Anmeldung> {
-  const { status, text } = await senden(verbindung, "/api/anmelden", JSON.stringify({ geraetename }), {});
+  const { status, text } = await senden(
+    verbindung,
+    "/api/anmelden",
+    JSON.stringify({ geraetename, ...(verbindung.cookie ? { cookie: true } : {}) }),
+    {},
+  );
   if (status === 429) throw new LeitungFehler("zuViele", status);
   if (status === 400) throw new LeitungFehler("abgelehnt", status);
   if (status === 426) throw versionsfehler(text);
   if (status !== 201) throw new LeitungFehler(status === 500 ? "server" : "antwort", status);
   try {
     const a = JSON.parse(text) as Partial<Anmeldung>;
-    if (typeof a.token === "string" && typeof a.freigabecode === "string") {
-      return { token: a.token, freigabecode: a.freigabecode, wartezeitMinuten: Number(a.wartezeitMinuten) || 0 };
+    // Ein Token verlangt nur, wer eines bekommen soll: im Fenster wäre eines in der Antwort
+    // ein Zeichen, dass dort etwas nicht stimmt, und es wird nicht übernommen.
+    const tokenOk = verbindung.cookie ? true : typeof a.token === "string";
+    if (tokenOk && typeof a.freigabecode === "string") {
+      return {
+        token: verbindung.cookie ? null : (a.token as string),
+        freigabecode: a.freigabecode,
+        wartezeitMinuten: Number(a.wartezeitMinuten) || 0,
+      };
     }
   } catch {
     // fällt durch
   }
   throw new LeitungFehler("antwort", status);
+}
+
+/**
+ * Löscht das Cookie dieses Browsers (`POST /api/abmelden`). Das Gerät bleibt am Server
+ * freigegeben: widerrufen kann es nur der Betreiber dort.
+ */
+export async function abmelden(verbindung: Verbindung): Promise<void> {
+  const { status, text } = await senden(verbindung, "/api/abmelden", "{}", {});
+  if (status === 426) throw versionsfehler(text);
+  if (status !== 200) throw new LeitungFehler(status === 500 ? "server" : "antwort", status);
 }

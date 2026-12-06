@@ -87,6 +87,11 @@ echte Prozesstrennung verlangt war. Die Gründe:
   ist der Server eine zweite Shell, kein zweites Programm. **Die Desktop-App bleibt allein
   lauffähig, wie sie ist** — der Server ist ein Zusatz, keine Voraussetzung.
 
+**Die Oberfläche läuft in drei Formen:** in Tauri (Desktop-App), als Vorschau (Browser mit
+Attrappe und Spielstand) und als **Fenster** (Browser, vom Server ausgeliefert, alle Aufrufe
+über die Leitung); das Fenster wird ausdrücklich gewählt (eigener Bau, `server/CLAUDE.md`),
+nie aus der fehlenden Tauri-Naht erraten.
+
 **Was daraus folgt:** `server/` steht auf der Stufe von `src-tauri/` (eine Shell, kein
 Bereich), kennt `src/` und wird von `src/` nicht gekannt; welche Teile von `src/` er ziehen
 darf, hält `src/architektur.test.ts` („Der Server"). Die Prozessgrenze verläuft damit
@@ -407,6 +412,7 @@ Ausweg lässt, wird abgeschaltet statt umgangen, und dann ist er ganz weg.
 ```bash
 npm run tauri dev   # Desktop-Fenster
 npm run dev         # nur Frontend (ohne Tauri-Naht: weisse Seite, siehe `vorschau`)
+npm run fenster:bauen # die Oberfläche fürs Handy (Fenster) nach dist-fenster/, ohne .env — Server liefert sie aus
 npm run vorschau    # dasselbe MIT Attrappe und Spielstand, im Netz — fuer den Blick aufs Handy
 npm test            # Vitest: Kern, Use-Cases, Repositories, UI, Schichtgrenzen
 npm run test:rust   # die wenigen Rust-Tests der Shell (Dateirechte) — laufen NICHT in `npm test`

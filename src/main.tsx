@@ -3,6 +3,8 @@ import ReactDOM from "react-dom/client";
 import { Fehlergrenze } from "./adapters/ui/bausteine/Fehlergrenze";
 import { Meldungen } from "./adapters/ui/bausteine/Meldungen";
 import App from "./App";
+import { betriebSetzen } from "./adapters/dienstzugang";
+import { oberflaechenform } from "./adapters/leitung/form";
 import "./i18n/i18n"; // i18next initialisieren (Seiteneffekt), bevor Komponenten rendern
 import "./styles/tokens.css";
 import "./styles/app.css";
@@ -19,10 +21,20 @@ import "./styles/app.css";
  * sql.js noch der Spielstand im ausgelieferten Bundle.
  */
 async function start(): Promise<void> {
-  if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in globalThis)) {
+  // Die Form wird gewählt, nicht aus der fehlenden Tauri-Naht erraten (`leitung/form.ts`):
+  // sonst riefe die Vorschau einen Server an, den es nicht gibt.
+  const form = oberflaechenform(
+    { mode: import.meta.env.MODE, dev: import.meta.env.DEV },
+    "__TAURI_INTERNALS__" in globalThis,
+  );
+  // `import.meta.env.DEV` bleibt hier ausdrücklich stehen: nur so erkennt der Bündler den Zweig
+  // als tot und lässt sql.js und den Spielstand aus jedem gebauten Bündel heraus.
+  if (import.meta.env.DEV && form === "vorschau") {
     const { vorschauEinrichten } = await import("./testwerkzeug/browservorschau");
     await vorschauEinrichten();
   }
+  // Das Fenster: der Server, der die Seite ausgeliefert hat, ist auch der Bestand.
+  if (form === "fenster") betriebSetzen({ art: "fenster", adresse: window.location.origin });
 
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>

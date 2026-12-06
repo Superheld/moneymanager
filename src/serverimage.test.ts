@@ -38,7 +38,20 @@ describe(".dockerignore", () => {
   it("steht auf „alles zu, dann nur das Nötige auf“ — und öffnet weder .env noch .privacy-terms", () => {
     expect(IGNORE[0]).toBe("*");
     const geoeffnet = IGNORE.filter((z) => z.startsWith("!")).map((z) => z.slice(1));
-    expect(geoeffnet.sort()).toEqual(["package-lock.json", "package.json", "server", "src", "tsconfig.json", "tsconfig.node.json"]);
+    // `index.html` und die Konfiguration des Fenster-Baus (die Oberfläche fürs Handy) sowie die
+    // beiden Symbole für den Startbildschirm — aus `src-tauri` nichts sonst.
+    expect(geoeffnet.sort()).toEqual([
+      "index.html",
+      "package-lock.json",
+      "package.json",
+      "server",
+      "src",
+      "src-tauri/icons/128x128@2x.png",
+      "src-tauri/icons/icon.png",
+      "tsconfig.json",
+      "tsconfig.node.json",
+      "vite.fenster.config.ts",
+    ]);
   });
 
   it("schliesst nach dem Aufmachen wieder aus, was nie ins Image gehört", () => {
@@ -88,6 +101,19 @@ describe("Dockerfile.server", () => {
   it("kennt die FinTS-Produktnummer nicht — der Server braucht sie in Stufe 1 gar nicht", () => {
     // Geprüft werden die Befehle, nicht die Kommentare (die dürfen lib-fints nennen).
     expect(befehle.join("\n")).not.toMatch(/VITE_|PRODUKT/i);
+  });
+
+  it("baut die Oberfläche mit dem Fenster-Bau, ohne .env und ohne Variable der Produktnummer", () => {
+    expect(befehle.filter((z) => /^RUN .*vite build/.test(z))).toEqual(["RUN npx vite build -c vite.fenster.config.ts"]);
+    // Der Bau lädt keine .env — das steht in seiner Konfiguration (`fenster.test.ts` baut und sucht nach der Nummer).
+    expect(lesen("vite.fenster.config.ts")).toMatch(/envDir:\s*false/);
+    // Und das Bild bekommt den Bau, ohne dass der Kontext eine .env trüge.
+    expect(IGNORE).toContain(".env");
+  });
+
+  it("legt die Oberfläche ins Laufzeit-Image und nennt dem Server den Ort", () => {
+    expect(befehle).toContain("COPY --from=buendeln /bau/dist-fenster ./oberflaeche");
+    expect(DOCKERFILE).toMatch(/MM_OBERFLAECHE=\/app\/oberflaeche/);
   });
 
   it("hängt an einem Digest, nicht an einem beweglichen Tag", () => {

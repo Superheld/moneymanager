@@ -9,6 +9,9 @@
 #     -v "$PWD/schluessel.txt:/run/secrets/mm_schluessel:ro" \
 #     moneymanager-server
 #
+# Die Oberflaeche liegt im Image (/app/oberflaeche) und wird vom Server selbst ausgeliefert:
+# http://127.0.0.1:3000/ im Browser. Ohne MM_OBERFLAECHE lieferte er nichts aus.
+#
 # `--read-only` geht, weil das Image nur in `/daten` schreibt. Der Schluessel (der
 # Wiederherstellungscode der App) kommt als DATEI hinein — ein Docker-Secret liegt ohnehin
 # unter /run/secrets/ —, nie als Umgebungsvariable und nie ins Image.
@@ -37,6 +40,13 @@ COPY tsconfig.json tsconfig.node.json ./
 COPY src ./src
 COPY server ./server
 RUN node server/bauen.mjs
+# Die Oberflaeche fuers Handy (das Fenster): derselbe Quelltext, gebaut mit
+# `vite.fenster.config.ts`. Sie laedt keine `.env` und keine VITE_-Variable (`envDir: false`,
+# ein leeres `envPrefix` dort) — der Server bringt die Produktnummer nicht mit. Die Symbole
+# fuer den Startbildschirm kommen aus denen der App.
+COPY index.html vite.fenster.config.ts ./
+COPY src-tauri/icons/128x128@2x.png src-tauri/icons/icon.png ./src-tauri/icons/
+RUN npx vite build -c vite.fenster.config.ts
 
 # --- 2. Laufzeit-Abhaengigkeit: nur das native Modul ---------------------------------------
 FROM ${NODE_BASIS} AS modul
@@ -60,10 +70,12 @@ ENV NODE_ENV=production \
     MM_DATEI=/daten/moneymanager-server.db \
     MM_SCHLUESSELDATEI=/run/secrets/mm_schluessel \
     MM_PORT=3000 \
-    MM_HOST=0.0.0.0
+    MM_HOST=0.0.0.0 \
+    MM_OBERFLAECHE=/app/oberflaeche
 WORKDIR /app
 COPY --from=modul /m/node_modules ./node_modules
 COPY --from=buendeln /bau/server/dist ./
+COPY --from=buendeln /bau/dist-fenster ./oberflaeche
 # Das Datenverzeichnis gehoert dem Benutzer `node` (UID 1000), nicht root; der Rest des
 # Dateisystems bleibt unveraendert und kann schreibgeschuetzt eingehaengt werden.
 RUN mkdir /daten && chown node:node /daten

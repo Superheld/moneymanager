@@ -7,8 +7,14 @@
 !package-lock.json
 !tsconfig.json
 !tsconfig.node.json
+!index.html
+!vite.fenster.config.ts
 !src
 !server
+# Nur die beiden Symbole des Startbildschirms, nicht der Rest der Shell (und nichts aus src-tauri
+# ausser ihnen: dort liegen die Rust-Quellen und die Konfiguration der App).
+!src-tauri/icons/128x128@2x.png
+!src-tauri/icons/icon.png
 
 # Und innerhalb des Aufgemachten wieder zu.
 **/node_modules

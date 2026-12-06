@@ -50,7 +50,7 @@ const adresse = () => `http://127.0.0.1:${laufend.port}`;
 async function freigegebenesGeraet(): Promise<string> {
   const a = await anmelden({ adresse: adresse() }, "Schreibtisch");
   await freigeben(laufend.db, a.freigabecode, jetzt);
-  return a.token;
+  return a.token!;
 }
 
 function serverWeiche(betrieb: Betrieb, fetchen?: typeof fetch) {
@@ -65,7 +65,7 @@ describe("Anmelden und Freigeben", () => {
     expect(a.token).toMatch(/^[A-Za-z0-9_-]{20,}$/);
     expect(a.freigabecode).toMatch(/^[A-Z2-9]{3}-[A-Z2-9]{3}$/);
 
-    const verbindung = { adresse: adresse(), token: a.token };
+    const verbindung = { adresse: adresse(), token: a.token! };
     // Wartend: dieselbe 401 wie bei einem falschen Token.
     await expect(aufrufen(verbindung, "letztesKonto", [])).rejects.toMatchObject({ art: "nichtAngemeldet", status: 401 });
 

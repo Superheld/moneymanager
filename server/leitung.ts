@@ -6,6 +6,12 @@
 // Use-Case für die Oberfläche zusammenstellt, und jeder davon steht ausdrücklich in
 // `ERLAUBT` (`src/adapters/leitung/aufrufe.ts`); was dort nicht steht, ist nicht erreichbar.
 //
+// **Zwei Wege, sich auszuweisen, dasselbe Token.** Die Desktop-App schickt es im Kopf
+// `Authorization: Bearer`. Ein Browser (das Fenster, Stufe 2b-2) bekommt es als Cookie,
+// das er selbst mitschickt und dessen Wert kein Skript der Seite lesen kann (`HttpOnly`):
+// der Körper der Anmeldung trägt es dann nicht. Beides wird gegen denselben Hash in
+// `geraet` geprüft; was ein Gerät darf, hängt nicht davon ab, wie es sich ausweist.
+//
 // **Reihenfolge der Prüfungen** (jede Zeile sagt weniger als die nächste): Methode, dann
 // Anmeldung (401, ohne zu sagen, ob es das Gerät gibt), dann Version (426), Inhaltstyp
 // (415), Aufruf (404/403), Körpergrösse (413), Kodierung (400). Wer nicht angemeldet ist,
@@ -53,6 +59,18 @@ export const LEITUNG_VORGABEN: LeitungOptionen = {
 const MAX_KOERPER_ANMELDEN = 4 * 1024;
 const PRAEFIX_AUFRUF = "/api/aufruf/";
 
+/**
+ * Das Cookie des Fensters. `Path=/api`: es geht nur an die Leitung, nie an die Dateien der
+ * Oberfläche. `HttpOnly`: kein Skript der Seite liest das Token, auch keines, das sich
+ * durch eine Abhängigkeit einschleicht. `Secure`: nie über eine unverschlüsselte
+ * Verbindung (Chrome und Firefox behandeln `localhost` und `127.0.0.1` dafür als sicher;
+ * für Safari ist es nicht geprüft, dort hilft die Adresse über Tailscale mit Zertifikat). `SameSite=Strict`: eine fremde Seite löst keinen Aufruf
+ * mit diesem Cookie aus. Es läuft nach einem Jahr ab; widerrufen wird am Server.
+ */
+export const COOKIE_GERAET = "mm_geraet";
+const COOKIE_ATTRIBUTE = "HttpOnly; Secure; SameSite=Strict; Path=/api";
+const COOKIE_LEBENSDAUER_S = 365 * 24 * 60 * 60;
+
 class ZuGross extends Error {}
 
 /**
@@ -61,10 +79,12 @@ class ZuGross extends Error {}
  * bekommt keinen CORS-Kopf, und der Browser verwirft die Antwort.
  *
  * **Warum das keine Sicherheitsgrenze ist:** CORS schützt den Nutzer eines Browsers vor
- * einer fremden Seite, die mit seinen Anmeldedaten ruft. Hier gibt es keine Cookies — wer
- * ruft, braucht das Token im Kopf `Authorization`, und das hat keine fremde Seite. Die
- * Freigabe hält die Leitung deshalb nicht offener, als sie ist; sie lässt nur die
- * eigene App durch. Dass sie nicht schon in Stufe 2a stand, war richtig: ohne Client
+ * einer fremden Seite, die mit seinen Anmeldedaten ruft. Die Desktop-App schickt das Token
+ * im Kopf `Authorization`, und das hat keine fremde Seite. Das Cookie des Fensters bleibt
+ * ausserhalb: die Antworten tragen nie `access-control-allow-credentials`, ein Browser
+ * schickt es einer fremden Herkunft also nicht mit, und `SameSite=Strict` hält es von
+ * fremden Seiten ohnehin fern. Die Freigabe hält die Leitung deshalb nicht offener, als
+ * sie ist; sie lässt nur die eigene App durch. Dass sie nicht schon in Stufe 2a stand, war richtig: ohne Client
  * gab es niemanden, der sie brauchte, und eine Freigabe lässt sich nachziehen.
  */
 function herkunftFreigeben(anfrage: IncomingMessage, antwort: ServerResponse, optionen: LeitungOptionen): boolean {
@@ -125,11 +145,24 @@ function koerperLesen(anfrage: IncomingMessage, max: number): Promise<string> {
   });
 }
 
-function bearerToken(anfrage: IncomingMessage): string | null {
-  const kopf = anfrage.headers.authorization;
-  const treffer = /^Bearer ([A-Za-z0-9_-]{20,128})$/.exec(kopf ?? "");
-  return treffer ? treffer[1]! : null;
+const TOKEN_FORM = "[A-Za-z0-9_-]{20,128}";
+
+/**
+ * Das Token der Anfrage: `Authorization: Bearer` (Desktop-App), sonst das Cookie (Fenster).
+ * Steht beides da, gilt der Kopf: wer ihn ausdrücklich schickt, meint ihn.
+ */
+function geraeteToken(anfrage: IncomingMessage): string | null {
+  const bearer = new RegExp(`^Bearer (${TOKEN_FORM})$`).exec(anfrage.headers.authorization ?? "");
+  if (bearer) return bearer[1]!;
+  for (const teil of (anfrage.headers.cookie ?? "").split(";")) {
+    const treffer = new RegExp(`^\\s*${COOKIE_GERAET}=(${TOKEN_FORM})\\s*$`).exec(teil);
+    if (treffer) return treffer[1]!;
+  }
+  return null;
 }
+
+const cookieSetzen = (token: string) => `${COOKIE_GERAET}=${token}; ${COOKIE_ATTRIBUTE}; Max-Age=${COOKIE_LEBENSDAUER_S}`;
+const cookieLoeschen = () => `${COOKIE_GERAET}=; ${COOKIE_ATTRIBUTE}; Max-Age=0`;
 
 /** `null`, wenn die Version stimmt; sonst ist die Antwort schon gesendet. */
 function versionPruefen(anfrage: IncomingMessage, antwort: ServerResponse): boolean {
@@ -165,8 +198,13 @@ async function anmeldenBehandeln(
     return sendenJson(antwort, 400, { fehler: "Anfrage nicht lesbar" }, true);
   }
   let name: unknown;
+  let alsCookie = false;
   try {
-    name = (JSON.parse(text) as { geraetename?: unknown } | null)?.geraetename;
+    const roh = JSON.parse(text) as { geraetename?: unknown; cookie?: unknown } | null;
+    name = roh?.geraetename;
+    // Nur ein Browser verlangt das Cookie; die Desktop-App schickt das Feld nicht und
+    // bekommt das Token im Körper, wie bisher.
+    alsCookie = roh?.cookie === true;
   } catch {
     return sendenJson(antwort, 400, { fehler: "kein gültiges JSON" });
   }
@@ -175,11 +213,19 @@ async function anmeldenBehandeln(
     // Der Name des Geräts darf ins Protokoll (er steht erst nach der Prüfung fest und ist
     // frei von Steuerzeichen), der Code und das Token nie.
     console.log(`Gerät "${String(name).trim()}" wartet auf Freigabe.`);
-    sendenJson(antwort, 201, {
-      token: angemeldet.token,
-      freigabecode: angemeldet.freigabecode,
-      wartezeitMinuten: WARTEZEIT_MS / 60000,
-    });
+    // Im Cookie-Fall steht das Token nirgends im Körper: das Skript der Seite sieht nur
+    // den Code, den es dem Betreiber zeigen muss.
+    sendenJson(
+      antwort,
+      201,
+      {
+        ...(alsCookie ? {} : { token: angemeldet.token }),
+        freigabecode: angemeldet.freigabecode,
+        wartezeitMinuten: WARTEZEIT_MS / 60000,
+      },
+      false,
+      alsCookie ? { "set-cookie": cookieSetzen(angemeldet.token) } : {},
+    );
   } catch (fehler) {
     if (fehler instanceof GeraeteFehler) {
       return sendenJson(antwort, fehler.art === "zuViele" ? 429 : 400, { fehler: fehler.message });
@@ -189,6 +235,23 @@ async function anmeldenBehandeln(
   }
 }
 
+/**
+ * `POST /api/abmelden`: löscht das Cookie dieses Browsers. Das Gerät bleibt freigegeben —
+ * widerrufen kann nur der Betreiber am Server (`geraete widerrufen`); ein Aufruf aus dem
+ * Netz, der Freigaben zurücknähme, wäre ein Weg, jedes Gerät aus dem Server zu werfen.
+ * Ohne Anmeldung, weil es nichts preisgibt und nichts verändert, was dem Server gehört.
+ */
+async function abmeldenBehandeln(anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> {
+  if (!versionPruefen(anfrage, antwort)) return;
+  if (!jsonTyp(anfrage)) return sendenJson(antwort, 415, { fehler: "nur application/json" }, true);
+  try {
+    await koerperLesen(anfrage, MAX_KOERPER_ANMELDEN);
+  } catch {
+    return sendenJson(antwort, 413, { fehler: "zu gross oder nicht lesbar" }, true);
+  }
+  sendenJson(antwort, 200, {}, false, { "set-cookie": cookieLoeschen() });
+}
+
 async function aufrufBehandeln(
   db: Datenbankzugang,
   name: string,
@@ -196,7 +259,7 @@ async function aufrufBehandeln(
   antwort: ServerResponse,
   optionen: LeitungOptionen,
 ): Promise<void> {
-  const token = bearerToken(anfrage);
+  const token = geraeteToken(anfrage);
   let geraet: string | null = null;
   try {
     geraet = token ? await pruefen(db, token, optionen.jetzt()) : null;
@@ -258,6 +321,7 @@ export async function leitungBehandeln(
 ): Promise<boolean> {
   const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
   const istAnmelden = pfad === "/api/anmelden";
+  const istAbmelden = pfad === "/api/abmelden";
   const istAufruf = pfad.startsWith(PRAEFIX_AUFRUF) && pfad.length > PRAEFIX_AUFRUF.length;
   const istApi = pfad.startsWith("/api/");
   if (!istApi) return false;
@@ -275,7 +339,7 @@ export async function leitungBehandeln(
     antwort.end();
     return true;
   }
-  if (!istAnmelden && !istAufruf) return false;
+  if (!istAnmelden && !istAbmelden && !istAufruf) return false;
 
   if (anfrage.method !== "POST") {
     sendenJson(antwort, 405, { fehler: "nur POST" }, true, { allow: "POST" });
@@ -283,6 +347,10 @@ export async function leitungBehandeln(
   }
   if (istAnmelden) {
     await anmeldenBehandeln(db, anfrage, antwort, optionen);
+    return true;
+  }
+  if (istAbmelden) {
+    await abmeldenBehandeln(anfrage, antwort);
     return true;
   }
   let name: string;
