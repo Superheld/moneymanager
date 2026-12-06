@@ -58,6 +58,15 @@ services:
     # Ein eigenes Netz mit festem Namen: die Sperre nach aussen (server/haertung/sperre.nft)
     # trifft genau diese Brücke und kein anderes Projekt auf dem Rechner.
     networks: [mm]
+    # Kein Namensdienst nach draussen: Den Namen einer Bank löst der Vermittler auf, der Container
+    # braucht keinen. Ohne diese Zeile nimmt Dockers eingebetteter DNS die Namensserver des Rechners,
+    # und einen IPv6-Server fragt er aus dem Netz des RECHNERS an, wenn der Container kein IPv6 hat
+    # (Docker 26, libnetwork/internal/resolvconf: `addr.Is6() && !ipv6`). Dort gilt die Sperre nicht:
+    # Jede Anfrage nach einem Namen wäre ein Weg hinaus, an Vermittler und Sperre vorbei (gemessen
+    # auf dem Pi: ein erfundener Name kam als „gibt es nicht“ zurück). Ein eigener Eintrag hier hebt
+    # diese Ausnahme auf (`NSOverride`), und 127.0.0.1 im Container führt nirgendwohin: Jede Anfrage
+    # scheitert sofort. `localhost` steht in /etc/hosts und geht weiter.
+    dns: ["127.0.0.1"]
     restart: unless-stopped
     mem_limit: 512m
     pids_limit: 128

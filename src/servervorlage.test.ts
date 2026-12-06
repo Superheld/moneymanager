@@ -200,6 +200,13 @@ describe("Der Vermittler: der einzige Weg des Containers nach draussen", () => {
     expect(wirksam.map((z) => z.trim())).toContain('NO_PROXY: "localhost,127.0.0.1"');
   });
 
+  it("der Container fragt keinen Namensdienst draussen", () => {
+    // Ohne eigenen Eintrag fragt Dockers DNS einen IPv6-Server des Rechners aus dessen Netz an,
+    // an der Sperre vorbei (server/CLAUDE.md, „Der Weg nach draussen (3e)“).
+    expect(wirksam.map((z) => z.trim())).toContain('dns: ["127.0.0.1"]');
+    expect(PRUEFEN).toContain('dns.promises.lookup("example.com")');
+  });
+
   it("die Entwicklung kennt keinen Vermittler", () => {
     const ENTWICKLUNG = readFileSync(join(import.meta.dirname, "..", "server", "compose.entwicklung.yaml"), "utf8");
     expect(ohneKommentar(ENTWICKLUNG).join("\n")).not.toMatch(/PROXY/);
