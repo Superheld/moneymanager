@@ -1,0 +1,40 @@
+# Vorlage für den Betrieb des Moneymanager-Servers mit Docker Compose.
+# Anleitung: server/README.md. Auf dem Server als /opt/moneymanager/compose.yaml ablegen.
+#
+# Geräte verwalten:  docker compose exec moneymanager node server.mjs geraete liste
+#                    docker compose exec moneymanager node server.mjs geraete freigeben <code>
+name: moneymanager
+
+services:
+  moneymanager:
+    # Der Tag des Images, das du gebaut und übertragen hast (README: „Das Image").
+    image: moneymanager-server:<tag>
+    init: true
+    # Geschrieben wird nur ins Volume unter /daten; alles andere bleibt unveränderlich.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # NUR an 127.0.0.1 des Servers: erreichbar wird er über `tailscale serve`, nicht über das
+    # Heimnetz. Wer hier die IP weglässt, stellt den Bestand ins ganze Netz.
+    ports:
+      - "127.0.0.1:3000:3000"
+    # Für den ERSTEN Start mit dem erfundenen Spielstand einkommentieren und danach wieder
+    # auskommentieren: bei einer bestehenden Datei bricht der Server sonst den Start ab
+    # (mit Absicht — er soll nie einen echten Bestand überschreiben).
+    # environment:
+    #   MM_SPIELSTAND: "1"
+    volumes:
+      - daten:/daten
+      - ./geheim/mm_schluessel:/run/secrets/mm_schluessel:ro
+    restart: unless-stopped
+    mem_limit: 512m
+
+volumes:
+  daten:
+    # Docker verwaltet es unter /var/lib/docker/volumes/moneymanager_daten. `external`, damit
+    # ein `docker compose down -v` den Bestand nicht mitnimmt.
+    name: moneymanager_daten
+    external: true
