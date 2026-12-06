@@ -9,8 +9,7 @@ Diese Anleitung ist zum Einrichten. Wie der Server gebaut ist und nach welchen R
 in [`CLAUDE.md`](CLAUDE.md) in diesem Ordner.
 
 > **Stand:** Der Server kann den Bestand halten, Geräte bedienen und sich selbst sichern.
-> Bankabruf und der Umzug eines bestehenden Bestands kommen noch. Bis dahin ist er zum
-> Ausprobieren mit dem erfundenen Spielstand gedacht.
+> Der Umzug eines bestehenden Bestands geht mit `sudo moneymanager-umziehen` (Abschnitt 9).
 
 ## Was du brauchst
 
@@ -446,6 +445,64 @@ mit `403` im Log des Vermittlers.
 zusammen. Dagegen hilft nur, den Schlüssel nicht auf derselben Karte zu halten — verschlüsselt
 mit Entsperren übers Heimnetz (Clevis/Tang, braucht ein zweites Gerät) oder per USB-Stick. Das
 steht noch aus.
+
+## 9. Umziehen: vom Mac auf den Server
+
+Der Server beginnt mit dem erfundenen Spielstand. Wenn er deinen echten Bestand tragen soll,
+ziehst du die Datenbank der Desktop-App um. **Voraussetzung:** der Server läuft, ist gehärtet
+(Abschnitt 8) und die compose.yaml enthält **kein** `MM_SPIELSTAND` und kein `MM_PROBEBANK` mehr
+(das Werkzeug bricht sonst ab, bevor es etwas anfasst).
+
+1. **Die Desktop-App beenden.** Solange sie läuft, steckt ein Teil des Bestands in der `-wal`
+   neben der Datei; eine mitten im Betrieb kopierte Datei ist unvollständig. Das Werkzeug lehnt
+   eine Datei mit nicht-leerer `-wal` ab.
+2. **Die Datei finden:** `moneymanager.db` im Datenverzeichnis der App (auf dem Mac unter
+   `~/Library/Application Support/`, im Ordner der App) — **nicht** `moneymanager-dev.db`, das
+   ist der Spielstand der Entwicklung. Die Datei ist verschlüsselt und bleibt es.
+3. **Den Wiederherstellungscode bereithalten** (App: *Einstellungen → Verschlüsselung*, mit
+   der Passphrase). Er ist der Schlüssel der Datei und wird gleich abgefragt.
+4. **Die Datei in den Eingang laden** (ohne sudo, der Ordner gehört deinem Benutzer):
+
+   ```bash
+   scp moneymanager.db <server>:/opt/moneymanager/eingang/
+   ```
+
+5. **Umziehen**, auf dem Server, mit deinem Passwort:
+
+   ```bash
+   sudo moneymanager-umziehen /opt/moneymanager/eingang/moneymanager.db
+   ```
+
+   Das Werkzeug fragt den Code ohne Echo ab (nie als Argument, nie aus der Umgebung), **probiert
+   die Datei zuerst an einer Kopie** in einem Wegwerf-Container ohne Netz und fährt dort die
+   Migrationen. Erst wenn das gelingt, fragt es nach („umziehen“ tippen), sichert den Server
+   (das ganze Volume nach `/opt/moneymanager/sicherungen/vor-umzug-<zeit>.tar`, den bisherigen
+   Schlüssel daneben), ersetzt den Bestand und startet. Wird der Server danach nicht gesund,
+   holt es Volume und Schlüssel aus der Sicherung zurück und sagt es. Am Ende löscht es die Datei
+   im Eingang. Scheitert schon der Probelauf (falscher Code, kaputte Datei), ist nichts verändert.
+6. **Neu einrichten, was in der Datenbank des Servers lag.** Die Datei der Desktop-App trägt
+   diese Tabellen leer, der Server bringt sie nicht mit:
+
+   - Server-Passwort: `sudo moneymanager-passwort`
+   - das erste Verwaltungsgerät: `sudo moneymanager-geraete freigeben <code> --verwalter`
+   - **alle** Geräte neu anmelden und freigeben, am Handy Face ID neu einrichten
+   - Produktnummer und PINs in „Server verwalten“
+   - Agenten neu anlegen (`sudo moneymanager-geraete agent-anlegen <name> --rechte lesen`)
+
+7. **Die Desktop-App auf den Server umstellen:** *Einstellungen → Über die App → Server*
+   (Abschnitt 4, „Desktop-App“).
+
+**Der Bestand auf dem Mac bleibt liegen, wird aber nicht mehr benutzt.** Wechsle nicht
+zurück, ohne zu wissen, was du tust: ab dem Umzug gibt es zwei Bestände, und nur der auf dem
+Server bekommt neue Buchungen und Abrufe. Wer die App wieder auf „diesen Rechner“ schaltet,
+arbeitet auf dem Stand von vor dem Umzug, und was danach auf dem Server geschah, steht dort nicht.
+Zwei Wahrheiten, und keine merkt es der anderen an. Lösche die alte Datei nicht vorschnell
+(sie ist dein Rückweg bis du dem Server traust), aber behandle sie als Archiv.
+
+**Nur zum Proben des Werkzeugs** (nicht für den Betrieb): `scripts/umzug-probe.sh` fährt den
+ganzen Ablauf lokal in Docker mit einer erfundenen Datei. Die Umgebungsvariablen `MM_ORT` und
+`MM_VOLUME`, mit denen das Werkzeug andere Pfade nimmt, gibt es nur dafür; unter `sudo` gelten
+immer die festen Pfade.
 
 ## Wenn etwas nicht geht
 

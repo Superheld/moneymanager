@@ -218,7 +218,7 @@ PY
 JS='const D=require("better-sqlite3-multiple-ciphers");
 const db=new D("/daten/moneymanager-server.db",{readonly:true,fileMustExist:true});
 db.pragma("cipher=sqlcipher");db.pragma("legacy=4");db.pragma("key=\"x\x27"+process.env.HEX+"\x27\"");
-console.log(db.prepare("select name from sqlite_master where type=\"table\" and name in (\"vorlage\",\"ist_buchung\",\"_migration\")").all().map(r=>r.name).sort().join(","))'
+console.log(db.prepare("select name from sqlite_master where type=\x27table\x27 and name in (\x27vorlage\x27,\x27ist_buchung\x27,\x27_migration\x27)").all().map(r=>r.name).sort().join(","))'
 TABELLEN="$(docker run --rm --network none --user 10001:10001 --read-only --tmpfs /tmp -e HEX="$SCHLUESSEL_HEX" -v "$VOLUME:/daten" -w /app "$BILD" node -e "$JS" 2>&1 || true)"
 [ "$TABELLEN" = "_migration,ist_buchung,vorlage" ] && ok "Datei im Volume: Vorlage-Tabelle UND App-Schema (mit dem Code der Vorlage lesbar)" || schlecht "Datei im Volume lesen: '$TABELLEN'"
 [ "$(im_volume 'ls /daten')" != "" ] && ok "Volume: Inhalt $(im_volume 'ls /daten' | tr '\n' ' ')"
@@ -241,6 +241,8 @@ open(p, "w").write(t)
 PY
 if treiben "$TESTCODE" "umziehen" "$ORT/eingang/desktop2.db"; then schlecht "Rückweg: Exit ≠ 0 erwartet"; else ok "Rückweg: Werkzeug meldet Fehler (Exit ≠ 0)"; fi
 pruefen "Rückweg: Meldung „ZURÜCK AUF DEM BISHERIGEN STAND“" grep -q "ZURÜCK AUF DEM BISHERIGEN STAND\|auch der bisherige Stand" "$P/ausgabe"
+pruefen "Rückweg: die Ausgabe nennt das Zurückspielen aus der Sicherung" grep -q "Stelle Volume und Schlüssel aus der Sicherung wieder her" "$P/ausgabe"
+pruefen "Rückweg: eine zweite Sicherung vor-umzug-* liegt bereit" bash -c "[ \$(ls '$ORT'/sicherungen/vor-umzug-*.tar | wc -l) -eq 2 ]"
 pruefen "Rückweg: Originaldatei bleibt im Eingang" test -f "$ORT/eingang/desktop2.db"
 pruefen "Rückweg: Schlüssel wieder der von vorher (Code der Vorlage aus dem ersten Umzug)" bash -c "[ \"\$(cat '$ORT/geheim/mm_schluessel')\" = '$(printf '%s' "$TESTCODE" | tr -d -)' ]"
 cp "$P/compose.sauber" "$ORT/compose.yaml"

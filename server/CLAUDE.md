@@ -400,6 +400,37 @@ Die Gründe, jeweils einer je Entscheidung:
 Der Test `ausgang.test.ts` (3c) gilt weiter für den Quelltext des Servers; der Weg des Abrufs ist
 der Vermittler, die Prüfung des Betriebs `sudo moneymanager-vermittler-pruefen`.
 
+## Der Umzug eines Bestands (`moneymanager-umziehen`)
+
+`server/haertung/moneymanager-umziehen` bringt die verschlüsselte `moneymanager.db` der
+Desktop-App in den Server (Anleitung: `README.md`, Abschnitt 9). Die Regeln, jeweils mit Grund:
+
+- **Erst der Probelauf auf einer KOPIE, dann das Ersetzen.** Ob Code und Datei zusammenpassen
+  (Schlüssel, Format, Migrationen), weiss man erst, wenn ein Server sie geöffnet hat. Der
+  Probelauf startet dafür das Image der laufenden compose.yaml mit derselben Härtung, ohne Netz,
+  auf einem Wegwerf-Volume; bis dahin ist nichts verändert. Danach liegt eine Sicherung bereit
+  (Volume als tar, bisheriger Schlüssel), und ein ungesunder Start holt sie zurück.
+- **Eingesetzt wird die migrierte Kopie, nicht das Original.** Es ist genau die Datei, die ein
+  Server nachweislich geöffnet hat; der Start im Betrieb fährt keine Migration mehr, die noch
+  scheitern könnte. Das Original bleibt bis nach dem gesunden Start im Eingang.
+- **Der Code kommt nur vom Terminal** (ohne Echo) und liegt nur in einer Datei unter einem
+  eigenen `mktemp -d`, die jeder Ausgang per `trap` löscht — nie als Argument und nie aus der
+  Umgebung, aus demselben Grund wie `MM_CODE` (Abschnitt „Regeln“).
+- **Neu einrichten statt übertragen.** Passwort, Geräte, Passkeys, Produktnummer, PINs und
+  Agenten liegen in Tabellen des Servers (`geraet`, `geraet_passkey`, `server_geheimnis`), die der
+  Bestand der Desktop-App leer trägt: die App benutzt sie nie. Was der Pi bis dahin dort hatte,
+  gehörte zum erfundenen Spielstand. Das ist gewollt: ein Vertrauensverhältnis (freigegebene
+  Geräte, ein Passwort) soll nach einem Umzug frisch entstehen und nicht von einer Datei erben,
+  die auf einem anderen Rechner lag. Das Werkzeug zeigt die Liste am Ende.
+- **Die Pfade (`MM_ORT`, `MM_VOLUME`) sind nur für die Probe überschreibbar**
+  (`scripts/umzug-probe.sh`). `sudo` setzt die Umgebung zurück; wer sie im Betrieb biegen könnte,
+  hätte den Zweck des Werkzeugs (nur mit Passwort an Schlüssel und Bestand) umgangen.
+- **Ein neues Volume behält kein `chown`, solange es leer ist:** Docker kopiert beim Einhängen
+  in ein leeres Volume Besitzer und Rechte des Ordners aus dem Image. Das Werkzeug legt die
+  Datei im selben Helferlauf an, in dem es den Besitzer setzt.
+- **Die Sicherungen `vor-umzug-*` räumt `moneymanager-aktualisieren` nicht ab:** sie tragen den
+  Stand VOR einem Umzug, und der soll nicht nach fünf Aktualisierungen verschwinden.
+
 ## Aufbau
 
 | Datei | tut |
@@ -424,7 +455,7 @@ der Vermittler, die Prüfung des Betriebs `sudo moneymanager-vermittler-pruefen`
 | `mcp/` | der Eingang `/mcp` für Agenten: Rechte, Werkzeuge, Protokoll (Abschnitt „Der Eingang für Agenten“) |
 | `bauen.mjs` | bündelt den Server zu EINER Datei (`dist/server.mjs`) |
 | `vorlagen.ts`, `vorlagenErzeugen.ts`, `vorlagen/` | die festen Verschlüsselungs-Vorlagen, siehe unten |
-| `haertung/` | Härtung des Server-Rechners: `einrichten.sh`, die Sperre nach aussen (`sperre.nft`), der Vermittler (`vermittler.conf`, `vermittler-banken.txt`, `moneymanager-vermittler-pruefen`), `moneymanager-aktualisieren`, `moneymanager-geraete` und `moneymanager-passwort` (alle nur mit sudo); Anleitung in `README.md`, Abschnitt 8 |
+| `haertung/` | Härtung des Server-Rechners: `einrichten.sh`, die Sperre nach aussen (`sperre.nft`), der Vermittler (`vermittler.conf`, `vermittler-banken.txt`, `moneymanager-vermittler-pruefen`), `moneymanager-aktualisieren`, `moneymanager-geraete`, `moneymanager-passwort` und `moneymanager-umziehen` (alle nur mit sudo); Anleitung in `README.md`, Abschnitt 8 |
 
 Getestet wird mit `npm --prefix server test` (eigene Vitest-Konfiguration, echtes SQLCipher,
 keine Attrappe) und `npm --prefix server run typecheck`. Das **Bündel** braucht zusätzlich das
