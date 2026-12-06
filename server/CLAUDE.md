@@ -36,12 +36,14 @@ bindet ohne Anweisung nur an `127.0.0.1`.
 **Kann (Stufe 2b-1):** die Desktop-App arbeitet auf Wunsch mit ihm (Abschnitt „Der Client
 der Desktop-App“); dafür antwortet er auf CORS-Vorabfragen der App.
 
+**Kann (Stufe 2b-2):** die Oberfläche selbst ausliefern, damit ein Handy sie im Browser öffnet
+und mit dem Bestand auf dem Server arbeitet (Abschnitt „Das Fenster“).
+
 **Kann ausdrücklich noch nicht** — und jedes davon ist eine eigene Entscheidung, kein
 vergessener Rest:
 
 | fehlt | Stufe | warum es nicht „nebenbei" dazukommt |
 |---|---|---|
-| **Fenster fürs Handy** (der Server liefert die Oberfläche im Browser aus) | 2b-2 | der Client der Desktop-App steht (2b-1); die Tür funktioniert auch ohne Tauri, wenn Adresse und Token aus einer anderen Quelle kommen, aber ausgeliefert wird sie noch nicht |
 | **Bankabruf** (nachts) | 3 | öffnet den ersten Weg nach draussen (`ausgang.test.ts`); die Produktnummer trägt der Betreiber ein (nächster Abschnitt) |
 | **Sicherungen** (Tagessicherung vor den Migrationen, Rotation) | 3 | die Naht trägt keine (`sicherung?` fehlt) — der Server überspringt sie ausdrücklich, statt so zu tun |
 | **Passphrase-Hülle** | offen | siehe unten |
@@ -60,13 +62,15 @@ und die der App zusammenkommen sollen.
 
 ## Die Leitung (Stufe 2a)
 
-Zwei Wege, beide nur `POST`, beide mit dem Kopf `x-mm-leitung` (die Version, s. u.):
+Drei Wege, alle nur `POST`, alle mit dem Kopf `x-mm-leitung` (die Version, s. u.):
 
 - `POST /api/anmelden` mit `{"geraetename": "…"}` — ohne Token. Legt ein Gerät **wartend**
   an und gibt `token` und `freigabecode` zurück. Das Token tut nichts, bis der Betreiber
   freigibt.
-- `POST /api/aufruf/<name>` mit `Authorization: Bearer <token>` — der Körper ist die
-  Argumentliste des Aufrufs, die Antwort sein Ergebnis, beides in der Kodierung unten.
+- `POST /api/aufruf/<name>` mit `Authorization: Bearer <token>` (Desktop-App) oder dem Cookie
+  des Fensters — der Körper ist die Argumentliste des Aufrufs, die Antwort sein Ergebnis,
+  beides in der Kodierung unten.
+- `POST /api/abmelden` — löscht das Cookie dieses Browsers (siehe „Das Fenster“).
 
 `GET /health` bleibt offen und ohne Zahlen aus dem Bestand; er meldet zusätzlich `leitung`.
 
@@ -153,8 +157,9 @@ Was dabei gilt, jeweils mit Grund:
   `content-type` und `x-mm-leitung`; jede andere Herkunft bekommt dieselbe leere Antwort
   ohne CORS-Köpfe, ebenso alles ausserhalb von `/api/` (`/health`). Die Antwort nennt die
   Herkunft, nie `*`, und `Vary: Origin`. Es ist keine Sicherheitsgrenze, sondern
-  das Durchlassen der eigenen App: es gibt keine Cookies, wer ruft, braucht das Token im
-  Kopf, und das hat keine fremde Seite. Dass die Freigabe erst mit dem Client kam, war
+  das Durchlassen der eigenen App: die Desktop-App ruft mit dem Token im Kopf, und das hat
+  keine fremde Seite; das Cookie des Fensters bekommt nie ein `allow-credentials` und geht
+  deshalb nie an eine fremde Herkunft. Dass die Freigabe erst mit dem Client kam, war
   Absicht — sie lässt sich nachziehen, aber nicht zurücknehmen, wenn sich jemand darauf
   verlassen hat.
 - **Aufrufe laufen nebeneinander, die Naht hintereinander.** Zwei Anfragen können zwischen
@@ -200,6 +205,7 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 | `schluessel.ts` | Wiederherstellungscode lesen, `PRAGMA key`-Wert bilden |
 | `anfragen.ts` | die Anfragen: `/health`, alles unter `/api/` geht an `leitung.ts` |
 | `leitung.ts` | die Leitung: Anmelden und Aufrufe, die Prüfungen in ihrer Reihenfolge |
+| `oberflaeche.ts` | liefert die gebaute Oberfläche aus (nur mit `MM_OBERFLAECHE`), samt CSP und Schutz gegen Pfad-Ausbruch |
 | `geraete.ts` | Geräte anmelden, freigeben, prüfen, widerrufen (Tabelle `geraet`) |
 | `befehle.ts` | die Kommandozeile `geraete liste \| freigeben \| widerrufen` |
 | `bauen.mjs` | bündelt den Server zu EINER Datei (`dist/server.mjs`) |
@@ -313,6 +319,9 @@ docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
 - **Der Port gehört auf `127.0.0.1` des Hosts.** Das Image lauscht an `0.0.0.0`, weil
   es im Container nicht anders erreichbar wäre; wer ihn nach aussen veröffentlicht, hat
   den Server im Netz stehen. Tailscale läuft davor, nicht der Port nach draussen.
+- **Die Oberfläche steckt im Image** (`/app/oberflaeche`, `MM_OBERFLAECHE` gesetzt): der Bau-Schritt
+  baut sie mit dem Fenster-Bau, ohne `.env`. Aus `src-tauri` öffnet der Kontext genau zwei
+  Symbole.
 - **Der Kontext ist eine Positivliste.** `.dockerignore` schliesst alles aus und öffnet nur,
   was der Bau braucht; `.env` (trägt die FinTS-Produktnummer der DK) und `.privacy-terms`
   stehen zusätzlich ausdrücklich darin, **hinter** allen Öffnungen, weil die letzte passende Zeile
@@ -334,6 +343,7 @@ docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
 | `MM_DATEI` | Datenbankdatei | `./daten/moneymanager-server.db` (im Image `/daten/…`) |
 | `MM_SPIELSTAND=1` | erfundenen Spielstand einspielen; **nur in eine neue Datei**, sonst Abbruch | aus |
 | `MM_PORT`, `MM_HOST` | wo er lauscht | `3000`, `127.0.0.1` (im Image `0.0.0.0`) |
+| `MM_OBERFLAECHE` | Verzeichnis mit der gebauten Oberfläche (das Fenster); ohne sie liefert der Server keine Dateien aus | leer (im Image `/app/oberflaeche`) |
 | `MM_HERKUNFT` | weitere Herkünfte für CORS, durch Komma getrennt; nur zum Entwickeln (`http://localhost:1420`) | leer |
 
 Die Befehle `geraete …` lesen dieselben Variablen (`MM_SCHLUESSELDATEI`, `MM_DATEI`); im Image
@@ -378,12 +388,97 @@ Einstellungen → Karte „Server“. Wie das gebaut ist, jeweils mit Grund:
   es „Funktionen“ liefere): es liefert Karten, Regeln und das Modell, also Daten
   (`client.test.ts` vergleicht es mit dem direkten Aufruf); die Review-Inbox braucht es.
 
+## Das Fenster (Stufe 2b-2)
+
+Der Server liefert die Oberfläche selbst aus; ein Handy öffnet `https://<name>.ts.net/` im
+Browser und arbeitet mit dem Bestand auf dem Server. Alles Fachliche geht über dieselbe
+Leitung wie bei der Desktop-App, an den eigenen Ursprung (`location.origin`).
+
+**Die Oberfläche läuft in drei Formen, und die Form wird gewählt, nicht erraten**
+(`src/adapters/leitung/form.ts`): *Tauri* (Desktop-App), *Vorschau* (`npm run vorschau`:
+Browser, Attrappe, Spielstand) und *Fenster*. „Kein Tauri“ heisst nicht „Fenster“ — die
+Vorschau läuft auch ohne Tauri, und mit einem Server hat sie nichts zu tun. Das Fenster
+kommt allein aus einem eigenen Bau im Modus `fenster` (`vite.fenster.config.ts`,
+`npm run fenster:bauen` nach `dist-fenster/`).
+
+**Dieser Bau trägt nie die Produktnummer der DK.** `envDir: false` lädt keine `.env`, und
+`envPrefix` ist ein Präfix, das keine Variable trägt: Vite setzt sonst auch `VITE_…` aus der
+Umgebung des Prozesses ein. `src/fenster.test.ts` baut wirklich, mit gesetzter Variable,
+und sucht nach ihr. Das Image baut ohne `.env` im Kontext (`.dockerignore`).
+
+**Anmeldung per Cookie, nicht per `localStorage`.** `POST /api/anmelden` mit
+`{"geraetename": …, "cookie": true}` setzt das Token als Cookie
+`mm_geraet` (`HttpOnly; Secure; SameSite=Strict; Path=/api`, ein Jahr); der Körper trägt nur
+den Freigabecode. Kein Skript der Seite sieht das Token, auch kein eingeschlepptes. Die
+Desktop-App schickt das Feld nicht und bekommt das Token im Körper wie bisher. Aufrufe
+akzeptieren `Authorization: Bearer` oder das Cookie (der Kopf gilt, wenn beides da ist),
+beides gegen denselben Hash in `geraet`.
+
+- **CSRF** fängt nicht das Cookie ab, sondern die Form der Aufrufe: `x-mm-leitung` und
+  `content-type: application/json` sind Pflicht. Ein Formular einer fremden Seite kann beides
+  nicht setzen, ein Skript von dort löst eine Vorabfrage aus, die der Server fremden Herkünften
+  nicht freigibt; dazu `SameSite=Strict`. `server/fenster.test.ts` hält fest: Cookie ohne
+  den Kopf wird abgewiesen (426), falscher Inhaltstyp (415), GET (405), und eine fremde
+  Herkunft bekommt keinen einzigen `access-control-*`-Kopf.
+- **`POST /api/abmelden` löscht nur das Cookie.** Das Gerät bleibt am Server freigegeben;
+  widerrufen kann es nur der Betreiber (`geraete widerrufen`). Ein Aufruf aus dem Netz, der
+  Freigaben zurücknähme, wäre ein Weg, jedes Gerät hinauszuwerfen.
+- **`Secure` und lokal:** Chrome und Firefox akzeptieren das Cookie auch über
+  `http://127.0.0.1`; für Safari ist das nicht geprüft. Im Tailnet gilt `https://….ts.net`
+  (`tailscale serve`), und dort ist es kein Thema.
+
+**Startbild ohne Freigabe:** „Dieses Gerät anmelden“ — Name (aus dem User-Agent grob
+vorbelegt), „Anmelden“, danach der Code gross, darunter der Befehl
+(`docker exec <container> node server.mjs geraete freigeben <code>`) zum Kopieren und
+„Freigabe prüfen“. Kein automatisches Nachfragen. Der Code geht beim Neuladen verloren (der
+Server nennt ihn nur einmal); dann meldet man sich neu an, das alte wartende Gerät verfällt
+nach einer Stunde.
+
+**Kein Passphrase-Bildschirm im Fenster.** Der Server ist mit seiner Schlüsseldatei offen,
+und das Gerät weist sich per Cookie aus. Was bei Verlust schützt, ist die Sperre des Handys
+und, danach, der Betreiber: er widerruft das Gerät am Server, und das Cookie öffnet nichts
+mehr. Wer das Handy entsperrt in der Hand hat, hat den Bestand — wie bei jeder Seite, bei der
+man angemeldet bleibt.
+
+**Was es im Fenster nicht gibt:** alles, was im Server-Betrieb der Desktop-App schon fehlt
+(Bankabruf, Bankzugänge, beide Exporte), und was nur die Desktop-App hat: Updater,
+Passphrase und Zeitsperre (in `LOKAL_IM_SERVERBETRIEB`, im Fenster „nicht da“, `seiteImFenster`),
+dazu die Karte „Server“ — an ihrer Stelle steht „Dieses Gerät“ mit „Abmelden“.
+`serverbetrieb.test.ts` hält fest, dass jeder ausgeschlossene Aufruf dort „nicht da“ ist.
+
+**Die Auslieferung** (`oberflaeche.ts`): nur Dateien unter `MM_OBERFLAECHE`. Pfad-Ausbruch
+wird zweimal geprüft — nach dem Auflösen von `..` und nach `realpath` (Symlinks) —, dazu
+kein NUL, kein Rückwärtsstrich, kein Pfadteil mit Punkt am Anfang. Unbekannte Pfade sind 404,
+auch ohne Dateiendung: die App hat kein Routing (die Bereiche sind ein Zustand, keine
+Adresse), und ein Rückfall auf `index.html` meldete jeden Tippfehler als Erfolg. Köpfe: die
+CSP der App, aber `connect-src 'self'` (der Test vergleicht beide mit `tauri.conf.json`),
+`frame-ancestors 'none'`, `nosniff`, `referrer-policy: no-referrer`; `index.html` mit
+`no-store`, gehashte Dateien in `assets/` mit `immutable`, alles übrige `no-cache`. Ein
+falscher `MM_OBERFLAECHE` bricht den Start ab, bevor die Datenbank geöffnet wird.
+
+**Startbildschirm des Handys:** ein Web-App-Manifest (`display: standalone`, Farben aus den
+Tokens, Symbole aus denen der App), **kein Service Worker**. Er würde Antworten des Servers —
+also Finanzdaten — im Zwischenspeicher des Geräts halten; die Seite soll offline nichts
+anzeigen, sondern sagen, dass der Server fehlt.
+
+**Lokal ausprobieren**, im Wurzelverzeichnis (der Schlüssel ist ein Wiederherstellungscode in
+einer Datei, hier ein erfundener Testschlüssel; Port frei wählen):
+
+```bash
+npm run fenster:bauen                       # -> dist-fenster/
+node server/bauen.mjs                       # -> server/dist/server.mjs
+MM_SCHLUESSELDATEI=/pfad/zu/testcode MM_DATEI=/tmp/fenster.db MM_SPIELSTAND=1 \
+  MM_PORT=3417 MM_OBERFLAECHE=$PWD/dist-fenster node server/dist/server.mjs
+# im Browser: http://127.0.0.1:3417 -> „Anmelden“ -> Code ablesen, dann in einem zweiten Terminal:
+MM_SCHLUESSELDATEI=/pfad/zu/testcode MM_DATEI=/tmp/fenster.db \
+  node server/dist/server.mjs geraete freigeben ABC-DEF
+```
+
+Im Image ist `MM_OBERFLAECHE` gesetzt; `docker run …` wie oben, dann
+`http://127.0.0.1:3000/`.
+
 ## Offen für die nächsten Stufen
 
-- Das **Fenster fürs Handy** (Stufe 2b-2): der Server liefert die Oberfläche im Browser aus.
-  Die Tür braucht dafür nur Adresse und Token aus einer anderen Quelle als dem lokalen Bestand
-  (`betriebSetzen`); die Karte „Server“, die Tauri-Naht (`zugang*`) und die Sperre gibt es
-  dort nicht, und für den Zugang im Browser ist noch offen, wie sich ein Gerät dort anmeldet.
 - **Der Export im Server-Betrieb:** heute „nicht da“. Soll ein Gerät den Bestand des Servers
   als Datei holen können, ist das ein eigener Weg (Download) und eine Entscheidung, kein Aufruf.
 - **Ein Server mit mehreren Geräten und die Zeitsperre:** sie gehört heute der App und
