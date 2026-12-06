@@ -56,7 +56,7 @@ head -c 32 /dev/urandom | base32 -w0 > geheim/mm_schluessel   # der Datenschlüs
 docker volume create moneymanager_daten
 ```
 
-Dann [`compose.beispiel.yaml`](compose.beispiel.yaml) als `/opt/moneymanager/compose.yaml`
+Dann [`compose.beispiel.yaml`](compose.beispiel.yaml) als compose.yaml nach /opt/moneymanager
 ablegen und den Tag des Images eintragen.
 
 **Der Schlüssel ist der Bestand.** Die Datenbank ist damit verschlüsselt; geht die Datei
@@ -64,7 +64,7 @@ ablegen und den Tag des Images eintragen.
 getrennt vom Server auf (etwa im Passwortmanager). Er steht nie in einer
 Umgebungsvariable und nie im Log — der Server liest ihn nur aus dieser Datei.
 
-**Erster Start mit dem Spielstand:** in der `compose.yaml` die beiden Zeilen
+**Erster Start mit dem Spielstand:** in der compose.yaml die beiden Zeilen
 `environment:` / `MM_SPIELSTAND: "1"` einkommentieren, starten, prüfen — und danach wieder
 auskommentieren. Sonst bricht der nächste Start ab, sobald die Datei existiert (mit Absicht:
 der Server überschreibt nie einen bestehenden Bestand).
@@ -121,7 +121,7 @@ danach wertlos.
 
 ## 5. Aktualisieren
 
-Neues Image bauen und übertragen (Schritt 1), den Tag in `compose.yaml` ändern, dann:
+Neues Image bauen und übertragen (Schritt 1), den Tag in der compose.yaml ändern, dann:
 
 ```bash
 cd /opt/moneymanager
