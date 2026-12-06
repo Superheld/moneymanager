@@ -1,0 +1,103 @@
+#!/bin/sh
+# Prüft vom Container-Netz aus, dass der Weg nach draussen genau so offen ist, wie er sein soll.
+#
+#   sudo moneymanager-vermittler-pruefen
+#
+# Es startet einen Wegwerf-Container aus dem Image des Servers im selben Netz (br-moneymanager,
+# also unter derselben Sperre wie der Server) und fragt:
+#
+#   1. eine Bank aus der Liste, per CONNECT über den Vermittler  -> Tunnel und TLS-Handshake
+#   2. example.com über den Vermittler                          -> 403
+#   3. eine IP-Adresse als Ziel über den Vermittler             -> 403
+#   4. direkt, am Vermittler vorbei, ins Netz                   -> gesperrt
+#   5. direkt zu einem Dienst des Rechners (SSH)                -> gesperrt
+#   6. Namen auflösen                                           -> gesperrt (der Vermittler löst auf)
+#
+# Es spricht keinen FinTS, sendet nichts ausser dem TLS-Handshake und braucht keine Zugangsdaten.
+# Der Test 1 ruft die Bank an (nur Verbindungsaufbau); ist die Bank gerade nicht erreichbar,
+# scheitert er, ohne dass die Einrichtung falsch wäre: dann eine andere Bank der Liste wählen
+# (`sudo moneymanager-vermittler-pruefen <host>`).
+set -eu
+
+ORT=/opt/moneymanager
+LISTE=/etc/moneymanager/vermittler-banken.txt
+NETZ=moneymanager_mm
+VERMITTLER=172.30.99.1:8888
+
+[ "$(id -u)" -eq 0 ] || { echo "Bitte mit sudo ausführen." >&2; exit 1; }
+bild="$(sed -n 's/^ *image: *//p' "$ORT/compose.yaml" | head -n1)"
+[ -n "$bild" ] || { echo "Kein image: in $ORT/compose.yaml." >&2; exit 1; }
+docker network inspect "$NETZ" >/dev/null 2>&1 || { echo "Das Netz $NETZ gibt es nicht (läuft der Server? docker compose up -d)." >&2; exit 1; }
+
+bank="${1:-}"
+[ -n "$bank" ] || bank="$(grep -v '^#' "$LISTE" | grep . | head -n1)"
+[ -n "$bank" ] || { echo "Keine Bank in $LISTE." >&2; exit 1; }
+
+# Wegwerf-Container mit denselben Beschränkungen wie der Server; Node ist im Image.
+exec docker run --rm --network "$NETZ" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  --user 10001:10001 --entrypoint node "$bild" -e '
+const net = require("node:net");
+const tls = require("node:tls");
+const dns = require("node:dns");
+const [HOST, PORT] = process.argv[2].split(":");
+const bank = process.argv[1];
+let fehler = 0;
+const ausgeben = (ok, text) => { console.log((ok ? "OK      " : "FEHLER  ") + text); if (!ok) fehler++; };
+
+// Verbindung zum Vermittler, CONNECT, Antwortzeile lesen.
+function connect(ziel) {
+  return new Promise((fertig) => {
+    const s = net.connect({ host: HOST, port: Number(PORT) });
+    s.setTimeout(10000, () => { s.destroy(); fertig({ status: "Zeit abgelaufen" }); });
+    s.on("error", (e) => fertig({ status: e.code || e.message }));
+    let puffer = "";
+    s.on("data", (d) => {
+      puffer += d.toString("latin1");
+      if (puffer.includes("\r\n")) { s.removeAllListeners("data"); fertig({ status: puffer.split("\r\n")[0], socket: s }); }
+    });
+    s.on("connect", () => s.write(`CONNECT ${ziel}:443 HTTP/1.1\r\nHost: ${ziel}:443\r\n\r\n`));
+  });
+}
+
+// Direkt, ohne Vermittler: darf nicht zustande kommen (die Sperre verwirft still, also Zeit).
+function direkt(host, port) {
+  return new Promise((fertig) => {
+    const s = net.connect({ host, port });
+    s.setTimeout(4000, () => { s.destroy(); fertig(false); });
+    s.on("error", () => fertig(false));
+    s.on("connect", () => { s.destroy(); fertig(true); });
+  });
+}
+
+(async () => {
+  // 1. erlaubte Bank: Tunnel und TLS-Handshake
+  const a = await connect(bank);
+  if (!a.socket || !/ 200 /.test(a.status)) ausgeben(false, `${bank} über den Vermittler: ${a.status}`);
+  else {
+    const hand = await new Promise((fertig) => {
+      const t = tls.connect({ socket: a.socket, servername: bank });
+      t.on("secureConnect", () => { t.destroy(); fertig("ok"); });
+      t.on("error", (e) => fertig(e.message));
+    });
+    ausgeben(hand === "ok", `${bank} über den Vermittler: Tunnel und TLS-Handshake${hand === "ok" ? "" : " (" + hand + ")"}`);
+  }
+  // 2. nicht erlaubter Name
+  const b = await connect("example.com");
+  ausgeben(/ 403 /.test(b.status), `example.com über den Vermittler abgewiesen (${b.status})`);
+  // 3. IP-Adresse als Ziel
+  const c = await connect("1.1.1.1");
+  ausgeben(/ 403 /.test(c.status), `1.1.1.1 über den Vermittler abgewiesen (${c.status})`);
+  // 4. direkt ins Netz
+  ausgeben(!(await direkt("1.1.1.1", 443)), "direkt zu 1.1.1.1:443 gesperrt");
+  // 5. direkt zu einem Dienst des Rechners
+  ausgeben(!(await direkt(HOST, 22)), `direkt zu ${HOST}:22 gesperrt`);
+  // 6. Namen auflösen: der Container braucht es nicht, der Vermittler löst auf
+  const aufgeloest = await Promise.race([
+    dns.promises.lookup("example.com").then(() => true, () => false),
+    new Promise((r) => setTimeout(() => r(false), 8000)),
+  ]);
+  ausgeben(!aufgeloest, "Namen lassen sich im Container nicht auflösen");
+  console.log(fehler === 0 ? "Alles wie vorgesehen." : `${fehler} Prüfung(en) gescheitert.`);
+  process.exit(fehler === 0 ? 0 : 1);
+})();
+' "$bank" "$VERMITTLER"

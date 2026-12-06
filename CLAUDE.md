@@ -310,6 +310,7 @@ Es gibt deshalb genau **drei** Wege nach draussen, und zwei davon setzen ein Zut
 | Bankabruf | nur wenn jemand ihn auslöst | entfällt (er IST die Handlung) |
 | Update-Prüfung | beim Start, still | ja (`aktualisierungPruefen`) |
 | Server | nur wenn eingetragen und eingeschaltet | ja (Karte Server) |
+| Server-Abruf (nachts, vom Server) | nur über den Vermittler auf dem Server-Rechner, nur zu den Endpunkten der Bankenliste | der Abruf ist die Handlung; ohne Vermittler kommt der Container nirgends hin |
 | sonst | — | — |
 
 Die letzte Zeile ist leer, und das wird von `src/absicherung.test.ts` durchgesetzt. Die CSP,
@@ -324,7 +325,9 @@ Nachfrage im Hintergrund.
 fest (kein `fetch`, kein `node:https`/`net`/`tls`, nur der Server von `node:http`). Sobald er
 nachts bei der Bank abruft (Stufe 3), ist das derselbe Weg wie der Bankabruf der App — eine
 Zeile, die in dieser Tabelle schon steht — und die Prüfung wird dann bewusst für genau diesen
-Weg geöffnet.
+Weg geöffnet. Dieser Weg führt nur über einen Vermittler auf dem Server-Rechner, der dem
+Container Verbindungen zu den Endpunkten der Bankenliste durchreicht und zu sonst nichts
+(`server/CLAUDE.md`, „Der Weg nach draussen (3e)“); der Container selbst bleibt gesperrt.
 
 **Ein Agent, der über `/mcp` liest, ändert die Tabelle ebenfalls nicht — aber seine Antworten
 verlassen den Haushalt.** Der Server spricht auch dafür nicht hinaus (er lauscht, und

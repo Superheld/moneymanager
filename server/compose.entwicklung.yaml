@@ -30,6 +30,10 @@ services:
       - "127.0.0.1:3000:3000"
       - "127.0.0.1:3001:3001"
     environment:
+      # KEIN HTTPS_PROXY / NODE_USE_ENV_PROXY wie in compose.beispiel.yaml: Docker auf diesem Rechner
+      # hat keine Sperre und keinen Vermittler, und in der Entwicklung läuft nur die Probebank. Ein
+      # echter Bankabruf in der Entwicklung ist verboten (Wurzel-CLAUDE.md, „Echte Daten kommen in der
+      # Entwicklung nicht vor“); ein Proxy hier erweckte den Eindruck, es gäbe einen erlaubten Weg.
       MM_MCP_PORT: "3001"
       # Die Herkunft von `tauri dev` (Vite): ohne sie lehnt der Server dessen CORS-Anfragen ab.
       MM_HERKUNFT: "http://localhost:1420"
