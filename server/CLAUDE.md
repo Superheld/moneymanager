@@ -1188,9 +1188,8 @@ steht die Probe-Adresse nicht in der DK-Liste und wird als `endpunktUnbekannt` a
 `compose.beispiel.yaml` nie (`servervorlage.test.ts`). Ein Entwicklungs-Volume von vor 3c hat den Merker nicht
 und braucht `npm run server:neu`.
 
-**Was noch kommt:** 3d — der nächtliche Abruf nach Zeitplan (startet einen Auftrag ohne Gerät, wartet bei einer
-Rückfrage auf eines). 3e — ein Vermittler auf dem Pi: bis dahin sperrt die nftables-Sperre jede ausgehende
-Verbindung des Servers, und ein Abruf scheitert dort am Netz.
+**Was noch kommt:** 3d — der tägliche Abruf nach Zeitplan. Auf dem Pi geht der Abruf nur über den Vermittler
+hinaus (Abschnitt „Der Weg nach draussen (3e)“); ohne ihn scheitert er dort am Netz.
 
 **Nicht geprüft:** ein Abruf gegen eine echte Bank (auch nicht zur Probe, Wurzel-`CLAUDE.md`), `lib-fints` unter
 Node mit einem echten Endpunkt (die Bibliothek braucht `fetch` und `Buffer`, die Node mitbringt; der Test-Adapter
