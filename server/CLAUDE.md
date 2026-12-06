@@ -160,7 +160,7 @@ wird rot, wenn ein Export von `dienste.ts` in keiner der beiden steht, in beiden
 ein Eintrag auf keinen Export zeigt — **ein neuer Use-Case wird nie still über die Leitung
 erreichbar**, er braucht eine Entscheidung. Ausgeschlossen ist, was eine Funktion als
 Argument nimmt oder liefert (Bankabruf mit `TanFrager`), was an Tauri, Dateien oder dem
-Schlüssel der Desktop-App hängt (Export, Passphrase, Zeitsperre), der Updater der App und
+Schlüssel der Desktop-App hängt (Passphrase, Zeitsperre; der Export geht über die Verwaltung), der Updater der App und
 der Bankabruf (seit 3c ein eigener Weg: Aufträge, „Der Abruf auf dem Server“). Die Bankzugänge selbst sind seit 3b
 erlaubt (unten). Ein Aufruf, der nicht in `ERLAUBT` steht, antwortet 404,
 ein ausgeschlossener 403.
@@ -302,6 +302,7 @@ Das Passwort steht nicht auf dem Gerät, sondern im Kopf des Betreibers.
 | `rechte` | `{kennung, rechte, passwort}` | `verwalten` + Passwort, immer |
 | `agent-anlegen` | `{name, rechte, passwort}` | `verwalten` + Passwort; das Token steht in dieser einen Antwort |
 | `passkey-zuruecksetzen` | `{kennung, passwort}` | `verwalten` + Passwort, immer; löscht die Passkeys eines Geräts (siehe „Das Fenster“, App-Sperre) |
+| `export-konfiguration` · `export-bestand` | `{passwort}` | `verwalten` + Passwort, immer; Antwort `{name, typ, inhalt}` (Abschnitt „Exporte über die Verwaltung“) |
 
 Ohne Anmeldung (oder mit dem Token eines Agenten) 401, wie an der Leitung dieselbe Antwort für
 jedes unbekannte Token; ohne Recht 403 `keinRecht`. Die Fehler tragen `{fehler: <code>,
@@ -323,6 +324,50 @@ Körpergrösse 4 KiB, JSON), CORS und Vorabfrage erledigt die Leitung für ganz 
 - **Im Protokoll stehen Namen (wer hat wen freigegeben), nie Token, Passwort oder Code.**
 - Die Oberfläche zeigt den Abschnitt nur mit dem Recht und nur, wenn die App ohnehin mit dem
   Server arbeitet (Schalter an) oder im Fenster läuft: die App klopft nicht von selbst an.
+
+## Exporte über die Verwaltung
+
+Entschieden am 2026-12-06. Im Server-Betrieb zeigt die App den Bestand des Servers, und ohne
+einen Weg dorthin könnte der Eigentümer nach dem Umzug nicht mehr exportieren. Beide Exporte
+(Konfiguration und Bestand) gehen deshalb über `POST /api/verwaltung/export-konfiguration` und
+`export-bestand`, **nicht** über die Leitung: `konfigurationExport` und `bestandExport` bleiben in
+`AUSGESCHLOSSEN`, und ein Aufruf, den jedes freigegebene Gerät ohne Weiteres ruft, wäre ein Weg,
+den ganzen Bestand auf ein Gerät zu ziehen.
+
+- **Recht `verwalten` und Server-Passwort, immer** — dieselbe Prüfung und dieselbe Sperre gegen
+  Fehlversuche wie `agent-anlegen` (die Zähler sind EINE Sperre je Gerät: wer sich am Passwort
+  verraten hat, kommt auch an keinen Export). Der Grund: ein Export holt den Bestand in einem
+  Rutsch auf ein Gerät, und ein gestohlenes, entsperrtes Handy soll das nicht können. Ein
+  Agent-Token und ein gesperrtes Fenster kommen schon am Tor nicht durch.
+- **Der Inhalt entsteht in TypeScript, Rust schreibt nur die Datei** (`export_schreiben`). Beide
+  Use-Cases enden in `ExportZiel.schreiben(name, inhalt)`; `adapters/persistence/exportdatei.ts`
+  verdrahtet sie einmal mit den Repositories. `dienste.ts` ruft sie mit dem Tauri-Ziel, der
+  Server mit einem Ziel, das Namen und Inhalt nur festhält (`exportdateiErzeugen`). Es gibt keine
+  zweite Implementierung der Form; `server/export.test.ts` vergleicht den Inhalt des Servers mit
+  dem, was die App lokal an Tauri übergibt.
+- **Der Server schreibt keine Datei.** Die Datei gehört auf das Gerät, das exportiert: die
+  Desktop-App schreibt sie über dasselbe Tauri-Kommando wie lokal (Download-Ordner, einfacher
+  Dateiname), das Fenster bietet einen Download an (Blob und Link mit `download`,
+  `leitung/download.ts`).
+- **Der Name** ist `<art>-<Dateiname der Datenbank ohne .db>-<Tag>.json` (`LeitungOptionen.exportKennung`):
+  so unterscheiden sich Exporte zweier Server, wie die Kennung in der App den Spielstand vom
+  echten Bestand trennt.
+- **Die Antwort ist begrenzt: 64 MiB** (`EXPORT_MAX_BYTES`), darüber 413 `exportZuGross`. Gestreamt
+  wird nicht: der Use-Case baut die Datei ohnehin als Zeichenkette im Speicher, und der Client
+  braucht sie ganz (ein Blob oder ein Tauri-Aufruf), ein Strom sparte also auf keiner Seite
+  Speicher. Die Grenze schützt den Pi (512 MiB Container-Grenze, die Zeichenkette liegt mehrfach
+  vor: Text, Antwort, Puffer) und ist um ein Vielfaches grösser als ein Haushaltsbestand. Wird sie
+  je erreicht, ist Streamen eine eigene Entscheidung. Die 4-KiB-Grenze betrifft nur den Körper
+  der Anfrage.
+- **Nichts davon im Protokoll.** Es steht nur „Gerät <Name> hat den Export <Art> geholt (<Zeit>)“,
+  nie der Inhalt, der Dateiname oder das Passwort. Die Antwort trägt `cache-control: no-store`.
+- **In keinem Export stehen Geräte, Passkeys oder Geheimnisse:** die Use-Cases kennen weder
+  `geraet`, `geraet_passkey`, `einstellung` noch `server_geheimnis` (`server/export.test.ts` hält es fest).
+- **Der Import der Konfiguration** (`konfigurationImport`) läuft unverändert über die Leitung: er
+  legt nur Kategorien an und zieht nichts heraus.
+- **Die Oberfläche:** die Export-Karten fragen mit `ich` nach dem Recht; ohne es ist der Knopf
+  ausgegraut und sagt warum, mit ihm öffnet er den Passwortdialog der Verwaltung
+  (`ui/einstellungen/ExportKnopf.tsx`).
 
 ## Die Produktnummer trägt der Betreiber ein
 
@@ -591,8 +636,8 @@ Einstellungen → Karte „Server“. Wie das gebaut ist, jeweils mit Grund:
 - **Was die ausgeschlossenen Aufrufe im Server-Betrieb tun** (`leitung/serverbetrieb.ts`,
   je Eintrag mit Test): *lokal* läuft, was der App selbst gehört (Passphrase und Sperre,
   Zeitsperre, Updater); *nicht da* ist, was Daten des Haushalts betrifft und lokal den
-  falschen Bestand läse oder schriebe (beide Exporte, Aufrufe mit einem Adapter als Argument) — die Oberfläche
-  blendet es aus; *Auftrag* ist, was eine Funktion als Argument nimmt, dessen Wirkung aber dem Server gehört
+  falschen Bestand läse oder schriebe (die lokalen Exportaufrufe, Aufrufe mit einem Adapter als Argument) — die Oberfläche
+  blendet den lokalen Weg aus; der Export des Servers geht über die Verwaltung (Abschnitt „Exporte über die Verwaltung“); *Auftrag* ist, was eine Funktion als Argument nimmt, dessen Wirkung aber dem Server gehört
   (`bankAbrufen`, `bankzugangPruefen`, seit 3c): die Weiche führt es über den Auftragsclient. Die
   Bankzugänge und Kontozuordnungen sind seit 3b dort.
 - **Adresse, Token und Schalter liegen im lokalen, verschlüsselten Bestand** (`einstellung`,
@@ -769,8 +814,7 @@ für dieses Gerät einrichten“). Die Gründe stehen jeweils dabei:
   des Servers und einen Software-Authenticator bewiesen, nicht gegen Safari.
 
 
-**Was es im Fenster nicht gibt:** alles, was im Server-Betrieb der Desktop-App schon fehlt
-(beide Exporte), und was nur die Desktop-App hat: Updater,
+**Was es im Fenster nicht gibt:** was nur die Desktop-App hat (der Export kommt über die Verwaltung und wird dort als Download angeboten): Updater,
 Passphrase und Zeitsperre (in `LOKAL_IM_SERVERBETRIEB`, im Fenster „nicht da“, `seiteImFenster`),
 dazu die Karte „Server“ — an ihrer Stelle steht „Dieses Gerät“ mit „Abmelden“.
 `serverbetrieb.test.ts` hält fest, dass jeder ausgeschlossene Aufruf dort „nicht da“ ist — ausser dem Abruf
@@ -1144,9 +1188,8 @@ steht die Probe-Adresse nicht in der DK-Liste und wird als `endpunktUnbekannt` a
 `compose.beispiel.yaml` nie (`servervorlage.test.ts`). Ein Entwicklungs-Volume von vor 3c hat den Merker nicht
 und braucht `npm run server:neu`.
 
-**Was noch kommt:** 3d — der nächtliche Abruf nach Zeitplan (startet einen Auftrag ohne Gerät, wartet bei einer
-Rückfrage auf eines). 3e — ein Vermittler auf dem Pi: bis dahin sperrt die nftables-Sperre jede ausgehende
-Verbindung des Servers, und ein Abruf scheitert dort am Netz.
+**Was noch kommt:** 3d — der tägliche Abruf nach Zeitplan. Auf dem Pi geht der Abruf nur über den Vermittler
+hinaus (Abschnitt „Der Weg nach draussen (3e)“); ohne ihn scheitert er dort am Netz.
 
 **Nicht geprüft:** ein Abruf gegen eine echte Bank (auch nicht zur Probe, Wurzel-`CLAUDE.md`), `lib-fints` unter
 Node mit einem echten Endpunkt (die Bibliothek braucht `fetch` und `Buffer`, die Node mitbringt; der Test-Adapter
@@ -1163,8 +1206,6 @@ und die Probebank ersetzen sie).
   aussen); ein Dienst auf dem Rechner holt das Image, prüft die Signatur des Workflows, nimmt
   keine ältere Version an, sichert, startet und holt bei einem Fehlschlag die vorige Fassung
   zurück. Ein untergeschobener Auftrag kann dann nur „die neueste signierte Fassung" verlangen.
-- **Der Export im Server-Betrieb:** heute „nicht da“. Soll ein Gerät den Bestand des Servers
-  als Datei holen können, ist das ein eigener Weg (Download) und eine Entscheidung, kein Aufruf.
 - **Ein Server mit mehreren Geräten und die Zeitsperre:** sie gehört heute der App und
   läuft weiter lokal; ob ein Gerät sie je Server hält, ist offen.
 - **Eine Datei für App und Server** und was dazu gehört (die Passphrase-Hülle, siehe oben).

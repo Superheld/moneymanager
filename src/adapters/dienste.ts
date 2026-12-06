@@ -84,14 +84,12 @@ import {
   type ExperimentId,
   type Experimente,
 } from "../application/experimente";
-import { konfigurationExportieren } from "../application/konfiguration";
 import {
   importplan,
   konfigurationLesen,
   konfigurationUebernehmen,
   type Importplan,
 } from "../application/konfigurationsimport";
-import { bestandExportieren } from "../application/bestandsexport";
 import { stammdatenLaden, type Stammdaten } from "../application/stammdatensichten";
 import { ruecklagenLaden, type Ruecklagensicht } from "../application/ruecklagen/ruecklagensichten";
 import { kontobelegungLaden, type Belegungssicht } from "../application/kontobelegung";
@@ -248,6 +246,7 @@ import { sqliteBudgetRepository } from "./persistence/sqliteBudgetRepository";
 import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
 import { sqliteKategorieRepository } from "./persistence/sqliteStammdatenRepositories";
 import { tauriExportZiel } from "./persistence/export";
+import { bestandAusgeben, konfigurationAusgeben } from "./persistence/exportdatei";
 import { DATEINAME } from "./persistence/datenbankdatei";
 import { sqliteVertragszuordnungRepository } from "./persistence/sqliteVertragZuordnungRepositories";
 import { sqliteZahlungsregelRepository } from "./persistence/sqliteZahlungsregelRepository";
@@ -362,12 +361,7 @@ export function experimentSetzen(id: ExperimentId, an: boolean): Promise<void> {
  * ein Zeitpunkt ist eine Beobachtung der Umwelt.
  */
 export function konfigurationExport(): Promise<string> {
-  return konfigurationExportieren(
-    sqliteKategorieRepository,
-    tauriExportZiel,
-    new Date(),
-    DATEINAME,
-  );
+  return konfigurationAusgeben(tauriExportZiel, new Date(), DATEINAME);
 }
 
 /**
@@ -379,20 +373,7 @@ export function konfigurationExport(): Promise<string> {
  * `application/bestandsexport`.
  */
 export function bestandExport(): Promise<string> {
-  return bestandExportieren(
-    {
-      ledger: sqliteLedgerRepository,
-      umsaetze: sqliteUmsatzRepository,
-      konten: sqliteZahlungskontoRepository,
-      personen: sqlitePersonRepository,
-      vertraege: sqliteVertragRepository,
-      vertragszuordnungen: sqliteVertragszuordnungRepository,
-      kategorien: sqliteKategorieRepository,
-    },
-    tauriExportZiel,
-    new Date(),
-    DATEINAME,
-  );
+  return bestandAusgeben(tauriExportZiel, new Date(), DATEINAME);
 }
 
 /**

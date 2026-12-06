@@ -12,40 +12,28 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Card } from "../bausteine";
+import { Card } from "../bausteine";
 import { Stapel } from "../bausteine/Anordnung";
-import { konfigurationExport } from "../../dienstzugang";
+import type { ExportErgebnis } from "../../dienstzugang";
+import { ExportKnopf, Exportergebnis } from "./ExportKnopf";
 
 export function ExportCard() {
   const { t } = useTranslation();
-  const [laeuft, setLaeuft] = useState(false);
-  const [pfad, setPfad] = useState<string | null>(null);
+  const [ergebnis, setErgebnis] = useState<ExportErgebnis | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
-
-  async function exportieren() {
-    setLaeuft(true);
-    setFehler(null);
-    setPfad(null);
-    try {
-      setPfad(await konfigurationExport());
-    } catch (e) {
-      setFehler(t("einstellungen.export.fehler", { grund: String(e) }));
-    } finally {
-      setLaeuft(false);
-    }
-  }
 
   return (
     <Card title={t("einstellungen.export.konfiguration.titel")}>
       <Stapel>
         <p className="muted" style={{ margin: 0 }}>{t("einstellungen.export.konfiguration.text")}</p>
         <p className="muted" style={{ margin: 0 }}>{t("einstellungen.export.konfiguration.hinweis")}</p>
-        <div>
-          <Button variant="primary" onClick={() => void exportieren()} laeuft={laeuft}>
-            {laeuft ? t("einstellungen.export.laeuft") : t("einstellungen.export.konfiguration.knopf")}
-          </Button>
-        </div>
-        {pfad && <Exportpfad pfad={pfad} />}
+        <ExportKnopf
+          art="konfiguration"
+          beschriftung={t("einstellungen.export.konfiguration.knopf")}
+          onErgebnis={setErgebnis}
+          onFehler={setFehler}
+        />
+        {ergebnis && <Exportergebnis ergebnis={ergebnis} />}
         {fehler && <p className="err" style={{ margin: 0 }}>{fehler}</p>}
       </Stapel>
     </Card>

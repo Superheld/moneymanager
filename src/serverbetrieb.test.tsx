@@ -157,7 +157,7 @@ describe("Was es mit dem Server nicht gibt, ist ausgeblendet", () => {
     return leitungsattrappe(dienste as unknown as Record<string, unknown>);
   }
 
-  it("der Export zeigt einen Satz statt der Exportkarten", async () => {
+  it("der Export zeigt die Karten weiter: der Inhalt kommt dann vom Server (Verwaltung), nicht vom lokalen Bestand", async () => {
     await sqliteEinstellungenRepository.schreiben("experiment.export", "an");
     // Lokal steht der Export da (Gegenprobe) …
     const lokal = rendere(<EinstellungenScreen />);
@@ -167,12 +167,13 @@ describe("Was es mit dem Server nicht gibt, ist ausgeblendet", () => {
     expect(screen.queryByText(i18n.t("server.nichtVerfuegbar"))).toBeNull();
     lokal.unmount();
 
-    // … mit dem Server nicht.
+    // … und mit dem Server auch; der lokale Aufruf wird dort nie gerufen (Weiche: „nicht da“),
+    // der Weg geht über die Verwaltung (`serverExport.test.tsx`).
     await imServerbetrieb();
     rendere(<EinstellungenScreen />);
     await registerWaehlen(nutzer, i18n.t("einstellungen.export.titel"));
-    expect(await screen.findByText(i18n.t("server.nichtVerfuegbar"))).toBeInTheDocument();
-    expect(screen.queryByText(i18n.t("einstellungen.export.konfiguration.titel"))).toBeNull();
+    expect(await screen.findByText(i18n.t("einstellungen.export.konfiguration.titel"))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("server.nichtVerfuegbar"))).toBeNull();
   });
 
   it("die Bankzugänge der Kontenverwaltung kommen vom Server, und es steht kein Hinweis mehr da, dass der Abruf dort noch kommt", async () => {

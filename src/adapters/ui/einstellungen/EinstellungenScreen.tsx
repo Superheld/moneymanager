@@ -19,9 +19,8 @@ import { Bereich } from "../bausteine/Bereich";
 import { VerschluesselungCard } from "../zugang/VerschluesselungCard";
 import { ExportCard } from "./ExportCard";
 import { BestandsexportCard } from "./BestandsexportCard";
-import { Card } from "../bausteine";
 import { ServerKarte } from "./ServerKarte";
-import { fensterBetrieb, serverBetrieb } from "../../dienstzugang";
+import { fensterBetrieb } from "../../dienstzugang";
 import { FensterKarte } from "./FensterKarte";
 import { KonfigurationImportCard } from "./KonfigurationImportCard";
 import {
@@ -113,14 +112,9 @@ export function EinstellungenScreen({ onSperren }: { onSperren?: () => void }) {
                 label: t("einstellungen.export.titel"),
                 untertitel: t("einstellungen.export.untertitel"),
                 stapeln: true,
-                // Im Server-Betrieb ist der Export nicht da: er schriebe den Bestand dieses
-                // Rechners, während der Bildschirm den des Servers zeigt.
-                inhalt: () =>
-                  serverBetrieb() ? (
-                    <Card title={t("einstellungen.export.titel")}>
-                      <p className="muted" style={{ margin: 0 }}>{t("server.nichtVerfuegbar")}</p>
-                    </Card>
-                  ) : (
+                // Im Server-Betrieb holt die Karte den Inhalt vom Server (Recht `verwalten`,
+                // Server-Passwort); ohne das Recht ist ihr Knopf ausgegraut (`ExportKnopf`).
+                inhalt: () => (
                   <>
                     <ExportCard />
                     <BestandsexportCard />
@@ -129,7 +123,7 @@ export function EinstellungenScreen({ onSperren }: { onSperren?: () => void }) {
                         Wer den Reiter „Export" offen hat, hat die Frage schon gestellt. */}
                     <KonfigurationImportCard />
                   </>
-                  ),
+                ),
               },
             ]
           : []),

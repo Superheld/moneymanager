@@ -212,6 +212,25 @@ Abschnitt 8) lässt vom Server keine ausgehende Verbindung zu. Das ändert Stufe
 der nur die Bankadressen der Liste durchlässt); bis dahin scheitert ein Abruf dort am Netz — am
 Server selbst ist nichts weiter zu tun. Der nächtliche Abruf nach Zeitplan ist Stufe 3d.
 
+### Exportieren, wenn die App mit dem Server arbeitet
+
+Einstellungen → Export (der Reiter erscheint, wenn der Schalter „Export“ in „Über die App“ an
+ist). Mit dem Server arbeitet die App auf dessen Bestand, und der Export holt die Datei von dort:
+
+1. Das Gerät braucht das Recht „Zugänge verwalten“. Ohne es sind beide Knöpfe ausgegraut, mit
+   einem Hinweis.
+2. Knopf drücken, das **Server-Passwort** eingeben (dasselbe wie für „Agent anlegen“; es wird
+   nicht gemerkt). Nach fünf Fehlversuchen ist das Gerät für eine Viertelstunde gesperrt, auch
+   für das Passwort, das stimmt.
+3. In der Desktop-App liegt die Datei danach im Download-Ordner (der volle Pfad steht da), im
+   Fenster auf dem Handy oder im Browser startet ein Download.
+
+Der Server schreibt nichts: die Datei entsteht nur auf dem Gerät, das exportiert. Der Name trägt
+die Art und den Namen der Datenbankdatei des Servers (`bestand-moneymanager-server-<tag>.json`).
+Die Bestandsdatei ist der ganze Kontoauszug im Klartext — nach Gebrauch löschen. Über 64 MiB
+liefert der Server nichts aus (Fehler „Export zu gross“). Das Einlesen einer Konfiguration geht
+wie bisher ohne Passwort.
+
 ## Lokal entwickeln
 
 Wer an der App oder am Server entwickelt, arbeitet nicht gegen den Server im Betrieb, sondern
