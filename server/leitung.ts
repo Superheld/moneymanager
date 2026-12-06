@@ -55,7 +55,21 @@ export interface LeitungOptionen {
    * Kennung in der App den Spielstand vom echten Bestand (`exportDateiname`).
    */
   exportKennung?: string;
+  /**
+   * Ab wann ein Aufruf mit Dauer und Grösse im Protokoll steht (`aufrufMessen`). Fehlt sie,
+   * gelten `MESSSCHWELLE_VORGABE`; ein Test setzt beides auf 0.
+   */
+  messschwelle?: { ms: number; bytes: number };
 }
+
+/**
+ * Ein Aufruf steht im Protokoll, wenn er mindestens so lange braucht ODER so viel liefert.
+ * Darunter nicht: jeder Bildschirm macht mehrere Aufrufe, und Docker rotiert sein Log nicht
+ * von selbst. Beides zusammen findet die Aufrufe, die ein Gerät langsam machen: einen, der
+ * lange rechnet, und einen, der viel schickt (das kostet Übertragung und Auspacken am Gerät,
+ * nicht Zeit am Server).
+ */
+export const MESSSCHWELLE_VORGABE = { ms: 200, bytes: 256 * 1024 };
 
 /**
  * Die Herkünfte der Desktop-App: `tauri://localhost` (macOS, Linux), `http://tauri.localhost`
@@ -314,14 +328,30 @@ async function aufrufBehandeln(
     // herein, und eine gelöschte PIN mit dem Zugang.
     const aufruf = geschnitten(db, name) ?? Reflect.get(dienste, name);
     if (typeof aufruf !== "function") throw new Error(`Aufruf ${name} ist keine Funktion.`);
+    const start = performance.now();
     const ergebnis = await Reflect.apply(aufruf, undefined, argumente);
-    senden(antwort, 200, kodieren(ergebnis));
+    const gerechnet = performance.now();
+    const text = kodieren(ergebnis);
+    const kodiert = performance.now();
+    senden(antwort, 200, text);
+    aufrufMessen(name, gerechnet - start, kodiert - gerechnet, Buffer.byteLength(text), optionen.messschwelle ?? MESSSCHWELLE_VORGABE);
   } catch (fehler) {
     if (fehler instanceof FachlicherFehler) return senden(antwort, 422, `{"fehler":${fehlerKodieren(fehler)}}`);
     // Nur Art und Text, nie das Objekt: eine Fehlerinstanz kann Teile ihrer Ursache mitführen.
     console.error(`Aufruf ${name} gescheitert:`, fehler instanceof Error ? `${fehler.name}: ${fehler.message}` : "unbekannt");
     senden(antwort, 500, `{"fehler":${fehlerKodieren(fehler)}}`);
   }
+}
+
+/**
+ * Eine Zeile je teurem Aufruf: Name, Zeit im Use-Case, Zeit für die Kodierung, Grösse der
+ * Antwort. Nie Argumente oder Inhalt (sie tragen Werte aus dem Bestand); der Name ist ein
+ * Export von `dienste` aus `ERLAUBT`, kein Text des Aufrufers. Gelesen mit
+ * `sudo docker compose -f /opt/moneymanager/compose.yaml logs | grep Aufruf`.
+ */
+function aufrufMessen(name: string, rechnenMs: number, kodierenMs: number, bytes: number, schwelle: { ms: number; bytes: number }): void {
+  if (rechnenMs + kodierenMs < schwelle.ms && bytes < schwelle.bytes) return;
+  console.log(`Aufruf ${name}: ${Math.round(rechnenMs)} ms gerechnet, ${Math.round(kodierenMs)} ms kodiert, ${Math.round(bytes / 1024)} kB`);
 }
 
 /**
