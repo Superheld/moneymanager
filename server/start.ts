@@ -24,6 +24,8 @@ export interface Konfiguration {
   spielstand: boolean;
   port: number;
   host: string;
+  /** Weitere Herkünfte für CORS (`MM_HERKUNFT`, durch Komma getrennt), ausser denen der Tauri-App. */
+  herkuenfte?: string[];
   /** Nur für Tests: kleinere Grenzen und eine feste Uhr für die Leitung. */
   leitung?: Partial<LeitungOptionen>;
 }
@@ -53,6 +55,10 @@ export function konfigurationLesen(umgebung: Record<string, string | undefined>)
     // Voreinstellung: nur von dieser Maschine aus erreichbar. Im Container steht
     // `MM_HOST=0.0.0.0` im Image, und Docker veröffentlicht den Port nur nach Wahl.
     host: umgebung.MM_HOST ?? "127.0.0.1",
+    herkuenfte: (umgebung.MM_HERKUNFT ?? "")
+      .split(",")
+      .map((h) => h.trim())
+      .filter(Boolean),
   };
 }
 
@@ -126,7 +132,7 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
     throw fehler;
   }
 
-  const behandeln = anfrageBehandeln(db, { ...LEITUNG_VORGABEN, ...konfig.leitung });
+  const behandeln = anfrageBehandeln(db, { ...LEITUNG_VORGABEN, herkuenfte: konfig.herkuenfte ?? [], ...konfig.leitung });
   const server = createServer((anfrage, antwort) => {
     // Eine Anfrage, die scheitert, beendet nicht den Prozess: ein nicht gefangener Fehler in
     // einem Versprechen täte genau das.

@@ -30,13 +30,23 @@ export interface LeitungOptionen {
   maxKoerper: number;
   /** Die Uhr; ein Test setzt sie. */
   jetzt: () => Date;
+  /** Herkünfte ausser den der Tauri-App, die die Leitung aus einem Browser rufen dürfen (`MM_HERKUNFT`). */
+  herkuenfte: readonly string[];
 }
+
+/**
+ * Die Herkünfte der Desktop-App: `tauri://localhost` (macOS, Linux), `http://tauri.localhost`
+ * und `https://tauri.localhost` (Windows, je nach Einstellung). Ein Webview ruft den Server
+ * von dort aus, und ohne eine Freigabe verwirft der Browser die Antwort.
+ */
+export const TAURI_HERKUENFTE: readonly string[] = ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"];
 
 export const LEITUNG_VORGABEN: LeitungOptionen = {
   // Ein Import trägt tausende Zeilen als Argument; eine Grenze gibt es, damit ein Gerät
   // den Prozess nicht mit einer einzigen Anfrage in den Speicher drückt.
   maxKoerper: 16 * 1024 * 1024,
   jetzt: () => new Date(),
+  herkuenfte: [],
 };
 
 /** Anmelden trägt einen Namen, nicht mehr. */
@@ -44,6 +54,28 @@ const MAX_KOERPER_ANMELDEN = 4 * 1024;
 const PRAEFIX_AUFRUF = "/api/aufruf/";
 
 class ZuGross extends Error {}
+
+/**
+ * CORS nur für die Herkünfte der Tauri-App und die, die der Betreiber ausdrücklich nennt
+ * (`MM_HERKUNFT`, etwa `http://localhost:1420` für `npm run tauri dev`). Alles andere
+ * bekommt keinen CORS-Kopf, und der Browser verwirft die Antwort.
+ *
+ * **Warum das keine Sicherheitsgrenze ist:** CORS schützt den Nutzer eines Browsers vor
+ * einer fremden Seite, die mit seinen Anmeldedaten ruft. Hier gibt es keine Cookies — wer
+ * ruft, braucht das Token im Kopf `Authorization`, und das hat keine fremde Seite. Die
+ * Freigabe hält die Leitung deshalb nicht offener, als sie ist; sie lässt nur die
+ * eigene App durch. Dass sie nicht schon in Stufe 2a stand, war richtig: ohne Client
+ * gab es niemanden, der sie brauchte, und eine Freigabe lässt sich nachziehen.
+ */
+function herkunftFreigeben(anfrage: IncomingMessage, antwort: ServerResponse, optionen: LeitungOptionen): boolean {
+  const herkunft = anfrage.headers.origin;
+  if (typeof herkunft !== "string") return false;
+  if (!TAURI_HERKUENFTE.includes(herkunft) && !optionen.herkuenfte.includes(herkunft)) return false;
+  // Genau diese Herkunft, nie `*`: die Antwort hängt von ihr ab, also auch der Zwischenspeicher (`vary`).
+  antwort.setHeader("access-control-allow-origin", herkunft);
+  antwort.setHeader("vary", "Origin");
+  return true;
+}
 
 function senden(
   antwort: ServerResponse,
@@ -227,6 +259,22 @@ export async function leitungBehandeln(
   const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
   const istAnmelden = pfad === "/api/anmelden";
   const istAufruf = pfad.startsWith(PRAEFIX_AUFRUF) && pfad.length > PRAEFIX_AUFRUF.length;
+  const istApi = pfad.startsWith("/api/");
+  if (!istApi) return false;
+
+  const freigegeben = herkunftFreigeben(anfrage, antwort, optionen);
+  if (anfrage.method === "OPTIONS") {
+    // Die Vorabfrage des Browsers: sie trägt weder Token noch Körper und verrät nichts. Eine
+    // fremde Herkunft bekommt dieselbe leere Antwort, nur ohne die Köpfe, die sie bräuchte.
+    if (freigegeben) {
+      antwort.setHeader("access-control-allow-methods", "POST");
+      antwort.setHeader("access-control-allow-headers", `authorization, content-type, ${KOPF_LEITUNG}`);
+      antwort.setHeader("access-control-max-age", "600");
+    }
+    antwort.writeHead(204, { "cache-control": "no-store" });
+    antwort.end();
+    return true;
+  }
   if (!istAnmelden && !istAufruf) return false;
 
   if (anfrage.method !== "POST") {

@@ -95,10 +95,13 @@ async function senden(
 /** Der Körper eines 426: wer ist zu alt? */
 function versionsfehler(text: string): LeitungFehler {
   try {
-    const k = JSON.parse(text) as { leitung?: unknown; angenommen?: unknown };
+    const k = JSON.parse(text) as { leitung?: unknown; angenommen?: unknown; erhalten?: unknown };
+    // Die Version, die der Server von uns gesehen hat: dieselbe wie unsere, ausser ein
+    // Zwischenglied hat den Kopf verändert — dann ist sie die Wahrheit für den Vergleich.
+    const meine = typeof k.erhalten === "number" ? k.erhalten : LEITUNG_VERSION;
     const angenommen = Array.isArray(k.angenommen) ? k.angenommen.filter((v): v is number => typeof v === "number") : [];
-    if (angenommen.length > 0 && LEITUNG_VERSION < Math.min(...angenommen)) return new LeitungFehler("appZuAlt", 426);
-    if (typeof k.leitung === "number" && LEITUNG_VERSION > k.leitung) return new LeitungFehler("serverZuAlt", 426);
+    if (angenommen.length > 0 && meine < Math.min(...angenommen)) return new LeitungFehler("appZuAlt", 426);
+    if (typeof k.leitung === "number" && meine > k.leitung) return new LeitungFehler("serverZuAlt", 426);
   } catch {
     // fällt durch
   }
