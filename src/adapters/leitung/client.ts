@@ -27,6 +27,12 @@ export type LeitungFehlerArt =
   | "serverZuAlt"
   /** Keine Antwort: Server aus, Tailscale getrennt, falsche Adresse, Zeit abgelaufen. */
   | "netz"
+  /**
+   * Nur im Fenster: das Gerät ist angemeldet, aber nicht entsperrt (kein Passkey bestätigt,
+   * oder die Sitzung ist abgelaufen). Anders als `nichtAngemeldet`: der Server kennt das
+   * Gerät, es muss sich nur ausweisen (`server/tor.ts`).
+   */
+  | "appGesperrt"
   /** Der Server hat einen Fehler im Programm gemeldet (500). */
   | "server"
   /** Die Antwort ist nicht, was die Leitung sendet (falscher Server, kaputte Kodierung). */
@@ -100,6 +106,19 @@ export async function senden(
   }
 }
 
+/**
+ * Der Fehler zu einer 401: der Server sagt `appGesperrt`, wenn er das Fenster kennt und nur
+ * die Sitzung fehlt; alles andere ist dieselbe Antwort für jedes unbekannte Token.
+ */
+export function fehlerBei401(text: string): LeitungFehler {
+  try {
+    if ((JSON.parse(text) as { fehler?: unknown } | null)?.fehler === "appGesperrt") return new LeitungFehler("appGesperrt", 401);
+  } catch {
+    // fällt durch
+  }
+  return new LeitungFehler("nichtAngemeldet", 401);
+}
+
 /** Der Körper eines 426: wer ist zu alt? */
 export function versionsfehler(text: string): LeitungFehler {
   try {
@@ -154,7 +173,7 @@ export async function aufrufen(verbindung: Verbindung, name: string, argumente: 
       throw new LeitungFehler("antwort", status);
     }
     case 401:
-      throw new LeitungFehler("nichtAngemeldet", status);
+      throw fehlerBei401(text);
     case 426:
       throw versionsfehler(text);
     case 403:

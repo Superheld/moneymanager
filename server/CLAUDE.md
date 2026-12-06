@@ -189,6 +189,7 @@ das ist der Zweck; das erste Verwaltungsgerät bestimmt der Betreiber am Server.
 docker exec <container> node server.mjs geraete liste
 docker exec <container> node server.mjs geraete freigeben ABC-DEF
 docker exec <container> node server.mjs geraete widerrufen 9475e43e
+docker exec <container> node server.mjs geraete passkey-zuruecksetzen 9475e43e   # Passkeys eines Fensters löschen
 ```
 
 `widerrufen` nimmt die Kennung aus der Liste oder ihren Anfang (mindestens vier Zeichen,
@@ -296,6 +297,7 @@ Das Passwort steht nicht auf dem Gerät, sondern im Kopf des Betreibers.
 | `widerrufen` | `{kennung}` | `verwalten`; ist das Ziel ein Verwalter: Passwort |
 | `rechte` | `{kennung, rechte, passwort}` | `verwalten` + Passwort, immer |
 | `agent-anlegen` | `{name, rechte, passwort}` | `verwalten` + Passwort; das Token steht in dieser einen Antwort |
+| `passkey-zuruecksetzen` | `{kennung, passwort}` | `verwalten` + Passwort, immer; löscht die Passkeys eines Geräts (siehe „Das Fenster“, App-Sperre) |
 
 Ohne Anmeldung (oder mit dem Token eines Agenten) 401, wie an der Leitung dieselbe Antwort für
 jedes unbekannte Token; ohne Recht 403 `keinRecht`. Die Fehler tragen `{fehler: <code>,
@@ -359,8 +361,11 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 | `leitung.ts` | die Leitung: Anmelden und Aufrufe, die Prüfungen in ihrer Reihenfolge |
 | `oberflaeche.ts` | liefert die gebaute Oberfläche aus (nur mit `MM_OBERFLAECHE`), samt CSP und Schutz gegen Pfad-Ausbruch |
 | `geraete.ts` | Zugänge (Geräte und Agenten) anmelden bzw. anlegen, freigeben, prüfen, widerrufen, Rechte setzen (Tabelle `geraet`) |
-| `befehle.ts` | die Kommandozeile `geraete liste \| freigeben [--verwalter] \| widerrufen \| agent-anlegen \| rechte` und `passwort-setzen` |
+| `befehle.ts` | die Kommandozeile `geraete liste \| freigeben [--verwalter] \| widerrufen \| agent-anlegen \| rechte \| passkey-zuruecksetzen` und `passwort-setzen` |
 | `verwaltung.ts` | `POST /api/verwaltung/*`: Zugänge von einem Gerät mit dem Recht `verwalten` aus verwalten (Abschnitt „Server verwalten“) |
+| `tor.ts` | wer an Leitung und Verwaltung darf und wie: Token im Kopf (Desktop-App) oder Cookie plus Passkey-Sitzung (Fenster), `eingang` (Abschnitt „Das Fenster“, App-Sperre) |
+| `passkey.ts`, `passkeyEndpunkte.ts`, `sitzung.ts` | WebAuthn mit `@simplewebauthn/server` (`MM_URSPRUNG`, Herausforderungen, Passkeys in `geraet_passkey`), `POST /api/passkey/*`, die Sitzung im Speicher |
+| `softwareAuthenticator.ts` | NUR für Tests: echte WebAuthn-Antworten mit WebCrypto; nicht im Bündel |
 | `passwort.ts`, `sperre.ts`, `geheimnisse.ts`, `terminal.ts` | das Server-Passwort (scrypt), die Sperre nach Fehlversuchen, die Tabelle `server_geheimnis`, die Eingabe ohne Echo |
 | `mcp/` | der Eingang `/mcp` für Agenten: Rechte, Werkzeuge, Protokoll (Abschnitt „Der Eingang für Agenten“) |
 | `bauen.mjs` | bündelt den Server zu EINER Datei (`dist/server.mjs`) |
@@ -501,6 +506,7 @@ docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
 | `MM_PORT`, `MM_HOST` | wo er lauscht | `3000`, `127.0.0.1` (im Image `0.0.0.0`) |
 | `MM_MCP_PORT`, `MM_MCP_HOST` | der zweite Lauscher NUR für `/mcp`; ohne den Port gibt es ihn nicht (MCP aus); gleicher Port wie `MM_PORT` bricht den Start ab | aus, `127.0.0.1` (im Image Host `0.0.0.0`, der Port **nicht** gesetzt) |
 | `MM_OBERFLAECHE` | Verzeichnis mit der gebauten Oberfläche (das Fenster); ohne sie liefert der Server keine Dateien aus | leer (im Image `/app/oberflaeche`) |
+| `MM_URSPRUNG` | die Adresse, unter der die Oberfläche erreichbar ist, für Passkeys: `https://<name>.<tailnet>.ts.net[:8443]` oder lokal `http://localhost:<port>`; ohne sie bleibt das Fenster gesperrt (Desktop-App und Agenten nicht) | leer |
 | `MM_HERKUNFT` | weitere Herkünfte für CORS, durch Komma getrennt; nur zum Entwickeln (`http://localhost:1420`) | leer |
 
 Die Befehle `geraete …` lesen dieselben Variablen (`MM_SCHLUESSELDATEI`, `MM_DATEI`); im Image
@@ -594,10 +600,98 @@ Server nennt ihn nur einmal); dann meldet man sich neu an, das alte wartende Ger
 nach einer Stunde.
 
 **Kein Passphrase-Bildschirm im Fenster.** Der Server ist mit seiner Schlüsseldatei offen,
-und das Gerät weist sich per Cookie aus. Was bei Verlust schützt, ist die Sperre des Handys
-und, danach, der Betreiber: er widerruft das Gerät am Server, und das Cookie öffnet nichts
-mehr. Wer das Handy entsperrt in der Hand hat, hat den Bestand — wie bei jeder Seite, bei der
-man angemeldet bleibt.
+und das Gerät weist sich per Cookie aus — **und seit Migration 95 zusätzlich mit einem
+Passkey** (nächster Absatz). Bis dahin stand hier: „Wer das Handy entsperrt in der Hand hat,
+hat den Bestand“; das gilt nicht mehr. Bei Verlust schützt jetzt Face ID bzw. der Gerätecode,
+und danach der Betreiber: er widerruft das Gerät am Server, und das Cookie öffnet nichts mehr.
+
+**Die App-Sperre: ohne Passkey kein Zugriff (seit Migration 95).** Das Geräte-Cookie
+(`mm_geraet`, ein Jahr) sagt, WELCHES Gerät ruft; es reichte bis dahin für alles, und ein
+entsperrtes, gestohlenes Handy hatte damit den ganzen Bestand. Jetzt braucht ein Fenster
+**zusätzlich eine Sitzung**, die ein Passkey eröffnet hat (WebAuthn: Face ID, Touch ID oder
+Gerätecode). Ohne sie antworten Leitung, Verwaltung und alles unter `/api/` mit
+`401 {"fehler":"appGesperrt","passkey":"fehlt"|"vorhanden"|"nichtKonfiguriert"}`; die
+Oberfläche erkennt das und zeigt den Sperrbildschirm („Entsperren“, beim ersten Mal „Face ID
+für dieses Gerät einrichten“). Die Gründe stehen jeweils dabei:
+
+- **Auf dem Server, nicht im Browser.** Eine Sperre, die nur die Oberfläche zeichnet, liesse
+  sich mit dem Cookie und `curl` umgehen. Das Tor (`tor.ts`) steht VOR der Leitung und der
+  Verwaltung — beide fragen dieselbe Funktion (`geraetAusweisen`), es gibt keinen dritten Weg
+  zu einem Gerät. `/api/anmelden`, `/api/abmelden`, `/api/passkey/*` und `/health` stehen
+  davor, weil sie das Tor erst öffnen (Anmelden und Freigabe laufen, wie sie liefen).
+- **Die Desktop-App ist ausgenommen, mit Grund.** Passkeys gehen in WKWebView (Tauri auf
+  macOS und iOS) nur mit Associated Domains bzw. einem Apple-Entitlement, und dafür gibt es
+  kein Apple-Zertifikat. Ihr Schutz ist die **Passphrase**, und geprüft (Code gelesen,
+  nichts geändert): im Server-Betrieb liegt das Token im lokalen, verschlüsselten Bestand
+  (`einstellung`, `application/serveranschluss.ts`). `App.tsx` rendert nichts und lädt keinen
+  Betrieb, solange `zugangsstand` nicht „offen“ sagt; erst danach `betriebLaden()` — und der
+  Rust-Pool (`datenbank.rs`) antwortet bis zum Entsperren mit „Die Datenbank ist gesperrt“.
+  Die App kommt also erst nach der Passphrase an ihr Token. Eine Kante bleibt: sperrt die App
+  sich nach der Zeitsperre erneut, bleibt das Token im Arbeitsspeicher des Webviews, bis er
+  neu lädt; die Oberfläche ist dann zu und es geht kein Aufruf hinaus.
+- **Token im Kopf = Desktop-App, Cookie = Fenster — und der Server prüft, ob das stimmt**
+  (`geraet.eingang`, `app` oder `fenster`). Ein Fenster darf nicht einfach sein Token in
+  einen `Authorization`-Kopf setzen und die Sitzung auslassen. Drei Sperren: (1) das Token
+  eines Fenster-Geräts erreicht nie ein Skript, es steht nur im `HttpOnly`-Cookie, und die
+  Antwort der Anmeldung trägt es im Cookie-Fall nicht; (2) ein als `fenster` angemeldetes
+  Gerät wird mit dem Token im Kopf **abgewiesen**, mit derselben Antwort wie ein unbekanntes
+  Token (auch ein abgegriffenes Token, etwa aus dem Protokoll eines Zwischenhändlers, öffnet
+  nichts); (3) ein Gerät aus der Zeit vor Migration 95 (`eingang` leer) wird beim ersten
+  Cookie-Aufruf zum Fenster hochgestuft — wer ein Cookie schickt, ist ein Browser. Ein `app`-
+  Gerät mit Cookie wird abgewiesen: jede Art hat genau einen Weg. Getestet in
+  `passkey.test.ts` („Der Umgehungsversuch“).
+- **Bestehende Fenster richten beim nächsten Öffnen einen Passkey ein**, bevor sie Daten
+  bekommen. Die Einrichtung verlangt das gültige Geräte-Cookie; wer schon einen Passkey hat,
+  braucht für einen weiteren die Sitzung (ein gestohlenes, gesperrtes Handy legt sich keinen
+  eigenen dazu). Höchstens fünf Passkeys je Gerät.
+- **Der eigene Name kommt aus der Konfiguration, nie aus dem `Host`-Kopf.** `MM_URSPRUNG` ist
+  die Herkunft, unter der die Oberfläche erreichbar ist; daraus folgen die erwartete Herkunft
+  und die RP-ID (der Rechnername ohne Port). Ein `Host`-Kopf stammt vom Aufrufer; läse der
+  Server ihn, könnte jemand eine Zeremonie für seine eigene Domain führen lassen. Im Betrieb
+  hinter `tailscale serve` auf Port 8443: `MM_URSPRUNG=https://<name>.<tailnet>.ts.net:8443`
+  (der Port gehört zur Herkunft, nicht zur RP-ID); auf 443 ohne Port. Lokal:
+  `http://localhost:<port>` (nicht `127.0.0.1`: eine IP-Adresse ist keine gültige RP-ID, der
+  Browser lehnt sie ab; und nur `localhost` ist ohne `https` ein sicherer Kontext). Ohne
+  `MM_URSPRUNG` bleibt das Fenster gesperrt (`nichtKonfiguriert`) und der Start warnt laut —
+  **kein stiller Rückfall auf „ohne Sperre“**. Der Wert wird beim Start geprüft (kein Pfad,
+  keine IP, `http` nur für `localhost`) und bricht sonst ab.
+- **User Verification ist verlangt** (`required`, bei Einrichten und Bestätigen): sonst
+  genügte die blosse Anwesenheit, ein Tippen. `authenticatorAttachment: platform`: der Passkey
+  dieses Geräts, kein USB-Schlüssel, kein QR-Code zum Telefon.
+- **Herausforderungen** sind einmalig (beim Prüfen entnommen, gelingt es oder nicht), zwei
+  Minuten gültig, je Gerät und Zweck eine, im Speicher. Fehlversuche beim Bestätigen bremst
+  die `Sperre` (fünf in 15 Minuten, dann 15 Minuten zu — auch für den richtigen Versuch).
+- **Die Sitzung** (`sitzung.ts`): ein zufälliges Token im Cookie `mm_sitzung` (`HttpOnly`,
+  `Secure` ausser für `http://localhost`, `SameSite=Strict`, `Path=/`), im Server nur als
+  SHA-256 und nur im Speicher. **15 Minuten ohne Anfrage** (gleitend) und **höchstens 12
+  Stunden**, beides Konstanten ohne Umgebungsvariable (eine Sicherheitsgrenze, die man
+  aufdrehen kann, wird aufgedreht). Ein Neustart beendet alle Sitzungen, gewollt. Sie gilt
+  nur zusammen mit dem Cookie ihres Geräts. Das Tor fragt bei jeder Anfrage auch, ob das
+  Gerät noch einen Passkey hat: setzt jemand sie am Server zurück (ein anderer Prozess,
+  der die Sitzungen im Speicher nicht kennt), gilt die laufende Sitzung sofort nicht mehr.
+- **Zurücksetzen**, wenn der Passkey weg ist (neues Handy, gelöschter Schlüsselbund):
+  `node server.mjs geraete passkey-zuruecksetzen <kennung>` oder in der Verwaltung „Passkey
+  zurücksetzen“ (verlangt das Server-Passwort). Das Gerät richtet beim nächsten Öffnen einen
+  neuen ein — **nur mit seinem Cookie**. Deshalb nur für ein Gerät, das du in der Hand hast;
+  ist es verloren oder gestohlen, nimmst du „Widerrufen“. Neu freigeben (neues Gerät mit
+  eigenem Code) bleibt daneben möglich. Die Liste zeigt je Fenster „Passkey eingerichtet“
+  oder „fehlt“.
+- **Abmelden und „Jetzt sperren“** beenden die Sitzung sofort; kehrt die App nach mehr als
+  drei Minuten aus dem Hintergrund zurück (`visibilitychange`) oder antwortet der Server
+  `appGesperrt`, zeigt sie wieder den Sperrbildschirm und die Screens (und damit ihre Daten
+  im Speicher) sind weg.
+- **Im Protokoll** stehen Gerätename und Ergebnis, nie Token, Sitzung, Credential-ID oder
+  Herausforderung (auch die Meldungen der Bibliothek nicht: sie nennen manchmal die
+  Herausforderung). `passkey.test.ts` liest das Protokoll nach.
+- **Die Bibliothek:** `@simplewebauthn/server` 14.1.0, exakt gepinnt, ohne Install-Skript
+  (`audit`, `audit signatures` und `scripts/install-skripte-pruefen.mjs server` grün), vom
+  Bündel mitgebaut. Die Tests erzeugen echte Antworten mit WebCrypto
+  (`softwareAuthenticator.ts`: P-256, Authenticator-Daten mit UP und UV, DER-Signatur) und
+  zeigen für jeden Fehler (Herkunft, RP-ID, fehlendes UV, fremde Credential, Wiederholung),
+  dass die Prüfung ihn findet.
+- **Nicht geprüft:** ein echtes iPhone mit Face ID. Die Zeremonie ist gegen die Bibliothek
+  des Servers und einen Software-Authenticator bewiesen, nicht gegen Safari.
+
 
 **Was es im Fenster nicht gibt:** alles, was im Server-Betrieb der Desktop-App schon fehlt
 (Bankabruf, Bankzugänge, beide Exporte), und was nur die Desktop-App hat: Updater,

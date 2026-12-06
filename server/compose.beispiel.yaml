@@ -35,6 +35,11 @@ services:
     # (mit Absicht — er soll nie einen echten Bestand überschreiben).
     # environment:
     #   MM_SPIELSTAND: "1"
+    #
+    # Die Adresse, unter der die Oberfläche erreichbar ist (die aus `tailscale serve`, mit Port
+    # 8443 wenn du den gewählt hast, ohne Schrägstrich). Ohne sie bleibt das Handy gesperrt:
+    # Passkeys (Face ID) brauchen den Namen des Servers. README, Abschnitt 4.
+    #   MM_URSPRUNG: "https://<name>.<tailnet>.ts.net:8443"
     volumes:
       - daten:/daten
       - ./geheim/mm_schluessel:/run/secrets/mm_schluessel:ro

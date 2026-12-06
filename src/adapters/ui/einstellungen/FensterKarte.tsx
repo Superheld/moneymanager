@@ -17,7 +17,7 @@ import { oberflaecheNeuLaden } from "../bausteine/neuladen";
 import { fensterAbmelden } from "../../dienstzugang";
 import { ServerVerwaltung } from "./ServerVerwaltung";
 
-export function FensterKarte() {
+export function FensterKarte({ onSperren }: { onSperren?: () => void }) {
   const { t } = useTranslation();
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
@@ -41,9 +41,17 @@ export function FensterKarte() {
           {t("fenster.karteText")}
         </p>
         <div>
-          <Button onClick={abmelden} disabled={laeuft}>
-            {t("fenster.abmelden")}
-          </Button>
+          <div style={{ display: "flex", gap: "var(--sp-2)", flexWrap: "wrap" }}>
+            {/* Sperren beendet nur die Sitzung; das Gerät bleibt angemeldet und entsperrt sich wieder mit dem Passkey. */}
+            {onSperren && (
+              <Button variant="primary" onClick={onSperren} disabled={laeuft}>
+                {t("fenster.sperrenJetzt")}
+              </Button>
+            )}
+            <Button onClick={abmelden} disabled={laeuft}>
+              {t("fenster.abmelden")}
+            </Button>
+          </div>
         </div>
         {/* Das Fenster arbeitet immer mit dem Server; der Abschnitt zeigt sich nur mit dem Recht `verwalten`. */}
         <ServerVerwaltung aktiv />

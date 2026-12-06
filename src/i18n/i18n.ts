@@ -240,6 +240,7 @@ const de = {
       zuViele: "Am Server warten schon zu viele Geräte auf Freigabe. Versuche es später oder gib dort eines frei.",
       abgelehnt: "Der Server hat den Namen abgelehnt.",
       aufrufUnbekannt: "Der Server kennt diesen Aufruf nicht. Wahrscheinlich sind App und Server verschieden alt.",
+      appGesperrt: "Dieses Gerät ist gesperrt. Entsperre es mit Face ID, Touch ID oder deinem Gerätecode.",
     },
     nichtVerfuegbar:
       "Mit dem Server nicht verfügbar. Der Export gibt es nur mit dem Bestand auf diesem Rechner; der Bankabruf über den Server kommt später.",
@@ -263,6 +264,34 @@ const de = {
     karteText:
       "Abmelden entfernt nur die Anmeldung in diesem Browser. Ob das Gerät am Server freigegeben bleibt, entscheidet der Betreiber des Servers; er kann es dort widerrufen.",
     abmelden: "Abmelden",
+    sperrenJetzt: "Jetzt sperren",
+    // Der Sperrbildschirm des Fensters: ein Passkey (Face ID, Touch ID oder Gerätecode) entsperrt.
+    sperre: {
+      titel: "Entsperren",
+      text: "Dieses Gerät ist gesperrt. Entsperre es mit Face ID, Touch ID oder deinem Gerätecode.",
+      entsperren: "Entsperren",
+      entsperrenLaeuft: "Entsperre …",
+      einrichtenTitel: "Face ID für dieses Gerät einrichten",
+      einrichtenText:
+        "Damit niemand mit deinem Handy an deine Finanzen kommt, öffnet sich die App nur noch nach Face ID, Touch ID oder Gerätecode. Das geht über einen Passkey.",
+      passkeyErklaerung:
+        "Ein Passkey ist ein Schlüssel, der auf diesem Gerät bleibt und nur nach Face ID, Touch ID oder Gerätecode freigegeben wird. Der Server kennt nur den öffentlichen Teil davon.",
+      einrichten: "Passkey einrichten",
+      einrichtenLaeuft: "Richte ein …",
+      nichtKonfiguriertTitel: "Der Server ist noch nicht bereit",
+      nichtKonfiguriertText:
+        "Der Server kennt seine eigene Adresse nicht und kann deshalb keinen Passkey prüfen. Der Betreiber trägt sie am Server ein (MM_URSPRUNG).",
+      erneut: "Erneut versuchen",
+      fehler: {
+        abgebrochen: "Abgebrochen. Tippe auf den Knopf, um es noch einmal zu versuchen.",
+        nichtUnterstuetzt: "Dieser Browser kann hier keinen Passkey benutzen. Öffne die Seite über die https-Adresse des Servers in Safari oder Chrome.",
+        abgelehnt: "Der Server hat die Bestätigung nicht angenommen. Versuche es noch einmal.",
+        verfallen: "Das hat zu lange gedauert. Versuche es noch einmal.",
+        zuVieleVersuche: "Zu viele Fehlversuche. Versuche es in {{minuten}} Minuten wieder.",
+        zuVielePasskeys: "Dieses Gerät hat schon so viele Passkeys, wie der Server zulässt.",
+        nichtKonfiguriert: "Der Server kennt seine eigene Adresse nicht (MM_URSPRUNG).",
+      },
+    },
   },
   // Server verwalten: Zugänge am Server von einem Gerät aus freigeben, widerrufen, Agenten anlegen.
   verwaltung: {
@@ -289,6 +318,13 @@ const de = {
     ernannt: "„{{name}}“ ist jetzt Verwalter.",
     entzogen: "„{{name}}“ ist kein Verwalter mehr.",
     widerrufenKnopf: "Widerrufen",
+    passkeyDa: "Passkey eingerichtet",
+    passkeyFehlt: "Passkey fehlt",
+    passkeyZuruecksetzen: "Passkey zurücksetzen",
+    passkeyZuruecksetzenTitel: "Passkey von „{{name}}“ zurücksetzen",
+    passkeyZuruecksetzenText:
+      "Das Gerät richtet beim nächsten Öffnen einen neuen Passkey ein. Mach das nur für ein Gerät, das du in der Hand hast; ist es verloren, nimm „Widerrufen“.",
+    passkeyZurueckgesetzt: "Der Passkey von „{{name}}“ ist zurückgesetzt.",
     widerrufenTitel: "Verwalter „{{name}}“ widerrufen",
     widerrufen: "„{{name}}“ ist widerrufen.",
     agent: "Agent anlegen",
@@ -3285,6 +3321,7 @@ const en: typeof de = {
       zuViele: "Too many devices are already waiting for approval at the server. Try again later or approve one there.",
       abgelehnt: "The server rejected the name.",
       aufrufUnbekannt: "The server does not know this call. App and server are probably of different ages.",
+      appGesperrt: "This device is locked. Unlock it with Face ID, Touch ID or your device code.",
     },
     nichtVerfuegbar:
       "Not available with the server. Export only exists with the data on this computer; bank retrieval through the server will come later.",
@@ -3308,6 +3345,34 @@ const en: typeof de = {
     karteText:
       "Signing out only removes the sign-in in this browser. Whether the device stays approved at the server is up to the server's operator, who can revoke it there.",
     abmelden: "Sign out",
+    sperrenJetzt: "Lock now",
+    // The lock screen of the window: a passkey (Face ID, Touch ID or device code) unlocks it.
+    sperre: {
+      titel: "Unlock",
+      text: "This device is locked. Unlock it with Face ID, Touch ID or your device code.",
+      entsperren: "Unlock",
+      entsperrenLaeuft: "Unlocking …",
+      einrichtenTitel: "Set up Face ID for this device",
+      einrichtenText:
+        "So that nobody can reach your finances with your phone, the app only opens after Face ID, Touch ID or your device code. That works through a passkey.",
+      passkeyErklaerung:
+        "A passkey is a key that stays on this device and is only released after Face ID, Touch ID or your device code. The server only knows the public part of it.",
+      einrichten: "Set up passkey",
+      einrichtenLaeuft: "Setting up …",
+      nichtKonfiguriertTitel: "The server is not ready yet",
+      nichtKonfiguriertText:
+        "The server does not know its own address and so cannot check a passkey. The operator enters it at the server (MM_URSPRUNG).",
+      erneut: "Try again",
+      fehler: {
+        abgebrochen: "Cancelled. Tap the button to try again.",
+        nichtUnterstuetzt: "This browser cannot use a passkey here. Open the page through the server's https address in Safari or Chrome.",
+        abgelehnt: "The server did not accept the confirmation. Try again.",
+        verfallen: "That took too long. Try again.",
+        zuVieleVersuche: "Too many failed attempts. Try again in {{minuten}} minutes.",
+        zuVielePasskeys: "This device already has as many passkeys as the server allows.",
+        nichtKonfiguriert: "The server does not know its own address (MM_URSPRUNG).",
+      },
+    },
   },
   // Manage server: approve and revoke devices at the server from a device, create agents.
   verwaltung: {
@@ -3334,6 +3399,13 @@ const en: typeof de = {
     ernannt: "\u201c{{name}}\u201d is now a manager.",
     entzogen: "\u201c{{name}}\u201d is no longer a manager.",
     widerrufenKnopf: "Revoke",
+    passkeyDa: "Passkey set up",
+    passkeyFehlt: "Passkey missing",
+    passkeyZuruecksetzen: "Reset passkey",
+    passkeyZuruecksetzenTitel: "Reset passkey of \u201c{{name}}\u201d",
+    passkeyZuruecksetzenText:
+      "The device sets up a new passkey the next time it opens. Do this only for a device you are holding; if it is lost, use \u201cRevoke\u201d.",
+    passkeyZurueckgesetzt: "The passkey of \u201c{{name}}\u201d has been reset.",
     widerrufenTitel: "Revoke manager \u201c{{name}}\u201d",
     widerrufen: "\u201c{{name}}\u201d is revoked.",
     agent: "Create agent",
