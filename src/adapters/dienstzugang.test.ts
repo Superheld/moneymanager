@@ -30,6 +30,7 @@ describe("Die Tür", () => {
       "VerwaltungFehler", "verwaltungIch", "verwaltungGeraete", "verwaltungFreigeben", "verwaltungWiderrufen", "verwaltungVerwalterSetzen", "verwaltungAgentAnlegen",
       "PasskeyFehler", "fensterStand", "fensterPasskeyEinrichten", "fensterEntsperren", "fensterSperren", "verwaltungPasskeyZuruecksetzen",
       "verwaltungGeheimnisse", "verwaltungProduktnummerSetzen", "verwaltungProduktnummerLoeschen", "verwaltungPinSetzen", "verwaltungPinLoeschen",
+      "verwaltungZeitplan", "verwaltungZeitplanSetzen",
     ]);
     const fremd = Object.keys(tuer).filter((n) => !EXPORTE.includes(n) && !EIGEN.has(n));
     expect(fremd).toEqual([]);

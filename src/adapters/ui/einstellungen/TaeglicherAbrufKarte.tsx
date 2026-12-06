@@ -22,8 +22,9 @@ export function TaeglicherAbrufKarte() {
   const [fehler, setFehler] = useState<string | null>(null);
 
   const uebernehmen = useCallback((z: VerwaltungZeitplan) => {
-    setStand(z);
-    setUhrzeit(z.uhrzeit);
+    // Ein Server, der die Aktion nicht kennt (älter als diese App), antwortet ohne diese Felder.
+    setStand({ ...z, zugaenge: Array.isArray(z.zugaenge) ? z.zugaenge : [] });
+    setUhrzeit(typeof z.uhrzeit === "string" ? z.uhrzeit : "");
   }, []);
 
   useEffect(() => {
