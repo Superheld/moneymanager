@@ -9,6 +9,7 @@
 // der alte — ein Wechsel mitten in einer Sitzung liesse Ergebnisse aus zwei Beständen in
 // einem Screen zusammenkommen.
 
+import { abrufAufruf, type AuftragOptionen } from "./abrufclient";
 import { aufrufen, LeitungFehler, type Verbindung } from "./client";
 import { NichtImServerbetrieb, seiteImFenster, seiteImServerbetrieb } from "./serverbetrieb";
 
@@ -27,6 +28,8 @@ export interface WeicheOptionen {
   /** Wird gerufen, wenn die Leitung versagt (Netz, Anmeldung, Version) — für den Zustand „nicht erreichbar". */
   readonly beiStoerung?: (fehler: LeitungFehler) => void;
   readonly fetch?: Verbindung["fetch"];
+  /** Für Abrufaufträge: wie oft der Stand abgefragt wird (Tests setzen es klein). */
+  readonly auftrag?: AuftragOptionen;
 }
 
 type Aufrufbar = (...argumente: never[]) => unknown;
@@ -50,7 +53,12 @@ export function weicheBauen<T extends Record<string, unknown>>(lokal: () => T, o
         betrieb.art === "fenster"
           ? { adresse: betrieb.adresse, cookie: true, fetch: optionen.fetch }
           : { adresse: betrieb.adresse, token: betrieb.token, fetch: optionen.fetch };
-      return aufrufen(verbindung, name, argumente).catch(
+      // Ein Abruf ist ein Auftrag mit Rückfragen (`seiteImServerbetrieb`: „auftrag“), kein Aufruf mit Antwort.
+      const ausfuehrung =
+        seite === "auftrag"
+          ? abrufAufruf(verbindung, name as "bankAbrufen" | "bankzugangPruefen", argumente, optionen.auftrag)
+          : aufrufen(verbindung, name, argumente);
+      return ausfuehrung.catch(
         (fehler: unknown) => {
           // Gemeldet wird, was nur der Server-Zustand erklärt; ein FachlicherFehler ist die
           // normale Antwort eines Use-Cases und kein Grund, den Bildschirm zu ersetzen.

@@ -43,6 +43,10 @@ services:
       # Das Skript setzt 1 nur, solange das Volume noch keine Datenbank hat; der Server bricht bei
       # einer bestehenden Datei ab (mit Absicht), und `0` heisst bei ihm „aus".
       MM_SPIELSTAND: ${MM_SPIELSTAND:-0}
+      # Der Abruf geht an die Probebank (erfunden), nie an eine echte Bank — auch nicht „zur
+      # Probe“. Der Server nimmt den Schalter nur auf einem Bestand an, der beim Einspielen den
+      # Spielstand-Merker bekam, und bricht sonst ab. In `compose.beispiel.yaml` steht er nie.
+      MM_PROBEBANK: "1"
     volumes:
       - daten:/daten
       # Gitignorierter Ordner neben dieser Datei; das Skript legt den Schlüssel dort an.

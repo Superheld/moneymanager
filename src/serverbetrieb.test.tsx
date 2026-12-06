@@ -175,12 +175,12 @@ describe("Was es mit dem Server nicht gibt, ist ausgeblendet", () => {
     expect(screen.queryByText(i18n.t("einstellungen.export.konfiguration.titel"))).toBeNull();
   });
 
-  it("die Bankzugänge der Kontenverwaltung kommen vom Server und sagen, dass der Abruf dort noch kommt", async () => {
+  it("die Bankzugänge der Kontenverwaltung kommen vom Server, und es steht kein Hinweis mehr da, dass der Abruf dort noch kommt", async () => {
     const netz = await imServerbetrieb();
     const nutzer = userEvent.setup();
     rendere(<KontenVerwaltungScreen />);
     await registerWaehlen(nutzer, i18n.t("konten.registerZugaenge"));
-    expect(await screen.findByText(i18n.t("bankabruf.serverKommt"))).toBeInTheDocument();
+    await waitFor(() => expect(netz.mock.calls.some(([u]) => String(u).includes("/api/aufruf/kontozuordnungen"))).toBe(true));
     const namen = netz.mock.calls.map(([u]) => String(u).split("/api/aufruf/")[1]);
     expect(namen).toContain("stammdaten");
     // Gelesen wird beim Server, nie lokal; die Leitung kennt sie seit 3b.

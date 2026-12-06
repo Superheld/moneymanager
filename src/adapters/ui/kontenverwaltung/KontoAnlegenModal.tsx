@@ -23,8 +23,7 @@ import { fintsEinsatzbereit } from "../../fints";
 import { HANSEATIC_BASIS_URL } from "../../hanseatic";
 import type { Bankeintrag } from "../../fints/bankenliste";
 import {
-  abrufAdapterFuer,
-  bankzugangSpeichern,
+  bankzugangPruefen,
   kontoAnlegen,
   kontozuordnungSpeichern,
   umsaetze,
@@ -136,28 +135,18 @@ export function KontoAnlegenModal({
     setBusy(true);
     setFehler(null);
     try {
-      const sitzung = await abrufAdapterFuer(zugang.art).anmelden(zugang, pin, frageTan);
-      const gespeichert = { ...zugang, bankparameter: sitzung.bankparameter() };
-      await bankzugangSpeichern(gespeichert);
-      setZugang(gespeichert);
-
-      const stand: Record<string, number> = {};
-      for (const k of sitzung.konten) {
-        try {
-          const s = await sitzung.saldo(k);
-          if (s) stand[k.schluessel] = s.betrag;
-        } catch {
-          // Ein abgelehnter Saldo ist kein Grund, die Kontenliste nicht zu zeigen.
-        }
-      }
-      setSalden(stand);
-      setBankkonten([...sitzung.konten]);
+      // Anmelden, Parameter speichern, Salden holen — der Use-Case; im Server-Betrieb läuft er
+      // als Auftrag auf dem Server. Der Zugang selbst bleibt, wie er ist: alles, was die
+      // Prüfung an ihm ändert (Bankparameter, Profil), liegt dort, wo er gespeichert ist.
+      const pruefung = await bankzugangPruefen(zugang, pin, frageTan);
+      setSalden(pruefung.salden);
+      setBankkonten([...pruefung.konten]);
 
       // Vorschlag: was die Bank abrufbar meldet und dessen IBAN schon ein Konto der App
       // trägt, wird verknüpft; alles andere Übrige neu angelegt. Nicht abrufbares bleibt
       // außen vor — es ließe sich ohnehin nicht abholen.
       const vorschlag: Record<string, Wahl> = {};
-      for (const k of sitzung.konten) {
+      for (const k of pruefung.konten) {
         // Nur GEFÜHRTE Konten sind ein Ziel. Hier wird eine laufende Verbindung
         // eingerichtet; sie an ein stillgelegtes Konto zu hängen hiesse, es über den
         // Abruf wieder mit Leben zu füllen, während es überall sonst als beendet gilt.
@@ -288,8 +277,7 @@ export function KontoAnlegenModal({
             }}
             optionen={[
               { wert: "offline", text: t("konten.anlegen.artOffline") },
-              // Mit dem Server gibt es keinen Bankabruf (kommt mit Stufe 3): die Wahl entfällt.
-              ...(serverBetrieb() ? [] : [{ wert: "online", text: t("konten.anlegen.artOnline") }]),
+              { wert: "online", text: t("konten.anlegen.artOnline") },
             ]}
           />
         </FormField>
@@ -330,7 +318,7 @@ export function KontoAnlegenModal({
           </div>
         )}
 
-        {art === "online" && zugang.art === "fints" && !fintsEinsatzbereit && (
+        {art === "online" && zugang.art === "fints" && !fintsEinsatzbereit && !serverBetrieb() && (
           <div className="err">{t("bankabruf.keineProduktId")}</div>
         )}
 
@@ -412,11 +400,14 @@ export function KontoAnlegenModal({
               )}
               <FormField
                 label={zugang.art === "hanseatic" ? t("bankabruf.feldPasswort") : t("bankabruf.feldPin")}
-                required
+                // Mit dem Server ist die PIN freiwillig: leer heisst „die dort hinterlegte“.
+                required={!serverBetrieb()}
                 hint={
                   zugang.art === "hanseatic"
                     ? t("bankabruf.feldPasswortHinweis")
-                    : t("bankabruf.feldPinHinweis")
+                    : serverBetrieb()
+                      ? t("bankabruf.feldPinServerHinweis")
+                      : t("bankabruf.feldPinHinweis")
                 }
               >
                 <input
@@ -424,7 +415,7 @@ export function KontoAnlegenModal({
                   type="password"
                   value={pin}
                   onChange={(e) => setPin(e.target.value)}
-                  onKeyDown={beiEnter(() => void verbinden(), !!pin.trim() && !busy)}
+                  onKeyDown={beiEnter(() => void verbinden(), (serverBetrieb() || !!pin.trim()) && !busy)}
                   autoComplete="off"
                 />
               </FormField>

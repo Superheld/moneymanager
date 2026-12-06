@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { FachlicherFehler } from "../../application";
 import { aufrufen, LeitungFehler } from "./client";
-import { fehlerKodieren, kodieren } from "./kodierung";
+import { dekodieren, fehlerKodieren, kodieren } from "./kodierung";
 import { NichtImServerbetrieb } from "./serverbetrieb";
 import { weicheBauen, type Betrieb } from "./weiche";
 import { KOPF_LEITUNG, LEITUNG_VERSION } from "./version";
@@ -22,9 +22,16 @@ function bauen(betrieb: Betrieb, fetchen: typeof fetch) {
     zugangsstand: vi.fn(async () => "lokal-zugang"),
     bankzugaenge: vi.fn(async () => ["lokal-bank"]),
     bankAbrufen: vi.fn(async () => "lokal-abruf"),
+    bankzugangPruefen: vi.fn(async () => "lokal-pruefung"),
+    abrufAdapterFuer: vi.fn(() => "lokaler-adapter"),
   };
   const stoerungen: LeitungFehler[] = [];
-  const weiche = weicheBauen(() => lokal, { betrieb: () => betrieb, fetch: fetchen, beiStoerung: (f) => stoerungen.push(f) });
+  const weiche = weicheBauen(() => lokal, {
+    betrieb: () => betrieb,
+    fetch: fetchen,
+    beiStoerung: (f) => stoerungen.push(f),
+    auftrag: { intervallMs: 1 },
+  });
   return { lokal, weiche, stoerungen };
 }
 
@@ -60,11 +67,41 @@ describe("Weiche", () => {
     expect(netz).not.toHaveBeenCalled();
   });
 
-  it("Server: der Bankabruf gibt es (noch) nicht — kein lokaler Rückfall; die Bankzugänge gehen zum Server", async () => {
+  it("Server: der Bankabruf läuft als Auftrag — kein lokaler Rückfall, und das örtliche frageTan stellt die Fragen", async () => {
+    const zustaende = [
+      { zustand: "laeuft" },
+      { zustand: "tanNoetig", frage: { id: "f1", text: "TAN?", decoupled: false } },
+      { zustand: "tanNoetig", frage: { id: "f1", text: "TAN?", decoupled: false } },
+      { zustand: "fertig", ergebnis: { konten: [], depots: [] } },
+    ];
+    const aufrufe: string[] = [];
+    const netz = vi.fn(async (u: string, init: RequestInit) => {
+      const aktion = u.split("/api/abruf/")[1]!;
+      aufrufe.push(aktion);
+      if (aktion === "starten") return antwort(200, kodieren({ auftrag: "a1" }));
+      if (aktion === "stand") return antwort(200, kodieren({ art: "abruf", zugangId: "z", gestartetVon: "x", ...zustaende.shift()! }));
+      expect(aktion).toBe("tan");
+      expect(dekodieren(init.body as string)).toEqual({ auftrag: "a1", frage: "f1", tan: "246810" });
+      return antwort(200, kodieren({}));
+    });
+    const { weiche, lokal } = bauen(SERVER, netz as unknown as typeof fetch);
+    const frageTan = vi.fn(async () => "246810");
+    const zugang = { id: "z", bezeichnung: "B", art: "fints", url: "https://x.invalid", blz: "99999900", benutzer: "u" };
+    const ergebnis = await (weiche("bankAbrufen") as unknown as (...a: unknown[]) => Promise<unknown>)(zugang, "1234", frageTan, "2026-12-06"); // privacy-ok
+    expect(ergebnis).toEqual({ konten: [], depots: [] });
+    expect(frageTan).toHaveBeenCalledTimes(1);
+    expect(aufrufe).toContain("tan");
+    expect(lokal.bankAbrufen).not.toHaveBeenCalled();
+    // Der Start trägt die PIN dieses einen Auftrags und die Kennung des Zugangs, nicht den Zugang.
+    const start = netz.mock.calls.find(([u]) => u.endsWith("/starten"))![1];
+    expect(dekodieren(start.body as string)).toEqual({ art: "abruf", zugangId: "z", pin: "1234", heute: "2026-12-06" }); // privacy-ok
+  });
+
+  it("Server: ein Adapter als Argument ist nicht da; die Bankzugänge gehen zum Server", async () => {
     const netz = vi.fn(async () => antwort(200, kodieren(["fern-bank"])));
     const { weiche, lokal } = bauen(SERVER, netz as unknown as typeof fetch);
-    await expect(weiche("bankAbrufen")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
-    expect(lokal.bankAbrufen).not.toHaveBeenCalled();
+    await expect((weiche("abrufAdapterFuer") as unknown as (a: string) => unknown)("fints")).rejects.toBeInstanceOf(NichtImServerbetrieb);
+    expect(lokal.abrufAdapterFuer).not.toHaveBeenCalled();
     expect(netz).not.toHaveBeenCalled();
     expect(await weiche("bankzugaenge")()).toEqual(["fern-bank"]);
     expect(lokal.bankzugaenge).not.toHaveBeenCalled();
@@ -147,7 +184,7 @@ describe("Weiche im Fenster", () => {
     const netz = vi.fn();
     const { weiche, lokal } = bauen(FENSTER, netz as unknown as typeof fetch);
     await expect(weiche("zugangsstand")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
-    await expect(weiche("bankAbrufen")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
+    await expect((weiche("abrufAdapterFuer") as unknown as (a: string) => unknown)("fints")).rejects.toBeInstanceOf(NichtImServerbetrieb);
     expect(lokal.zugangsstand).not.toHaveBeenCalled();
     expect(netz).not.toHaveBeenCalled();
   });

@@ -44,6 +44,8 @@ describe(".dockerignore", () => {
       "index.html",
       "package-lock.json",
       "package.json",
+      // Nur die DK-Bankenliste aus `public/` (Endpunkt-Prüfung des Servers, Banksuche im Fenster).
+      "public/bankenliste.json",
       "server",
       "src",
       "src-tauri/icons/128x128@2x.png",

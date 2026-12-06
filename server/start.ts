@@ -6,10 +6,13 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { getDb, zugangVergessen } from "../src/adapters/persistence/db";
 import { nahtSetzen, type Datenbanknaht } from "../src/adapters/persistence/naht";
 import { seedEinspielen } from "../src/testwerkzeug/seedDaten";
+import { Auftraege, type AuftraegeEinstellungen } from "./abrufauftraege";
+import { adapterWahl, bankenlisteLesen, type AbrufKonfiguration } from "./abrufadapter";
+import { geheimnisLesen, geheimnisSetzen } from "./geheimnisse";
 import { anfrageBehandeln, gesundheit, mcpAnfrageBehandeln } from "./anfragen";
 import { LEITUNG_VORGABEN, type LeitungOptionen } from "./leitung";
 import { oberflaecheOeffnen } from "./oberflaeche";
@@ -18,6 +21,14 @@ import { binden, datenbankOeffnen, platzhalterUebersetzen, type KnotenDatenbank 
 import { heuteInBerlin } from "./mcp/heute";
 import { schluesselAusDatei } from "./schluessel";
 import { tagessicherungStarten, type Tagessicherung } from "./sicherung";
+
+/**
+ * Der Merker, dass dieser Bestand als Spielstand angelegt wurde (Tabelle `server_geheimnis`).
+ * Er entsteht beim Einspielen und nie sonst; die Probebank verlangt ihn (siehe `starten`).
+ * Dort und nicht in `einstellung`: die Tabelle gehört dem Server, und kein Export der App
+ * trägt den Merker in einen anderen Bestand.
+ */
+export const GEHEIMNIS_SPIELSTAND = "server.spielstand";
 
 export interface Konfiguration {
   /** Die Datenbankdatei. */
@@ -49,6 +60,20 @@ export interface Konfiguration {
    * Server keine Dateien aus: Tests und ein Betrieb ohne Handy-Fenster verhalten sich wie bisher.
    */
   oberflaeche?: string;
+  /**
+   * Der Entwicklungsserver mit Probebank (`MM_PROBEBANK=1`): der Abruf geht an eine erfundene
+   * Bank statt an eine echte. **Nur auf einem Bestand, der als Spielstand angelegt wurde** —
+   * sonst bricht der Start ab (`starten`).
+   */
+  probebank?: boolean;
+  /**
+   * Die Datei mit der DK-Bankenliste (`MM_BANKENLISTE`); ohne Angabe die neben der Oberfläche
+   * (`<MM_OBERFLAECHE>/bankenliste.json`, im Image vorhanden). Ohne Liste ruft der Server bei
+   * keiner Bank ab.
+   */
+  bankenliste?: string;
+  /** Nur für Tests: ein eigener Adapter, eine eigene Liste, kürzere Fristen. */
+  abruf?: Pick<AbrufKonfiguration, "adapterBauen" | "bankenliste" | "probebankDecoupledMs"> & Partial<AuftraegeEinstellungen>;
   /** Nur für Tests: kleinere Grenzen und eine feste Uhr für die Leitung (die Uhr gilt auch für die Sicherungen). */
   leitung?: Partial<LeitungOptionen>;
   /** Nur für Tests: wie oft der Zeitgeber der Tagessicherung nachsieht. */
@@ -94,6 +119,8 @@ export function konfigurationLesen(umgebung: Record<string, string | undefined>)
       .map((h) => h.trim())
       .filter(Boolean),
     oberflaeche: umgebung.MM_OBERFLAECHE || undefined,
+    probebank: umgebung.MM_PROBEBANK === "1",
+    bankenliste: umgebung.MM_BANKENLISTE || (umgebung.MM_OBERFLAECHE ? join(umgebung.MM_OBERFLAECHE, "bankenliste.json") : undefined),
     ...(umgebung.MM_URSPRUNG ? { ursprung: ursprungLesen(umgebung.MM_URSPRUNG) } : {}),
   };
 }
@@ -109,6 +136,8 @@ export interface LaufenderServer {
   readonly mcpPort?: number;
   /** Der Zeitgeber der Tagessicherung im Betrieb. */
   readonly tagessicherung: Tagessicherung;
+  /** Die Abrufaufträge (im Speicher). */
+  readonly auftraege: Auftraege;
   herunterfahren(): Promise<void>;
 }
 
@@ -174,7 +203,20 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
     await getDb();
     if (konfig.spielstand) {
       await spielstandEinspielen(db);
+      // Der Merker, dass dieser Bestand erfunden ist: nur er erlaubt die Probebank (unten).
+      await geheimnisSetzen(db, GEHEIMNIS_SPIELSTAND, "1", jetzt());
       console.log("Spielstand eingespielt.");
+    }
+    // **Die Probebank füllt nie einen echten Bestand.** Sie legt erfundene Buchungen an; ein
+    // falsch gesetztes `MM_PROBEBANK` auf dem Pi hiesse, sie in die echte Datei zu schreiben.
+    // Deshalb gilt sie nur, wenn der Bestand beim Einspielen des Spielstands den Merker bekam —
+    // fehlt er, bricht der Start ab, mit dem Satz, was zu tun ist.
+    if (konfig.probebank && (await geheimnisLesen(db, GEHEIMNIS_SPIELSTAND)) === null) {
+      throw new Error(
+        "MM_PROBEBANK=1 ist gesetzt, aber dieser Bestand wurde nicht als Spielstand angelegt. " +
+          "Die Probebank legt erfundene Buchungen an und darf nie in einen echten Bestand schreiben. " +
+          "Nimm MM_PROBEBANK weg, oder lege den Entwicklungsserver neu an (npm run server:neu).",
+      );
     }
     const befund = await gesundheit(db);
     console.log(`Datenbank offen (${konfig.datei}), Migration ${befund.migration}.`);
@@ -190,11 +232,34 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
   // Timer zurücklässt.
   const tagessicherung = tagessicherungStarten(db.sicherung, stichtag, { intervallMs: konfig.sicherungsintervallMs });
 
+  // Die Bankenliste: ohne sie ruft der Server bei keiner Bank ab (fail closed), und der
+  // Betreiber soll es beim Start lesen, nicht beim ersten Abruf.
+  let bankenliste: AbrufKonfiguration["bankenliste"] = konfig.abruf?.bankenliste;
+  if (!bankenliste && konfig.bankenliste) {
+    try {
+      bankenliste = bankenlisteLesen(konfig.bankenliste);
+    } catch {
+      console.warn("Die Bankenliste der DK ist nicht lesbar: der Server ruft bei keiner Bank ab.");
+    }
+  }
+  const auftraege = new Auftraege(konfig.abruf);
+  const abruf = {
+    auftraege,
+    adapterFuer: adapterWahl(db, {
+      probebank: konfig.probebank,
+      bankenliste: bankenliste ?? [],
+      adapterBauen: konfig.abruf?.adapterBauen,
+      probebankDecoupledMs: konfig.abruf?.probebankDecoupledMs,
+    }),
+  };
+  if (konfig.probebank) console.log("Probebank an: der Abruf geht an eine erfundene Bank, nie an eine echte.");
+
   const behandeln = anfrageBehandeln(
     db,
     { ...LEITUNG_VORGABEN, herkuenfte: konfig.herkuenfte ?? [], ursprung: konfig.ursprung ?? null, ...konfig.leitung },
     oberflaeche,
     tagessicherung,
+    abruf,
   );
   // Beide Lauscher fangen einen gescheiterten Handler ab: ein nicht gefangener Fehler in
   // einem Versprechen beendete sonst den Prozess.
@@ -250,7 +315,10 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
     mcpServer,
     mcpPort,
     tagessicherung,
+    auftraege,
     async herunterfahren() {
+      // Zuerst die Aufträge: eine offene Rückfrage hielte sonst den Lauf in der Luft.
+      auftraege.stoppen();
       // Zuerst: ein laufender Lauf hält die Warteschlange, und `schliessen` wartet auf sie.
       await tagessicherung.beenden();
       const zu = lauschende().map((s) => new Promise<void>((fertig) => s.close(() => fertig())));

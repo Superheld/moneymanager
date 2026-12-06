@@ -43,6 +43,20 @@ const de = {
       nichtFreigegeben: "Der Server hat dieses Gerät noch nicht freigegeben.",
       bankzugangUngueltig: "Der Bankzugang ist unvollständig.",
       bankzugangMitAusweis: "Die Client-Kennung eines Bankzugangs setzt man nicht über den Server.",
+      abruf: {
+        laeuftSchon: "Für diesen Bankzugang läuft schon ein Abruf.",
+        pinFehlt: "Für diesen Bankzugang ist keine PIN angegeben und am Server keine hinterlegt.",
+        produktnummerFehlt: "Am Server ist keine Produktnummer der DK hinterlegt. Trage sie in der Server-Verwaltung ein, dann geht der Abruf.",
+        zugangUnbekannt: "Diesen Bankzugang kennt der Server nicht.",
+        nurFints: "Der Server ruft nur über FinTS ab. Dieser Bankzugang nutzt einen anderen Weg.",
+        nurProbebank: "Dieser Server ist ein Entwicklungsserver mit Probebank; er ruft bei keiner echten Bank ab.",
+        endpunktUnbekannt: "Die Adresse dieser Bank steht nicht in der Bankenliste der DK. Der Server meldet sich dort nicht an.",
+        frageAbgelaufen: "Die Rückfrage der Bank wurde nicht rechtzeitig beantwortet. Der Abruf wurde beendet.",
+        abgebrochen: "Der Abruf wurde abgebrochen.",
+        fehlgeschlagen: "Die Bank hat den Abruf nicht angenommen. Prüfe PIN und Zugang und versuche es noch einmal.",
+        auftragUnbekannt: "Diesen Abruf kennt der Server nicht (mehr).",
+        frageUnbekannt: "Diese Rückfrage gibt es nicht mehr.",
+      },
     },
     anker: {
       kontoFehlt: "Das Konto gibt es nicht.",
@@ -406,7 +420,6 @@ const de = {
   bankabruf: {
     titel: "Bankabruf",
     untertitel: "Umsätze direkt von der Bank holen, statt sie zu exportieren",
-    serverKommt: "Der Abruf über den Server kommt noch. Bis dahin gibt es ihn mit dem Bestand auf diesem Rechner.",
     keineProduktId:
       "Es ist keine FinTS-Produktregistrierungsnummer hinterlegt (VITE_FINTS_PRODUKT_ID). " +
       "Ohne eigene Nummer wird nichts an die Bank gesendet — sie ist kostenlos unter fints.org zu beantragen.",
@@ -457,6 +470,8 @@ const de = {
     feldPasswortHinweis: "Wird nicht gespeichert und gilt nur für diese Sitzung.",
     feldPin: "PIN",
     feldPinHinweis: "Wird nirgends gespeichert.",
+    feldPinServerHinweis:
+      "Leer lassen, wenn am Server eine PIN hinterlegt ist. Eine hier eingegebene gilt nur für diesen Auftrag und wird nicht gespeichert.",
     anmelden: "Anmelden",
     laeuft: "läuft …",
     zugangLoeschen: "Zugang löschen",
@@ -3132,6 +3147,20 @@ const en: typeof de = {
       nichtFreigegeben: "The server has not approved this device yet.",
       bankzugangUngueltig: "The bank connection is incomplete.",
       bankzugangMitAusweis: "The client ID of a bank connection cannot be set through the server.",
+      abruf: {
+        laeuftSchon: "A retrieval is already running for this bank connection.",
+        pinFehlt: "No PIN was given for this bank connection and the server has none on file.",
+        produktnummerFehlt: "The server has no DK product number on file. Enter it in the server administration to enable retrieval.",
+        zugangUnbekannt: "The server does not know this bank connection.",
+        nurFints: "The server only retrieves over FinTS. This bank connection uses another route.",
+        nurProbebank: "This server is a development server with a mock bank; it never contacts a real bank.",
+        endpunktUnbekannt: "This bank's address is not in the DK bank list. The server does not log in there.",
+        frageAbgelaufen: "The bank's question was not answered in time. The retrieval was ended.",
+        abgebrochen: "The retrieval was cancelled.",
+        fehlgeschlagen: "The bank did not accept the retrieval. Check the PIN and the access and try again.",
+        auftragUnbekannt: "The server does not know this retrieval (any more).",
+        frageUnbekannt: "This question is gone.",
+      },
     },
     anker: {
       kontoFehlt: "That account does not exist.",
@@ -3487,7 +3516,6 @@ const en: typeof de = {
   bankabruf: {
     titel: "Bank retrieval",
     untertitel: "Fetch transactions straight from the bank instead of exporting them",
-    serverKommt: "Retrieval through the server is still to come. Until then it exists with the data on this computer.",
     keineProduktId:
       "No FinTS product registration number is configured (VITE_FINTS_PRODUKT_ID). " +
       "Without your own number nothing is sent to the bank — it is free to request at fints.org.",
@@ -3538,6 +3566,8 @@ const en: typeof de = {
     feldPasswortHinweis: "Not stored; valid for this session only.",
     feldPin: "PIN",
     feldPinHinweis: "Never stored.",
+    feldPinServerHinweis:
+      "Leave empty if the server has a PIN on file. One entered here applies to this job only and is not stored.",
     anmelden: "Log in",
     laeuft: "working …",
     zugangLoeschen: "Delete access",

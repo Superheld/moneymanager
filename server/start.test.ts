@@ -59,6 +59,8 @@ describe("konfigurationLesen", () => {
       port: 3000,
       host: "127.0.0.1",
       herkuenfte: [],
+      // Aus: die Probebank gibt es nur auf ausdrücklichen Wunsch (und nur auf einem Spielstand).
+      probebank: false,
     });
   });
 
