@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "moneymanager": {
+      "type": "http",
+      "url": "${MONEYMANAGER_MCP_URL}",
+      "headers": {
+        "Authorization": "Bearer ${MONEYMANAGER_TOKEN}"
+      }
+    }
+  }
+}
