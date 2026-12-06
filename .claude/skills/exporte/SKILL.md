@@ -54,6 +54,18 @@ Vier Entscheidungen, die man kennen muss:
   jede Elternkategorie bereits angelegt vor. Nach Namen sortiert müsste ein Importeur
   zweimal laufen.
 
+**Im Server-Betrieb** (die App arbeitet mit dem Bestand des Servers, auch im Fenster) holt die
+Karte den Inhalt vom Server: `POST /api/verwaltung/export-konfiguration` bzw. `export-bestand`
+mit dem Server-Passwort, nur für ein Gerät mit dem Recht `verwalten`, mit derselben Sperre gegen
+Fehlversuche wie `agent-anlegen` — der Export holt den ganzen Bestand auf ein Gerät, und ein
+gestohlenes, entsperrtes Handy soll das nicht können. Der INHALT entsteht trotzdem in demselben
+TypeScript (`persistence/exportdatei.ts`; Rust schreibt nur die Datei), der Server liefert Name
+und Inhalt und schreibt selbst nichts. Auf dem Gerät gelten dieselben Zusicherungen: die Desktop-App
+schreibt über `export_schreiben` in den Download-Ordner, das Fenster bietet einen Download an; die
+Bestandsdatei bleibt der Kontoauszug im Klartext und gehört nach Gebrauch gelöscht. Weder Geräte noch
+Passkeys noch `server_geheimnis` stehen in einem Export. `konfigurationExport` und `bestandExport`
+bleiben von der Leitung ausgeschlossen (`server/CLAUDE.md`, „Exporte über die Verwaltung“).
+
 **Den Import der ORDNUNG gibt es seit 2026-09-22** (`application/konfigurationsimport.ts`,
 Karte `ui/einstellungen/KonfigurationImportCard.tsx`). Er stand lange als die schwierigere
 Hälfte da — eingelesene Kategorien treffen auf vorhandene, IDs kollidieren, Bäume müssen
