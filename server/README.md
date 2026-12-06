@@ -161,6 +161,38 @@ docker run --rm --entrypoint sh \
 docker compose start
 ```
 
+## 7. Einen Agenten anschliessen (MCP)
+
+Ein KI-Agent kann den Bestand über `/mcp` **lesen** — Überblick, Buchungen suchen, Ausgaben
+nach Kategorie, Budgets, Rücklagen, Verträge. Ändern kann er nichts. Was er liest, geht an den
+Anbieter seines Modells; schliess nur einen Agenten an, dem du das anvertraust.
+
+Ein Agent meldet sich nicht mit Code an wie ein Handy, sondern bekommt am Server einen
+Zugang mit Rechten (heute gibt es nur `lesen`):
+
+```bash
+cd /opt/moneymanager
+docker compose exec moneymanager node server.mjs geraete agent-anlegen <name> --rechte lesen
+```
+
+Das Token steht genau einmal in der Ausgabe und wird nicht wieder angezeigt; der Server hebt
+nur einen Hash davon auf. Ein Agent-Token gilt nur für `/mcp`, nicht für die Aufrufe der App.
+Rechte ändern: `geraete rechte <anfang-der-kennung> lesen`; sperren: `geraete widerrufen …`.
+
+**Claude Code** — als Plugin aus diesem Repo (MCP-Anschluss und ein Skill, der die Begriffe
+der App erklärt):
+
+```bash
+export MONEYMANAGER_MCP_URL=https://<name>.<tailnet>.ts.net/mcp   # ggf. mit :8443
+export MONEYMANAGER_TOKEN=<token>
+claude --plugin-dir agent/moneymanager
+```
+
+Oder ohne Plugin: `claude mcp add --transport http moneymanager <adresse>/mcp --header
+"Authorization: Bearer <token>"`. **Ein anderer Agent** braucht dasselbe: die Adresse, den
+Kopf `Authorization: Bearer <token>` und als Anleitung die Datei
+[`agent/moneymanager/skills/moneymanager/SKILL.md`](../agent/moneymanager/skills/moneymanager/SKILL.md).
+
 ## Wenn etwas nicht geht
 
 | Zeichen | Ursache |
