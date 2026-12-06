@@ -6,6 +6,7 @@ node_modules/
 
 # Build-Artefakte
 dist/
+dist-fenster/
 src-tauri/target/
 src-tauri/gen/
 

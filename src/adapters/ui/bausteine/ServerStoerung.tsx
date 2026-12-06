@@ -14,7 +14,7 @@ import { useTranslation } from "react-i18next";
 import { Button, Card } from ".";
 import { fehlerNachricht } from "./einstellungenKontext";
 import { oberflaecheNeuLaden } from "./neuladen";
-import { serverAdresse, serverBetriebSchalten, type LeitungFehler } from "../../dienstzugang";
+import { fensterBetrieb, serverAdresse, serverBetriebSchalten, type LeitungFehler } from "../../dienstzugang";
 
 export function ServerStoerung({ fehler, onErneut }: { fehler: LeitungFehler; onErneut: () => Promise<void> | void }) {
   const { t } = useTranslation();
@@ -46,11 +46,12 @@ export function ServerStoerung({ fehler, onErneut }: { fehler: LeitungFehler; on
         <div className="zugang-inhalt">
           <p>{fehlerNachricht(t, fehler)}</p>
           <p className="muted">{serverAdresse()}</p>
-          <p className="muted">{t("server.stoerung.text")}</p>
+          {/* Im Fenster gibt es keinen eigenen Bestand, auf den man ausweichen könnte. */}
+          {!fensterBetrieb() && <p className="muted">{t("server.stoerung.text")}</p>}
           <Button variant="primary" onClick={erneut} disabled={laeuft}>
             {t("server.stoerung.erneut")}
           </Button>
-          <Button onClick={lokal}>{t("server.stoerung.lokal")}</Button>
+          {!fensterBetrieb() && <Button onClick={lokal}>{t("server.stoerung.lokal")}</Button>}
           {wechselFehler && <span className="err">{wechselFehler}</span>}
         </div>
       </Card>

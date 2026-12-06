@@ -17,11 +17,14 @@ import { Fehlergrenze } from "./adapters/ui/bausteine/Fehlergrenze";
 import { Sperrbildschirm } from "./adapters/ui/zugang/Sperrbildschirm";
 import { useZeitsperre } from "./adapters/ui/zugang/useZeitsperre";
 import { ServerStoerung } from "./adapters/ui/bausteine/ServerStoerung";
+import { FensterAnmeldung } from "./adapters/ui/zugang/FensterAnmeldung";
 import {
   appStarten,
   beiLeitungsstoerung,
   betriebLaden,
-  type LeitungFehler,
+  fensterBetrieb,
+  fensterFreigabePruefen,
+  LeitungFehler,
   zeitsperre,
   zugangEinrichten,
   zugangEntsperren,
@@ -45,7 +48,12 @@ import "./adapters/ui/zugang/zugang.css";
 export default function App() {
   const [screen, setScreen] = useState<ScreenId>("uebersicht");
   const [stand, setStand] = useState<
-    { art: "laedt" } | { art: "einrichten"; altbestand: boolean } | { art: "entsperren" } | { art: "offen" }
+    | { art: "laedt" }
+    | { art: "einrichten"; altbestand: boolean }
+    | { art: "entsperren" }
+    // Nur im Fenster: dieser Browser ist noch nicht freigegeben und wird angemeldet.
+    | { art: "anmelden" }
+    | { art: "offen" }
   >({ art: "laedt" });
   const [bereit, setBereit] = useState(false);
   const [minuten, setMinuten] = useState(0);
@@ -54,9 +62,35 @@ export default function App() {
   const [stoerung, setStoerung] = useState<LeitungFehler | null>(null);
   // Hochgezählt, damit „Erneut versuchen“ die Screens neu aufbaut und sie neu laden.
   const [versuch, setVersuch] = useState(0);
-  useEffect(() => beiLeitungsstoerung(setStoerung), []);
+  useEffect(
+    () =>
+      beiLeitungsstoerung((fehler) => {
+        // Im Fenster heisst „nicht angemeldet“ (Gerät widerrufen, Cookie weg): neu anmelden,
+        // nicht „Server nicht erreichbar“ — der Server ist ja da, er kennt dieses Gerät nur nicht.
+        if (fensterBetrieb() && fehler.art === "nichtAngemeldet") {
+          setBereit(false);
+          setStand({ art: "anmelden" });
+          return;
+        }
+        setStoerung(fehler);
+      }),
+    [],
+  );
 
   const standHolen = useCallback(async () => {
+    if (fensterBetrieb()) {
+      // Im Fenster gibt es keine Passphrase und kein Tor der App: der Server ist mit seiner
+      // Schlüsseldatei offen, und dieses Gerät weist sich per Cookie aus. Die einzige Frage
+      // ist, ob der Server es kennt und freigegeben hat.
+      try {
+        setStand((await fensterFreigabePruefen()) === "freigegeben" ? { art: "offen" } : { art: "anmelden" });
+      } catch (fehler) {
+        // Der Server antwortet nicht: der Zustand dafür, nicht eine Fehlerseite.
+        if (fehler instanceof LeitungFehler) setStoerung(fehler);
+        else throw fehler;
+      }
+      return;
+    }
     const s = await zugangsstand();
     if (!s.eingerichtet) return setStand({ art: "einrichten", altbestand: s.altbestand });
     if (!s.offen) return setStand({ art: "entsperren" });
@@ -84,9 +118,10 @@ export default function App() {
       // Zuerst: mit welchem Bestand arbeitet diese Sitzung? Steht im LOKALEN Bestand und
       // gilt, bevor irgendein Screen etwas lädt. Ein Fehler hier heisst lokal — der
       // Schalter ist ein Zusatz, die App muss ohne ihn starten.
-      await betriebLaden().catch(() => {});
+      // Im Fenster steht der Betrieb schon (`main.tsx`), und eine Zeitsperre gibt es nicht.
+      if (!fensterBetrieb()) await betriebLaden().catch(() => {});
       await appStarten().catch(() => {});
-      const m = await zeitsperre().catch(() => 0);
+      const m = fensterBetrieb() ? 0 : await zeitsperre().catch(() => 0);
       if (!abgebrochen) {
         setMinuten(m);
         setBereit(true);
@@ -108,7 +143,15 @@ export default function App() {
   useZeitsperre(stand.art === "offen" ? minuten : 0, sperren);
 
   if (startfehler) throw startfehler;
+
+  // Im Fenster kann schon die erste Frage an den Server scheitern; dann gibt es noch keinen
+  // Zustand, aber den Zustand „nicht erreichbar“ trotzdem.
+  if (stoerung && stand.art !== "offen") {
+    return <ServerStoerung fehler={stoerung} onErneut={async () => { setStoerung(null); await standHolen().catch(() => {}); }} />;
+  }
   if (stand.art === "laedt") return null;
+
+  if (stand.art === "anmelden") return <FensterAnmeldung onFreigegeben={() => void standHolen()} />;
 
   if (stand.art !== "offen") {
     return (

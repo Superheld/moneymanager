@@ -21,7 +21,8 @@ import { ExportCard } from "./ExportCard";
 import { BestandsexportCard } from "./BestandsexportCard";
 import { Card } from "../bausteine";
 import { ServerKarte } from "./ServerKarte";
-import { serverBetrieb } from "../../dienstzugang";
+import { fensterBetrieb, serverBetrieb } from "../../dienstzugang";
+import { FensterKarte } from "./FensterKarte";
 import { KonfigurationImportCard } from "./KonfigurationImportCard";
 import {
   useExperimentSchalter,
@@ -38,6 +39,9 @@ export function EinstellungenScreen({ onSperren }: { onSperren?: () => void }) {
   const { experimente } = useExperimentSchalter();
   const [personen, setPersonen] = useState<Person[]>([]);
   const [kategorien, setKategorien] = useState<Kategorie[]>([]);
+  // Im Fenster (Browser, vom Server ausgeliefert) gibt es nicht, was nur die Desktop-App hat:
+  // Passphrase und Sperre, den Updater und die Wahl zwischen zwei Beständen.
+  const imFenster = fensterBetrieb();
 
   async function laden() {
     const d = await stammdaten();
@@ -73,13 +77,17 @@ export function EinstellungenScreen({ onSperren }: { onSperren?: () => void }) {
           untertitel: t("einstellungen.kategorie.untertitel"),
           inhalt: () => <KategorienCard kategorien={kategorien} onChange={laden} />,
         },
-        {
-          id: "verschluesselung",
-          label: t("zugang.kartenTitel"),
-          untertitel: t("zugang.kartenText"),
-          stapeln: true,
-          inhalt: () => <VerschluesselungCard onSperren={onSperren} />,
-        },
+        ...(imFenster
+          ? []
+          : [
+              {
+                id: "verschluesselung",
+                label: t("zugang.kartenTitel"),
+                untertitel: t("zugang.kartenText"),
+                stapeln: true,
+                inhalt: () => <VerschluesselungCard onSperren={onSperren} />,
+              },
+            ]),
         // Version, Aktualisierung und Experimente beantworten dieselbe Frage: welche
         // Fassung der App läuft hier, und was davon ist eingeschaltet.
         {
@@ -89,9 +97,9 @@ export function EinstellungenScreen({ onSperren }: { onSperren?: () => void }) {
           stapeln: true,
           inhalt: () => (
             <>
-              <AktualisierungCard />
+              {!imFenster && <AktualisierungCard />}
               <ExperimenteCard />
-              <ServerKarte />
+              {imFenster ? <FensterKarte /> : <ServerKarte />}
             </>
           ),
         },

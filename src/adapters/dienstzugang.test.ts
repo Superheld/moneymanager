@@ -26,7 +26,7 @@ describe("Die Tür", () => {
     const EIGEN = new Set([
       "betriebSetzen", "betrieb", "serverBetrieb", "serverAdresse", "beiLeitungsstoerung", "LeitungFehler", "NichtImServerbetrieb",
       "serverAnschluss", "betriebLaden", "AdresseAbgelehnt", "serverAnmelden", "serverFreigabePruefen", "serverBetriebSchalten",
-      "serverAbmelden",
+      "serverAbmelden", "fensterBetrieb", "fensterAnmelden", "fensterFreigabePruefen", "fensterAbmelden",
     ]);
     const fremd = Object.keys(tuer).filter((n) => !EXPORTE.includes(n) && !EIGEN.has(n));
     expect(fremd).toEqual([]);

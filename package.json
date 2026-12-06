@@ -11,6 +11,7 @@
     "vorschau": "vite --host",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "fenster:bauen": "tsc && vite build -c vite.fenster.config.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --lib",

@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { AUSGESCHLOSSEN, ERLAUBT } from "./aufrufe";
-import { LOKAL_IM_SERVERBETRIEB, NICHT_DA_IM_SERVERBETRIEB, seiteImServerbetrieb } from "./serverbetrieb";
+import { LOKAL_IM_SERVERBETRIEB, NICHT_DA_IM_SERVERBETRIEB, seiteImFenster, seiteImServerbetrieb } from "./serverbetrieb";
 
 describe("Seiten im Server-Betrieb", () => {
   it("jeder ausgeschlossene Aufruf steht in genau einer der beiden Listen", () => {
@@ -36,6 +36,26 @@ describe("Seiten im Server-Betrieb", () => {
   it("jeder Eintrag nennt einen Grund", () => {
     for (const grund of [...Object.values(LOKAL_IM_SERVERBETRIEB), ...Object.values(NICHT_DA_IM_SERVERBETRIEB)]) {
       expect(grund.length).toBeGreaterThan(20);
+    }
+  });
+});
+
+describe("Seiten im Fenster (Browser, vom Server ausgeliefert)", () => {
+  it("erlaubte Aufrufe gehen zum Server", () => {
+    for (const name of ERLAUBT) expect(seiteImFenster(name), name).toBe("server");
+  });
+
+  it("es gibt kein „lokal“: jeder ausgeschlossene Aufruf ist dort nicht da", () => {
+    for (const name of Object.keys(AUSGESCHLOSSEN)) expect(seiteImFenster(name), name).toBe("nichtDa");
+  });
+
+  it("im Einzelnen: Updater, Passphrase und Zeitsperre (im Server-Betrieb lokal) und Bank und Export fehlen", () => {
+    for (const name of ["aktualisierungInstallieren", "aktualisierungSuchen", "zugangsstand", "zugangEntsperren", "zeitsperre", "zeitsperreSetzen"]) {
+      expect(seiteImServerbetrieb(name)).toBe("lokal");
+      expect(seiteImFenster(name), name).toBe("nichtDa");
+    }
+    for (const name of ["bankAbrufen", "bankzugaenge", "bestandExport", "konfigurationExport"]) {
+      expect(seiteImFenster(name), name).toBe("nichtDa");
     }
   });
 });

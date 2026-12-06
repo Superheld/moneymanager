@@ -15,6 +15,12 @@
 //
 // `serverbetrieb.test.ts` hält fest, dass jeder ausgeschlossene Aufruf in genau einer
 // Liste steht.
+//
+// **Das Fenster im Browser (Handy) ist der strengere Fall derselben Frage.** Es hat keinen
+// lokalen Bestand und keine App darum herum: was im Server-Betrieb „lokal“ läuft (Updater,
+// Passphrase, Zeitsperre), gibt es dort nicht — der Updater gehört der Desktop-App, und die
+// Sperre des Handys ist der Schutz, den der Besitzer schon hat. Dazu kommt, was „nicht da“
+// ist. Dieselben Listen, eine Seite mehr: `seiteImFenster`.
 
 import { AUSGESCHLOSSEN } from "./aufrufe";
 
@@ -68,6 +74,16 @@ export function seiteImServerbetrieb(name: string): Seite {
   if (name in NICHT_DA_IM_SERVERBETRIEB) return "nichtDa";
   if (name in AUSGESCHLOSSEN) throw new Error(`Aufruf ${name} ist ausgeschlossen, aber im Server-Betrieb nicht zugeordnet.`);
   return "server";
+}
+
+/**
+ * Wohin ein Aufruf im Fenster geht: zum Server oder gar nicht. „Lokal“ gibt es dort nicht,
+ * denn ein Browser hat keine Datenbank und keine Tauri-Naht; was die Desktop-App für sich
+ * behält, steht dort schlicht nicht zur Verfügung.
+ */
+export function seiteImFenster(name: string): Exclude<Seite, "lokal"> {
+  const seite = seiteImServerbetrieb(name);
+  return seite === "lokal" ? "nichtDa" : seite;
 }
 
 /** Fehler eines Aufrufs, den es im Server-Betrieb nicht gibt. */
