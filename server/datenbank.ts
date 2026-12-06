@@ -19,8 +19,10 @@
 // ihrer ganzen Arbeit.
 
 import Database from "better-sqlite3-multiple-ciphers";
+import type { SicherungPort } from "../src/application/sicherung";
 import type { Anweisung, Datenbanknaht, MigrationsDb, Wirkung } from "../src/adapters/persistence/naht";
 import { pragmaWert } from "./schluessel";
+import { sicherungPort } from "./sicherung";
 import { Warteschlange } from "./warteschlange";
 
 /**
@@ -114,7 +116,7 @@ function schreiben(roh: Database.Database, sql: string, werte: readonly unknown[
  * benutzt; ohne sie öffnete sich nur, was SQLite3 Multiple Ciphers selbst geschrieben hat.
  * Dass beide Seiten dieselbe Datei lesen, prüfen die Vorlagen (`vorlagen/`).
  */
-export function datenbankOeffnen(datei: string, schluessel: Uint8Array, anlegen: boolean): KnotenDatenbank {
+export function datenbankOeffnen(datei: string, schluessel: Uint8Array, anlegen: boolean): KnotenDatenbank & { readonly sicherung: SicherungPort } {
   const roh = new Database(datei, { fileMustExist: !anlegen });
   try {
     roh.pragma("cipher='sqlcipher'");
@@ -134,11 +136,16 @@ export function datenbankOeffnen(datei: string, schluessel: Uint8Array, anlegen:
   roh.pragma("synchronous=NORMAL");
   roh.pragma("busy_timeout=5000");
   roh.pragma("foreign_keys=ON");
-  return naht(roh);
+  return naht(roh, datei) as KnotenDatenbank & { readonly sicherung: SicherungPort };
 }
 
-/** Die Naht auf einer offenen, entsperrten Verbindung. Getrennt von `datenbankOeffnen`, damit Tests ohne Datei auskommen. */
-export function naht(roh: Database.Database): KnotenDatenbank {
+/**
+ * Die Naht auf einer offenen, entsperrten Verbindung. Getrennt von `datenbankOeffnen`, damit Tests ohne Datei auskommen.
+ *
+ * Mit `datei` trägt die Naht die Sicherung (`sicherung.ts`): sie weiss, wohin neben die Datei
+ * sie schreiben darf. Ohne Datei (im Speicher) gibt es keinen Ort, und die Naht trägt keine.
+ */
+export function naht(roh: Database.Database, datei?: string): KnotenDatenbank {
   const schlange = new Warteschlange();
 
   const sitzungszugang: MigrationsDb = {
@@ -146,7 +153,7 @@ export function naht(roh: Database.Database): KnotenDatenbank {
     select: async <T,>(sql: string) => lesen<T>(roh, sql, []),
   };
 
-  return {
+  const knoten: KnotenDatenbank = {
     select: <T,>(sql: string, werte: unknown[] = []) => schlange.einreihen(() => lesen<T>(roh, sql, werte)),
     execute: (sql, werte = []) => schlange.einreihen(() => schreiben(roh, sql, werte)),
 
@@ -191,4 +198,5 @@ export function naht(roh: Database.Database): KnotenDatenbank {
       roh.close();
     },
   };
+  return datei === undefined ? knoten : Object.assign(knoten, { sicherung: sicherungPort(datei, knoten.exklusiv) });
 }

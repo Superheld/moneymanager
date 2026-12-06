@@ -15,7 +15,8 @@ Tauri (`naht.ts`, Typ `Datenbanknaht`):
 | `select`, `execute` | lesen, schreiben; Platzhalter `$1`…, Ganzzahlen bleiben Ganzzahlen | alle Repositories |
 | `transaktion(anweisungen)` | eine FERTIGE Liste atomar | `inTransaktion` |
 | `schemasitzung(arbeit)` | eine festgehaltene Verbindung, Fremdschlüssel aus, danach wieder an | `migrate` über `getDb` |
-| `sicherung?` | die Sicherung des Tages vor den Migrationen; fehlt sie, entfällt sie | `getDb` |
+| `sicherung?` | die Sicherung des Tages vor den Migrationen; fehlt sie, entfällt sie (die App hat sie über Tauri, der Server über Dateien) | `getDb` |
+| `stichtag?` | welcher Tag es für die Sicherung ist; ohne Angabe die Ortszeit der Maschine, der Server sagt Berlin | `getDb` |
 
 Die Shell setzt ihre Umsetzung beim Start mit `nahtSetzen(…)`, **vor** dem ersten
 `getDb()`. **Ohne gesetzte Umsetzung gilt `tauriNaht`** (`tauriNaht.ts`): eigene Kommandos

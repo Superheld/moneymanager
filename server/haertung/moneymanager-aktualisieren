@@ -69,8 +69,10 @@ gesund_warten() {
   return 1
 }
 
-# Sicherung VOR dem neuen Image: es fährt beim Start die Migrationen, und der Server macht
-# selbst noch keine Tagessicherung. Als root im alten Image, ohne Netz.
+# Sicherung VOR dem neuen Image: es fährt beim Start die Migrationen. Der Server sichert
+# sich zwar selbst (Tagessicherung vor den Migrationen, `server/sicherung.ts`), aber das tut
+# der CODE DES NEUEN IMAGES — und genau dem traut diese Sicherung noch nicht. Sie ist die
+# Rückfalloption dieses Skripts und gilt dem ganzen Volume. Als root im alten Image, ohne Netz.
 umask 077
 mkdir -p "$SICHERUNGEN"
 sicherung="vor-$tag-$(date +%Y%m%d-%H%M%S).tar"

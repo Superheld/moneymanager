@@ -42,13 +42,14 @@ und mit dem Bestand auf dem Server arbeitet (Abschnitt „Das Fenster“).
 **Kann (Agenten):** einem KI-Agenten lesenden Zugriff geben, über einen eigenen Eingang mit
 eigenem Token und Rechten (Abschnitt „Der Eingang für Agenten“).
 
+**Kann (Stufe 3f):** seinen Bestand selbst sichern, wie die App — Abschnitt „Sicherungen“.
+
 **Kann ausdrücklich noch nicht** — und jedes davon ist eine eigene Entscheidung, kein
 vergessener Rest:
 
 | fehlt | Stufe | warum es nicht „nebenbei" dazukommt |
 |---|---|---|
 | **Bankabruf** (nachts) | 3 | öffnet den ersten Weg nach draussen (`ausgang.test.ts`); die Produktnummer trägt der Betreiber ein (nächster Abschnitt) |
-| **Sicherungen** (Tagessicherung vor den Migrationen, Rotation) | 3 | die Naht trägt keine (`sicherung?` fehlt) — der Server überspringt sie ausdrücklich, statt so zu tun |
 | **Passphrase-Hülle** | offen | siehe unten |
 | **Neuverschlüsseln, Schlüsselwechsel, Zeitsperre** | offen | die App kann es, der Server nicht; er hat keinen Nutzer, der entsperrt |
 
@@ -81,6 +82,51 @@ mit Grund:
   Desktop Bind-Mounts mit dem Besitzer des Containerprozesses zeigt.
 - **Die Entwicklungs-App erreicht den Pi nicht:** `adresseTesten` mit `entwicklung: true` und
   die `devCsp` kennen nur lokale Adressen (Wurzel-`CLAUDE.md`, „Zwei Datenbestände“).
+
+## Sicherungen (Stufe 3f)
+
+Der Server sichert seinen Bestand selbst, nach denselben Regeln wie die App
+(`src-tauri/CLAUDE.md`, „Die App sichert sich selbst, gestaffelt“): Name
+`<Dateiname ohne .db>-<JJJJ-MM-TT>.db` in `sicherungen/` neben der Datenbank (im Image
+`/daten/sicherungen/`, Ordner 0700, Dateien 0600), eine je Tag, eine vorhandene wird nie
+überschrieben, behalten wird nach `core/sicherung/rotation.ts` (7 täglich, 4 wöchentlich,
+3 monatlich, 2 quartalsweise, 2 halbjährlich, jährlich ohne Ende) über denselben Use-Case
+(`sicherungPflegen`). Die Naht trägt die Umsetzung (`sicherung`, `stichtag`), also läuft sie
+über denselben `getDb`-Weg wie in der App.
+
+**Zwei Zeitpunkte:**
+
+- **Beim Start, VOR den Migrationen** — der Fall, für den es Sicherungen gibt. Eine NEUE
+  Datei wird davor nicht gesichert: es gäbe nichts zu sichern, aber eine leere Sicherung mit
+  dem Namen von heute, und der Zeitgeber hielte den Tag dann für erledigt. (Die App sichert
+  auch eine frische Datei; sie startet täglich neu, der Server nicht.)
+- **Einmal je Kalendertag im Betrieb.** Der Server läuft wochenlang, ein Start je Tag fällt
+  weg. Ein Zeitgeber im Prozess (kein externer Dienst) sieht alle 15 Minuten nach, ob es für
+  den Tag eine gibt, und legt sie sonst an. Der Tag ist der in Berlin (`mcp/heute.ts`), der
+  Container läuft in UTC; die Uhr kommt von `LeitungOptionen.jetzt`. Er hält den Prozess
+  nicht am Leben und endet in `herunterfahren` vor dem Schliessen der Datenbank.
+
+**Wie die Kopie entsteht, gemessen:** `VACUUM INTO` auf der offenen Verbindung. Es schreibt
+einen in sich stimmigen Stand samt WAL und verschlüsselt ihn mit dem Schlüssel der
+Verbindung (SQLCipher 4); die Sicherung öffnet sich mit dem Schlüssel des Servers, ohne ihn
+oder mit einem falschen nicht, und trägt keinen „SQLite format 3“-Kopf (`sicherung.test.ts`).
+`db.backup()` der Bibliothek scheidet aus: es bricht mit „incompatible source and target"
+ab, weil es ein Ziel ohne Chiffre anlegen würde — die Sicherung läge im Klartext da. Eine
+Dateikopie nähme das WAL nicht mit. Geschrieben wird erst unter einem vorläufigen Namen und
+dann umbenannt: ein Abbruch hinterlässt keine Datei, die der nächste Lauf für die Sicherung
+des Tages hielte. Das Anlegen läuft in der Warteschlange: kein Schreibvorgang mittendrin.
+
+**`/health` meldet `sicherungHeute`** (ja/nein, kein Name, kein Pfad). Eine fehlende
+Sicherung macht den Server nicht „ungesund": ein Neustart durch den HEALTHCHECK hülfe ihr
+nicht. Ein Fehlschlag steht als Zeile im Log („Tagessicherung nicht möglich (<Art>)“, ohne
+SQLite-Meldung, die Pfade tragen kann) und wird beim nächsten Takt wiederholt; im Log steht
+sonst nur der Dateiname der Sicherung.
+
+**Was das NICHT leistet:** die Sicherungen liegen im selben Volume wie der Bestand. Sie
+schützen vor Fehlern der Software (Migration, Bedienfehler), nicht vor dem Verlust der
+Karte oder des Rechners — dafür bleibt die Sicherung nach AUSSEN (Abschnitt 6 der
+`README.md`) ein offener Punkt. Ohne den Schlüssel sind sie wertlos, und der liegt nicht im
+Volume (so gewollt).
 
 ## Die Leitung (Stufe 2a)
 
@@ -224,6 +270,7 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 | `start.ts` | `konfigurationLesen`, `starten`: Datei öffnen, Naht setzen, Migrationen, Spielstand, lauschen |
 | `datenbank.ts` | die Node-Umsetzung der Naht auf `better-sqlite3-multiple-ciphers` |
 | `warteschlange.ts` | jeder Zugriff nacheinander |
+| `sicherung.ts` | der Sicherungs-Port auf Dateien (`VACUUM INTO`), die Namen, der Zeitgeber der Tagessicherung |
 | `schluessel.ts` | Wiederherstellungscode lesen, `PRAGMA key`-Wert bilden |
 | `anfragen.ts` | die Anfragen, zwei Handler: App-Lauscher (`/health`, `/api/` an `leitung.ts`, Oberfläche — kein `/mcp`) und MCP-Lauscher (`/mcp` an `mcp/eingang.ts`, `/health`, sonst 404) |
 | `leitung.ts` | die Leitung: Anmelden und Aufrufe, die Prüfungen in ihrer Reihenfolge |
@@ -312,7 +359,7 @@ ausdrückliche Entscheidung und öffnet den Test für genau diesen Weg.
 
 **`src/` kennt `server/` nicht, und `server/` zieht aus `src/` nur, was dort steht:**
 Persistenz, Fassaden (`application/index`, `application/ports`, `core/index`),
-`adapters/dienste`, die Leitung (`adapters/leitung/`: Kodierung, Version, Liste der
+`adapters/dienste`, die Sicherung (`application/sicherung`: Use-Case und Port), die Leitung (`adapters/leitung/`: Kodierung, Version, Liste der
 Aufrufe, Client, Weiche — die Dateien, die Client und Server teilen), `version` und den Spielstand. Keine Oberfläche, keine Interna einzelner
 Bereiche. `src/architektur.test.ts` („Der Server") prüft beides; der Test löst die Importe
 selbst auf, weil der Schichtenprüfer alles ausserhalb von `src/` übergeht und einen Import
@@ -717,5 +764,5 @@ Werkzeuge nicht lieferten. **Wer ein Werkzeug ändert, ändert den Skill mit** �
 - **Ein Server mit mehreren Geräten und die Zeitsperre:** sie gehört heute der App und
   läuft weiter lokal; ob ein Gerät sie je Server hält, ist offen.
 - **Eine Datei für App und Server** und was dazu gehört (die Passphrase-Hülle, siehe oben).
-- **Sicherungen** auf dem Server (heute überspringt er sie, weil die Naht keine trägt).
+- **Sicherung nach aussen:** die Sicherungen des Servers liegen im selben Volume (siehe „Sicherungen“); eine Kopie auf ein anderes Medium ist eine eigene Entscheidung.
 - Die Basis des Images an Dependabot oder eine andere Wiedervorlage hängen.
