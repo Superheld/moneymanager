@@ -122,12 +122,26 @@ describe("Härtung des Server-Rechners (server/haertung/)", () => {
     expect(EINRICHTEN).toContain('install -m 755 "$HIER/moneymanager-passwort" /usr/local/sbin/moneymanager-passwort');
   });
 
+  it("das Umzugswerkzeug wird mit eingerichtet und nimmt den Code nur vom Terminal", () => {
+    const UMZIEHEN = readFileSync(join(HAERTUNG, "moneymanager-umziehen"), "utf8");
+    expect(EINRICHTEN).toContain('install -m 755 "$HIER/moneymanager-umziehen" /usr/local/sbin/moneymanager-umziehen');
+    // Der Wiederherstellungscode ist der Datenschlüssel: nie als Argument, nie aus der Umgebung,
+    // nur ohne Echo vom Terminal, und die Datei mit ihm geht bei jedem Ausgang.
+    expect(UMZIEHEN).toContain("stty -echo");
+    expect(UMZIEHEN).toMatch(/\[ -t 0 \] \|\| fehler/);
+    expect(UMZIEHEN).toMatch(/^trap aufraeumen EXIT$/m);
+    expect(UMZIEHEN).not.toMatch(/MM_CODE|WIEDERHERSTELLUNGSCODE=/);
+    // Die Sicherung vom Umzug fällt nicht unter die Rotation der Aktualisierungen.
+    expect(AKTUALISIEREN).toContain("/vor-umzug-");
+  });
+
   it("die Skripte sind gültige Shell", () => {
     for (const datei of [
       "einrichten.sh",
       "moneymanager-aktualisieren",
       "moneymanager-geraete",
       "moneymanager-passwort",
+      "moneymanager-umziehen",
       "moneymanager-vermittler-pruefen",
     ]) {
       expect(() => execFileSync("sh", ["-n", join(HAERTUNG, datei)]), datei).not.toThrow();

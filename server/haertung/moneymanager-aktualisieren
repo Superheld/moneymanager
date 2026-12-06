@@ -88,7 +88,9 @@ docker compose -f "$COMPOSE" up -d
 if gesund_warten; then
   rm -f "$archiv"
   # Die jüngsten Sicherungen bleiben, ältere gehen.
-  ls -1t "$SICHERUNGEN"/vor-*.tar 2>/dev/null | tail -n +$((BEHALTEN + 1)) | xargs -r rm -f
+  # Die Sicherungen von `moneymanager-umziehen` (vor-umzug-*) zählen nicht mit: sie tragen den
+  # Stand VOR einem Umzug, und der geht nicht nach fünf Aktualisierungen verloren.
+  ls -1t "$SICHERUNGEN"/vor-*.tar 2>/dev/null | grep -v '/vor-umzug-' | tail -n +$((BEHALTEN + 1)) | xargs -r rm -f
   docker image rm "$alt" >/dev/null 2>&1 || true
   echo "Aktualisiert: $alt -> $bild"
   docker compose -f "$COMPOSE" ps --format '{{.Status}}'

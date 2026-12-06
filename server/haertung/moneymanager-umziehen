@@ -1,0 +1,275 @@
+#!/bin/sh
+# Den Bestand der Desktop-App in den Server auf diesem Rechner umziehen.
+#
+#   sudo moneymanager-umziehen <datei>
+#
+# Die Datei ist die `moneymanager.db` der Desktop-App (verschlüsselt), bei GESCHLOSSENER App
+# kopiert und vorher nach /opt/moneymanager/eingang/ gelegt (server/README.md, „Umziehen").
+# Braucht sudo mit Passwort: wer einen Bestand einspielt, bestimmt, was der Server für echt hält.
+#
+# Ablauf, und die Reihenfolge ist der Zweck:
+#   1. prüfen, ohne etwas zu verändern
+#   2. den Wiederherstellungscode abfragen (Terminal, ohne Echo)
+#   3. PROBELAUF auf einer Kopie: Server in einem Wegwerf-Volume starten, Migrationen fahren
+#   4. den laufenden Bestand sichern (Volume als tar, bisheriger Schlüssel)
+#   5. ersetzen: Datei und Schlüssel
+#   6. starten, warten, bis er gesund ist
+#   7. wird er es nicht: Volume und Schlüssel aus der Sicherung zurückholen
+#   8. die Datei aus eingang/ löschen, die Liste des Neueinrichtens zeigen
+#
+# Warum ein Probelauf auf einer Kopie: ob Code und Datei zusammenpassen (richtiger Schlüssel,
+# lesbares Format, Migrationen laufen durch), weiss man erst, wenn ein Server sie geöffnet hat.
+# Wer das erst am echten Volume erfährt, hat den bisherigen Bestand schon angefasst. Hier
+# ist bis Schritt 3 nichts verändert; ab Schritt 4 liegt eine Sicherung bereit.
+#
+# NUR FÜR DIE PROBE (scripts/umzug-probe.sh): die Pfade lassen sich über MM_ORT und MM_VOLUME
+# überschreiben. Im Betrieb gelten die Konstanten unten: `sudo` setzt die Umgebung ohnehin
+# zurück, und ein Aufrufer, der sie umbiegen könnte, hätte den Zweck des Werkzeugs (nur mit
+# Passwort an Schlüssel und Bestand) umgangen.
+set -eu
+
+ORT="${MM_ORT:-/opt/moneymanager}"
+VOLUME="${MM_VOLUME:-moneymanager_daten}"
+COMPOSE="$ORT/compose.yaml"
+SICHERUNGEN="$ORT/sicherungen"
+GEHEIM="$ORT/geheim"
+UID_SERVER=10001
+DATEINAME=moneymanager-server.db
+
+fehler() { echo "moneymanager-umziehen: $*" >&2; exit 1; }
+
+[ "$#" -eq 1 ] || fehler "Aufruf: sudo moneymanager-umziehen <datei>   (die Datei liegt in $ORT/eingang/)"
+datei="$1"
+
+# ---- 1. Prüfen, ohne etwas zu verändern -------------------------------------------------
+# Ein Link würde als root gelesen: der Eingang gehört dem Benutzer ohne Rechte, und ein Link
+# dort könnte auf jede Datei zeigen, die root lesen darf.
+[ ! -L "$datei" ] || fehler "$datei ist ein Link, keine Datei."
+[ -f "$datei" ] || fehler "$datei existiert nicht oder ist keine reguläre Datei."
+[ -s "$datei" ] || fehler "$datei ist leer."
+if [ -s "$datei-wal" ]; then
+  fehler "neben $datei liegt eine -wal mit Inhalt: die App war beim Kopieren nicht beendet, und ein Teil des Bestands steckt dort. App beenden und die Datei neu kopieren."
+fi
+[ "$(head -c 15 "$datei")" != "SQLite format 3" ] \
+  || fehler "$datei ist NICHT verschlüsselt (sie beginnt mit „SQLite format 3“). Das ist keine Datei der Desktop-App; der Server nähme sie nicht an."
+[ -f "$COMPOSE" ] || fehler "fehlt: $COMPOSE"
+# Der Server bricht mit MM_SPIELSTAND bei einer vorhandenen Datei den Start ab (mit Absicht),
+# und MM_PROBEBANK ist derselbe Fall: ein Betrieb, der nicht für echte Daten gedacht ist.
+if grep -v '^[[:space:]]*#' "$COMPOSE" | grep -Eq 'MM_(SPIELSTAND|PROBEBANK)'; then
+  fehler "in $COMPOSE steht MM_SPIELSTAND oder MM_PROBEBANK. Erst entfernen (die Zeile, nicht auskommentieren hilft nur, wenn sie wirklich weg ist), dann noch einmal."
+fi
+bild="$(sed -n 's/^ *image: *//p' "$COMPOSE" | head -n1)"
+[ -n "$bild" ] || fehler "kein image: in $COMPOSE"
+docker image inspect "$bild" >/dev/null 2>&1 || fehler "das Image $bild gibt es auf diesem Rechner nicht."
+[ -d "$GEHEIM" ] || fehler "fehlt: $GEHEIM"
+docker volume inspect "$VOLUME" >/dev/null 2>&1 || fehler "das Volume $VOLUME gibt es nicht."
+
+# ---- Ablage und Aufräumen ---------------------------------------------------------------
+umask 077
+ordner="$(cd "$(dirname "$datei")" && pwd)"
+name="$(basename "$datei")"
+zeit="$(date +%Y%m%d-%H%M%S)"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/mm-umzug.XXXXXX")"
+probe="mm-umzug-probe-$$"
+probevol="mm-umzug-daten-$$"
+schlvol="mm-umzug-schluessel-$$"
+sicherung="vor-umzug-$zeit.tar"
+schl_sicherung="vor-umzug-$zeit.schluessel"
+angehalten=0   # der Server steht, weil WIR ihn angehalten haben
+veraendert=0   # ab hier ist das Volume oder der Schlüssel angefasst, und die Sicherung ist heil
+
+# Der Server auf diesem Rechner läuft als eigene UID, der Code gehört ihm allein. Ein Helfer
+# als root im Image des Servers, ohne Netz: so geht es auch dort, wo der aufrufende Benutzer
+# selbst kein root ist, und die Dateien bekommen auf jedem Weg dieselben Rechte.
+als_root() { docker run --rm --network none --user 0 --entrypoint sh "$@"; }
+
+gesund_js="fetch('http://127.0.0.1:'+(process.env.MM_PORT||3000)+'/health').then(r=>r.text()).then(t=>console.log(t),()=>process.exit(1))"
+# `ok` UND migration == erwartet: ein Server, der die Kette nicht durchlaufen hat, meldet 503.
+gesund_json() {
+  m="$(printf '%s' "$1" | sed -n 's/.*"migration":\([0-9][0-9]*\).*/\1/p')"
+  e="$(printf '%s' "$1" | sed -n 's/.*"erwartet":\([0-9][0-9]*\).*/\1/p')"
+  [ -n "$m" ] && [ "$m" = "$e" ] && printf '%s' "$1" | grep -q '"ok":true'
+}
+
+behaelter() { docker compose -f "$COMPOSE" ps -q moneymanager; }
+gesund_warten() {
+  i=0
+  while [ $i -lt 60 ]; do
+    id="$(behaelter)"
+    if [ -n "$id" ] && [ "$(docker inspect -f '{{.State.Health.Status}}' "$id" 2>/dev/null)" = healthy ]; then
+      return 0
+    fi
+    i=$((i + 1)); sleep 2
+  done
+  return 1
+}
+
+# Der Rückweg (Schritt 7). Nur nach `veraendert=1`: vorher ist die Sicherung nicht geprüft,
+# und ein Zurückspielen aus einer halben Sicherung machte aus „nichts passiert" ein „weg".
+zurueckholen() {
+  echo "Stelle Volume und Schlüssel aus der Sicherung wieder her …" >&2
+  docker compose -f "$COMPOSE" stop >/dev/null 2>&1 || true
+  als_root -v "$VOLUME:/daten" -v "$SICHERUNGEN:/s:ro" "$bild" \
+    -c "find /daten -mindepth 1 -delete && tar -xf /s/$sicherung -C /daten" \
+    || { echo "FEHLER: das Volume liess sich nicht zurückspielen. Sicherung: $SICHERUNGEN/$sicherung" >&2; return 1; }
+  als_root -v "$SICHERUNGEN:/s:ro" -v "$GEHEIM:/g" "$bild" \
+    -c "install -o $UID_SERVER -g $UID_SERVER -m 400 /s/$schl_sicherung /g/mm_schluessel" \
+    || { echo "FEHLER: der Schlüssel liess sich nicht zurückspielen. Sicherung: $SICHERUNGEN/$schl_sicherung" >&2; return 1; }
+  docker compose -f "$COMPOSE" up -d >/dev/null 2>&1 || true
+  if gesund_warten; then
+    echo "ZURÜCK AUF DEM BISHERIGEN STAND: der Server läuft wieder mit dem Bestand von vorher. Der Umzug hat NICHT stattgefunden." >&2
+  else
+    echo "FEHLER: auch der bisherige Stand wird nicht gesund. Log: docker compose -f $COMPOSE logs. Sicherung: $SICHERUNGEN/$sicherung und $schl_sicherung" >&2
+    return 1
+  fi
+}
+
+aufraeumen() {
+  rc=$?
+  trap - EXIT INT TERM HUP
+  set +e
+  if [ "$veraendert" = 1 ]; then
+    zurueckholen
+  elif [ "$angehalten" = 1 ]; then
+    docker compose -f "$COMPOSE" up -d >/dev/null 2>&1
+  fi
+  docker rm -f "$probe" >/dev/null 2>&1
+  docker volume rm -f "$probevol" "$schlvol" >/dev/null 2>&1
+  # Mit dem Code darin: er gehört nach keinem Ausgang auf die Platte.
+  rm -rf "$tmp"
+  exit "$rc"
+}
+trap aufraeumen EXIT
+trap 'exit 130' INT TERM HUP
+
+# ---- 2. Den Wiederherstellungscode abfragen ---------------------------------------------
+# Vom Terminal und ohne Echo; nie als Argument (Prozessliste, Verlauf) und nie aus der
+# Umgebung (docker inspect, /proc). Er landet nur in einer Datei, die nur root lesen kann.
+[ -t 0 ] || fehler "der Code wird vom Terminal abgefragt; hier hängt kein Terminal an."
+echo "Der Wiederherstellungscode der App (Einstellungen > Verschlüsselung) öffnet die Datei." >&2
+printf 'Code (wird nicht angezeigt): ' >&2
+stty_alt="$(stty -g)"
+stty -echo
+IFS= read -r code || { stty "$stty_alt"; fehler "kein Code gelesen."; }
+stty "$stty_alt"
+echo >&2
+# Wie der Server ihn liest (server/schluessel.ts): Striche, Leerzeichen, Gross-/Kleinschreibung
+# sind egal; 32 Bytes sind 52 Zeichen. Gespeichert wird die bereinigte Form ohne Zeilenende,
+# wie sie der Betreiber nach server/README.md in geheim/mm_schluessel legt.
+code="$(printf '%s' "$code" | tr -d '[:space:]-' | tr 'a-z' 'A-Z')"
+printf '%s' "$code" | grep -Eq '^[A-Z2-7]{52}$' || fehler "das ist kein Wiederherstellungscode (52 Zeichen aus A–Z und 2–7, in Vierergruppen)."
+printf '%s' "$code" > "$tmp/code"
+chmod 400 "$tmp/code"
+code=""
+
+# ---- 3. Probelauf auf einer Kopie -------------------------------------------------------
+echo "== Probelauf auf einer Kopie (nichts am laufenden Bestand ändert sich)"
+docker volume create "$probevol" >/dev/null
+docker volume create "$schlvol" >/dev/null
+als_root -v "$tmp:/q:ro" -v "$schlvol:/s" "$bild" \
+  -c "install -o $UID_SERVER -g $UID_SERVER -m 400 /q/code /s/mm_schluessel"
+als_root -v "$ordner:/e:ro" -v "$probevol:/d" "$bild" \
+  -c "chown $UID_SERVER:$UID_SERVER /d && chmod 700 /d && install -o $UID_SERVER -g $UID_SERVER -m 600 \"/e/\$1\" /d/$DATEINAME" sh "$name"
+# Dieselbe Härtung wie im Betrieb (compose.beispiel.yaml), dazu ohne Netz: der Probelauf
+# braucht keines, und eine Datei, die man nicht kennt, soll auch keines haben.
+docker run -d --name "$probe" --init --user "$UID_SERVER:$UID_SERVER" --read-only --tmpfs /tmp \
+  --cap-drop ALL --security-opt no-new-privileges:true --network none \
+  --memory 512m --pids-limit 128 \
+  -v "$probevol:/daten" -v "$schlvol:/run/secrets:ro" "$bild" >/dev/null
+i=0
+probe_ok=0
+while [ $i -lt 90 ]; do
+  if [ "$(docker inspect -f '{{.State.Running}}' "$probe" 2>/dev/null)" != true ]; then break; fi
+  if j="$(docker exec "$probe" node -e "$gesund_js" 2>/dev/null)" && gesund_json "$j"; then probe_ok=1; break; fi
+  i=$((i + 1)); sleep 2
+done
+if [ "$probe_ok" != 1 ]; then
+  echo "Letzte Zeilen des Probelaufs:" >&2
+  docker logs --tail 15 "$probe" >&2 2>&1 || true
+  fehler "der Probelauf ist gescheitert: falscher Code, eine beschädigte Datei oder eine Migration, die abbricht. Am laufenden Bestand ist nichts verändert."
+fi
+echo "   Der Server hat die Datei geöffnet und die Migrationen durchlaufen: $j"
+# Sauber anhalten: erst dabei schreibt SQLite das -wal in die Datei zurück (SIGTERM, der
+# Server fährt herunter). Danach ist die Datei im Volume der Stand, den der Probelauf geprüft hat.
+docker stop -t 30 "$probe" >/dev/null
+docker rm "$probe" >/dev/null
+
+# ---- Bestätigung: ab hier wird der laufende Bestand ersetzt -----------------------------
+echo
+echo "Jetzt wird der Bestand im Server ERSETZT (heute: $VOLUME)."
+echo "Gesichert wird er vorher nach $SICHERUNGEN/$sicherung (samt bisherigem Schlüssel)."
+printf 'Zum Fortfahren „umziehen“ tippen: ' >&2
+IFS= read -r antwort || antwort=""
+[ "$antwort" = umziehen ] || fehler "abgebrochen. Nichts ist verändert."
+
+# ---- 4. Sichern --------------------------------------------------------------------------
+echo "== Sichern"
+mkdir -p "$SICHERUNGEN"
+docker compose -f "$COMPOSE" stop
+angehalten=1
+docker run --rm --network none --user 0 --entrypoint tar \
+  -v "$VOLUME:/daten:ro" -v "$SICHERUNGEN:/s" "$bild" -cf "/s/$sicherung" -C /daten .
+tar -tf "$SICHERUNGEN/$sicherung" >/dev/null || fehler "die Sicherung $SICHERUNGEN/$sicherung lässt sich nicht lesen; Bestand unverändert."
+cp "$GEHEIM/mm_schluessel" "$SICHERUNGEN/$schl_sicherung"
+chmod 400 "$SICHERUNGEN/$schl_sicherung"
+echo "   Gesichert: $SICHERUNGEN/$sicherung und $SICHERUNGEN/$schl_sicherung"
+veraendert=1
+
+# ---- 5. Ersetzen, 6. Starten -------------------------------------------------------------
+# Die bereits MIGRIERTE Kopie aus dem Probelauf kommt hinein, nicht das Original: es ist genau
+# die Datei, die ein Server nachweislich geöffnet hat; der Start danach fährt keine Migration
+# mehr, die noch scheitern könnte. Das Original bleibt bis zum Schluss in eingang/ liegen.
+# Die Tagessicherung des Probelaufs (vor den Migrationen, in seinem Volume) bleibt zurück,
+# genauso die des Spielstands (`sicherungen/`): sie tragen einen Bestand, der nicht mehr gilt.
+echo "== Ersetzen und starten"
+# Ein Unterprozess mit eigenem `set -e`: in einer Bedingung hielte `set -e` nicht, und ein
+# Fehler mitten im Ersetzen liefe unbemerkt weiter.
+set +e
+(
+  set -e
+  als_root -v "$VOLUME:/daten" -v "$probevol:/p:ro" "$bild" -c "
+    rm -rf /daten/$DATEINAME /daten/$DATEINAME-wal /daten/$DATEINAME-shm /daten/sicherungen
+    install -o $UID_SERVER -g $UID_SERVER -m 600 /p/$DATEINAME /daten/$DATEINAME
+    if [ -s /p/$DATEINAME-wal ]; then install -o $UID_SERVER -g $UID_SERVER -m 600 /p/$DATEINAME-wal /daten/$DATEINAME-wal; fi"
+  als_root -v "$tmp:/q:ro" -v "$GEHEIM:/g" "$bild" \
+    -c "install -o $UID_SERVER -g $UID_SERVER -m 400 /q/code /g/mm_schluessel"
+  docker compose -f "$COMPOSE" up -d
+  gesund_warten
+)
+ergebnis=$?
+set -e
+
+if [ "$ergebnis" -ne 0 ]; then
+  echo "Der Server wurde nach dem Umzug nicht gesund. Letzte Zeilen:" >&2
+  docker compose -f "$COMPOSE" logs --no-log-prefix --tail 15 >&2 || true
+  veraendert=0
+  zurueckholen || true
+  angehalten=0
+  exit 1
+fi
+veraendert=0
+angehalten=0
+echo "   Gesund:"
+docker compose -f "$COMPOSE" exec -T moneymanager node -e "$gesund_js"
+
+# ---- 8. Zum Schluss ---------------------------------------------------------------------
+# Die Originaldatei ist verschlüsselt, läge aber sonst doppelt herum — neben der, die der
+# Server hält. Erst jetzt, nach dem gesunden Start: bis hierher war sie der Weg zurück zum
+# Versuch.
+rm -f "$datei" "$datei-wal" "$datei-shm"
+echo
+echo "Umgezogen. $datei ist gelöscht; der Bestand liegt jetzt im Server."
+echo "Die Sicherung des vorigen Stands liegt in $SICHERUNGEN (root)."
+cat <<'LISTE'
+
+Was du jetzt NEU einrichten musst — es lag in der Datenbank des Servers, nicht in der
+Datei der Desktop-App, und die Datei hat es nicht mitgebracht:
+
+  1. Server-Passwort:        sudo moneymanager-passwort
+  2. Erstes Verwaltungsgerät: sudo moneymanager-geraete freigeben <code> --verwalter
+  3. Alle Geräte neu anmelden und freigeben, am Handy Face ID neu einrichten
+  4. Produktnummer und PINs: in der App unter „Server verwalten“
+  5. Agenten neu anlegen:     sudo moneymanager-geraete agent-anlegen <name> --rechte lesen
+
+Danach die Desktop-App auf Server-Betrieb umstellen (server/README.md, „Umziehen").
+LISTE
