@@ -29,7 +29,10 @@ Produktnummer gehen nur hinein, nie zurück, und stehen in keinem Export.
 
 **Neu:** **Bankabruf auf dem Server:** abrufen und einen Zugang prüfen laufen dort, die
 Rückfragen der Bank (Freigabe in der Banking-App oder TAN abtippen) beantwortest du am
-Gerät. Nur an Bankadressen der DK-Liste.
+Gerät. Nur an Bankadressen der DK-Liste. Auf dem Server-Rechner kommt der Container nur
+über einen Vermittler hinaus, der allein diese Adressen durchlässt; sonst erreicht er nichts,
+auch keinen Namensdienst (Einrichtung: `server/haertung/einrichten.sh`, Prüfung:
+`moneymanager-vermittler-pruefen`).
 
 **Neu:** **Täglicher Abruf:** je Bankzugang wählbar, beim Einrichten gefragt, ab Werk aus.
 Verlangt die Bank dafür eine Freigabe, steht in der Übersicht **„Freigabe nötig“** mit
