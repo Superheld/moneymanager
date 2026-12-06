@@ -198,9 +198,9 @@ let dbPromise: Promise<Datenbankzugang> | null = null;
  * sehen; dass keine Sicherung entstand, ist kein Grund, ihm das zu verweigern. Es steht
  * in der Konsole und sonst nirgends — dieselbe Abwägung wie bei der Update-Prüfung.
  */
-async function sicherungVersuchen(port: SicherungPort): Promise<void> {
+async function sicherungVersuchen(port: SicherungPort, stichtag: string): Promise<void> {
   try {
-    await sicherungPflegen(port, heute());
+    await sicherungPflegen(port, stichtag);
   } catch (fehler) {
     console.warn("Sicherung nicht möglich:", fehler);
   }
@@ -225,9 +225,9 @@ export function getDb(): Promise<Datenbankzugang> {
   if (!dbPromise) {
     const zusage = (async () => {
       const naht = aktuelleNaht();
-      // Eine Naht ohne Sicherung (der Server, noch) überspringt sie ausdrücklich — nicht
-      // stillschweigend: `sicherung` ist in der Form optional, und das steht dort begründet.
-      if (naht.sicherung) await sicherungVersuchen(naht.sicherung);
+      // Eine Naht ohne Sicherung überspringt sie ausdrücklich — nicht stillschweigend:
+      // `sicherung` ist in der Form optional, und das steht dort begründet.
+      if (naht.sicherung) await sicherungVersuchen(naht.sicherung, naht.stichtag?.() ?? heute());
       await naht.schemasitzung(migrate);
       return naht;
     })();

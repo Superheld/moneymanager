@@ -8,8 +8,8 @@ bleibt ohne ihn lauffähig wie bisher.
 Diese Anleitung ist zum Einrichten. Wie der Server gebaut ist und nach welchen Regeln, steht
 in [`CLAUDE.md`](CLAUDE.md) in diesem Ordner.
 
-> **Stand:** Der Server kann den Bestand halten und Geräte bedienen. Bankabruf, Sicherungen
-> auf dem Server und der Umzug eines bestehenden Bestands kommen noch. Bis dahin ist er zum
+> **Stand:** Der Server kann den Bestand halten, Geräte bedienen und sich selbst sichern.
+> Bankabruf und der Umzug eines bestehenden Bestands kommen noch. Bis dahin ist er zum
 > Ausprobieren mit dem erfundenen Spielstand gedacht.
 
 ## Was du brauchst
@@ -157,8 +157,9 @@ docker compose up -d
 docker compose logs --tail 5     # „Datenbank offen …, Migration <n>"
 ```
 
-Der Server bringt den Bestand beim Start selbst auf den neuen Stand (Migrationen). **Eine
-Sicherung davor macht er noch nicht** — vorher von Hand sichern (nächster Abschnitt). Es gibt
+Der Server bringt den Bestand beim Start selbst auf den neuen Stand (Migrationen) und legt
+**davor** die Sicherung des Tages an (nächster Abschnitt) — aber das tut der Code des neuen
+Images; wer auf Nummer sicher gehen will, sichert vorher zusätzlich selbst. Es gibt
 keine automatischen Updates: aktualisiert wird nur, wenn du es tust.
 
 **Nach der Härtung** (Abschnitt 8) geht das in einem Befehl, der vorher selbst sichert und bei
@@ -180,8 +181,22 @@ Archiv könnte sonst die Images anderer Projekte auf dem Rechner überschreiben.
 
 ## 6. Sichern und wiederherstellen
 
-Die Datei im Volume ist verschlüsselt; eine Sicherung ist nur mit dem Schlüssel etwas wert.
-Gesichert wird bei angehaltenem Server, damit die Datei in sich stimmt:
+**Der Server sichert sich selbst.** Beim Start (vor den Migrationen, nur für eine schon
+vorhandene Datei) und einmal je Kalendertag im Betrieb legt er eine verschlüsselte Kopie in
+`/daten/sicherungen/` ab (`<name>-JJJJ-MM-TT.db`, nur für den Benutzer lesbar) und dünnt
+ältere nach derselben Staffelung aus wie die App: 7 täglich, 4 wöchentlich, 3 monatlich,
+2 quartalsweise, 2 halbjährlich, jährlich ohne Ende. `/health` meldet `sicherungHeute`
+(ja/nein). Die Sicherung ist mit demselben Schlüssel verschlüsselt und lässt sich damit
+öffnen (zum Zurückspielen: Server anhalten, die Datei als Datenbankdatei ins Volume legen,
+`-wal` und `-shm` entfernen).
+
+**Das schützt vor Fehlern der Software** (eine Migration, die schiefgeht, ein Bedienfehler),
+**nicht vor dem Verlust der Karte oder des Rechners** — die Sicherungen liegen im selben
+Volume. Eine Kopie nach aussen musst du selbst machen (der Befehl unten gehört dazu); sie
+ist ein offener Punkt, kein erledigter.
+
+Eine Sicherung des ganzen Volumes (Datei, `-wal`, Sicherungen) bei angehaltenem Server, damit
+die Datei in sich stimmt:
 
 ```bash
 cd /opt/moneymanager

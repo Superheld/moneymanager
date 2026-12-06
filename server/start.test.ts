@@ -1,7 +1,7 @@
 // Der Start im Ganzen: Datei öffnen, Migrationen, Spielstand, /health — gegen echte Dateien
 // und einen echten Port (0, das Betriebssystem sucht einen freien).
 
-import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,8 @@ import { APP_VERSION } from "../src/version";
 import { LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import { ERWARTETE_MIGRATION } from "./anfragen";
 import { codeAusSchluessel } from "./schluessel";
+import { datenbankOeffnen } from "./datenbank";
+import { sicherungsname, sicherungsordner } from "./sicherung";
 import { konfigurationLesen, starten, type Konfiguration, type LaufenderServer } from "./start";
 
 // Ein offensichtlicher Testschlüssel, nirgends sonst benutzt.
@@ -105,7 +107,7 @@ describe("starten", () => {
     const antwort = await abrufen(laufend.port, "/health");
     expect(antwort.status).toBe(200);
     expect(antwort.headers.get("cache-control")).toBe("no-store");
-    expect(await antwort.json()).toEqual({ ok: true, version: APP_VERSION, leitung: LEITUNG_VERSION, migration: ERWARTETE_MIGRATION, erwartet: ERWARTETE_MIGRATION });
+    expect(await antwort.json()).toEqual({ ok: true, version: APP_VERSION, leitung: LEITUNG_VERSION, migration: ERWARTETE_MIGRATION, erwartet: ERWARTETE_MIGRATION, sicherungHeute: false });
   });
 
   it("ohne MCP-Port gibt es keinen zweiten Lauscher, und der Start gelingt", async () => {
@@ -198,5 +200,78 @@ describe("Anfragen", () => {
     const antwort = await abrufen(laufend.port, "/health");
     expect(antwort.status).toBe(503);
     expect(await antwort.json()).toEqual({ ok: false, fehler: "Datenbank nicht erreichbar" });
+  });
+});
+
+describe("Sicherungen", () => {
+  // 23:30 UTC ist in Berlin schon der nächste Tag: der Stichtag ist der Berliner.
+  const jetzt = () => new Date("2026-12-06T23:30:00Z");
+  const STICHTAG = "2026-12-07";
+
+  /** Eine bestehende, verschlüsselte Datei MIT Inhalt, aber vor allen Migrationen. */
+  function bestehende() {
+    const k = konfig({ leitung: { jetzt }, sicherungsintervallMs: 30 });
+    mkdirSync(join(k.datei, ".."), { recursive: true });
+    const db = datenbankOeffnen(k.datei, TESTSCHLUESSEL, true);
+    db.exklusiv((roh) => roh.exec("CREATE TABLE vor_dem_start (n INTEGER); INSERT INTO vor_dem_start VALUES (7)"));
+    return { k, schliessen: () => db.schliessen() };
+  }
+
+  const warten = async (bedingung: () => boolean) => {
+    for (let i = 0; i < 100 && !bedingung(); i++) await new Promise((r) => setTimeout(r, 20));
+    expect(bedingung()).toBe(true);
+  };
+
+  it("sichert eine bestehende Datei VOR den Migrationen, mit dem Stichtag in Berlin, und meldet nur den Dateinamen", async () => {
+    const { k, schliessen } = bestehende();
+    await schliessen();
+    laufend = await starten(k);
+
+    const name = sicherungsname(k.datei, STICHTAG);
+    expect(readdirSync(sicherungsordner(k.datei))).toContain(name);
+    const kopie = datenbankOeffnen(join(sicherungsordner(k.datei), name), TESTSCHLUESSEL, false);
+    try {
+      expect(await kopie.select("SELECT n FROM vor_dem_start")).toEqual([{ n: 7 }]);
+      // Die Migrationen sind in der Sicherung noch nicht gelaufen.
+      expect(await kopie.select("SELECT name FROM sqlite_master WHERE name = '_migration'")).toEqual([]);
+    } finally {
+      await kopie.schliessen();
+    }
+    expect(protokoll.some((z) => z.includes(`Sicherung angelegt: ${name}`))).toBe(true);
+    expect(protokoll.filter((z) => z.includes(sicherungsordner(k.datei)))).toEqual([]);
+
+    const antwort = await (await abrufen(laufend.port, "/health")).json();
+    expect(antwort.sicherungHeute).toBe(true);
+    expect(JSON.stringify(antwort)).not.toContain(name);
+  });
+
+  it("sichert eine NEUE Datei nicht vor den ersten Migrationen, sondern im Betrieb, einmal", async () => {
+    const k = konfig({ leitung: { jetzt }, sicherungsintervallMs: 30 });
+    laufend = await starten(k);
+    // Unmittelbar nach dem Start: keine leere Sicherung, die den Tag belegte.
+    const erst = existsSync(sicherungsordner(k.datei)) ? readdirSync(sicherungsordner(k.datei)) : [];
+    expect(erst.filter((n) => n.startsWith(sicherungsname(k.datei, "").slice(0, -3)))).toEqual([]);
+
+    await warten(() => existsSync(join(sicherungsordner(k.datei), sicherungsname(k.datei, STICHTAG))));
+    const kopie = datenbankOeffnen(join(sicherungsordner(k.datei), sicherungsname(k.datei, STICHTAG)), TESTSCHLUESSEL, false);
+    try {
+      // Die Sicherung im Betrieb sieht den migrierten Stand.
+      expect(await kopie.select("SELECT MAX(version) AS v FROM _migration")).toEqual([{ v: ERWARTETE_MIGRATION }]);
+    } finally {
+      await kopie.schliessen();
+    }
+    await new Promise((r) => setTimeout(r, 150));
+    expect(protokoll.filter((z) => z.startsWith("Sicherung angelegt")).length).toBe(1);
+    expect((await (await abrufen(laufend.port, "/health")).json()).sicherungHeute).toBe(true);
+  });
+
+  it("beendet den Zeitgeber beim Herunterfahren", async () => {
+    const k = konfig({ leitung: { jetzt }, sicherungsintervallMs: 30 });
+    const server = await starten(k);
+    await server.herunterfahren();
+    await new Promise((r) => setTimeout(r, 150));
+    // Nach dem Herunterfahren entsteht nichts mehr (und nichts läuft gegen die geschlossene Datei).
+    expect(existsSync(join(sicherungsordner(k.datei), sicherungsname(k.datei, STICHTAG)))).toBe(false);
+    expect(protokoll.filter((z) => z.includes("Tagessicherung nicht möglich"))).toEqual([]);
   });
 });
