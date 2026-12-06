@@ -107,7 +107,8 @@ es gibt keinen Offline-Speicher mit Finanzdaten.
 **Desktop-App:** *Einstellungen → Über die App → Server*: Adresse eintragen, „Anmelden", Code
 am Server freigeben wie oben, „Freigabe prüfen", dann „Mit dem Server arbeiten" einschalten.
 Ausschalten führt zurück zum Bestand auf dem Rechner; der bleibt im Server-Betrieb unberührt.
-Bekannte Grenze: die Desktop-App erreicht `…ts.net` derzeit nur auf Port 443, nicht auf 8443.
+Die Desktop-App erreicht `…ts.net` auf den Ports, die `tailscale serve` anbietet (443, 8443,
+10000) — erst ab der Version nach 0.31.0-pre.7.
 
 **Verwalten:**
 
