@@ -250,6 +250,9 @@ describe("Der Vermittler: der einzige Weg des Containers nach draussen", () => {
     ]) {
       expect(EINRICHTEN, zeile).toContain(`\n${zeile}\n`);
     }
+    // Die Vorprüfung braucht Netlink (`ip`), das die Sandbox verbietet: sie läuft mit "+" ohne
+    // Sandbox, der Dienst selbst bleibt ohne AF_NETLINK. Ohne "+" startete er nie.
+    expect(EINRICHTEN).toContain("\nExecStartPre=+/bin/sh -c 'ip -4 -o addr show dev br-moneymanager");
     // Die Konfiguration liegt vor dem Paket: dessen Einrichtung startet den Dienst sofort.
     expect(EINRICHTEN.indexOf("vermittler.conf /etc")).toBeLessThan(EINRICHTEN.indexOf("apt-get install -y -qq tinyproxy"));
     expect(EINRICHTEN).toContain("ss -Hltn");

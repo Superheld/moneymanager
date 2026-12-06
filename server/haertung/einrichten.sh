@@ -95,6 +95,11 @@ install -m 644 "$HIER/vermittler-banken.txt" /etc/moneymanager/vermittler-banken
 #  - ExecStartPre wartet nicht, sondern scheitert, solange die Adresse fehlt; Restart=on-failure
 #    holt es nach. Eine Alternative (net.ipv4.ip_nonlocal_bind=1) gälte für den ganzen Rechner
 #    und liesse jeden Dienst an jede Adresse binden; tinyproxy selbst kennt kein IP_FREEBIND.
+#    Das "+" lässt NUR diese Prüfung ausserhalb der Sandbox laufen: `ip` fragt die Adressen über
+#    Netlink ab, und AF_NETLINK verbietet RestrictAddressFamilies (unten). Ohne "+" scheiterte die
+#    Prüfung an der Sandbox statt an der fehlenden Adresse, und der Vermittler startete nie
+#    (gemessen auf dem Pi: "Cannot open netlink socket"). Netlink stattdessen für tinyproxy zu
+#    erlauben, gäbe dem Dienst selbst einen Weg, den er nie braucht; die Prüfung liest nur.
 #  - User=tinyproxy, Port 8888 > 1024: er braucht kein root, also CapabilityBoundingSet= leer.
 #  - ProtectSystem=strict, ProtectHome, PrivateTmp, PrivateDevices (aus dem Paket): er schreibt
 #    nichts (Log geht ins Journal, keine PID-Datei) und liest nur /etc/moneymanager.
@@ -116,7 +121,7 @@ User=tinyproxy
 Group=tinyproxy
 ExecStart=
 ExecStart=/usr/bin/tinyproxy -d -c /etc/moneymanager/vermittler.conf
-ExecStartPre=/bin/sh -c 'ip -4 -o addr show dev br-moneymanager | grep -q "inet 172.30.99.1/"'
+ExecStartPre=+/bin/sh -c 'ip -4 -o addr show dev br-moneymanager | grep -q "inet 172.30.99.1/"'
 Restart=on-failure
 RestartSec=5
 CapabilityBoundingSet=

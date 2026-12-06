@@ -432,7 +432,9 @@ Die Gründe, jeweils einer je Entscheidung:
   `net.ipv4.ip_nonlocal_bind` gälte für den ganzen Rechner. Stattdessen: das Drop-in setzt
   `After=docker.service` und `PartOf=docker.service` (Docker neu → der Vermittler bindet neu) und
   prüft vor dem Start, ob die Adresse da ist; fehlt sie, scheitert der Start und `Restart=on-failure`
-  versucht es nach 5 Sekunden wieder, bis `docker compose up` die Brücke angelegt hat.
+  versucht es nach 5 Sekunden wieder, bis `docker compose up` die Brücke angelegt hat. Die Prüfung
+  läuft mit `+` ausserhalb der Sandbox: `ip` braucht Netlink, das `RestrictAddressFamilies` dem
+  Dienst verbietet, und ohne `+` scheiterte sie immer (auf dem Pi gemessen).
 - **Gehärtet** (Drop-in aus `einrichten.sh`, jede Zeile dort begründet): eigener Benutzer, keine
   Capabilities, `ProtectSystem=strict`, `NoNewPrivileges`, nur IP und Unix-Sockets, Systemaufrufe
   gefiltert. Er schreibt nichts (Log ins Journal). Gemessen: `systemd-analyze security` 1.8 (OK);
