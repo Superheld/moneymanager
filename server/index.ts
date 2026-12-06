@@ -5,6 +5,7 @@
 //   MM_DATEI            Datenbankdatei (./daten/moneymanager-server.db)
 //   MM_SPIELSTAND=1     erfundenen Spielstand in eine NEUE Datei einspielen
 //   MM_PORT, MM_HOST    3000, 127.0.0.1
+//   MM_OBERFLAECHE      Verzeichnis mit der gebauten Oberfläche (Fenster fürs Handy); ohne sie keine Auslieferung
 //   MM_HERKUNFT         weitere Herkünfte für CORS, durch Komma getrennt (nur zum Entwickeln)
 //
 // Mit dem Wort `geraete` als erstem Argument startet kein Server, sondern ein Befehl der

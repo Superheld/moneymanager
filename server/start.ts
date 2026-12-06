@@ -12,6 +12,7 @@ import { nahtSetzen } from "../src/adapters/persistence/naht";
 import { seedEinspielen } from "../src/testwerkzeug/seedDaten";
 import { anfrageBehandeln, gesundheit } from "./anfragen";
 import { LEITUNG_VORGABEN, type LeitungOptionen } from "./leitung";
+import { oberflaecheOeffnen } from "./oberflaeche";
 import { binden, datenbankOeffnen, platzhalterUebersetzen, type KnotenDatenbank } from "./datenbank";
 import { schluesselAusDatei } from "./schluessel";
 
@@ -26,6 +27,11 @@ export interface Konfiguration {
   host: string;
   /** Weitere Herkünfte für CORS (`MM_HERKUNFT`, durch Komma getrennt), ausser denen der Tauri-App. */
   herkuenfte?: string[];
+  /**
+   * Das Verzeichnis mit der gebauten Oberfläche (`MM_OBERFLAECHE`). Ohne Angabe liefert der
+   * Server keine Dateien aus: Tests und ein Betrieb ohne Handy-Fenster verhalten sich wie bisher.
+   */
+  oberflaeche?: string;
   /** Nur für Tests: kleinere Grenzen und eine feste Uhr für die Leitung. */
   leitung?: Partial<LeitungOptionen>;
 }
@@ -59,6 +65,7 @@ export function konfigurationLesen(umgebung: Record<string, string | undefined>)
       .split(",")
       .map((h) => h.trim())
       .filter(Boolean),
+    oberflaeche: umgebung.MM_OBERFLAECHE || undefined,
   };
 }
 
@@ -97,6 +104,10 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
   // auch `-wal` und `-shm`, die SQLite bei jedem Öffnen neu anlegt.
   process.umask(0o077);
 
+  // Zuerst, bevor irgendetwas geöffnet wird: ein falscher Pfad ist ein Tippfehler des
+  // Betreibers, und er soll ihn sehen, bevor die Migrationen laufen.
+  const oberflaeche = konfig.oberflaeche ? oberflaecheOeffnen(konfig.oberflaeche) : undefined;
+
   const neu = !existsSync(konfig.datei);
   // Vor dem Öffnen, nicht danach: wer einen Spielstand verlangt und eine vorhandene Datei
   // nennt, hat sich vertippt — und soll das erfahren, bevor die Migrationen daran liefen.
@@ -132,7 +143,11 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
     throw fehler;
   }
 
-  const behandeln = anfrageBehandeln(db, { ...LEITUNG_VORGABEN, herkuenfte: konfig.herkuenfte ?? [], ...konfig.leitung });
+  const behandeln = anfrageBehandeln(
+    db,
+    { ...LEITUNG_VORGABEN, herkuenfte: konfig.herkuenfte ?? [], ...konfig.leitung },
+    oberflaeche,
+  );
   const server = createServer((anfrage, antwort) => {
     // Eine Anfrage, die scheitert, beendet nicht den Prozess: ein nicht gefangener Fehler in
     // einem Versprechen täte genau das.
@@ -148,7 +163,7 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
   });
   const adresse = server.address();
   const port = typeof adresse === "object" && adresse ? adresse.port : konfig.port;
-  console.log(`Server bereit auf ${konfig.host}:${port}.`);
+  console.log(`Server bereit auf ${konfig.host}:${port}${oberflaeche ? ", mit Oberfläche" : ""}.`);
 
   return {
     server,
