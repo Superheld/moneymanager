@@ -15,29 +15,15 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button, Card } from "../bausteine";
+import { Card } from "../bausteine";
 import { Stapel } from "../bausteine/Anordnung";
-import { Exportpfad } from "./ExportCard";
-import { bestandExport } from "../../dienstzugang";
+import type { ExportErgebnis } from "../../dienstzugang";
+import { ExportKnopf, Exportergebnis } from "./ExportKnopf";
 
 export function BestandsexportCard() {
   const { t } = useTranslation();
-  const [laeuft, setLaeuft] = useState(false);
-  const [pfad, setPfad] = useState<string | null>(null);
+  const [ergebnis, setErgebnis] = useState<ExportErgebnis | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
-
-  async function exportieren() {
-    setLaeuft(true);
-    setFehler(null);
-    setPfad(null);
-    try {
-      setPfad(await bestandExport());
-    } catch (e) {
-      setFehler(t("einstellungen.export.fehler", { grund: String(e) }));
-    } finally {
-      setLaeuft(false);
-    }
-  }
 
   return (
     <Card title={t("einstellungen.export.bestand.titel")}>
@@ -49,12 +35,13 @@ export function BestandsexportCard() {
             Fliesstextgrösse zwischen gedämpften Absätzen. */}
         <p className="err" style={{ margin: 0 }}>{t("einstellungen.export.bestand.warnung")}</p>
         <p className="muted" style={{ margin: 0 }}>{t("einstellungen.export.bestand.vergaenglich")}</p>
-        <div>
-          <Button variant="primary" onClick={() => void exportieren()} laeuft={laeuft}>
-            {laeuft ? t("einstellungen.export.laeuft") : t("einstellungen.export.bestand.knopf")}
-          </Button>
-        </div>
-        {pfad && <Exportpfad pfad={pfad} />}
+        <ExportKnopf
+          art="bestand"
+          beschriftung={t("einstellungen.export.bestand.knopf")}
+          onErgebnis={setErgebnis}
+          onFehler={setFehler}
+        />
+        {ergebnis && <Exportergebnis ergebnis={ergebnis} />}
         {fehler && <p className="err" style={{ margin: 0 }}>{fehler}</p>}
       </Stapel>
     </Card>

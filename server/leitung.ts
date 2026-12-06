@@ -49,6 +49,12 @@ export interface LeitungOptionen {
    * Passkeys, und ein Fenster-Gerät bleibt gesperrt (`tor.ts`).
    */
   ursprung: Ursprung | null;
+  /**
+   * Die Kennung dieses Bestands im Namen einer Exportdatei (der Dateiname der Datenbank).
+   * Ohne sie heisst er `server`. Sie trennt Exporte zweier Server voneinander, wie die
+   * Kennung in der App den Spielstand vom echten Bestand (`exportDateiname`).
+   */
+  exportKennung?: string;
 }
 
 /**

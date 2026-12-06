@@ -24,6 +24,11 @@
 // | `geheimnisse` | `verwalten` | nein — sagt nur, OB und seit wann, nie was |
 // | `produktnummer-setzen` {produktnummer} · `produktnummer-loeschen` | `verwalten` | immer |
 // | `pin-setzen` {zugang, pin} · `pin-loeschen` {zugang} | `verwalten` | immer |
+// | `export-konfiguration` · `export-bestand` | `verwalten` | immer: ein Export zieht den Bestand auf ein Gerät |
+//
+// **Exporte:** die Antwort ist die Datei selbst (`{ name, typ, inhalt }`), erzeugt vom selben
+// Code wie in der App (`persistence/exportdatei.ts`); der Server schreibt nichts. Sie steht nie
+// im Protokoll, das nennt nur Gerät, Art und Zeit. Über `EXPORT_MAX_BYTES` gibt es 413.
 //
 // **Reihenfolge der Prüfungen** wie an der Leitung (jede Zeile sagt weniger als die nächste):
 // Methode (405), Anmeldung (401, dieselbe Antwort für jedes unbekannte Token, auch das eines
@@ -39,8 +44,10 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
+  EXPORT_MAX_BYTES,
   PRAEFIX_VERWALTUNG,
   VERWALTUNGSAKTIONEN,
+  type VerwaltungExport,
   type VerwaltungAgent,
   type VerwaltungFehlercode,
   type VerwaltungIch,
@@ -48,6 +55,7 @@ import {
   type Verwaltungsaktion,
 } from "../src/adapters/leitung/verwaltungsform";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
+import { exportdateiErzeugen } from "../src/adapters/persistence/exportdatei";
 import {
   auskunftGeben,
   pinGeprueft,
@@ -96,6 +104,7 @@ const MELDUNGEN: Record<VerwaltungFehlercode, string> = {
   letzterVerwalter: "Das ist das letzte Verwaltungsgerät. Ernenne zuerst ein anderes, sonst sperrst du dich aus.",
   unbekannt: "Nicht gefunden.",
   ungueltig: "Die Eingabe passt nicht.",
+  exportZuGross: "Der Export ist grösser, als der Server ausliefert.",
 };
 
 const STATUS: Record<VerwaltungFehlercode, number> = {
@@ -107,6 +116,7 @@ const STATUS: Record<VerwaltungFehlercode, number> = {
   letzterVerwalter: 409,
   unbekannt: 404,
   ungueltig: 400,
+  exportZuGross: 413,
 };
 
 function fehler(antwort: ServerResponse, code: VerwaltungFehlercode, extra: { meldung?: string; wartenSekunden?: number } = {}): void {
@@ -173,6 +183,7 @@ async function ausfuehren(
   sperren: Verwaltungssperren,
   jetzt: Date,
   tor: Tor,
+  optionen: LeitungOptionen,
 ): Promise<void> {
   const mitPasswort = () => passwortVerlangen(db, antwort, koerper, geraet, sperren, jetzt);
 
@@ -286,6 +297,24 @@ async function ausfuehren(
     return sendenJson(antwort, 200, await auskunftGeben(db));
   }
 
+  if (aktion === "export-konfiguration" || aktion === "export-bestand") {
+    // Immer mit Passwort, und mit derselben Sperre wie `agent-anlegen`: ein Export zieht den
+    // ganzen Bestand in einem Rutsch auf ein Gerät, und ein gestohlenes, entsperrtes Handy
+    // soll das nicht können.
+    if (!(await mitPasswort())) return;
+    const art = aktion === "export-bestand" ? "bestand" : "konfiguration";
+    const datei = await exportdateiErzeugen(art, jetzt, optionen.exportKennung ?? "server");
+    // Bytes, nicht Zeichen: die Grenze schützt den Speicher und die Leitung.
+    if (Buffer.byteLength(datei.inhalt, "utf8") > EXPORT_MAX_BYTES) {
+      console.log(`Verwaltung: Gerät "${geraet.name}" wollte den Export ${art} (${jetzt.toISOString()}); er ist zu gross.`);
+      return fehler(antwort, "exportZuGross");
+    }
+    // Nur Gerät, Art und Zeit: nie der Inhalt, nie das Passwort.
+    console.log(`Verwaltung: Gerät "${geraet.name}" hat den Export ${art} geholt (${jetzt.toISOString()}).`);
+    const antwortKoerper: VerwaltungExport = { name: datei.name, typ: datei.typ, inhalt: datei.inhalt };
+    return sendenJson(antwort, 200, antwortKoerper);
+  }
+
   // agent-anlegen
   const rechte = rechteListe(koerper.rechte);
   if (!istText(koerper.name, 200) || !rechte) return fehler(antwort, "ungueltig");
@@ -375,7 +404,7 @@ export async function verwaltungBehandeln(
       };
       sendenJson(antwort, 200, ich);
     } else {
-      await ausfuehren(aktion as Exclude<Verwaltungsaktion, "ich">, db, antwort, koerper, geraet, sperren, jetzt, tor);
+      await ausfuehren(aktion as Exclude<Verwaltungsaktion, "ich">, db, antwort, koerper, geraet, sperren, jetzt, tor, optionen);
     }
   } catch (e) {
     if (e instanceof GeraeteFehler) {

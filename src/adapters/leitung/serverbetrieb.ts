@@ -10,8 +10,8 @@
 //   auszuführen hiesse, den Bestand AUF DIESEM RECHNER zu lesen, während die Oberfläche den
 //   des Servers zeigt — zwei Wahrheiten in einem Fenster. Er geht deshalb gar nicht und
 //   die Oberfläche blendet ihn aus. Der Bankabruf läuft seit 3c als Auftrag auf dem Server
-//   (eigene Seite „auftrag“, unten); der Export ist ein Weg, den Bestand eines Geräts in eine Datei zu holen, und
-//   dort ist er nicht der des Servers.
+//   (eigene Seite „auftrag“, unten); der lokale Export ist ein Weg, den Bestand eines Geräts in eine Datei zu holen, und
+//   dort ist er nicht der des Servers (der Export des Servers ist die Verwaltung).
 //
 // `serverbetrieb.test.ts` hält fest, dass jeder ausgeschlossene Aufruf in genau einer
 // Liste steht.
@@ -50,7 +50,8 @@ export const LOKAL_IM_SERVERBETRIEB: Readonly<Record<string, string>> = {
 
 const ADAPTER =
   "Nimmt oder liefert einen Adapter mit Funktionen statt eines Datenwerts; nur der Server selbst baut und benutzt ihn (`server/abruf.ts`), kein Gerät ruft ihn.";
-const EXPORT = "Ein Export schreibt eine Datei dieses Rechners; im Server-Betrieb wäre es nicht der Bestand, den die Oberfläche zeigt.";
+const EXPORT =
+  "Der lokale Aufruf schriebe den Bestand DIESES Rechners, während die Oberfläche den des Servers zeigt. Im Server-Betrieb geht der Export über die Verwaltung (`serverExportAusgeben`: Recht `verwalten`, Server-Passwort).";
 
 /** Gibt es im Server-Betrieb nicht — die Oberfläche blendet es aus. */
 export const NICHT_DA_IM_SERVERBETRIEB: Readonly<Record<string, string>> = {
