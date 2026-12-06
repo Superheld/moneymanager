@@ -71,7 +71,7 @@ export const COOKIE_GERAET = "mm_geraet";
 const COOKIE_ATTRIBUTE = "HttpOnly; Secure; SameSite=Strict; Path=/api";
 const COOKIE_LEBENSDAUER_S = 365 * 24 * 60 * 60;
 
-class ZuGross extends Error {}
+export class ZuGross extends Error {}
 
 /**
  * CORS nur für die Herkünfte der Tauri-App und die, die der Betreiber ausdrücklich nennt
@@ -123,7 +123,7 @@ const sendenJson = (
   kopfzeilen: Record<string, string> = {},
 ) => senden(antwort, status, JSON.stringify(koerper), schliessen, kopfzeilen);
 
-function koerperLesen(anfrage: IncomingMessage, max: number): Promise<string> {
+export function koerperLesen(anfrage: IncomingMessage, max: number): Promise<string> {
   return new Promise((erfuellt, abgelehnt) => {
     const laenge = Number(anfrage.headers["content-length"]);
     if (Number.isFinite(laenge) && laenge > max) return abgelehnt(new ZuGross());

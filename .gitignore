@@ -28,7 +28,10 @@ transaction-classifier/
 
 # Fachliche Doku und Design-System: bleiben LOKAL, nicht im öffentlichen Repo.
 # Die Dateien liegen weiter im Arbeitsverzeichnis — sie sind nur nicht mehr versioniert.
-Moneymanager/
+# Mit Schrägstrich vorn: nur der Ordner an der Wurzel. Ohne ihn traf das Muster jeden Ordner
+# dieses Namens — auf einem Dateisystem ohne Unterscheidung von Gross und Klein (macOS) auch
+# `agent/moneymanager/` (das Plugin) und dessen Skill-Ordner.
+/Moneymanager/
 design-system/
 
 # Die DK-Bankenliste als CSV liegt im lokalen Doku-Ordner und ist über `Moneymanager/`

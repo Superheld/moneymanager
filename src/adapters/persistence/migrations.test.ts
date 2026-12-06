@@ -90,7 +90,7 @@ const ERWARTETE_TABELLEN = [
   "depot", "depotposition", "depotwert", // v38 — Depots: Beobachtungen statt Buchungen
   "dubletten_freigabe", // v34 — „kein Duplikat", von Hand festgehalten
   "einstellung",
-  "geraet", // v92 — Geräte am Server; die App legt die Tabelle an und benutzt sie nicht
+  "geraet", // v92 — Zugänge am Server (v93: mit Art und Rechten); die App legt die Tabelle an und benutzt sie nicht
   "import_lauf", "ist_buchung",
   "ist_buchung_aufteilung", "kategorie", "klassifikator_modell",
   "kontostand_anker", // v35 — was an einem Stichtag wirklich auf dem Konto lag
@@ -190,6 +190,8 @@ describe("Migrationen — frische Anwendung der ganzen Kette", () => {
     expect(spalten(db, "budget")).toEqual(expect.arrayContaining(["bezeichnung", "traegt_ab"]));
     // v91 — Gläubiger-ID und Gegen-IBAN an der Vormerkung
     expect(spalten(db, "vormerkung")).toEqual(expect.arrayContaining(["glaeubiger_id", "gegenpartei_iban"]));
+    // v93 — Art und Rechte eines Zugangs am Server
+    expect(spalten(db, "geraet")).toEqual(expect.arrayContaining(["art", "rechte"]));
     // v23 — der Vertrag trägt die Kategorie, an der die Kategorisierungs-Kette hängt
     expect(spalten(db, "vertrag")).toContain("kategorie_id");
     // v9/v10/v11/v13
@@ -924,6 +926,20 @@ describe("Migrationen 48/49 — Fremdschluessel fuer die Achse Buchung-Konto-Kat
   });
 });
 
+
+describe("Migration 93 — Art und Rechte eines Zugangs", () => {
+  it("macht jede bestehende Zeile zum Gerät ohne Rechte und weist eine dritte Art ab", () => {
+    const db = new SQL.Database();
+    apply(db, 0, 92);
+    db.run("INSERT INTO geraet (id, name, token_hash, angelegt_am) VALUES ('g1', 'Handy', 'h1', '2026-12-01T00:00:00.000Z')");
+    apply(db, 92, 93);
+    expect(db.exec("SELECT art, rechte FROM geraet WHERE id = 'g1'")[0].values).toEqual([["geraet", "[]"]]);
+    expect(() =>
+      db.run("INSERT INTO geraet (id, name, token_hash, angelegt_am, art) VALUES ('g2', 'X', 'h2', '2026-12-01T00:00:00.000Z', 'roboter')"),
+    ).toThrow();
+    db.close();
+  });
+});
 
 describe("Migration 50 — der Rest der Verweise", () => {
   /**

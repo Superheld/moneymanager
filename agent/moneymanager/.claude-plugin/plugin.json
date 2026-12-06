@@ -1,0 +1,5 @@
+{
+  "name": "moneymanager",
+  "version": "0.1.0",
+  "description": "Lesender Zugriff eines KI-Agenten auf den eigenen Moneymanager-Server (MCP) samt Skill, der die Begriffe der App erklärt. Ändert nichts."
+}

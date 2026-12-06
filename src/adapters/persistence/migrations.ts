@@ -2818,4 +2818,16 @@ export const MIGRATIONS: Migration[] = [
       `CREATE UNIQUE INDEX IF NOT EXISTS ux_geraet_freigabecode ON geraet(freigabecode) WHERE freigabecode IS NOT NULL`,
     ],
   },
+  {
+    version: 93, // Geraete: Art (Geraet oder Agent) und Rechte — nur das Schema, die App benutzt es nicht
+    sql: [
+      // Zwei Arten von Zugaengen, streng getrennt: ein Geraet (App, Handy) ruft die Leitung,
+      // ein Agent liest ueber `/mcp` (`server/mcp/`). Die Art entscheidet, WOHIN ein Token
+      // gilt; die Rechte sagen, WAS ein Agent dort darf (JSON-Liste, bei einem Geraet leer).
+      // Alle bestehenden Zeilen sind Geraete — die Vorgabe trifft sie ohne Umbau, und die
+      // Pruefung (CHECK) haelt eine dritte Art fern, bevor sie im Code vergessen wird.
+      `ALTER TABLE geraet ADD COLUMN art TEXT NOT NULL DEFAULT 'geraet' CHECK (art IN ('geraet', 'agent'))`,
+      `ALTER TABLE geraet ADD COLUMN rechte TEXT NOT NULL DEFAULT '[]'`,
+    ],
+  },
 ];

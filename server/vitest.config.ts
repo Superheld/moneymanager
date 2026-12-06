@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 // Die Wurzel schliesst `server/` ihrerseits aus (`vitest.config.ts` dort).
 export default defineConfig({
   test: {
-    include: ["*.test.ts"],
+    include: ["*.test.ts", "mcp/*.test.ts"],
     // Echte Dateien, echte Schlüsselableitung von SQLCipher (256000 Runden je Öffnung):
     // unter Last dauert das länger als die Vorgabe von fünf Sekunden.
     testTimeout: 20_000,

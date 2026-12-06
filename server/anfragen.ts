@@ -1,5 +1,6 @@
 // Die Anfragen des Servers: `/health` (offen, ohne Zahlen aus dem Bestand), alles unter
-// `/api/` (die Leitung, siehe `leitung.ts` — angemeldet, ausser dem Anmelden selbst) und,
+// `/api/` (die Leitung, siehe `leitung.ts` — angemeldet, ausser dem Anmelden selbst), `/mcp`
+// (der Eingang für Agenten, `mcp/eingang.ts`) und,
 // wenn der Betreiber sie nennt, die Dateien der Oberfläche (`oberflaeche.ts`).
 
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -8,6 +9,7 @@ import type { Datenbankzugang } from "../src/adapters/persistence/naht";
 import { APP_VERSION } from "../src/version";
 import { LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import { leitungBehandeln, LEITUNG_VORGABEN, type LeitungOptionen } from "./leitung";
+import { mcpBehandeln } from "./mcp/eingang";
 import { oberflaecheBehandeln, type Oberflaeche } from "./oberflaeche";
 
 /** Was `/health` meldet. Keine Pfade, keine Zählungen aus dem Bestand: der Endpunkt ist offen für jeden, der den Port erreicht. */
@@ -49,6 +51,8 @@ function senden(antwort: ServerResponse, status: number, koerper: unknown, kopfz
 export function anfrageBehandeln(db: Datenbankzugang, leitung: LeitungOptionen = LEITUNG_VORGABEN, oberflaeche?: Oberflaeche) {
   return async (anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> => {
     if (await leitungBehandeln(db, anfrage, antwort, leitung)) return;
+    // Der Eingang für Agenten: eigenes Token, eigene Prüfung (`mcp/eingang.ts`).
+    if (await mcpBehandeln(db, anfrage, antwort, { jetzt: leitung.jetzt })) return;
     const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
     if (pfad !== "/health") {
       if (oberflaeche) return oberflaecheBehandeln(oberflaeche, anfrage, antwort);
