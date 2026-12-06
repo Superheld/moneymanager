@@ -25,6 +25,12 @@
 export const ERLAUBT: readonly string[] = [
   "budgetuebersicht",
   "uebersicht",
+  // Was die Übersicht und der Bereich Budgets nachfragen, statt es aus einer mitgeschickten
+  // Sicht selbst zu rechnen (seit Leitung 2): lesend, je ein kleines Ergebnis.
+  "budgetmonat",
+  "budgetverlauf",
+  "budgetzeilen",
+  "buchungLaden",
   "einrichtung",
   "budgetbereich",
   "budgetLoeschen",
@@ -82,6 +88,12 @@ export const ERLAUBT: readonly string[] = [
   "restschuldEintragen",
   "restschuldEntfernen",
   "ruecklagen",
+  // Dasselbe für den Bereich Rücklagen (seit Leitung 2): lesend, je ein kleines Ergebnis.
+  "ruecklageVerlauf",
+  "ruecklagezeilen",
+  "abschlussvorschau",
+  "buchungswahl",
+  "kaufsuche",
   "uebertragvorschlaege",
   "uebertragvorschlagVerwerfen",
   "kontobelegung",

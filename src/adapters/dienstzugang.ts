@@ -96,6 +96,10 @@ const weiche = weicheBauen(() => dienste, {
 
 export const budgetuebersicht = weiche("budgetuebersicht");
 export const uebersicht = weiche("uebersicht");
+export const budgetmonat = weiche("budgetmonat");
+export const budgetverlauf = weiche("budgetverlauf");
+export const budgetzeilen = weiche("budgetzeilen");
+export const buchungLaden = weiche("buchungLaden");
 export const einrichtung = weiche("einrichtung");
 export const budgetbereich = weiche("budgetbereich");
 export const budgetLoeschen = weiche("budgetLoeschen");
@@ -159,6 +163,11 @@ export const schuldLoeschen = weiche("schuldLoeschen");
 export const restschuldEintragen = weiche("restschuldEintragen");
 export const restschuldEntfernen = weiche("restschuldEntfernen");
 export const ruecklagen = weiche("ruecklagen");
+export const ruecklageVerlauf = weiche("ruecklageVerlauf");
+export const ruecklagezeilen = weiche("ruecklagezeilen");
+export const abschlussvorschau = weiche("abschlussvorschau");
+export const buchungswahl = weiche("buchungswahl");
+export const kaufsuche = weiche("kaufsuche");
 export const uebertragvorschlaege = weiche("uebertragvorschlaege");
 export const uebertragvorschlagVerwerfen = weiche("uebertragvorschlagVerwerfen");
 export const kontobelegung = weiche("kontobelegung");

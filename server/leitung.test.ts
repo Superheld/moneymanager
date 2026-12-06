@@ -12,6 +12,7 @@ import * as dienste from "../src/adapters/dienste";
 import { FachlicherFehler } from "../src/application/index";
 import { dekodieren, kodieren } from "../src/adapters/leitung/kodierung";
 import { KOPF_LEITUNG, LEITUNG_VERSION } from "../src/adapters/leitung/version";
+import { versionsfehler } from "../src/adapters/leitung/client";
 import { geraeteBefehl } from "./befehle";
 import { anmelden, auflisten, freigeben, MAX_WARTENDE, WARTEZEIT_MS, widerrufen } from "./geraete";
 import { codeAusSchluessel } from "./schluessel";
@@ -108,6 +109,16 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     ["buchungsdetail", []],
     ["einstellungen", []],
     ["depots", []],
+    // Was die Oberfläche seit Leitung 2 nachfragt, statt es aus einer mitgeschickten Sicht
+    // zu rechnen (Übersicht, Budgets, Rücklagen).
+    ["budgetmonat", ["2026-10-28"]],
+    ["budgetverlauf", ["budget-freizeit", heute]],
+    ["budgetzeilen", ["budget-freizeit", "2026-11-01", "2026-11-30"]],
+    ["ruecklageVerlauf", ["rue-fall-reise", heute]],
+    ["ruecklagezeilen", ["rue-fall-reise", "2026-11-01", "2026-11-30"]],
+    ["abschlussvorschau", ["rue-fall-reise", heute]],
+    ["buchungswahl", ["rue-fall-kueche"]],
+    ["kaufsuche", ["0", undefined, undefined]],
   ];
 
   it.each(LESEND)("%s liefert über die Leitung dasselbe wie direkt", async (name, argumente) => {
@@ -119,6 +130,18 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     expect(ueberNetz).toEqual(direkt);
     // Nicht leer: der Vergleich zweier leerer Ergebnisse bewiese nichts.
     if (name === "konten" || name === "stammdaten") expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
+  });
+
+  it("buchungLaden liefert die Buchung hinter einer Zeile der Monatskarten — dieselbe wie direkt", async () => {
+    const token = await angemeldetesGeraet();
+    const daten = await dienste.uebersicht(heute);
+    const istId = daten.ergebnisse.flatMap((e) => e.zeilen.flatMap((z) => z.posten.flatMap((p) => (p.istId ? [p.istId] : []))))[0];
+    expect(istId, "der Spielstand nennt in den Monatskarten keine Buchung").toBeDefined();
+    const antwort = await aufruf(token, "buchungLaden", [istId]);
+    expect(antwort.status).toBe(200);
+    const ueberNetz = dekodieren(await antwort.text());
+    expect(ueberNetz).toEqual(await dienste.buchungLaden(istId!));
+    expect(ueberNetz).toMatchObject({ id: istId });
   });
 
   it("ein schreibender Aufruf ist danach lesend sichtbar", async () => {
@@ -260,6 +283,16 @@ describe("Ablehnungen", () => {
     expect(b.status).toBe(426);
   });
 
+  it("Version 1 wird abgewiesen, und der Client liest daraus: die App ist zu alt (einmalig, siehe version.ts)", async () => {
+    expect(LEITUNG_VERSION).toBe(2);
+    const token = await angemeldetesGeraet();
+    const a = await senden("/api/aufruf/uebersicht", { token, version: "1", koerper: kodieren([heute]) });
+    expect(a.status).toBe(426);
+    const koerper = await a.text();
+    expect(JSON.parse(koerper)).toMatchObject({ leitung: 2, angenommen: [2], erhalten: 1 });
+    expect(versionsfehler(koerper).art).toBe("appZuAlt");
+  });
+
   it("zu grosser Körper: 413, mit Content-Length und ohne (gestückelt)", async () => {
     const token = await angemeldetesGeraet();
     const gross = kodieren(["x".repeat(MAX_KOERPER_TEST + 10)]);
@@ -316,7 +349,7 @@ describe("Ablehnungen", () => {
     const token = await angemeldetesGeraet();
     const a = await fetch(url("/api/aufruf/einstellungen"), {
       method: "POST",
-      headers: { authorization: `Bearer ${token}`, [KOPF_LEITUNG]: "1", "content-type": "application/json", origin: "https://fremd.example" },
+      headers: { authorization: `Bearer ${token}`, [KOPF_LEITUNG]: String(LEITUNG_VERSION), "content-type": "application/json", origin: "https://fremd.example" },
       body: "[]",
     });
     expect(a.status).toBe(200);
@@ -328,7 +361,7 @@ describe("Ablehnungen", () => {
     for (const origin of ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"]) {
       const a = await fetch(url("/api/aufruf/einstellungen"), {
         method: "POST",
-        headers: { authorization: `Bearer ${token}`, [KOPF_LEITUNG]: "1", "content-type": "application/json", origin },
+        headers: { authorization: `Bearer ${token}`, [KOPF_LEITUNG]: String(LEITUNG_VERSION), "content-type": "application/json", origin },
         body: "[]",
       });
       expect(a.status, origin).toBe(200);
@@ -338,7 +371,7 @@ describe("Ablehnungen", () => {
     // Auch eine Abweisung trägt den Kopf, sonst sähe die App nur „Netz" statt 401.
     const ohne = await fetch(url("/api/aufruf/einstellungen"), {
       method: "POST",
-      headers: { [KOPF_LEITUNG]: "1", "content-type": "application/json", origin: "tauri://localhost" },
+      headers: { [KOPF_LEITUNG]: String(LEITUNG_VERSION), "content-type": "application/json", origin: "tauri://localhost" },
       body: "[]",
     });
     expect(ohne.status).toBe(401);

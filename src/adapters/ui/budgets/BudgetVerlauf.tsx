@@ -5,21 +5,19 @@
 // eine zweite darin wäre zwei Rahmen um dieselbe Sache (siehe `ui/CLAUDE.md`). Sie steht
 // unmittelbar darunter, damit die Zeile, von der man ausgegangen ist, im Blick bleibt.
 //
-// Gerechnet wird hier nichts: `budgetVerlauf` und `budgetzeilenImMonat` kommen fertig aus
-// der Anwendungsschicht und arbeiten auf DERSELBEN Sicht wie die Liste darüber. Ein
-// eigener Ladevorgang je aufgeklappter Zeile rechnete gegen einen womöglich anderen
-// Bestand als die Zeile selbst.
+// Gerechnet wird hier nichts: der Verlauf und die Buchungen eines Monats kommen fertig
+// aus der Anwendungsschicht (`budgetverlauf`, `budgetzeilen`). **Seit 2026-12-06 fragt die
+// Karte sie nach**, statt sie aus einer Sicht zu rechnen, die `budgetbereich` dafür
+// mitschickte: im Server-Betrieb ging damit bei jedem Öffnen der Budgets der ganze
+// Kontoauszug über die Leitung, für eine Karte, die vielleicht nie aufgeht. Der Preis ist
+// ein zweiter Ladevorgang, der gegen einen inzwischen anderen Bestand rechnen KÖNNTE als
+// die Zeile darüber; nach jeder Änderung lädt der Bereich ohnehin alles neu (`stand`).
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  budgetzeilenImMonat,
-  budgetVerlauf,
-  uebertragVerlauf,
-  type Zustaendigkeitssicht,
-  type IstBuchung,
-  type Zeilenkontext,
-} from "../../../application";
+import { type IstBuchung } from "../../../application";
+import { budgetverlauf, budgetzeilen } from "../../dienstzugang";
+import { useNachladen } from "../bausteine/useNachladen";
 import { Button, Card } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { Buchungsliste } from "../bausteine/Buchungsliste";
@@ -30,13 +28,15 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import type { Listenbudget } from "./KategorienListe";
 
 interface Props {
-  sicht: Zustaendigkeitssicht;
   /** Das Budget, monatlich oder mit Übertrag — der Verlauf ist dieselbe Karte, die Reihe kommt je Sorte. */
   budget: Listenbudget;
   /** Heute als ISO — der Verlauf endet im Monat dieses Datums. */
   heute: string;
-  /** Was die Buchungszeilen des gewählten Monats brauchen. */
-  zeilenkontext: Zeilenkontext;
+  /**
+   * Ändert sich, sobald der Bereich neu geladen hat — dann fragt die Karte neu. Sonst
+   * zeigte ein offener Verlauf nach einer geänderten Buchung den alten Stand.
+   */
+  stand: unknown;
   onSchliessen: () => void;
   /**
    * Klick auf eine Buchung der Liste — der Bildschirm darüber öffnet sie.
@@ -47,21 +47,22 @@ interface Props {
   onBuchung?: (buchung: IstBuchung) => void;
 }
 
-export function BudgetVerlauf({ sicht, budget, heute, zeilenkontext, onSchliessen, onBuchung }: Props) {
+export function BudgetVerlauf({ budget, heute, stand, onSchliessen, onBuchung }: Props) {
   const { t } = useTranslation();
   const geld = useGeld();
 
   const name = budget.art === "monatlich" ? budget.stand.kategorieName : budget.stand.name;
-  const monate = useMemo(
-    () => budget.art === "monatlich" ? budgetVerlauf(sicht, budget.stand.budget, heute, 12) : uebertragVerlauf(sicht, budget.stand.budget, heute, 12),
-    [sicht, budget, heute],
-  );
+  const budgetId = budget.stand.budget.id;
+  const verlauf = useNachladen(() => budgetverlauf(budgetId, heute), [budgetId, heute, stand]);
+  const monate = verlauf.wert ?? [];
   /**
-   * Vorbelegt ist der letzte Monat — derselbe, den die Zeile darüber zeigt. Ohne Auswahl
-   * stünde unter dem Chart eine leere Fläche, und der erste Klick ginge dafür drauf,
-   * etwas zu sehen, das man schon gelesen hat.
+   * Vorbelegt (`null`) ist der letzte Monat — derselbe, den die Zeile darüber zeigt. Ohne
+   * Auswahl stünde unter dem Chart eine leere Fläche, und der erste Klick ginge dafür
+   * drauf, etwas zu sehen, das man schon gelesen hat. Als `null` und nicht als Index, weil
+   * die Monate erst nach dem Öffnen ankommen: ein Startwert aus der leeren Reihe wäre -1.
    */
-  const [gewaehlt, setGewaehlt] = useState(monate.length - 1);
+  const [wahl, setGewaehlt] = useState<number | null>(null);
+  const gewaehlt = Math.min(wahl ?? monate.length - 1, monate.length - 1);
   /**
    * Ob die Buchungen des Monats aufgeklappt sind. Vorbelegt OFFEN — wer einen Monat im
    * Chart anklickt, will sehen, was drin ist; dieselbe Wahl klappt ihn deshalb auch
@@ -72,12 +73,20 @@ export function BudgetVerlauf({ sicht, budget, heute, zeilenkontext, onSchliesse
     setGewaehlt(i);
     setOffen(true);
   };
-  const monat = monate[Math.min(gewaehlt, monate.length - 1)];
+  const monat = monate[gewaehlt];
 
-  const zeilen = useMemo(
-    () => (!monat ? [] : budgetzeilenImMonat(sicht, budget.stand.budget, monat, zeilenkontext)),
-    [sicht, budget, monat, zeilenkontext],
+  const zeilen = useNachladen(
+    monat ? () => budgetzeilen(budgetId, monat.von, monat.bis) : null,
+    [budgetId, monat?.von, monat?.bis, stand],
   );
+
+  if (verlauf.wert === null) {
+    return (
+      <Card title={t("budgets.verlaufTitel", { name })} action={<Button variant="ghost" onClick={onSchliessen}>{t("budgets.verlaufSchliessen")}</Button>}>
+        <div className="muted">{verlauf.laedt ? t("budgets.verlaufLaedt") : null}</div>
+      </Card>
+    );
+  }
 
   if (monate.length === 0) {
     return (
@@ -176,7 +185,7 @@ export function BudgetVerlauf({ sicht, budget, heute, zeilenkontext, onSchliesse
 
       <Collapsible.Panel>
         <Buchungsliste
-          zeilen={zeilen}
+          zeilen={zeilen.wert}
           leer={t("budgets.verlaufMonatLeer", { monat: monat.monat })}
           onBuchung={onBuchung}
           summe

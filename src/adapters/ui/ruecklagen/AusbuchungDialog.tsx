@@ -3,11 +3,17 @@
 // Bis 2026-11-10 lag sein Zustand (sechs Felder) im `RuecklagenScreen` (K3 der
 // Oberflächenliste). Als eigene Komponente beginnt er bei jedem Öffnen frisch, statt dass
 // der Screen jedes Feld zurücksetzt.
+//
+// Die Buchungen zur Wahl holt er beim Öffnen selbst (`buchungswahl`, seit 2026-12-06).
+// Bis dahin schickte `ruecklagen` sie für JEDE Rücklage mit — eine Liste über fast alle
+// Buchungen, im Server-Betrieb bei jedem Öffnen des Bereichs über die Leitung, für einen
+// Dialog, den nur der Altbestand ohne Kategorie überhaupt hat.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { hatZiel, minorZuMajor, type Buchungsvorschlag, type Ruecklage } from "../../../application";
-import { ruecklageAusbuchen } from "../../dienstzugang";
+import { hatZiel, minorZuMajor, type Ruecklage } from "../../../application";
+import { buchungswahl as buchungswahlLaden, ruecklageAusbuchen } from "../../dienstzugang";
+import { useNachladen } from "../bausteine/useNachladen";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { Datumsfeld } from "../bausteine/Datumsfeld";
@@ -17,14 +23,11 @@ import { fehlerNachricht, useGeld } from "../bausteine/einstellungenKontext";
 export function AusbuchungDialog({
   ruecklage,
   heute,
-  buchungswahl,
   onClose,
   onGespeichert,
 }: {
   ruecklage: Ruecklage;
   heute: string;
-  /** Fertig sortiert aus `buchungswahlFuer`: was zur Kategorie der Rücklage passt, zuerst. */
-  buchungswahl: readonly Buchungsvorschlag[];
   onClose: () => void;
   onGespeichert: () => void | Promise<void>;
 }) {
@@ -35,6 +38,9 @@ export function AusbuchungDialog({
   const [buchungId, setBuchungId] = useState("");
   const [ziel, setZiel] = useState(ruecklage.ziel == null ? "" : String(minorZuMajor(ruecklage.ziel, geld.waehrung)));
   const [fehler, setFehler] = useState<string | null>(null);
+  /** Fertig sortiert aus der Anwendung: was zur Kategorie der Rücklage passt, zuerst. */
+  const wahl = useNachladen(() => buchungswahlLaden(ruecklage.id), [ruecklage.id]);
+  const buchungswahl = wahl.wert ?? [];
 
   async function speichern() {
     setFehler(null);
@@ -70,7 +76,7 @@ export function AusbuchungDialog({
         {/* Die Verknüpfung leistet zweierlei: sie hält fest, wofür die Rücklage
             draufging, UND sie nimmt die Ausgabe aus der Budgetbewertung. Deshalb
             steht der zweite Teil im Hinweis — sonst überrascht er später. */}
-        <FormField label={t("ruecklagen.feldAusBuchung")} hint={`${t("ruecklagen.feldAusBuchungHinweis")}${buchungswahl.some((b) => b.passt) ? ` ${t("ruecklagen.feldAusBuchungPasst")}` : ""}`}>
+        <FormField label={t("ruecklagen.feldAusBuchung")} hint={wahl.laedt ? t("ruecklagen.laedt") : `${t("ruecklagen.feldAusBuchungHinweis")}${buchungswahl.some((b) => b.passt) ? ` ${t("ruecklagen.feldAusBuchungPasst")}` : ""}`}>
           <Auswahl
             ariaLabel={t("ruecklagen.feldAusBuchung")}
             wert={buchungId}

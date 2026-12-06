@@ -8,14 +8,21 @@
 //
 // Jetzt entscheidet diese Datei einmal, was gilt, und der Screen zeigt es nur noch an.
 //
-// Der Monatswechsel in der Budgetliste lädt bewusst NICHT neu: `sicht` kommt mit heraus,
-// und `budgetstaende(sicht, am)` rechnet einen anderen Monat aus denselben Daten. Ein
-// Reload pro Dropdown-Klick wäre nicht nur langsam, er würde die Liste auch gegen einen
-// inzwischen veränderten Bestand rechnen, während die Karten oben den alten zeigen.
+// **Sie liefert nur, was die Übersicht sofort zeigt** (seit 2026-12-06). Bis dahin kam die
+// ganze Sicht mit heraus — jede Buchung des Bestands und je Umsatz eine Zeile des
+// Zeilenkontexts —, damit der Monatswechsel der Budgetliste und das Aufklappen eines
+// Budgets ohne Nachladen auskamen. Lokal kostete das nichts; im Server-Betrieb ging so bei
+// jedem Öffnen der Übersicht der ganze Kontoauszug über die Leitung und musste am Handy
+// ausgepackt werden, für ein paar Zahlen. Was die Oberfläche nachfragt, rechnen jetzt
+// eigene Use-Cases am Ort der Daten, aus derselben Sicht und mit denselben Funktionen:
+// `budgetmonatLaden` (ein anderer Monat), `budgetzeilenLaden` (ein aufgeklapptes Budget),
+// `buchungLaden` (eine Buchung aus den Monatskarten für den Dialog).
+//
+// Der Preis ist, wovor hier früher gewarnt stand: ein Wechsel rechnet gegen den Bestand
+// von JETZT, während die Karten oben den beim Öffnen zeigen. Das ist derselbe Abstand wie
+// zwischen zwei Bildschirmen, und nach jeder Änderung lädt die Übersicht ohnehin neu.
 
 import { empfaengerJeBuchung } from "./buchung/belegZuBuchung";
-import { zeilenkontext, type Zeilenkontext } from "./buchung/buchungszeile";
-import { vertragsnamenLaden } from "./vertraege/vertragszuordnung";
 import {
   fruehesterMonat,
   ergebnisbasis,
@@ -48,7 +55,6 @@ import type {
   RuecklagenRepository,
   RuecklagenzuordnungRepository,
   UmsatzRepository,
-  VertragRepository,
   VertragserkennungRepository,
   VertragszuordnungRepository,
   VormerkungRepository,
@@ -71,7 +77,6 @@ export interface UebersichtDeps {
   readonly ruecklagenRepo: RuecklagenRepository;
   /** Die ausdrücklichen Zuordnungen zu einer Rücklage — Einordnung und Budgets lesen sie. */
   readonly ruecklagenzuordnungRepo: RuecklagenzuordnungRepository;
-  readonly vertragRepo: VertragRepository;
   /**
    * Für „Was noch kommt": was die Bank schon kennt und noch nicht gebucht hat. Die
    * Vorschau zeigt es als „vorgemerkt", nimmt es aber nicht aus der Summe — der Stand
@@ -99,14 +104,18 @@ export interface Uebersichtsdaten {
   readonly staende: readonly Budgetstand[];
   /** Die Budgets mit Übertrag im laufenden Monat, soweit sie begonnen haben. */
   readonly uebertrag: readonly Uebertragstand[];
-  /** Für einen anderen Monat: `budgetstaende(sicht, am)`, `begonneneUebertragstaende(sicht, am)`. */
-  readonly sicht: Zustaendigkeitssicht;
   /** Kategorie-ID → Name. Der Kern gibt IDs heraus, die Oberfläche zeigt Namen. */
   readonly kategorieNamen: ReadonlyMap<string, string>;
-  /** Buchungs-ID → Empfänger aus dem Import. Steht am Umsatz, nicht an der Buchung. */
+  /**
+   * Buchungs-ID → Empfänger aus dem Import. Steht am Umsatz, nicht an der Buchung.
+   *
+   * NUR für die Buchungen, die in `ergebnisse` als Posten stehen — mehr fragen die Karten
+   * nicht nach. Bis 2026-12-06 stand hier jede Buchung des Bestands; im Server-Betrieb war
+   * das ein guter Teil dessen, was beim Öffnen über die Leitung ging. Beschränkt statt
+   * nachgeladen, weil die Namen mit den Karten zugleich dastehen sollen und die Menge der
+   * Posten klein ist: drei Monate, je Monat die Buchungen, die die Karten nennen.
+   */
   readonly empfaenger: ReadonlyMap<string, string>;
-  /** Was die Buchungszeilen eines aufgeklappten Budgets brauchen (`budgetzeilenImMonat`). */
-  readonly zeilenkontext: Zeilenkontext;
   /** Wählbare Monate für die Budgetliste, neuester zuerst („YYYY-MM"). */
   readonly monate: readonly string[];
   /**
@@ -133,8 +142,9 @@ export interface Uebersichtsdaten {
    * zweite Liste über die Zukunft neben sich.
    *
    * Das Fenster ist bewusst weit (`VORSCHAU_TAGE`) und wird erst in der Oberfläche
-   * enger gestellt: ein Wechsel des Zeitraums soll nicht neu laden, genauso wenig wie
-   * der Monatswechsel der Budgetliste weiter oben.
+   * enger gestellt: ein Wechsel des Zeitraums soll nicht neu laden. Anders als beim
+   * Monatswechsel der Budgetliste ist das hier billig — die Vorschau ist eine kurze Liste,
+   * keine Sicht über alle Buchungen.
    */
   readonly vorschau: readonly Vorschauzeile[];
   /** Konto-ID → Bezeichnung. Die Vorschau gibt IDs heraus, die Oberfläche zeigt Namen. */
@@ -173,7 +183,7 @@ export async function uebersichtLaden(
   heute: string,
 ): Promise<Uebersichtsdaten> {
   const bestand = vermoegensbestandLaden(deps.vorsorge);
-  const [buchungen, kategorien, regeln, budgets, umsaetze, zuordnungen, konten, rb, vertragsnamen, vorsorge, vormerkungen, erkennungen] =
+  const [buchungen, kategorien, regeln, budgets, umsaetze, zuordnungen, konten, rb, vorsorge, vormerkungen, erkennungen] =
     await Promise.all([
       deps.ledger.alle(),
       deps.kategorieRepo.alle(),
@@ -183,7 +193,6 @@ export async function uebersichtLaden(
       deps.zuordnungRepo.alle(),
       deps.kontoRepo.alle(),
       ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
-      vertragsnamenLaden(deps.zuordnungRepo, deps.vertragRepo),
       ergebnisvorsorgeLaden(deps.vorsorge, bestand),
       deps.vormerkungRepo.alle(),
       deps.erkennungRepo.alle(),
@@ -224,23 +233,25 @@ export async function uebersichtLaden(
   const dieserMonat = heute.slice(0, 7);
   const belegung = belegungssicht({ konten, buchungen, ruecklagen, sicht }, heute);
 
+  // NACH FÄLLIGKEIT (seit 2026-11-22): ein Quartalsvertrag steht im Monat seiner
+  // Fälligkeit mit dem ganzen Betrag und in den beiden anderen nicht. Die Übersicht
+  // soll zeigen, was ansteht, damit man planen kann. Die Planrechnung der Analyse
+  // (`analysePlanrechnung`) fragt genauso, über zwölf Monate; was ein Monat anteilig
+  // kostet, steht in der Kostensicht und im Bericht.
+  const ergebnisse = monatsErgebnisse(
+    ergebnisbasis({ regeln, budgets, ruecklagen, beendete, ausbuchungen, ruecklagenzuordnungen, ist: buchungen, kategorien, konten, vertragJeBuchung, heute, vorsorge, schulden }),
+    3,
+    { nachFaelligkeit: true },
+  );
+  /** Die Buchungen, die die Karten als Posten nennen — nur für sie braucht es einen Empfänger. */
+  const genannt = new Set(ergebnisse.flatMap((e) => e.zeilen.flatMap((z) => z.posten.flatMap((p) => (p.istId ? [p.istId] : [])))));
+
   return {
-    // NACH FÄLLIGKEIT (seit 2026-11-22): ein Quartalsvertrag steht im Monat seiner
-    // Fälligkeit mit dem ganzen Betrag und in den beiden anderen nicht. Die Übersicht
-    // soll zeigen, was ansteht, damit man planen kann. Die Planrechnung der Analyse
-    // (`analysePlanrechnung`) fragt genauso, über zwölf Monate; was ein Monat anteilig
-    // kostet, steht in der Kostensicht und im Bericht.
-    ergebnisse: monatsErgebnisse(
-      ergebnisbasis({ regeln, budgets, ruecklagen, beendete, ausbuchungen, ruecklagenzuordnungen, ist: buchungen, kategorien, konten, vertragJeBuchung, heute, vorsorge, schulden }),
-      3,
-      { nachFaelligkeit: true },
-    ),
+    ergebnisse,
     staende: budgetstaende(sicht, `${dieserMonat}-28`),
     uebertrag: begonneneUebertragstaende(sicht, `${dieserMonat}-28`),
-    sicht,
     kategorieNamen: new Map(kategorien.map((k: Kategorie) => [k.id, k.name])),
-    empfaenger: empfaengerJeBuchung(umsaetze),
-    zeilenkontext: zeilenkontext(umsaetze, konten, kategorien, vertragsnamen),
+    empfaenger: new Map([...empfaengerJeBuchung(umsaetze)].filter(([id]) => genannt.has(id))),
     monate: waehlbareMonate(fruehesterMonat(liquideBuchungen) ?? heute, dieserMonat),
     hatPlandaten: regeln.length > 0 || budgets.length > 0 || ruecklagen.length > 0,
     hatBuchungen: buchungen.length > 0,

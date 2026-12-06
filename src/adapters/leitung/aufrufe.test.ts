@@ -63,4 +63,10 @@ describe("Version der Leitung", () => {
     // Die erste Version hat keine vorige.
     expect(angenommeneVersionen(1)).toEqual([1]);
   });
+
+  it("Version 2 nimmt die vorige NICHT an — die einmalige Ausnahme, mit Grund in version.ts", () => {
+    expect(angenommeneVersionen(2)).toEqual([2]);
+    // Die Ausnahme gilt nur für sich: die nächste versteht wieder ihre vorige.
+    expect(angenommeneVersionen(3)).toContain(2);
+  });
 });

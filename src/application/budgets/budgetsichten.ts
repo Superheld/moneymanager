@@ -134,13 +134,30 @@ export interface Budgetuebersicht {
   readonly uebertrag: readonly Uebertragstand[];
   /** ALLE Ausgabenkategorien in Baumordnung, jede mit ihrem Budget (`kategoriezeilen`). */
   readonly kategoriezeilen: readonly Kategoriezeile[];
-  /**
-   * Die geladene Sicht — nur für Nachfragen wie `budgetBuchungenZu`. Sie mit
-   * herauszugeben ist bewusst: der Screen soll die Einzelposten eines aufgeklappten
-   * Budgets holen können, ohne alles neu zu laden, aber weiterhin nicht selbst über
-   * die Auswahl entscheiden.
-   */
-  readonly sicht: Zustaendigkeitssicht;
+  // Die geladene Sicht (`Zustaendigkeitssicht`) kam bis 2026-12-06 mit heraus, damit der
+  // Bildschirm Verlauf und Buchungen eines Budgets selbst daraus rechnen konnte. Sie trägt
+  // jede Buchung des Bestands, und im Server-Betrieb ging sie so bei jedem Öffnen über die
+  // Leitung, obwohl der Bildschirm davon eine Handvoll Zahlen zeigt. Was er nachfragt,
+  // rechnen jetzt eigene Use-Cases am Ort der Daten (`budgetmonatLaden`,
+  // `budgetverlaufLaden`, `budgetzeilenLaden`) — aus derselben Sicht, mit denselben
+  // Funktionen.
+}
+
+/**
+ * Die Sicht, gegen die jede Budgetrechnung läuft: Buchungen, Kategorien, Budgets, was zu
+ * einem Vertrag gehört, und die Rücklagen samt ihren Zuordnungen (sie nehmen einem Budget
+ * Buchungen ab). EINE Stelle, damit Liste, Monat, Verlauf und Buchungen eines Budgets aus
+ * demselben Bestand gerechnet werden, auch wenn sie in getrennten Aufrufen kommen.
+ */
+export async function budgetsichtLaden(deps: BudgetsichtDeps): Promise<Zustaendigkeitssicht> {
+  const [buchungen, kategorien, budgets, vertragsBuchungen, rb] = await Promise.all([
+    deps.ledger.alle(),
+    deps.kategorieRepo.alle(),
+    deps.budgetRepo.alle(),
+    vertragsBuchungenLaden(deps.zuordnungRepo),
+    ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
+  ]);
+  return zustaendigkeitssichtMit({ buchungen, kategorien, budgets, vertragsBuchungen }, rb);
 }
 
 /**
@@ -151,17 +168,33 @@ export async function budgetuebersichtLaden(
   deps: BudgetsichtDeps,
   am: string,
 ): Promise<Budgetuebersicht> {
-  const [buchungen, kategorien, budgets, vertragsBuchungen, rb] = await Promise.all([
-    deps.ledger.alle(),
-    deps.kategorieRepo.alle(),
-    deps.budgetRepo.alle(),
-    vertragsBuchungenLaden(deps.zuordnungRepo),
-    ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
-  ]);
-  const sicht = zustaendigkeitssichtMit({ buchungen, kategorien, budgets, vertragsBuchungen }, rb);
+  return budgetuebersichtAus(await budgetsichtLaden(deps), am);
+}
+
+function budgetuebersichtAus(sicht: Zustaendigkeitssicht, am: string): Budgetuebersicht {
   const staende = budgetstaende(sicht, am);
   const uebertrag = uebertragstaende(sicht, am);
-  return { staende, uebertrag, kategoriezeilen: kategoriezeilen(sicht, staende, am, uebertrag), sicht };
+  return { staende, uebertrag, kategoriezeilen: kategoriezeilen(sicht, staende, am, uebertrag) };
+}
+
+/**
+ * Was die Karte „Budgets" der Übersicht für EINEN Monat zeigt: die monatlichen Budgets und
+ * die mit Übertrag, die in dem Monat schon begonnen haben.
+ *
+ * Für den laufenden Monat liefert `uebersichtLaden` dieselben Stände gleich mit; dieser
+ * Aufruf ist für den Monatswechsel. Bis 2026-12-06 rechnete die Oberfläche ihn selbst aus
+ * der mitgeschickten Sicht — im Server-Betrieb hiess das, bei jedem Öffnen der Übersicht
+ * den ganzen Kontoauszug zu übertragen, damit ein Wechsel nicht nachladen muss. Jetzt
+ * fragt der Wechsel nach, und gerechnet wird dort, wo die Daten liegen.
+ */
+export interface Budgetmonat {
+  readonly staende: readonly Budgetstand[];
+  readonly uebertrag: readonly Uebertragstand[];
+}
+
+export async function budgetmonatLaden(deps: BudgetsichtDeps, am: string): Promise<Budgetmonat> {
+  const sicht = await budgetsichtLaden(deps);
+  return { staende: budgetstaende(sicht, am), uebertrag: begonneneUebertragstaende(sicht, am) };
 }
 
 /**
@@ -446,7 +479,7 @@ function eigenerTraegerDirektUnter(zeilen: readonly Kategoriezeile[], eigenerTra
 export function budgetzeilenImMonat(
   sicht: Zustaendigkeitssicht,
   budget: Budget,
-  monat: Fortschreibungsmonat,
+  monat: Pick<Fortschreibungsmonat, "von" | "bis">,
   kontext: Zeilenkontext,
 ): readonly Buchungszeile[] {
   return budgetBuchungen(sicht, budget, monat.von, monat.bis).map((p) =>
@@ -458,8 +491,7 @@ export function budgetzeilenImMonat(
  * Der Verlauf eines Budgets: die letzten `anzahl` Monate bis einschließlich des Monats
  * von `am`, jeder als Aufrechnung.
  *
- * Rein und ohne Ladevorgang — der Bereich hat seine Sicht schon, und ein Nachladen je
- * aufgeklappter Zeile rechnete gegen einen womöglich anderen Bestand als die Zeile selbst.
+ * Rein: geladen wird in `budgetverlaufLaden`, das die Oberfläche beim Aufklappen fragt.
  */
 export function budgetVerlauf(
   sicht: Zustaendigkeitssicht,
@@ -483,13 +515,61 @@ export function uebertragVerlauf(sicht: Zustaendigkeitssicht, budget: Budget, am
 }
 
 // ---------------------------------------------------------------------------
-// Der Bereich „Budgets" — dieselbe Sicht plus das, was nur seine Masken brauchen.
+// Was die Oberfläche zu EINEM Budget nachfragt — Verlauf und Buchungen eines Monats.
+//
+// Beides rechnet aus derselben Sicht wie die Liste (`budgetsichtLaden`) und mit denselben
+// reinen Funktionen wie vorher; geändert hat sich nur, WO: am Ort der Daten, und über die
+// Leitung geht nur das Ergebnis. Gibt es das Budget nicht mehr (in einem zweiten Fenster
+// gelöscht), kommt eine leere Reihe zurück und kein Fehler — die Liste darüber verliert die
+// Zeile beim nächsten Laden ohnehin.
 // ---------------------------------------------------------------------------
 
-export interface BudgetbereichDeps extends BudgetsichtDeps {
+/** Der Verlauf eines Budgets über `anzahl` Monate bis zum Monat von `am` — je Art seine Reihe. */
+export async function budgetverlaufLaden(
+  deps: BudgetsichtDeps,
+  budgetId: string,
+  am: string,
+  anzahl = 12,
+): Promise<Fortschreibungsmonat[]> {
+  const sicht = await budgetsichtLaden(deps);
+  const budget = sicht.budgets.find((b) => b.id === budgetId);
+  if (!budget) return [];
+  return budget.art === "uebertrag" ? uebertragVerlauf(sicht, budget, am, anzahl) : budgetVerlauf(sicht, budget, am, anzahl);
+}
+
+/** Was `budgetzeilenLaden` über die Sicht hinaus braucht: die Namen an jeder Zeile. */
+export interface BudgetzeilenDeps extends BudgetsichtDeps {
   readonly kontoRepo: ZahlungskontoRepository;
   readonly vertragRepo: VertragRepository;
   readonly umsatzRepo: UmsatzRepository;
+}
+
+/**
+ * Die Buchungen hinter dem Verbrauch EINES Budgets zwischen `von` und `bis` (der Monat
+ * einer Aufrechnung) — `budgetzeilenImMonat`, mit dem Zeilenkontext dieses Bestands.
+ */
+export async function budgetzeilenLaden(
+  deps: BudgetzeilenDeps,
+  budgetId: string,
+  von: string,
+  bis: string,
+): Promise<readonly Buchungszeile[]> {
+  const [sicht, konten, umsaetze, vertragsnamen] = await Promise.all([
+    budgetsichtLaden(deps),
+    deps.kontoRepo.alle(),
+    deps.umsatzRepo.alle(),
+    vertragsnamenLaden(deps.zuordnungRepo, deps.vertragRepo),
+  ]);
+  const budget = sicht.budgets.find((b) => b.id === budgetId);
+  if (!budget) return [];
+  return budgetzeilenImMonat(sicht, budget, { von, bis }, zeilenkontext(umsaetze, konten, sicht.kategorien, vertragsnamen));
+}
+
+// ---------------------------------------------------------------------------
+// Der Bereich „Budgets" — dieselbe Sicht plus das, was nur seine Masken brauchen.
+// ---------------------------------------------------------------------------
+
+export interface BudgetbereichDeps extends BudgetzeilenDeps {
   readonly einstellungenRepo: EinstellungenRepository;
 }
 
@@ -499,8 +579,6 @@ export interface Budgetbereich extends Budgetuebersicht {
   /** Für die Konto-Spalte und die Kontoauswahl im Dialog. */
   readonly konten: readonly Zahlungskonto[];
   readonly kontoNamen: ReadonlyMap<string, string>;
-  /** Was die Buchungszeilen eines aufgeklappten Monats brauchen (`budgetzeilenImMonat`). */
-  readonly zeilenkontext: Zeilenkontext;
   /** Rahmenvorschläge für Hauptkategorien ohne Budget. */
   readonly vorschlaege: readonly Budgetvorschlag[];
   /**
@@ -516,30 +594,28 @@ export async function budgetbereichLaden(
   deps: BudgetbereichDeps,
   heute: string,
 ): Promise<Budgetbereich> {
-  const [uebersicht, konten, ruecklagen, ignoriert, umsaetze, vertragsnamen] = await Promise.all([
-    budgetuebersichtLaden(deps, heute),
+  const [sicht, konten, ruecklagen, ignoriert] = await Promise.all([
+    budgetsichtLaden(deps),
     deps.kontoRepo.alle(),
     deps.ruecklagenRepo.alle(),
     ignorierteBudgetvorschlaege(deps.einstellungenRepo),
-    deps.umsatzRepo.alle(),
-    vertragsnamenLaden(deps.zuordnungRepo, deps.vertragRepo),
   ]);
+  const uebersicht = budgetuebersichtAus(sicht, heute);
   const vorschlaege = await budgetvorschlaegeLaden(
     deps.ledger, deps.umsatzRepo, deps.kategorieRepo, deps.budgetRepo,
-    heute.slice(0, 7), heute, ignoriert, deps.zuordnungRepo, gebundeneAnteile(uebersicht.sicht), ruecklagen,
+    heute.slice(0, 7), heute, ignoriert, deps.zuordnungRepo, gebundeneAnteile(sicht), ruecklagen,
   );
   // Mit den LAUFENDEN Rücklagen, wie `kontobelegungLaden`: dieselben Ansprüche, also
   // dieselben Zahlen wie im Kontoauszug und im Bereich Rücklagen.
-  const belegung = belegungssicht({ konten, buchungen: uebersicht.sicht.buchungen, ruecklagen, sicht: uebersicht.sicht }, heute);
+  const belegung = belegungssicht({ konten, buchungen: sicht.buchungen, ruecklagen, sicht }, heute);
   return {
     ...uebersicht,
-    belegung: budgetbelegung(belegung, konten, uebersicht.sicht.budgets),
-    kategorien: uebersicht.sicht.kategorien,
+    belegung: budgetbelegung(belegung, konten, sicht.budgets),
+    kategorien: sicht.kategorien,
     konten,
     kontoNamen: new Map(konten.map((k) => [k.id, k.bezeichnung])),
-    zeilenkontext: zeilenkontext(umsaetze, konten, uebersicht.sicht.kategorien, vertragsnamen),
     vorschlaege,
-    hatBuchungen: uebersicht.sicht.buchungen.length > 0,
+    hatBuchungen: sicht.buchungen.length > 0,
   };
 }
 

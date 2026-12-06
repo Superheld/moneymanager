@@ -125,13 +125,17 @@ export {
 // ---------------------------------------------------------------------------
 export {
   budgetuebersichtLaden,
-  budgetstaende,
-  budgetzeilenImMonat,
-  begonneneUebertragstaende,
-  budgetVerlauf,
+  // Was die Oberfläche zu einem Monat oder einem Budget nachfragt — geladen und gerechnet
+  // am Ort der Daten. Die reinen Funktionen dahinter (`budgetstaende`, `budgetVerlauf`,
+  // `budgetzeilenImMonat` …) gibt es hier seit 2026-12-06 nicht mehr: die Oberfläche
+  // rechnete mit ihnen aus einer mitgeschickten Sicht, und die trug den ganzen Kontoauszug.
+  budgetmonatLaden,
+  budgetverlaufLaden,
+  budgetzeilenLaden,
+  type Budgetmonat,
+  type BudgetzeilenDeps,
   type Budgetstand,
   type Uebertragstand,
-  uebertragVerlauf,
   type Kategoriezeile,
   type Zeilentraeger,
   type Budgetuebersicht,
@@ -324,20 +328,19 @@ export {
 } from "./vermoegen/vermoegenPflege";
 export {
   ruecklagenLaden,
-  // Sortiert eine schon geladene Auswahl für EINE Rücklage — wie `budgetstaende(sicht, am)`.
-  buchungswahlFuer,
-  // Sucht in der schon geladenen Sicht nach der Buchung des Kaufs eines Wertverlusts.
-  kaufbuchungswahl,
+  // Was die Oberfläche zu EINER Rücklage nachfragt — Verlauf, Buchungen eines Monats,
+  // Abschlussvorschau, Buchungswahl beim Ausbuchen, Suche nach dem Kauf. Seit 2026-12-06
+  // geladen und gerechnet am Ort der Daten statt aus einer mitgeschickten Sicht (wie bei
+  // den Budgets, siehe dort).
+  ruecklageVerlaufLaden,
+  ruecklagezeilenLaden,
+  abschlussvorschauLaden,
+  buchungswahlLaden,
+  kaufsucheLaden,
+  type Ruecklagenverlauf,
   type Kaufbuchung,
-  // Verlauf und Buchungen EINER Rücklage aus der schon geladenen Sicht — wie `budgetVerlauf`.
-  ruecklagenVerlauf,
   wertverlustVorschau,
   type Wertverlustvorschau,
-  ruecklagenzeilenImMonat,
-  // Die zweite Linie im Verlauf: der Wertverlust seit dem Kauf, nur Anzeige.
-  ruecklagenWertverlust,
-  // Was ein Abschluss an einem Tag ergäbe — rein, aus der schon geladenen Sicht.
-  abschlussvorschau,
   type Abschlussvorschau,
   type Ruecklagenzeile,
   type Ausbuchungszeile,
@@ -485,6 +488,7 @@ export {
   type AktualisierungPort,
   type Pruefergebnis,
 } from "./aktualisierung";
+export { buchungLaden } from "./buchung/buchungLaden";
 export {
   buchungsname,
   type Buchungszeile,
