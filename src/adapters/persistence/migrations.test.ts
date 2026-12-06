@@ -102,6 +102,7 @@ const ERWARTETE_TABELLEN = [
   // v79 — eine Rücklage: die Reihe der freien Raten und die ausdrückliche Zuordnung
   "ruecklage_rate", "ruecklage_zuordnung",
   "server_geheimnis", // v94 — was nur der Server haelt (Passwort-Hash, spaeter DK-Nummer und PINs); die App legt die Tabelle an und benutzt sie nicht
+  "server_zeitplan", "server_zeitplan_zugang", // v96 — Zeitplan des täglichen Abrufs und sein Zustand je Zugang; die App legt die Tabellen an und benutzt sie nicht
   "trainingslauf", // v75 — jedes Training mit Konfiguration, Kennzahlen, Vorhersagen
   // v44 — der Beleg und was wir daraus gemacht haben, getrennt nach Lebenszyklus
   "umsatz_roh", "umsatz_verarbeitung",
@@ -958,6 +959,25 @@ describe("Migration 95 — Passkeys und Eingang eines Geräts", () => {
     db.run("INSERT INTO geraet_passkey (id, geraet_id, oeffentlicher_schluessel, angelegt_am) VALUES ('c1', 'g1', 'k', '2026-12-06T00:00:00.000Z')");
     expect(() => db.run("INSERT INTO geraet_passkey (id, geraet_id, oeffentlicher_schluessel, angelegt_am) VALUES ('c1', 'g1', 'k', 'x')")).toThrow();
     expect(db.exec("PRAGMA foreign_key_check")).toEqual([]);
+    db.close();
+  });
+});
+
+describe("Migration 96 — Zeitplan des täglichen Abrufs", () => {
+  it("legt die Einstellung mit Vorgabe an (an, 06:00) und lässt nur eine Zeile zu", () => {
+    const db = new SQL.Database();
+    apply(db);
+    expect(db.exec("SELECT an, uhrzeit, letzter_start_tag FROM server_zeitplan")[0]!.values).toEqual([[1, "06:00", null]]);
+    expect(() => db.run("INSERT INTO server_zeitplan (id) VALUES (2)")).toThrow();
+    db.close();
+  });
+
+  it("hält den Zustand je Zugang auf einen festen Wortschatz", () => {
+    const db = new SQL.Database();
+    apply(db);
+    expect(spalten(db, "server_zeitplan_zugang")).toEqual(["zugang_id", "lauf_am", "ergebnis", "fehler", "freigabe_seit"]);
+    db.run("INSERT INTO server_zeitplan_zugang (zugang_id, ergebnis) VALUES ('z1', 'freigabeNoetig')");
+    expect(() => db.run("INSERT INTO server_zeitplan_zugang (zugang_id, ergebnis) VALUES ('z2', 'irgendwas')")).toThrow();
     db.close();
   });
 });

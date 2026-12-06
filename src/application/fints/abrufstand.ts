@@ -33,6 +33,13 @@ export interface Zugangsstand {
   /** Bis wohin das am weitesten zurückliegende aktive Konto abgerufen ist; fehlt, wenn nie. */
   readonly letzterAbrufBis?: string;
   readonly veraltet: boolean;
+  /**
+   * Seit wann die Bank für diesen Zugang eine Freigabe verlangt, die niemand geben konnte
+   * (ISO-Zeitpunkt) — der nächtliche Abruf des Servers hat sie gefragt und keinen
+   * gefunden. Fehlt, wenn nichts offen ist, und immer in der Desktop-App: nur der Server
+   * ruft ohne Menschen ab (`server/CLAUDE.md`, „Der tägliche Abruf").
+   */
+  readonly freigabeNoetigSeit?: string;
 }
 
 export interface Abrufstand {
@@ -42,18 +49,27 @@ export interface Abrufstand {
   readonly zugaenge: readonly Zugangsstand[];
 }
 
+/** Was der Server über offene Freigaben weiss. Ein Leser, kein Schreiber: geschrieben wird nur dort. */
+export interface FreigabenLeser {
+  offene(): Promise<readonly { readonly zugangId: string; readonly seit: string }[]>;
+}
+
 export interface AbrufstandDeps {
   readonly zugangRepo: BankzugangRepository;
   readonly zuordnungRepo: KontozuordnungRepository;
   readonly kontoRepo: ZahlungskontoRepository;
+  /** Optional: ohne ihn gibt es keine Freigaben zu zeigen. */
+  readonly freigaben?: FreigabenLeser;
 }
 
 export async function abrufstandLaden(heute: string, deps: AbrufstandDeps): Promise<Abrufstand> {
-  const [zugaenge, zuordnungen, konten] = await Promise.all([
+  const [zugaenge, zuordnungen, konten, offene] = await Promise.all([
     deps.zugangRepo.alle(),
     deps.zuordnungRepo.alle(),
     deps.kontoRepo.alle(),
+    deps.freigaben ? deps.freigaben.offene() : Promise.resolve([]),
   ]);
+  const freigabeSeit = new Map(offene.map((f) => [f.zugangId, f.seit]));
   const aktiv = new Set(konten.filter(istAktiv).map((k) => k.id));
 
   const staende: Zugangsstand[] = [];
@@ -74,6 +90,7 @@ export async function abrufstandLaden(heute: string, deps: AbrufstandDeps): Prom
       bezeichnung: zugang.bezeichnung,
       letzterAbrufBis: aeltester,
       veraltet: aeltester === undefined || tageBis(aeltester, heute) >= ABRUF_VERALTET_TAGE,
+      ...(freigabeSeit.has(zugang.id) ? { freigabeNoetigSeit: freigabeSeit.get(zugang.id) } : {}),
     });
   }
   return { hatZugang: zugaenge.length > 0, zugaenge: staende };

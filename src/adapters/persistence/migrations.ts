@@ -2885,4 +2885,46 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE geraet ADD COLUMN eingang TEXT CHECK (eingang IN ('app', 'fenster'))`,
     ],
   },
+  {
+    version: 96, // Zeitplan des taeglichen Abrufs am Server: Einstellung, Zustand je Zugang und der Schalter am Zugang - nur das Schema, die App benutzt es nicht
+    sql: [
+      // Der Schalter „Taeglich automatisch abrufen" ist eine Eigenschaft des ZUGANGS und steht
+      // deshalb an `bankzugang` und nicht in der Zustandstabelle: er wird beim Einrichten
+      // gesetzt, bevor es einen Lauf gibt, er geht mit dem Zugang (Loeschen, Speichern) und
+      // reist ueber dieselbe Leitung wie jedes Feld des Zugangs. Vorgabe AUS: es gibt Banken,
+      // die bei jedem Abruf eine Bestaetigung verlangen, und nachts ginge dort nichts als
+      // Push-Nachrichten ins Leere. Keine Zustimmung ohne Frage. Eine Einstellung, kein
+      // Geheimnis; kein Export liest `bankzugang`. In der Desktop-App ist die Spalte
+      // vorhanden und ohne Wirkung - nur der Server ruft ohne Menschen ab.
+      `ALTER TABLE bankzugang ADD COLUMN taeglicher_abruf INTEGER NOT NULL DEFAULT 0 CHECK (taeglicher_abruf IN (0, 1))`,
+      // Zwei Tabellen, die dem Server gehoeren (die App legt sie mit an, weil eine Kette nicht
+      // verzweigt, und benutzt sie nie). Bewusst WEDER `server_geheimnis` (dort liegen
+      // Geheimnisse, und ein Zustand, den die Oberflaeche zeigt, gehoert nicht in diese
+      // Tabelle) NOCH `einstellung`: die Einstellungen der App wandern in Konfigurationsexport
+      // und -import, und der Zeitplan eines Servers soll nie in den Bestand eines anderen
+      // Geraets geraten.
+      //
+      // Eine Zeile Einstellung (id = 1): ob der Zeitplan an ist, um wie viel Uhr (Berlin,
+      // `HH:MM`) und an welchem Tag er zuletzt gestartet ist - das haelt „hoechstens einmal je
+      // Tag" auch ueber einen Neustart des Servers.
+      `CREATE TABLE IF NOT EXISTS server_zeitplan (
+         id INTEGER PRIMARY KEY CHECK (id = 1),
+         an INTEGER NOT NULL DEFAULT 1 CHECK (an IN (0, 1)),
+         uhrzeit TEXT NOT NULL DEFAULT '06:00',
+         letzter_start_tag TEXT
+       )`,
+      `INSERT OR IGNORE INTO server_zeitplan (id) VALUES (1)`,
+      // Der Zustand je Bankzugang: der letzte Lauf des Zeitplans und seit wann eine Freigabe
+      // der Bank fehlt. Mit Fremdschluessel, damit ein geloeschter Zugang seinen Zustand
+      // mitnimmt. `ergebnis` ist ein fester Wortschatz (die Oberflaeche uebersetzt ihn),
+      // `fehler` der Schluessel eines FachlicherFehler - nie ein Text der Bank.
+      `CREATE TABLE IF NOT EXISTS server_zeitplan_zugang (
+         zugang_id TEXT PRIMARY KEY REFERENCES bankzugang(id) ON DELETE CASCADE,
+         lauf_am TEXT,
+         ergebnis TEXT CHECK (ergebnis IN ('ok', 'freigabeNoetig', 'pinFehlt', 'fehler', 'uebersprungen')),
+         fehler TEXT,
+         freigabe_seit TEXT
+       )`,
+    ],
+  },
 ];

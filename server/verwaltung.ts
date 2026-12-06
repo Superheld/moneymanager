@@ -51,6 +51,7 @@ import {
   type VerwaltungAgent,
   type VerwaltungFehlercode,
   type VerwaltungIch,
+  type VerwaltungZeitplan,
   type VerwaltungZugang,
   type Verwaltungsaktion,
 } from "../src/adapters/leitung/verwaltungsform";
@@ -59,6 +60,7 @@ import { exportdateiErzeugen } from "../src/adapters/persistence/exportdatei";
 import {
   auskunftGeben,
   pinGeprueft,
+  produktnummerLesen,
   pinLoeschen,
   pinSetzen,
   produktnummerGeprueft,
@@ -76,11 +78,13 @@ import {
   zugangZurKennung,
   type Zugang,
 } from "./geraete";
+import type { AuftragEinrichtung } from "./abruf";
 import { jsonTyp, koerperLesen, sendenJson, versionPruefen, ZuGross, type LeitungOptionen } from "./leitung";
 import type { GeraeteRecht } from "./mcp/rechte";
 import { PASSWORT_MAX, passwortGesetzt, passwortPruefen } from "./passwort";
 import { passkeysZuruecksetzen } from "./passkey";
 import { Sperre } from "./sperre";
+import { einstellungLesen, einstellungSetzen, laeufeLesen, taeglichSetzen, uhrzeitGeprueft } from "./zeitplanzustand";
 import { abweisung, geraetAusweisen, type Tor } from "./tor";
 
 /** Die Aktionen tragen Namen, Kennungen, Codes und eine Rechteliste — Kilobytes, keine Megabytes. */
@@ -184,6 +188,7 @@ async function ausfuehren(
   jetzt: Date,
   tor: Tor,
   optionen: LeitungOptionen,
+  abruf?: AuftragEinrichtung,
 ): Promise<void> {
   const mitPasswort = () => passwortVerlangen(db, antwort, koerper, geraet, sperren, jetzt);
 
@@ -254,6 +259,43 @@ async function ausfuehren(
     tor.sitzungen.beendenFuerGeraet(ziel.id);
     console.log(`Verwaltung: Gerät "${geraet.name}" hat die Passkeys von "${ziel.name}" zurückgesetzt.`);
     return sendenJson(antwort, 200, { kennung: ziel.id, name: ziel.name });
+  }
+
+  if (aktion === "zeitplan" || aktion === "zeitplan-setzen") {
+    // Ohne Passwort: die Einstellung vergibt keinen Zugang und öffnet nichts. Sie sagt nur,
+    // WANN der Server mit dem abruft, was der Eigentümer schon hinterlegt hat (PIN, Produktnummer).
+    if (aktion === "zeitplan-setzen") {
+      // Entweder die Einstellung des Servers (`an`, `uhrzeit`) oder der Schalter eines Zugangs
+      // (`zugang` + `taeglich`) — zusammen oder einzeln, aber nie nichts.
+      const an = koerper.an;
+      const uhrzeit = koerper.uhrzeit === undefined ? undefined : uhrzeitGeprueft(koerper.uhrzeit);
+      const zugang = koerper.zugang;
+      const taeglich = koerper.taeglich;
+      const hatZugang = zugang !== undefined || taeglich !== undefined;
+      if (
+        (an !== undefined && typeof an !== "boolean") ||
+        uhrzeit === null ||
+        (hatZugang && (!istText(zugang, 64) || typeof taeglich !== "boolean")) ||
+        (an === undefined && uhrzeit === undefined && !hatZugang)
+      ) {
+        return fehler(antwort, "ungueltig");
+      }
+      if (hatZugang && !(await taeglichSetzen(db, zugang as string, taeglich as boolean))) {
+        return fehler(antwort, "unbekannt", { meldung: "Kein Bankzugang mit dieser Kennung." });
+      }
+      if (an !== undefined || uhrzeit !== undefined) {
+        await einstellungSetzen(db, { ...(an !== undefined ? { an } : {}), ...(uhrzeit !== undefined ? { uhrzeit } : {}) });
+      }
+      console.log(`Verwaltung: Gerät "${geraet.name}" hat den täglichen Abruf geändert.`);
+    }
+    const einst = await einstellungLesen(db);
+    const auskunft: VerwaltungZeitplan = {
+      ...einst,
+      // Nur ob, nie was. Die Probebank braucht keine Nummer; ihr Adapter fragt sie nicht.
+      produktnummerFehlt: abruf?.probebank !== true && (await produktnummerLesen(db)) === null,
+      zugaenge: await laeufeLesen(db),
+    };
+    return sendenJson(antwort, 200, auskunft);
   }
 
   if (aktion === "geheimnisse") return sendenJson(antwort, 200, await auskunftGeben(db));
@@ -337,6 +379,7 @@ export async function verwaltungBehandeln(
   optionen: LeitungOptionen,
   sperren: Verwaltungssperren,
   tor: Tor,
+  abruf?: AuftragEinrichtung,
 ): Promise<boolean> {
   const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
   if (!pfad.startsWith(PRAEFIX_VERWALTUNG)) return false;
@@ -404,7 +447,7 @@ export async function verwaltungBehandeln(
       };
       sendenJson(antwort, 200, ich);
     } else {
-      await ausfuehren(aktion as Exclude<Verwaltungsaktion, "ich">, db, antwort, koerper, geraet, sperren, jetzt, tor, optionen);
+      await ausfuehren(aktion as Exclude<Verwaltungsaktion, "ich">, db, antwort, koerper, geraet, sperren, jetzt, tor, optionen, abruf);
     }
   } catch (e) {
     if (e instanceof GeraeteFehler) {

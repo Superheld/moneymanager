@@ -23,3 +23,11 @@ export function heuteInBerlin(jetzt: Date): string {
   const teile = Object.fromEntries(format.formatToParts(jetzt).map((t) => [t.type, t.value]));
   return `${teile.year}-${teile.month}-${teile.day}`;
 }
+
+const uhrFormat = new Intl.DateTimeFormat("en-GB", { timeZone: ZEITZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** `HH:MM` in Berlin — für den Zeitplan des täglichen Abrufs (`server/zeitplan.ts`). */
+export function uhrzeitInBerlin(jetzt: Date): string {
+  const teile = Object.fromEntries(uhrFormat.formatToParts(jetzt).map((t) => [t.type, t.value]));
+  return `${teile.hour}:${teile.minute}`;
+}

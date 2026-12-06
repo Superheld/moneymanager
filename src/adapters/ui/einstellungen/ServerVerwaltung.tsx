@@ -43,6 +43,7 @@ import { Stapel } from "../bausteine/Anordnung";
 import { fehlerNachricht } from "../bausteine/einstellungenKontext";
 import { Modal } from "../bausteine/Modal";
 import { BankabrufGeheimnisse } from "./BankabrufGeheimnisse";
+import { TaeglicherAbrufKarte } from "./TaeglicherAbrufKarte";
 
 /** Was nach der Passwortabfrage geschieht. Das Passwort kommt erst im Dialog dazu. */
 export interface Passwortfrage {
@@ -285,6 +286,8 @@ export function ServerVerwaltung({ aktiv }: { aktiv: boolean }) {
         )}
 
         <BankabrufGeheimnisse />
+
+        <TaeglicherAbrufKarte />
 
         {auskunft && (
           <div role="status" className="hinweis">

@@ -73,6 +73,8 @@ interface Auftrag {
   /** Die Rückfrage ist abgelaufen — der Lauf bekommt dann `undefined`, und das ist der Grund. */
   abgelaufen: boolean;
   beendetUm?: number;
+  /** Erfüllt, wenn der Lauf wirklich zu Ende ist (der Zugang wieder frei) — nie abgelehnt. */
+  lauf: Promise<void>;
 }
 
 const ENDZUSTAENDE: readonly Auftragszustand[] = ["fertig", "fehler", "abgebrochen"];
@@ -116,11 +118,12 @@ export class Auftraege {
       zustand: "laeuft",
       offen: null,
       abgelaufen: false,
+      lauf: Promise.resolve(),
     };
     this.alle.set(auftrag.id, auftrag);
     this.laufend.set(zugangId, auftrag.id);
 
-    void (async () => {
+    auftrag.lauf = (async () => {
       try {
         const ergebnis = await lauf({
           frageTan: (h, zurueckgezogen) => this.frage(auftrag, h, zurueckgezogen),
@@ -141,6 +144,16 @@ export class Auftraege {
       }
     })();
     return auftrag.id;
+  }
+
+  /**
+   * Wartet, bis der Lauf zu Ende ist (nicht nur der Zustand beendet: auch nach einem
+   * Abbruch steckt der Adapter evtl. noch bei der Bank), und gibt den Stand zurück. Für den
+   * Zeitplan, der Zugang um Zugang nacheinander abruft (`server/zeitplan.ts`).
+   */
+  async abwarten(id: string): Promise<AuftragStand | null> {
+    await this.alle.get(id)?.lauf;
+    return this.stand(id);
   }
 
   /** Der Stand eines Auftrags, oder `null`, wenn es ihn nicht (mehr) gibt. */
