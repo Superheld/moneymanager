@@ -363,8 +363,8 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 | `geraete.ts` | Zugänge (Geräte und Agenten) anmelden bzw. anlegen, freigeben, prüfen, widerrufen, Rechte setzen (Tabelle `geraet`) |
 | `befehle.ts` | die Kommandozeile `geraete liste \| freigeben [--verwalter] \| widerrufen \| agent-anlegen \| rechte \| passkey-zuruecksetzen` und `passwort-setzen` |
 | `verwaltung.ts` | `POST /api/verwaltung/*`: Zugänge von einem Gerät mit dem Recht `verwalten` aus verwalten (Abschnitt „Server verwalten“) |
-| `tor.ts` | wer an Leitung und Verwaltung darf und wie: Token im Kopf (Desktop-App) oder Cookie plus Passkey-Sitzung (Fenster), `eingang` (Abschnitt „Das Fenster“, App-Sperre) |
-| `passkey.ts`, `passkeyEndpunkte.ts`, `sitzung.ts` | WebAuthn mit `@simplewebauthn/server` (`MM_URSPRUNG`, Herausforderungen, Passkeys in `geraet_passkey`), `POST /api/passkey/*`, die Sitzung im Speicher |
+| `tor.ts` | wer an Leitung und Verwaltung darf und wie: Token im Kopf (Desktop-App) oder Geräte-Cookie plus Passkey-Sitzung im Kopf `x-mm-sitzung` (Fenster), `eingang` (Abschnitt „Das Fenster“, App-Sperre) |
+| `passkey.ts`, `passkeyEndpunkte.ts`, `sitzung.ts` | WebAuthn mit `@simplewebauthn/server` (`MM_URSPRUNG`, Herausforderungen, Passkeys in `geraet_passkey`), `POST /api/passkey/*`, die Sitzung im Speicher (Server und Fenster) |
 | `softwareAuthenticator.ts` | NUR für Tests: echte WebAuthn-Antworten mit WebCrypto; nicht im Bündel |
 | `passwort.ts`, `sperre.ts`, `geheimnisse.ts`, `terminal.ts` | das Server-Passwort (scrypt), die Sperre nach Fehlversuchen, die Tabelle `server_geheimnis`, die Eingabe ohne Echo |
 | `mcp/` | der Eingang `/mcp` für Agenten: Rechte, Werkzeuge, Protokoll (Abschnitt „Der Eingang für Agenten“) |
@@ -661,12 +661,27 @@ für dieses Gerät einrichten“). Die Gründe stehen jeweils dabei:
 - **Herausforderungen** sind einmalig (beim Prüfen entnommen, gelingt es oder nicht), zwei
   Minuten gültig, je Gerät und Zweck eine, im Speicher. Fehlversuche beim Bestätigen bremst
   die `Sperre` (fünf in 15 Minuten, dann 15 Minuten zu — auch für den richtigen Versuch).
-- **Die Sitzung** (`sitzung.ts`): ein zufälliges Token im Cookie `mm_sitzung` (`HttpOnly`,
-  `Secure` ausser für `http://localhost`, `SameSite=Strict`, `Path=/`), im Server nur als
-  SHA-256 und nur im Speicher. **15 Minuten ohne Anfrage** (gleitend) und **höchstens 12
-  Stunden**, beides Konstanten ohne Umgebungsvariable (eine Sicherheitsgrenze, die man
-  aufdrehen kann, wird aufgedreht). Ein Neustart beendet alle Sitzungen, gewollt. Sie gilt
-  nur zusammen mit dem Cookie ihres Geräts. Das Tor fragt bei jeder Anfrage auch, ob das
+- **Die Sitzung** (`sitzung.ts`): ein zufälliges Token, im Server nur als SHA-256 und nur im
+  Speicher. **Jeder Start der App fragt nach dem Passkey** (Entscheidung des Eigentümers, am
+  echten iPhone nötig geworden: mit der Sitzung im Cookie `mm_sitzung` öffnete ein beendeter
+  und neu gestarteter Browser ohne Face ID). Deshalb lebt sie **nur im Arbeitsspeicher der
+  laufenden Seite**: der Server gibt das Token einmal im Körper der Antwort von
+  `einrichten-ende`/`entsperren-ende` heraus (`{"zustand":"entsperrt","sitzung":"…"}`) und setzt
+  **kein** Cookie; das Fenster hält es in einer Variable (`src/adapters/leitung/sitzungsspeicher.ts`,
+  nie in `localStorage`, `sessionStorage`, IndexedDB oder einem Cookie) und schickt es in
+  `x-mm-sitzung` mit — `senden` im Client tut das für jede Anfrage des Fensters (Aufrufe,
+  Verwaltung, Passkey, Abmelden). Neuladen, Kaltstart und Beenden verlieren es; dann ist der
+  Passkey wieder nötig. **Das Geräte-Cookie bleibt, wie es war** (`HttpOnly`, ein Jahr): ein
+  Fenster-Gerät braucht weiter BEIDES, und die Sitzung gilt nur für das Gerät, mit dem sie
+  eröffnet wurde. Ein mitgeschicktes `mm_sitzung`-Cookie zählt **nicht** als Sitzung (nur der
+  Kopf zählt); der Server setzt es beim nächsten Kontakt unter `/api/` abgelaufen (`Path=/`,
+  wie es gesetzt wurde), damit nichts liegen bleibt. Der Preis gegenüber dem `HttpOnly`-Cookie:
+  ein Skript der Seite könnte das Token lesen. Es gilt aber höchstens 15 Minuten ohne Anfrage
+  und nur zusammen mit dem Geräte-Cookie, das kein Skript sieht — und ein Cookie, das das
+  Beenden überlebt, wäre genau der Fehler, den es zu beheben gilt. **15 Minuten ohne Anfrage**
+  (gleitend) und **höchstens 12 Stunden**, beides Konstanten ohne Umgebungsvariable (eine
+  Sicherheitsgrenze, die man aufdrehen kann, wird aufgedreht). Ein Neustart des Servers beendet
+  alle Sitzungen, gewollt. Das Tor fragt bei jeder Anfrage auch, ob das
   Gerät noch einen Passkey hat: setzt jemand sie am Server zurück (ein anderer Prozess,
   der die Sitzungen im Speicher nicht kennt), gilt die laufende Sitzung sofort nicht mehr.
 - **Zurücksetzen**, wenn der Passkey weg ist (neues Handy, gelöschter Schlüsselbund):
@@ -676,10 +691,11 @@ für dieses Gerät einrichten“). Die Gründe stehen jeweils dabei:
   ist es verloren oder gestohlen, nimmst du „Widerrufen“. Neu freigeben (neues Gerät mit
   eigenem Code) bleibt daneben möglich. Die Liste zeigt je Fenster „Passkey eingerichtet“
   oder „fehlt“.
-- **Abmelden und „Jetzt sperren“** beenden die Sitzung sofort; kehrt die App nach mehr als
-  drei Minuten aus dem Hintergrund zurück (`visibilitychange`) oder antwortet der Server
-  `appGesperrt`, zeigt sie wieder den Sperrbildschirm und die Screens (und damit ihre Daten
-  im Speicher) sind weg.
+- **Abmelden und „Jetzt sperren“** beenden die Sitzung sofort, am Server und im Speicher des
+  Fensters (auch wenn der Server nicht antwortet: wer sperrt, will das Token nicht mehr
+  halten); kehrt die App nach mehr als drei Minuten aus dem Hintergrund zurück
+  (`visibilitychange`) oder antwortet der Server `appGesperrt`, wird das Token verworfen, sie
+  zeigt wieder den Sperrbildschirm und die Screens (und damit ihre Daten im Speicher) sind weg.
 - **Im Protokoll** stehen Gerätename und Ergebnis, nie Token, Sitzung, Credential-ID oder
   Herausforderung (auch die Meldungen der Bibliothek nicht: sie nennen manchmal die
   Herausforderung). `passkey.test.ts` liest das Protokoll nach.

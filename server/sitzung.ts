@@ -36,6 +36,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
+import { KOPF_SITZUNG } from "../src/adapters/leitung/version";
 
 /** So lange darf eine Sitzung ohne Anfrage ruhen. */
 export const LEERLAUF_MS = 15 * 60 * 1000;
@@ -47,7 +48,7 @@ export const HOECHSTDAUER_MS = 12 * 60 * 60 * 1000;
  * der laufenden Seite (nie in einem Cookie oder Speicher des Browsers): jeder Start der App —
  * Neuladen, Kaltstart, Beenden — verliert sie und fragt wieder nach dem Passkey.
  */
-export const KOPF_SITZUNG = "x-mm-sitzung";
+export { KOPF_SITZUNG };
 /** Das Cookie von früher; nur noch zum Abräumen (`cookieSitzungLoeschen`) bekannt. */
 export const COOKIE_SITZUNG = "mm_sitzung";
 const TOKEN_FORM = "[A-Za-z0-9_-]{20,128}";

@@ -108,7 +108,9 @@ es gibt keinen Offline-Speicher mit Finanzdaten.
 einrichten“. Ein *Passkey* ist ein Schlüssel, der auf dem Handy bleibt und nur nach Face ID,
 Touch ID oder Gerätecode freigegeben wird; der Server kennt nur den öffentlichen Teil. „Passkey
 einrichten“ antippen, Face ID bestätigen — fertig. Danach öffnet sich die App nur noch mit
-„Entsperren“ (Face ID), und sie sperrt sich wieder, wenn du sie länger als ein paar Minuten
+„Entsperren“ (Face ID) — **bei jedem Start**, auch wenn du sie nur kurz beendet hast: die
+Entsperrung steht nur im Arbeitsspeicher der geöffneten Seite und geht beim Beenden, Neuladen
+und Kaltstart verloren. Sie sperrt sich auch wieder, wenn du sie länger als ein paar Minuten
 verlässt oder 15 Minuten nichts tust (spätestens nach 12 Stunden). Das gilt für den Browser
 und für die Startbildschirm-App; die Desktop-App schützt weiter ihre Passphrase.
 

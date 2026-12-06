@@ -15,6 +15,7 @@
 // es kein Token in JavaScript, der Browser schickt das Cookie des Servers selbst mit.
 
 import { dekodieren, kodieren } from "./kodierung";
+import { sitzungsKopf, sitzungVergessen } from "./sitzungsspeicher";
 import { KOPF_LEITUNG, LEITUNG_VERSION } from "./version";
 
 /** Was schiefgehen kann, ohne dass der Use-Case etwas dafür kann. */
@@ -89,7 +90,15 @@ export async function senden(
   try {
     const antwort = await holen(`${verbindung.adresse}${pfad}`, {
       method: "POST",
-      headers: { "content-type": "application/json", [KOPF_LEITUNG]: String(LEITUNG_VERSION), ...kopfzeilen },
+      headers: {
+        "content-type": "application/json",
+        [KOPF_LEITUNG]: String(LEITUNG_VERSION),
+        // Nur das Fenster hat eine Sitzung, und sie steht nur im Speicher dieser Seite. Hier, an der
+        // einen Stelle, die jede Anfrage des Fensters nimmt (Aufrufe, Verwaltung, Passkey, Abmelden),
+        // damit kein Weg sie vergisst.
+        ...(verbindung.cookie ? sitzungsKopf() : {}),
+        ...kopfzeilen,
+      },
       body: koerper,
       signal: abbruch.signal,
       // Die Desktop-App schickt weder Cookies noch gespeicherte Anmeldedaten: ihre Anmeldung
@@ -112,7 +121,11 @@ export async function senden(
  */
 export function fehlerBei401(text: string): LeitungFehler {
   try {
-    if ((JSON.parse(text) as { fehler?: unknown } | null)?.fehler === "appGesperrt") return new LeitungFehler("appGesperrt", 401);
+    if ((JSON.parse(text) as { fehler?: unknown } | null)?.fehler === "appGesperrt") {
+      // Der Server kennt die Sitzung nicht mehr (abgelaufen, zurückgesetzt): das Token taugt zu nichts.
+      sitzungVergessen();
+      return new LeitungFehler("appGesperrt", 401);
+    }
   } catch {
     // fällt durch
   }
@@ -231,7 +244,8 @@ export async function anmelden(verbindung: Verbindung, geraetename: string): Pro
  * freigegeben: widerrufen kann es nur der Betreiber dort.
  */
 export async function abmelden(verbindung: Verbindung): Promise<void> {
-  const { status, text } = await senden(verbindung, "/api/abmelden", "{}", {});
+  // Auch die Sitzung geht, am Server (er liest sie aus dem Kopf) und hier im Speicher.
+  const { status, text } = await senden(verbindung, "/api/abmelden", "{}", {}).finally(sitzungVergessen);
   if (status === 426) throw versionsfehler(text);
   if (status !== 200) throw new LeitungFehler(status === 500 ? "server" : "antwort", status);
 }

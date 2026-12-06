@@ -15,6 +15,7 @@
 // **Der Browser ist ersetzbar** (`credentials`, `fetch`), damit Tests ohne Handy auskommen.
 
 import { fehlerBei401, LeitungFehler, senden, versionsfehler, type Verbindung } from "./client";
+import { sitzungMerken, sitzungVergessen } from "./sitzungsspeicher";
 
 export type PasskeyZustand = "einrichten" | "gesperrt" | "entsperrt" | "nichtKonfiguriert";
 
@@ -151,7 +152,7 @@ export async function passkeyEinrichten(verbindung: Verbindung, ersatz?: Anmelde
   }
   if (!credential) throw new PasskeyFehler("abgebrochen");
   const antwort = credential.response as { clientDataJSON: ArrayBuffer; attestationObject: ArrayBuffer; getTransports?: () => string[] };
-  await rufen(verbindung, "einrichten-ende", {
+  const ende = await rufen(verbindung, "einrichten-ende", {
     antwort: {
       id: credential.id,
       rawId: textAusBytes(credential.rawId as ArrayBuffer),
@@ -165,6 +166,7 @@ export async function passkeyEinrichten(verbindung: Verbindung, ersatz?: Anmelde
       },
     },
   });
+  sitzungAnnehmen(ende);
 }
 
 /** Entsperrt mit einem vorhandenen Passkey (Face ID, Touch ID oder Gerätecode). */
@@ -186,7 +188,7 @@ export async function passkeyEntsperren(verbindung: Verbindung, ersatz?: Anmelde
     signature: ArrayBuffer;
     userHandle?: ArrayBuffer | null;
   };
-  await rufen(verbindung, "entsperren-ende", {
+  const ende = await rufen(verbindung, "entsperren-ende", {
     antwort: {
       id: credential.id,
       rawId: textAusBytes(credential.rawId as ArrayBuffer),
@@ -201,9 +203,28 @@ export async function passkeyEntsperren(verbindung: Verbindung, ersatz?: Anmelde
       },
     },
   });
+  sitzungAnnehmen(ende);
 }
 
-/** Beendet die Sitzung am Server; das Gerät bleibt angemeldet und lässt sich wieder entsperren. */
+/**
+ * Übernimmt die Sitzung aus der Antwort des Entsperrens. Der Server gibt sie nur hier und nur
+ * im Körper heraus; fehlt sie, ist die Antwort nicht seine.
+ */
+function sitzungAnnehmen(antwort: unknown): void {
+  const token = (antwort as { sitzung?: unknown } | null)?.sitzung;
+  if (typeof token !== "string" || token.length === 0) throw new LeitungFehler("antwort", 200);
+  sitzungMerken(token);
+}
+
+/**
+ * Beendet die Sitzung am Server und im Speicher; das Gerät bleibt angemeldet und lässt sich
+ * wieder entsperren. Im Speicher geht sie auch, wenn der Server nicht antwortet: wer sperrt,
+ * will sie hier nicht mehr haben, und am Server läuft sie von selbst ab.
+ */
 export async function passkeySperren(verbindung: Verbindung): Promise<void> {
-  await rufen(verbindung, "sperren");
+  try {
+    await rufen(verbindung, "sperren");
+  } finally {
+    sitzungVergessen();
+  }
 }

@@ -17,6 +17,12 @@ export const LEITUNG_VERSION = 1;
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
 
+/**
+ * Der Kopf, in dem das Fenster seine Sitzung mitschickt (`sitzungsspeicher.ts`, `server/sitzung.ts`).
+ * Einen Namen für beide Seiten, damit sie nicht auseinanderlaufen.
+ */
+export const KOPF_SITZUNG = "x-mm-sitzung";
+
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {
   return [eigene, eigene - 1].filter((v) => v >= 1);
