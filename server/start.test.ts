@@ -62,6 +62,8 @@ describe("konfigurationLesen", () => {
       // Aus: die Probebank gibt es nur auf ausdrücklichen Wunsch (und nur auf einem Spielstand).
       probebank: false,
       probebankNachts: false,
+      // Aus: jede Anfrage im Protokoll gibt es nur zum Suchen (Docker rotiert das Log nicht).
+      messen: false,
     });
   });
 
