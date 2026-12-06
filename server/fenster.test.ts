@@ -12,6 +12,9 @@ import { KOPF_LEITUNG, LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import { freigeben } from "./geraete";
 import { COOKIE_GERAET } from "./leitung";
 import { FENSTER_CSP, oberflaecheOeffnen } from "./oberflaeche";
+import { ursprungLesen } from "./passkey";
+import { SoftwareAuthenticator } from "./softwareAuthenticator";
+import { COOKIE_SITZUNG } from "./sitzung";
 import { codeAusSchluessel } from "./schluessel";
 import { konfigurationLesen, starten, type Konfiguration, type LaufenderServer } from "./start";
 
@@ -38,6 +41,8 @@ writeFileSync(join(AUSSEN, "geheim.txt"), GEHEIM);
 symlinkSync(AUSSEN, join(WURZEL, "verweis"));
 symlinkSync(join(AUSSEN, "geheim.txt"), join(WURZEL, "datei-verweis.txt"));
 
+const URSPRUNG = "https://pi.beispiel.ts.net:8443";
+
 let zaehler = 0;
 let uhr = new Date("2026-12-06T12:00:00.000Z");
 
@@ -51,6 +56,8 @@ function konfig(ueberschreibe: Partial<Konfiguration> = {}): Konfiguration {
     spielstand: true,
     port: 0,
     host: "127.0.0.1",
+    // Das Fenster entsperrt sich mit einem Passkey; die Tests des Cookies brauchen den Namen des Servers (`passkey.test.ts` prüft die Sperre selbst).
+    ursprung: ursprungLesen(URSPRUNG),
     leitung: { jetzt: () => uhr },
     ...ueberschreibe,
   };
@@ -292,6 +299,25 @@ async function aufrufMitCookie(cookie: string, koepfe: Record<string, string> = 
   });
 }
 
+/**
+ * Richtet für das Cookie einen Passkey ein und liefert die Kopfzeile mit der Sitzung dazu:
+ * so sieht ein entsperrtes Fenster aus (`server/tor.ts`). Das Gerät muss freigegeben sein.
+ */
+async function entsperrt(cookie: string): Promise<string> {
+  const auth = await SoftwareAuthenticator.neu(URSPRUNG, "pi.beispiel.ts.net");
+  const kopf = { cookie, "content-type": "application/json", [KOPF_LEITUNG]: String(LEITUNG_VERSION) };
+  const start = await fetch(url("/api/passkey/einrichten-start"), { method: "POST", headers: kopf, body: "{}" });
+  const optionen = (await start.json()) as { challenge: string };
+  const ende = await fetch(url("/api/passkey/einrichten-ende"), {
+    method: "POST",
+    headers: kopf,
+    body: JSON.stringify({ antwort: await auth.registrieren(optionen) }),
+  });
+  expect(ende.status).toBe(200);
+  const sitzung = ende.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE_SITZUNG}=`))!.split(";")[0]!;
+  return `${cookie}; ${sitzung}`;
+}
+
 describe("Anmelden aus dem Browser: das Token kommt als Cookie, nicht im Körper", () => {
   it("setzt das Cookie mit allen Attributen; der Körper trägt den Code, aber kein Token", async () => {
     const a = await anmelden({ geraetename: "Handy", cookie: true });
@@ -340,14 +366,18 @@ describe("Anmelden aus dem Browser: das Token kommt als Cookie, nicht im Körper
     expect(await wartend.text()).toBe(await ohne.text());
 
     await freigeben(laufend.db, a.koerper.freigabecode!, uhr);
-    const frei = await aufrufMitCookie(cookie);
+    // Freigegeben, aber noch ohne Passkey: das Cookie allein öffnet nichts (`tor.ts`).
+    const gesperrt = await aufrufMitCookie(cookie);
+    expect(gesperrt.status).toBe(401);
+    expect(await gesperrt.json()).toEqual({ fehler: "appGesperrt", passkey: "fehlt" });
+    const frei = await aufrufMitCookie(await entsperrt(cookie));
     expect(frei.status).toBe(200);
   });
 
   it("Cookie plus Kopf: geht. Cookie ohne den Kopf der Leitung: abgewiesen, und es läuft nichts", async () => {
     const a = await anmelden({ geraetename: "Handy", cookie: true });
     await freigeben(laufend.db, a.koerper.freigabecode!, uhr);
-    const cookie = cookieWert(a.cookie!);
+    const cookie = await entsperrt(cookieWert(a.cookie!));
     expect((await aufrufMitCookie(cookie)).status).toBe(200);
 
     // Ohne `x-mm-leitung`: das Formular einer fremden Seite könnte es nicht setzen, und ein
@@ -400,8 +430,9 @@ describe("Anmelden aus dem Browser: das Token kommt als Cookie, nicht im Körper
     const a = await anmelden({ geraetename: "Handy", cookie: true });
     await freigeben(laufend.db, a.koerper.freigabecode!, uhr);
     const richtig = cookieWert(a.cookie!);
+    const sitzung = (await entsperrt(richtig)).split("; ")[1]!;
     // Mehrere Cookies in einer Kopfzeile: das richtige wird gefunden.
-    expect((await aufrufMitCookie(`andere=1; ${richtig}; noch=2`)).status).toBe(200);
+    expect((await aufrufMitCookie(`andere=1; ${richtig}; noch=2; ${sitzung}`)).status).toBe(200);
     // Ein anderes Cookie gleichen Namensendes zählt nicht.
     expect((await aufrufMitCookie(`x${richtig}`)).status).toBe(401);
   });
@@ -440,20 +471,27 @@ describe("Abmelden löscht das Cookie, nicht das Gerät", () => {
   it("setzt dasselbe Cookie mit Max-Age=0 und denselben Attributen (sonst löscht der Browser ein anderes)", async () => {
     const a = await abmelden();
     expect(a.status).toBe(200);
-    const teile = a.headers.get("set-cookie")!.split(";").map((t) => t.trim());
+    const teile = a.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE_GERAET}=`))!.split(";").map((t) => t.trim());
     expect(teile[0]).toBe(`${COOKIE_GERAET}=`);
     expect(teile).toEqual(expect.arrayContaining(["HttpOnly", "Secure", "SameSite=Strict", "Path=/api", "Max-Age=0"]));
+    // Dazu geht die Sitzung (Path=/), mit denselben Attributen wie beim Setzen.
+    const sitzung = a.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE_SITZUNG}=;`))!;
+    expect(sitzung.split(";").map((t) => t.trim())).toEqual(
+      expect.arrayContaining(["HttpOnly", "Secure", "SameSite=Strict", "Path=/", "Max-Age=0"]),
+    );
     expect(a.headers.get("cache-control")).toBe("no-store");
   });
 
   it("widerruft das Gerät nicht: das Token gilt weiter, bis der Betreiber es widerruft", async () => {
     const a = await anmelden({ geraetename: "Handy", cookie: true });
     await freigeben(laufend.db, a.koerper.freigabecode!, uhr);
-    const cookie = cookieWert(a.cookie!);
+    const cookie = await entsperrt(cookieWert(a.cookie!));
     expect((await abmelden(cookie)).status).toBe(200);
     const [{ n }] = await laufend.db.select<{ n: number }[]>("SELECT COUNT(*) AS n FROM geraet WHERE widerrufen_am IS NULL AND freigegeben_am IS NOT NULL");
     expect(n).toBe(1);
-    expect((await aufrufMitCookie(cookie)).status).toBe(200);
+    // Das Gerät bleibt freigegeben; die Sitzung aber ist mit dem Abmelden zu Ende.
+    expect((await aufrufMitCookie(cookie)).status).toBe(401);
+    expect((await aufrufMitCookie(cookie.split("; ")[0]!)).status).toBe(401);
   });
 
   it("verlangt wie jeder Weg die Version und JSON; nur POST", async () => {

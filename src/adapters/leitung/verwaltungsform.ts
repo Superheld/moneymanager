@@ -18,6 +18,7 @@ export const VERWALTUNGSAKTIONEN = [
   "widerrufen",
   "rechte",
   "agent-anlegen",
+  "passkey-zuruecksetzen",
   "geheimnisse",
   "produktnummer-setzen",
   "produktnummer-loeschen",
@@ -48,6 +49,12 @@ export interface VerwaltungZugang {
   readonly zuletztAm: string | null;
   /** Ist es das Gerät, das gerade fragt? */
   readonly dies: boolean;
+  /**
+   * Der Passkey eines Fenster-Geräts: `eingerichtet` oder `fehlt`. `keiner` für alles, was
+   * kein Fenster ist (die Desktop-App, ein Agent, ein Gerät, dessen Art noch nicht bekannt
+   * ist): es entsperrt sich nicht mit einem Passkey.
+   */
+  readonly passkey: "eingerichtet" | "fehlt" | "keiner";
 }
 
 export interface VerwaltungAgent {

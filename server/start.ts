@@ -13,6 +13,7 @@ import { seedEinspielen } from "../src/testwerkzeug/seedDaten";
 import { anfrageBehandeln, gesundheit, mcpAnfrageBehandeln } from "./anfragen";
 import { LEITUNG_VORGABEN, type LeitungOptionen } from "./leitung";
 import { oberflaecheOeffnen } from "./oberflaeche";
+import { ursprungLesen, type Ursprung } from "./passkey";
 import { binden, datenbankOeffnen, platzhalterUebersetzen, type KnotenDatenbank } from "./datenbank";
 import { heuteInBerlin } from "./mcp/heute";
 import { schluesselAusDatei } from "./schluessel";
@@ -37,6 +38,12 @@ export interface Konfiguration {
   mcpHost?: string;
   /** Weitere Herkünfte für CORS (`MM_HERKUNFT`, durch Komma getrennt), ausser denen der Tauri-App. */
   herkuenfte?: string[];
+  /**
+   * Der Name dieses Servers für Passkeys (`MM_URSPRUNG`, z. B. `https://pi.beispiel.ts.net:8443`):
+   * daraus kommen die erwartete Herkunft und die RP-ID von WebAuthn, nie aus dem `Host`-Kopf.
+   * Ohne ihn bleibt das Fenster gesperrt (`server/tor.ts`).
+   */
+  ursprung?: Ursprung;
   /**
    * Das Verzeichnis mit der gebauten Oberfläche (`MM_OBERFLAECHE`). Ohne Angabe liefert der
    * Server keine Dateien aus: Tests und ein Betrieb ohne Handy-Fenster verhalten sich wie bisher.
@@ -87,6 +94,7 @@ export function konfigurationLesen(umgebung: Record<string, string | undefined>)
       .map((h) => h.trim())
       .filter(Boolean),
     oberflaeche: umgebung.MM_OBERFLAECHE || undefined,
+    ...(umgebung.MM_URSPRUNG ? { ursprung: ursprungLesen(umgebung.MM_URSPRUNG) } : {}),
   };
 }
 
@@ -184,7 +192,7 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
 
   const behandeln = anfrageBehandeln(
     db,
-    { ...LEITUNG_VORGABEN, herkuenfte: konfig.herkuenfte ?? [], ...konfig.leitung },
+    { ...LEITUNG_VORGABEN, herkuenfte: konfig.herkuenfte ?? [], ursprung: konfig.ursprung ?? null, ...konfig.leitung },
     oberflaeche,
     tagessicherung,
   );
@@ -228,6 +236,11 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
     throw fehler;
   }
   console.log(`Server bereit auf ${konfig.host}:${port}${oberflaeche ? ", mit Oberfläche" : ""}.`);
+  // Laut und beim Start, nicht erst, wenn ein Handy anklopft: ohne Ursprung lässt sich das
+  // Fenster nie entsperren, und der Betreiber soll nicht nach dem Grund suchen müssen.
+  if (oberflaeche && !konfig.ursprung) {
+    console.warn("MM_URSPRUNG fehlt: das Fenster (Browser) bleibt gesperrt, Passkeys brauchen den Namen dieses Servers (https://<name>.ts.net).");
+  }
   if (mcpServer) console.log(`MCP-Eingang bereit auf ${konfig.mcpHost ?? "127.0.0.1"}:${mcpPort} (nur /mcp).`);
 
   return {

@@ -10,7 +10,9 @@
 // `Authorization: Bearer`. Ein Browser (das Fenster, Stufe 2b-2) bekommt es als Cookie,
 // das er selbst mitschickt und dessen Wert kein Skript der Seite lesen kann (`HttpOnly`):
 // der Körper der Anmeldung trägt es dann nicht. Beides wird gegen denselben Hash in
-// `geraet` geprüft; was ein Gerät darf, hängt nicht davon ab, wie es sich ausweist.
+// `geraet` geprüft. **Was ein Gerät darf, hängt von den Rechten ab — ob es überhaupt
+// durchkommt, vom Weg:** ein Fenster braucht zusätzlich eine Sitzung, die sein Passkey
+// eröffnet hat (`tor.ts`: dort steht auch, warum sich das nicht umgehen lässt).
 //
 // **Reihenfolge der Prüfungen** (jede Zeile sagt weniger als die nächste): Methode, dann
 // Anmeldung (401, ohne zu sagen, ob es das Gerät gibt), dann Version (426), Inhaltstyp
@@ -29,8 +31,11 @@ import { istAusgeschlossen, istErlaubt } from "../src/adapters/leitung/aufrufe";
 import { dekodieren, fehlerKodieren, kodieren, KodierungsFehler } from "../src/adapters/leitung/kodierung";
 import { angenommeneVersionen, KOPF_LEITUNG, LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
-import { anmelden, GeraeteFehler, pruefen, WARTEZEIT_MS } from "./geraete";
+import { anmelden, GeraeteFehler, WARTEZEIT_MS } from "./geraete";
+import type { Ursprung } from "./passkey";
 import { geschnitten } from "./schnitt";
+import { cookieSitzungLoeschen, sitzungsToken } from "./sitzung";
+import { abweisung, geraetAusweisen, type Tor } from "./tor";
 
 export interface LeitungOptionen {
   /** Die grösste Anfrage, die gelesen wird. */
@@ -39,6 +44,11 @@ export interface LeitungOptionen {
   jetzt: () => Date;
   /** Herkünfte ausser den der Tauri-App, die die Leitung aus einem Browser rufen dürfen (`MM_HERKUNFT`). */
   herkuenfte: readonly string[];
+  /**
+   * Der Name dieses Servers für WebAuthn (`MM_URSPRUNG`), oder `null`: dann gibt es keine
+   * Passkeys, und ein Fenster-Gerät bleibt gesperrt (`tor.ts`).
+   */
+  ursprung: Ursprung | null;
 }
 
 /**
@@ -54,6 +64,7 @@ export const LEITUNG_VORGABEN: LeitungOptionen = {
   maxKoerper: 16 * 1024 * 1024,
   jetzt: () => new Date(),
   herkuenfte: [],
+  ursprung: null,
 };
 
 /** Anmelden trägt einen Namen, nicht mehr. */
@@ -103,7 +114,7 @@ function senden(
   status: number,
   text: string,
   schliessen = false,
-  kopfzeilen: Record<string, string> = {},
+  kopfzeilen: Record<string, string | string[]> = {},
 ): void {
   antwort.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
@@ -121,7 +132,7 @@ export const sendenJson = (
   status: number,
   koerper: unknown,
   schliessen = false,
-  kopfzeilen: Record<string, string> = {},
+  kopfzeilen: Record<string, string | string[]> = {},
 ) => senden(antwort, status, JSON.stringify(koerper), schliessen, kopfzeilen);
 
 export function koerperLesen(anfrage: IncomingMessage, max: number): Promise<string> {
@@ -144,22 +155,6 @@ export function koerperLesen(anfrage: IncomingMessage, max: number): Promise<str
     anfrage.on("error", abgelehnt);
     anfrage.on("close", () => abgelehnt(new Error("Verbindung abgebrochen.")));
   });
-}
-
-const TOKEN_FORM = "[A-Za-z0-9_-]{20,128}";
-
-/**
- * Das Token der Anfrage: `Authorization: Bearer` (Desktop-App), sonst das Cookie (Fenster).
- * Steht beides da, gilt der Kopf: wer ihn ausdrücklich schickt, meint ihn.
- */
-export function geraeteToken(anfrage: IncomingMessage): string | null {
-  const bearer = new RegExp(`^Bearer (${TOKEN_FORM})$`).exec(anfrage.headers.authorization ?? "");
-  if (bearer) return bearer[1]!;
-  for (const teil of (anfrage.headers.cookie ?? "").split(";")) {
-    const treffer = new RegExp(`^\\s*${COOKIE_GERAET}=(${TOKEN_FORM})\\s*$`).exec(teil);
-    if (treffer) return treffer[1]!;
-  }
-  return null;
 }
 
 const cookieSetzen = (token: string) => `${COOKIE_GERAET}=${token}; ${COOKIE_ATTRIBUTE}; Max-Age=${COOKIE_LEBENSDAUER_S}`;
@@ -210,7 +205,8 @@ async function anmeldenBehandeln(
     return sendenJson(antwort, 400, { fehler: "kein gültiges JSON" });
   }
   try {
-    const angemeldet = await anmelden(db, name, optionen.jetzt());
+    // Wie sich das Gerät anmeldet, hält der Server fest: ein Fenster (Cookie) ruft nie mit dem Token im Kopf (`tor.ts`).
+    const angemeldet = await anmelden(db, name, optionen.jetzt(), alsCookie ? "fenster" : "app");
     // Der Name des Geräts darf ins Protokoll (er steht erst nach der Prüfung fest und ist
     // frei von Steuerzeichen), der Code und das Token nie.
     console.log(`Gerät "${String(name).trim()}" wartet auf Freigabe.`);
@@ -243,7 +239,7 @@ async function anmeldenBehandeln(
  * wäre ein Weg, jedes Gerät aus dem Server zu werfen.
  * Ohne Anmeldung, weil es nichts preisgibt und nichts verändert, was dem Server gehört.
  */
-async function abmeldenBehandeln(anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> {
+async function abmeldenBehandeln(anfrage: IncomingMessage, antwort: ServerResponse, tor: Tor): Promise<void> {
   if (!versionPruefen(anfrage, antwort)) return;
   if (!jsonTyp(anfrage)) return sendenJson(antwort, 415, { fehler: "nur application/json" }, true);
   try {
@@ -251,7 +247,12 @@ async function abmeldenBehandeln(anfrage: IncomingMessage, antwort: ServerRespon
   } catch {
     return sendenJson(antwort, 413, { fehler: "zu gross oder nicht lesbar" }, true);
   }
-  sendenJson(antwort, 200, {}, false, { "set-cookie": cookieLoeschen() });
+  // Auch die Sitzung geht: wer sich abmeldet, will nicht, dass sie noch eine Viertelstunde offen steht.
+  const sitzung = sitzungsToken(anfrage);
+  if (sitzung) tor.sitzungen.beenden(sitzung);
+  sendenJson(antwort, 200, {}, false, {
+    "set-cookie": [cookieLoeschen(), cookieSitzungLoeschen(tor.ursprung?.sicher ?? true)],
+  });
 }
 
 async function aufrufBehandeln(
@@ -260,17 +261,21 @@ async function aufrufBehandeln(
   anfrage: IncomingMessage,
   antwort: ServerResponse,
   optionen: LeitungOptionen,
+  tor: Tor,
 ): Promise<void> {
-  const token = geraeteToken(anfrage);
-  let geraet: string | null = null;
+  let ausweis;
   try {
-    geraet = token ? await pruefen(db, token, optionen.jetzt()) : null;
+    ausweis = await geraetAusweisen(db, anfrage, tor, optionen.jetzt());
   } catch (fehler) {
     console.error("Prüfung des Geräts gescheitert:", fehler instanceof Error ? fehler.message : "unbekannt");
     return sendenJson(antwort, 500, { fehler: "Interner Fehler" }, true);
   }
-  // Immer dieselbe Antwort: kein Token, falsches, wartendes, widerrufenes.
-  if (!geraet) return sendenJson(antwort, 401, { fehler: "nicht angemeldet" }, true);
+  // Kein Token, falsches, wartendes, widerrufenes, ein Fenster mit Token im Kopf: dieselbe
+  // Antwort. Ein Fenster ohne Sitzung bekommt `appGesperrt` — es WEISS ja, wer es ist.
+  if (ausweis.art !== "ok") {
+    const { status, koerper } = abweisung(ausweis);
+    return sendenJson(antwort, status, koerper, true);
+  }
 
   if (!versionPruefen(anfrage, antwort)) return;
   if (!jsonTyp(anfrage)) return sendenJson(antwort, 415, { fehler: "nur application/json" }, true);
@@ -321,7 +326,8 @@ export async function leitungBehandeln(
   db: Datenbankzugang,
   anfrage: IncomingMessage,
   antwort: ServerResponse,
-  optionen: LeitungOptionen = LEITUNG_VORGABEN,
+  optionen: LeitungOptionen,
+  tor: Tor,
 ): Promise<boolean> {
   const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
   const istAnmelden = pfad === "/api/anmelden";
@@ -354,7 +360,7 @@ export async function leitungBehandeln(
     return true;
   }
   if (istAbmelden) {
-    await abmeldenBehandeln(anfrage, antwort);
+    await abmeldenBehandeln(anfrage, antwort, tor);
     return true;
   }
   let name: string;
@@ -364,6 +370,6 @@ export async function leitungBehandeln(
     sendenJson(antwort, 404, { fehler: "unbekannter Aufruf" }, true);
     return true;
   }
-  await aufrufBehandeln(db, name, anfrage, antwort, optionen);
+  await aufrufBehandeln(db, name, anfrage, antwort, optionen, tor);
   return true;
 }

@@ -2852,4 +2852,37 @@ export const MIGRATIONS: Migration[] = [
        )`,
     ],
   },
+  {
+    version: 95, // Passkeys je Geraet und der Eingang eines Geraets - nur das Schema, die App benutzt es nicht
+    sql: [
+      // Das Fenster (Browser, vom Server ausgeliefert) entsperrt sich mit einem Passkey
+      // (WebAuthn: Face ID, Touch ID oder Geraetecode; `server/passkey.ts`). Die Tabelle
+      // gehoert dem Server; die Desktop-App legt sie mit an, weil eine Kette nicht
+      // verzweigt, und benutzt sie nie - ihr Schutz ist die Passphrase.
+      //
+      // Gespeichert wird, was zur PRUEFUNG noetig ist und nichts Geheimes: die
+      // Credential-ID, der OEFFENTLICHE Schluessel (COSE, base64url) und der Zaehler der
+      // Signaturen. Der private Schluessel verlaesst das Geraet nie. Mehrere Passkeys je
+      // Geraet sind moeglich (z. B. zweites Geraet im selben Schluesselbund), daher eine
+      // eigene Tabelle statt einer Spalte.
+      `CREATE TABLE IF NOT EXISTS geraet_passkey (
+         id TEXT PRIMARY KEY CHECK (id <> ''),
+         geraet_id TEXT NOT NULL REFERENCES geraet(id),
+         oeffentlicher_schluessel TEXT NOT NULL,
+         zaehler INTEGER NOT NULL DEFAULT 0,
+         transporte TEXT NOT NULL DEFAULT '[]',
+         angelegt_am TEXT NOT NULL,
+         zuletzt_am TEXT
+       )`,
+      `CREATE INDEX IF NOT EXISTS ix_geraet_passkey_geraet ON geraet_passkey(geraet_id)`,
+      // Wie sich ein Geraet angemeldet hat: 'fenster' (mit Cookie, `POST /api/anmelden` mit
+      // `cookie: true`) oder 'app' (Token im Kopf, die Desktop-App). Ein Fenster-Geraet darf
+      // nie mit dem Token im Kopf rufen (es braucht seinen Passkey), und genau das haelt
+      // diese Spalte fest. NULL heisst: vor dieser Migration angelegt, die Art ist nicht
+      // bekannt - der Server stuft ein solches Geraet beim ersten Cookie-Aufruf zum
+      // Fenster hoch (`server/passkey.ts`). Keine Vorgabe: ein falsch geratener Wert waere
+      // schlimmer als ein ehrliches „unbekannt".
+      `ALTER TABLE geraet ADD COLUMN eingang TEXT CHECK (eingang IN ('app', 'fenster'))`,
+    ],
+  },
 ];

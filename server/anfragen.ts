@@ -2,7 +2,8 @@
 //
 // - der App-Lauscher (`anfrageBehandeln`): `/health` (offen, ohne Zahlen aus dem Bestand),
 //   alles unter `/api/` (die Leitung, siehe `leitung.ts` — angemeldet, ausser dem Anmelden
-//   selbst; dazu `/api/verwaltung/*`, siehe `verwaltung.ts`) und, wenn der Betreiber sie nennt, die Dateien der Oberfläche (`oberflaeche.ts`).
+//   selbst; dazu `/api/verwaltung/*`, siehe `verwaltung.ts`, und `/api/passkey/*`, siehe
+//   `passkeyEndpunkte.ts`; ein Fenster kommt nur mit Passkey-Sitzung durch, `tor.ts`) und, wenn der Betreiber sie nennt, die Dateien der Oberfläche (`oberflaeche.ts`).
 //   `/mcp` gibt es hier NICHT: dieser Port geht über `tailscale serve` ins Tailnet.
 // - der MCP-Lauscher (`mcpAnfrageBehandeln`): `/mcp` (der Eingang für Agenten,
 //   `mcp/eingang.ts`) und `/health`, sonst nichts. Er hängt nur an dieser Maschine.
@@ -15,6 +16,8 @@ import { LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import { leitungBehandeln, LEITUNG_VORGABEN, type LeitungOptionen } from "./leitung";
 import { mcpBehandeln } from "./mcp/eingang";
 import { oberflaecheBehandeln, type Oberflaeche } from "./oberflaeche";
+import { passkeyBehandeln } from "./passkeyEndpunkte";
+import { neuesTor } from "./tor";
 import { neueSperren, verwaltungBehandeln } from "./verwaltung";
 
 /** Was `/health` meldet. Keine Pfade, keine Zählungen aus dem Bestand: der Endpunkt ist offen für jeden, der den Port erreicht. */
@@ -72,10 +75,14 @@ export function anfrageBehandeln(
 ) {
   // Die Zähler der Fehlversuche leben so lang wie dieser Handler, also wie der Server.
   const sperren = neueSperren();
+  // Das Tor (Sitzungen, Herausforderungen) lebt ebenso lang wie der Server: ein Neustart beendet alle Sitzungen.
+  const tor = neuesTor(leitung.ursprung);
   return async (anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> => {
-    if (await leitungBehandeln(db, anfrage, antwort, leitung)) return;
+    if (await leitungBehandeln(db, anfrage, antwort, leitung, tor)) return;
     // Die Verwaltung hängt an `/api/` und hat CORS und Vorabfrage von der Leitung geerbt.
-    if (await verwaltungBehandeln(db, anfrage, antwort, leitung, sperren)) return;
+    if (await verwaltungBehandeln(db, anfrage, antwort, leitung, sperren, tor)) return;
+    // Der Passkey ebenso: er steht VOR dem Tor (er öffnet es), prüft aber selbst das Geräte-Cookie.
+    if (await passkeyBehandeln(db, anfrage, antwort, leitung, tor)) return;
     const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
     if (pfad !== "/health") {
       if (oberflaeche) return oberflaecheBehandeln(oberflaeche, anfrage, antwort);

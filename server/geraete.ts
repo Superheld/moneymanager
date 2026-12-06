@@ -65,6 +65,14 @@ export interface Angemeldet {
 /** Ein Zugang ist ein Gerät (App, Handy: die Leitung) oder ein Agent (`/mcp`) — nie beides. */
 export type Zugangsart = "geraet" | "agent";
 
+/**
+ * Wie sich ein Gerät angemeldet hat. `fenster`: mit Cookie, im Browser (`cookie: true`);
+ * es entsperrt sich mit einem Passkey und darf nie mit dem Token im Kopf rufen. `app`: das
+ * Token im Kopf, die Desktop-App. `null` in der Datenbank: vor Migration 95 angelegt, die
+ * Art ist unbekannt (`passkey.ts` stuft es beim ersten Cookie-Aufruf zum Fenster hoch).
+ */
+export type Eingang = "app" | "fenster";
+
 export interface GeraeteZeile {
   readonly id: string;
   readonly name: string;
@@ -76,6 +84,9 @@ export interface GeraeteZeile {
   readonly freigegebenAm: string | null;
   readonly zuletztAm: string | null;
   readonly widerrufenAm: string | null;
+  readonly eingang: Eingang | null;
+  /** Wie viele Passkeys das Gerät hat. Nur für ein Fenster-Gerät von Belang. */
+  readonly passkeys: number;
 }
 
 export function tokenHash(token: string): string {
@@ -110,7 +121,12 @@ const vor = (jetzt: Date, ms: number) => new Date(jetzt.getTime() - ms).toISOStr
  * für gleichzeitig Wartende gilt in EINEM Statement: erst zählen und dann einfügen hiesse,
  * dass zwei gleichzeitige Anmeldungen beide durchkommen.
  */
-export async function anmelden(db: Datenbankzugang, geraetename: unknown, jetzt: Date): Promise<Angemeldet> {
+export async function anmelden(
+  db: Datenbankzugang,
+  geraetename: unknown,
+  jetzt: Date,
+  eingang: Eingang = "app",
+): Promise<Angemeldet> {
   const name = nameGepruefft(geraetename);
   const grenze = vor(jetzt, WARTEZEIT_MS);
   await db.execute("DELETE FROM geraet WHERE freigegeben_am IS NULL AND widerrufen_am IS NULL AND angelegt_am <= $1", [grenze]);
@@ -120,10 +136,10 @@ export async function anmelden(db: Datenbankzugang, geraetename: unknown, jetzt:
     const code = neuerCode();
     try {
       const wirkung = await db.execute(
-        `INSERT INTO geraet (id, name, token_hash, freigabecode, angelegt_am)
-         SELECT $1, $2, $3, $4, $5
+        `INSERT INTO geraet (id, name, token_hash, freigabecode, angelegt_am, eingang)
+         SELECT $1, $2, $3, $4, $5, $7
           WHERE (SELECT COUNT(*) FROM geraet WHERE freigegeben_am IS NULL AND widerrufen_am IS NULL) < $6`,
-        [randomUUID(), name, tokenHash(token), code, jetzt.toISOString(), MAX_WARTENDE],
+        [randomUUID(), name, tokenHash(token), code, jetzt.toISOString(), MAX_WARTENDE, eingang],
       );
       if (wirkung.rowsAffected === 0) {
         throw new GeraeteFehler("Es warten schon zu viele Geräte auf ihre Freigabe.", "zuViele");
@@ -143,6 +159,8 @@ export interface Zugang<R extends string = Recht> {
   readonly id: string;
   readonly name: string;
   readonly rechte: readonly R[];
+  /** Wie sich das Gerät angemeldet hat; bei einem Agenten ohne Belang. */
+  readonly eingang: Eingang | null;
 }
 
 /**
@@ -175,9 +193,9 @@ async function zugangLesen(
   token: string,
   art: Zugangsart,
   jetzt: Date,
-): Promise<{ id: string; name: string; rechteRoh: string } | null> {
-  const zeilen = await db.select<{ id: string; name: string; rechte: string; zuletzt_am: string | null }[]>(
-    `SELECT id, name, rechte, zuletzt_am FROM geraet
+): Promise<{ id: string; name: string; rechteRoh: string; eingang: Eingang | null } | null> {
+  const zeilen = await db.select<{ id: string; name: string; rechte: string; zuletzt_am: string | null; eingang: Eingang | null }[]>(
+    `SELECT id, name, rechte, zuletzt_am, eingang FROM geraet
       WHERE token_hash = $1 AND art = $2 AND freigegeben_am IS NOT NULL AND widerrufen_am IS NULL`,
     [tokenHash(token), art],
   );
@@ -186,7 +204,7 @@ async function zugangLesen(
   if (zeile.zuletzt_am === null || Date.parse(zeile.zuletzt_am) <= jetzt.getTime() - ZULETZT_MINDESTABSTAND_MS) {
     await db.execute("UPDATE geraet SET zuletzt_am = $1 WHERE id = $2", [jetzt.toISOString(), zeile.id]);
   }
-  return { id: zeile.id, name: zeile.name, rechteRoh: zeile.rechte };
+  return { id: zeile.id, name: zeile.name, rechteRoh: zeile.rechte, eingang: zeile.eingang };
 }
 
 /** Die Id des Geräts (App, Handy) zu diesem Token, sonst `null`. Ein Agent-Token trifft hier nie. */
@@ -200,13 +218,13 @@ export async function pruefen(db: Datenbankzugang, token: string, jetzt: Date): 
  */
 export async function geraetPruefen(db: Datenbankzugang, token: string, jetzt: Date): Promise<Zugang<GeraeteRecht> | null> {
   const z = await zugangLesen(db, token, "geraet", jetzt);
-  return z && { id: z.id, name: z.name, rechte: rechteLesen(z.rechteRoh, istGeraeteRecht) };
+  return z && { id: z.id, name: z.name, rechte: rechteLesen(z.rechteRoh, istGeraeteRecht), eingang: z.eingang };
 }
 
 /** Der Agent-Zugang zu diesem Token, sonst `null`. Ein Gerätetoken trifft hier nie. */
 export async function agentPruefen(db: Datenbankzugang, token: string, jetzt: Date): Promise<Zugang | null> {
   const z = await zugangLesen(db, token, "agent", jetzt);
-  return z && { id: z.id, name: z.name, rechte: rechteLesen(z.rechteRoh, istRecht) };
+  return z && { id: z.id, name: z.name, rechte: rechteLesen(z.rechteRoh, istRecht), eingang: z.eingang };
 }
 
 /**
@@ -389,8 +407,14 @@ export async function auflisten(db: Datenbankzugang, jetzt: Date): Promise<Gerae
       freigegeben_am: string | null;
       zuletzt_am: string | null;
       widerrufen_am: string | null;
+      eingang: Eingang | null;
+      passkeys: number;
     }[]
-  >("SELECT id, name, art, rechte, angelegt_am, freigegeben_am, zuletzt_am, widerrufen_am FROM geraet ORDER BY angelegt_am DESC, id");
+  >(
+    `SELECT g.id, g.name, g.art, g.rechte, g.angelegt_am, g.freigegeben_am, g.zuletzt_am, g.widerrufen_am, g.eingang,
+            (SELECT COUNT(*) FROM geraet_passkey p WHERE p.geraet_id = g.id) AS passkeys
+       FROM geraet g ORDER BY g.angelegt_am DESC, g.id`,
+  );
   const grenze = vor(jetzt, WARTEZEIT_MS);
   return zeilen.map((z) => ({
     id: z.id,
@@ -408,5 +432,7 @@ export async function auflisten(db: Datenbankzugang, jetzt: Date): Promise<Gerae
     freigegebenAm: z.freigegeben_am,
     zuletztAm: z.zuletzt_am,
     widerrufenAm: z.widerrufen_am,
+    eingang: z.eingang,
+    passkeys: Number(z.passkeys),
   }));
 }

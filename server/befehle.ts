@@ -1,4 +1,4 @@
-// Die Kommandozeile des Servers: `geraete liste | freigeben | widerrufen | agent-anlegen | rechte`
+// Die Kommandozeile des Servers: `geraete liste | freigeben | widerrufen | agent-anlegen | rechte | passkey-zuruecksetzen`
 // und `passwort-setzen`.
 //
 // Sie ist der Anker der Verwaltung: wer den Port erreicht, kann ein Gerät anmelden, aber nicht
@@ -15,9 +15,10 @@
 
 import { existsSync } from "node:fs";
 import { datenbankOeffnen, type KnotenDatenbank } from "./datenbank";
-import { agentAnlegen, auflisten, freigeben, GeraeteFehler, rechteSetzen, widerrufen } from "./geraete";
+import { agentAnlegen, auflisten, freigeben, GeraeteFehler, rechteSetzen, widerrufen, zugangZurKennung } from "./geraete";
 import { GERAETE_RECHTE_NAMEN, RECHTE_NAMEN, rechteZerlegen } from "./mcp/rechte";
 import { PasswortFehler, passwortSetzen } from "./passwort";
+import { passkeysZuruecksetzen } from "./passkey";
 import { schluesselAusDatei } from "./schluessel";
 import { konfigurationLesen } from "./start";
 import { passwortEinlesen } from "./terminal";
@@ -30,6 +31,9 @@ export const HILFE = `Aufruf: node server.mjs geraete <befehl>
   widerrufen <kennung>               sperrt ein Gerät oder einen Agenten (Kennung oder ihr Anfang aus der Liste)
   agent-anlegen <name> --rechte <r>  legt einen Agent-Zugang an (sofort frei) und zeigt sein Token EINMAL
   rechte <kennung> <rechte>          setzt die Rechte (kommagetrennt); bei einem Gerät "keine" für alle wegnehmen
+  passkey-zuruecksetzen <kennung>    löscht die Passkeys eines Geräts (Browser, "Fenster"); es richtet beim nächsten
+                                     Öffnen einen neuen ein. Nur für ein Gerät, das du in der Hand hast —
+                                     ist es verloren, nimm "widerrufen"
 
 Bekannte Rechte für Agenten: ${RECHTE_NAMEN.join(", ")}
 Bekannte Rechte für Geräte:  ${GERAETE_RECHTE_NAMEN.join(", ")}
@@ -51,7 +55,8 @@ type Befehl =
   | { art: "freigeben"; wert: string; verwalter: boolean }
   | { art: "widerrufen"; wert: string }
   | { art: "agent-anlegen"; name: string; rechte: string[] }
-  | { art: "rechte"; kennung: string; rechte: string[] };
+  | { art: "rechte"; kennung: string; rechte: string[] }
+  | { art: "passkey-zuruecksetzen"; kennung: string };
 
 /** Zerlegt die Argumente; `null`, wenn sie zu keinem Befehl passen (dann steht die Hilfe da). */
 function befehlLesen(argumente: readonly string[]): Befehl | null {
@@ -63,6 +68,7 @@ function befehlLesen(argumente: readonly string[]): Befehl | null {
     if (code.length !== 1 || verwalter > 1) return null;
     return { art: "freigeben", wert: code[0]!, verwalter: verwalter === 1 };
   }
+  if (befehl === "passkey-zuruecksetzen" && rest.length === 1) return { art: "passkey-zuruecksetzen", kennung: rest[0]! };
   if (befehl === "widerrufen" && rest.length === 1) return { art: "widerrufen", wert: rest[0]! };
   if (befehl === "rechte" && rest.length === 2) {
     // `keine` ist die ausdrückliche Art, einem Gerät alle Rechte zu nehmen; leer lassen gilt nicht
@@ -115,8 +121,8 @@ export async function geraeteBefehl(argumente: readonly string[], u: BefehlsUmge
     return 2;
   }
 
-  // Die Spalte `art` (Migration 93) gehört zum Stand, den dieser Code braucht.
-  const db = await oeffnen(u, { name: "geraet", spalte: "art" });
+  // Die Spalte `eingang` (Migration 95) gehört zum Stand, den dieser Code braucht (Liste und Passkeys).
+  const db = await oeffnen(u, { name: "geraet", spalte: "eingang" });
   if (typeof db === "number") return db;
   try {
     const jetzt = (u.jetzt ?? (() => new Date()))();
@@ -126,7 +132,9 @@ export async function geraeteBefehl(argumente: readonly string[], u: BefehlsUmge
       for (const z of zeilen) {
         const seit = z.zuletztAm ? `, zuletzt ${z.zuletztAm}` : "";
         const art = z.art === "agent" ? `agent[${z.rechte.join(",")}]` : z.rechte.length > 0 ? `gerät[${z.rechte.join(",")}]` : "gerät";
-        u.ausgabe(`${z.id}  ${z.zustand.padEnd(11)}  ${art.padEnd(16)}  ${z.name}  (angelegt ${z.angelegtAm}${seit})`);
+        // Nur ein Fenster hat einen Passkey; die Desktop-App entsperrt sich mit ihrer Passphrase.
+        const passkey = z.art === "geraet" && z.eingang === "fenster" ? (z.passkeys > 0 ? ", Passkey" : ", Passkey fehlt") : "";
+        u.ausgabe(`${z.id}  ${z.zustand.padEnd(11)}  ${art.padEnd(16)}  ${z.name}  (angelegt ${z.angelegtAm}${seit}${passkey})`);
       }
     } else if (befehl.art === "freigeben") {
       const g = await freigeben(db, befehl.wert, jetzt, befehl.verwalter ? ["verwalten"] : []);
@@ -135,6 +143,15 @@ export async function geraeteBefehl(argumente: readonly string[], u: BefehlsUmge
     } else if (befehl.art === "widerrufen") {
       const g = await widerrufen(db, befehl.wert, jetzt);
       u.ausgabe(`Widerrufen: ${g.name} (${g.id}).`);
+    } else if (befehl.art === "passkey-zuruecksetzen") {
+      const g = await zugangZurKennung(db, befehl.kennung);
+      if (g.art !== "geraet") {
+        u.ausgabe("Nur ein Gerät hat Passkeys, kein Agent.");
+        return 1;
+      }
+      const n = await passkeysZuruecksetzen(db, g.id);
+      u.ausgabe(`Passkeys von ${g.name} (${g.id}) zurückgesetzt (${n}). Es richtet beim nächsten Öffnen einen neuen ein.`);
+      u.ausgabe("Laufende Sitzungen des Servers enden damit sofort (er prüft den Passkey bei jeder Anfrage).");
     } else if (befehl.art === "agent-anlegen") {
       const a = await agentAnlegen(db, befehl.name, befehl.rechte, jetzt);
       u.ausgabe(`Agent angelegt: ${a.name} (${a.id}), Rechte: ${a.rechte.join(", ")}.`);

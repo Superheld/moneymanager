@@ -268,7 +268,7 @@ describe("Die Liste", () => {
       if (z.freigabecode) expect(text).not.toContain(z.freigabecode);
     }
     for (const geheim of [v.token, w.token, a.token, w.code, w.code.replace("-", "")]) expect(text).not.toContain(geheim);
-    expect(Object.keys(geraete[0]!).sort()).toEqual(["angelegtAm", "art", "dies", "kennung", "name", "rechte", "zuletztAm", "zustand"]);
+    expect(Object.keys(geraete[0]!).sort()).toEqual(["angelegtAm", "art", "dies", "kennung", "name", "passkey", "rechte", "zuletztAm", "zustand"]);
   });
 });
 
