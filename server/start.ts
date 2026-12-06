@@ -80,6 +80,12 @@ export interface Konfiguration {
    * keiner Bank ab.
    */
   bankenliste?: string;
+  /**
+   * Jede Anfrage ins Protokoll (`MM_MESSEN=alle`): Methode, Pfad, Status, Dauer; dazu jeder Aufruf
+   * mit Zeit und Grösse (`aufrufMessen` ohne Schwelle). Zum Suchen, wo ein Gerät wartet; im
+   * Betrieb aus, weil Docker sein Log nicht von selbst rotiert.
+   */
+  messen?: boolean;
   /** Nur für Tests: ein eigener Adapter, eine eigene Liste, kürzere Fristen. */
   abruf?: Pick<AbrufKonfiguration, "adapterBauen" | "bankenliste" | "probebankDecoupledMs"> & Partial<AuftraegeEinstellungen>;
   /** Nur für Tests: kleinere Grenzen und eine feste Uhr für die Leitung (die Uhr gilt auch für die Sicherungen). */
@@ -133,6 +139,7 @@ export function konfigurationLesen(umgebung: Record<string, string | undefined>)
     probebankNachts: umgebung.MM_PROBEBANK_NACHTS === "frei",
     bankenliste: umgebung.MM_BANKENLISTE || (umgebung.MM_OBERFLAECHE ? join(umgebung.MM_OBERFLAECHE, "bankenliste.json") : undefined),
     ...(umgebung.MM_URSPRUNG ? { ursprung: ursprungLesen(umgebung.MM_URSPRUNG) } : {}),
+    messen: umgebung.MM_MESSEN === "alle",
   };
 }
 
@@ -278,9 +285,17 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
   });
   if (konfig.probebank) console.log("Probebank an: der Abruf geht an eine erfundene Bank, nie an eine echte.");
 
+  if (konfig.messen) console.log("Messen an: jede Anfrage steht mit Dauer im Protokoll (MM_MESSEN=alle).");
   const behandeln = anfrageBehandeln(
     db,
-    { ...LEITUNG_VORGABEN, exportKennung: basename(konfig.datei), herkuenfte: konfig.herkuenfte ?? [], ursprung: konfig.ursprung ?? null, ...konfig.leitung },
+    {
+      ...LEITUNG_VORGABEN,
+      exportKennung: basename(konfig.datei),
+      herkuenfte: konfig.herkuenfte ?? [],
+      ursprung: konfig.ursprung ?? null,
+      ...(konfig.messen ? { messschwelle: { ms: 0, bytes: 0 }, messen: true } : {}),
+      ...konfig.leitung,
+    },
     oberflaeche,
     tagessicherung,
     abruf,

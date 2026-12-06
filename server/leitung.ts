@@ -60,6 +60,8 @@ export interface LeitungOptionen {
    * gelten `MESSSCHWELLE_VORGABE`; ein Test setzt beides auf 0.
    */
   messschwelle?: { ms: number; bytes: number };
+  /** Jede Anfrage mit Pfad, Status und Dauer ins Protokoll (`MM_MESSEN=alle`, `anfrageBehandeln`). */
+  messen?: boolean;
 }
 
 /**

@@ -81,6 +81,7 @@ export function anfrageBehandeln(
   // Das Tor (Sitzungen, Herausforderungen) lebt ebenso lang wie der Server: ein Neustart beendet alle Sitzungen.
   const tor = neuesTor(leitung.ursprung);
   return async (anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> => {
+    if (leitung.messen) anfrageMessen(anfrage, antwort);
     if (await leitungBehandeln(db, anfrage, antwort, leitung, tor)) return;
     // Die Verwaltung hängt an `/api/` und hat CORS und Vorabfrage von der Leitung geerbt.
     if (await verwaltungBehandeln(db, anfrage, antwort, leitung, sperren, tor, abruf)) return;
@@ -95,6 +96,21 @@ export function anfrageBehandeln(
     }
     return gesundheitBeantworten(db, anfrage, antwort, sicherung);
   };
+}
+
+/**
+ * Eine Zeile je Anfrage, wenn sie fertig ist: Methode, Pfad (ohne Abfrage), Status, Dauer vom
+ * Eintreffen bis zum letzten Byte. Der Pfad nennt nur einen Aufruf oder eine Datei der
+ * Oberfläche, nie einen Wert; Köpfe (Token, Cookie, Sitzung) stehen nie darin. Mit den
+ * Zeitstempeln von Docker (`logs -t`) zeigt das, wie viele Anfragen ein Klick auslöst und ob
+ * sie nacheinander warten.
+ */
+function anfrageMessen(anfrage: IncomingMessage, antwort: ServerResponse): void {
+  const start = performance.now();
+  const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
+  antwort.on("finish", () => {
+    console.log(`Anfrage ${anfrage.method ?? "?"} ${pfad}: ${antwort.statusCode}, ${Math.round(performance.now() - start)} ms`);
+  });
 }
 
 async function gesundheitBeantworten(
