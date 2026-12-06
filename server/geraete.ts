@@ -4,9 +4,11 @@
 // einer Passphrase ausweist (die Hülle der App gibt es hier nicht, siehe `CLAUDE.md`), und
 // er steht in einem Netz (Tailscale), das nur sagt, WER den Port erreicht, nicht WOZU. Ein
 // Gerät meldet sich deshalb selbst an und bekommt ein Token — aber es ist erst gültig, wenn
-// der Betreiber es am Server freigibt (`geraete freigeben <code>`, per `docker exec`).
-// Das erste Gerät kann sich so nicht selbst freigeben, und genau das ist der Zweck: wer
-// nur den Port erreicht, hat ein wartendes Token, das nichts darf.
+// es freigegeben ist: am Server (`geraete freigeben <code>`, per `docker exec`) oder von
+// einem Gerät mit dem Recht `verwalten` (`verwaltung.ts`), das den Code vom Bildschirm des
+// neuen Geräts abliest. Das erste Gerät kann sich so nicht selbst freigeben, und genau das
+// ist der Zweck: wer nur den Port erreicht, hat ein wartendes Token, das nichts darf. Und
+// das erste Verwaltungsgerät bestimmt der Betreiber am Server (`freigeben --verwalter`).
 //
 // **Nur der Hash wird gespeichert.** Das Token ist 32 zufällige Bytes; wer die Datenbank
 // ohne Schlüssel hat, hat nichts, und wer sie MIT Schlüssel hat, kann sich damit trotzdem
@@ -15,13 +17,21 @@
 // Hash ist kein Zeitkanal: wer ihn belauscht, lernt nichts über das Token.
 //
 // **Der Freigabecode ist keine Anmeldung.** Er ist ein kurzer Name für ein wartendes Gerät,
-// den der Betreiber vom Bildschirm des Geräts abliest und am Server eintippt. Er steht in
-// keinem Protokoll und wird mit der Freigabe gelöscht. Erraten lässt er sich nicht ONLINE:
-// die Freigabe gibt es nur an der Kommandozeile des Servers, nie über das Netz.
+// den der Betreiber vom Bildschirm des Geräts abliest und eintippt. Er steht in keinem
+// Protokoll und wird mit der Freigabe gelöscht. Erraten lässt er sich nicht ANONYM: die
+// Freigabe gibt es nur an der Kommandozeile des Servers oder von einem Verwaltungsgerät,
+// und dort ist das Raten begrenzt (`sperre.ts`).
 
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
-import { istRecht, RECHTE_NAMEN, type Recht } from "./mcp/rechte";
+import {
+  GERAETE_RECHTE_NAMEN,
+  istGeraeteRecht,
+  istRecht,
+  RECHTE_NAMEN,
+  type GeraeteRecht,
+  type Recht,
+} from "./mcp/rechte";
 
 /** Höchstens so viele Geräte warten gleichzeitig. Wer den Port erreicht, kann sonst die Tabelle füllen. */
 export const MAX_WARTENDE = 5;
@@ -39,7 +49,7 @@ const CODE_LAENGE = 6;
 export class GeraeteFehler extends Error {
   constructor(
     meldung: string,
-    readonly art: "zuViele" | "ungueltig" | "unbekannt",
+    readonly art: "zuViele" | "ungueltig" | "unbekannt" | "letzterVerwalter",
   ) {
     super(meldung);
     this.name = "GeraeteFehler";
@@ -59,7 +69,8 @@ export interface GeraeteZeile {
   readonly id: string;
   readonly name: string;
   readonly art: Zugangsart;
-  readonly rechte: readonly Recht[];
+  /** Bei einem Agenten aus dem Katalog der Agenten, bei einem Gerät aus dem der Geräte. */
+  readonly rechte: readonly (Recht | GeraeteRecht)[];
   readonly zustand: "wartend" | "freigegeben" | "widerrufen" | "verfallen";
   readonly angelegtAm: string;
   readonly freigegebenAm: string | null;
@@ -128,24 +139,28 @@ export async function anmelden(db: Datenbankzugang, geraetename: unknown, jetzt:
   throw new Error("Kein freier Freigabecode gefunden.");
 }
 
-export interface Zugang {
+export interface Zugang<R extends string = Recht> {
   readonly id: string;
   readonly name: string;
-  readonly rechte: readonly Recht[];
+  readonly rechte: readonly R[];
 }
 
 /**
- * Die Rechte aus der Spalte. Was nicht (mehr) im Katalog steht, fällt weg: ein Recht, das
- * der Code nicht kennt, darf nichts erlauben — fail closed.
+ * Die Rechte aus der Spalte, gegen den Katalog der ART. Was nicht (mehr) darin steht, fällt
+ * weg: ein Recht, das der Code nicht kennt — oder das zu einer anderen Art gehört —, darf
+ * nichts erlauben (fail closed). Ein Agent mit `verwalten` in der Spalte verwaltet nichts.
  */
-function rechteLesen(roh: string): Recht[] {
+function rechteLesen<R extends string>(roh: string, istGueltig: (wert: string) => wert is R): R[] {
   try {
     const liste: unknown = JSON.parse(roh);
-    return Array.isArray(liste) ? liste.filter((r): r is Recht => typeof r === "string" && istRecht(r)) : [];
+    return Array.isArray(liste) ? liste.filter((r): r is R => typeof r === "string" && istGueltig(r)) : [];
   } catch {
     return [];
   }
 }
+
+const rechteDerArt = (roh: string, art: Zugangsart): (Recht | GeraeteRecht)[] =>
+  art === "agent" ? rechteLesen(roh, istRecht) : rechteLesen(roh, istGeraeteRecht);
 
 /**
  * Der Zugang der ART `art`, wenn das Token zu einem freigegebenen, nicht widerrufenen
@@ -155,7 +170,12 @@ function rechteLesen(roh: string): Recht[] {
  * ein Gerätetoken nur für die Leitung; wer es am falschen Eingang zeigt, bekommt dieselbe
  * Antwort wie bei jedem unbekannten Token (siehe `leitung.ts`, `mcp/eingang.ts`).
  */
-async function zugangLesen(db: Datenbankzugang, token: string, art: Zugangsart, jetzt: Date): Promise<Zugang | null> {
+async function zugangLesen(
+  db: Datenbankzugang,
+  token: string,
+  art: Zugangsart,
+  jetzt: Date,
+): Promise<{ id: string; name: string; rechteRoh: string } | null> {
   const zeilen = await db.select<{ id: string; name: string; rechte: string; zuletzt_am: string | null }[]>(
     `SELECT id, name, rechte, zuletzt_am FROM geraet
       WHERE token_hash = $1 AND art = $2 AND freigegeben_am IS NOT NULL AND widerrufen_am IS NULL`,
@@ -166,7 +186,7 @@ async function zugangLesen(db: Datenbankzugang, token: string, art: Zugangsart, 
   if (zeile.zuletzt_am === null || Date.parse(zeile.zuletzt_am) <= jetzt.getTime() - ZULETZT_MINDESTABSTAND_MS) {
     await db.execute("UPDATE geraet SET zuletzt_am = $1 WHERE id = $2", [jetzt.toISOString(), zeile.id]);
   }
-  return { id: zeile.id, name: zeile.name, rechte: rechteLesen(zeile.rechte) };
+  return { id: zeile.id, name: zeile.name, rechteRoh: zeile.rechte };
 }
 
 /** Die Id des Geräts (App, Handy) zu diesem Token, sonst `null`. Ein Agent-Token trifft hier nie. */
@@ -174,29 +194,54 @@ export async function pruefen(db: Datenbankzugang, token: string, jetzt: Date): 
   return (await zugangLesen(db, token, "geraet", jetzt))?.id ?? null;
 }
 
-/** Der Agent-Zugang zu diesem Token, sonst `null`. Ein Gerätetoken trifft hier nie. */
-export async function agentPruefen(db: Datenbankzugang, token: string, jetzt: Date): Promise<Zugang | null> {
-  return zugangLesen(db, token, "agent", jetzt);
+/**
+ * Das Gerät mit seinen Rechten zu diesem Token, sonst `null`. Für die Verwaltung
+ * (`verwaltung.ts`), die das Recht `verwalten` prüft; ein Agent-Token trifft hier nie.
+ */
+export async function geraetPruefen(db: Datenbankzugang, token: string, jetzt: Date): Promise<Zugang<GeraeteRecht> | null> {
+  const z = await zugangLesen(db, token, "geraet", jetzt);
+  return z && { id: z.id, name: z.name, rechte: rechteLesen(z.rechteRoh, istGeraeteRecht) };
 }
 
-/** Prüft eine Liste von Rechten gegen den Katalog und wirft mit der Liste der bekannten. */
-export function rechteGepruefft(roh: readonly string[]): Recht[] {
-  const unbekannt = roh.filter((r) => !istRecht(r));
+/** Der Agent-Zugang zu diesem Token, sonst `null`. Ein Gerätetoken trifft hier nie. */
+export async function agentPruefen(db: Datenbankzugang, token: string, jetzt: Date): Promise<Zugang | null> {
+  const z = await zugangLesen(db, token, "agent", jetzt);
+  return z && { id: z.id, name: z.name, rechte: rechteLesen(z.rechteRoh, istRecht) };
+}
+
+/**
+ * Prüft eine Liste von Rechten gegen den Katalog der ART und wirft mit der Liste der
+ * bekannten. Ein Agent braucht mindestens ein Recht (ein Zugang ohne soll nicht aus einem
+ * Vergessen entstehen); ein Gerät darf keines haben — das ist sein Ausgangszustand, und
+ * `keine` ist die ausdrückliche Art, es ihm wieder zu nehmen.
+ */
+export function rechteGepruefft(roh: readonly string[], art: "agent"): Recht[];
+export function rechteGepruefft(roh: readonly string[], art: "geraet"): GeraeteRecht[];
+export function rechteGepruefft(roh: readonly string[], art: Zugangsart): (Recht | GeraeteRecht)[];
+export function rechteGepruefft(roh: readonly string[], art: Zugangsart): (Recht | GeraeteRecht)[] {
+  const gueltig = art === "agent" ? istRecht : istGeraeteRecht;
+  const bekannt = (art === "agent" ? RECHTE_NAMEN : GERAETE_RECHTE_NAMEN).join(", ");
+  const unbekannt = roh.filter((r) => !gueltig(r));
   if (unbekannt.length > 0) {
-    throw new GeraeteFehler(
-      `Unbekanntes Recht: ${unbekannt.join(", ")}. Bekannt: ${RECHTE_NAMEN.join(", ")}.`,
-      "ungueltig",
-    );
+    // Ein Recht der anderen Art ist kein Tippfehler, sondern ein Versuch, die Grenze zu
+    // überschreiten — und bekommt einen eigenen Satz, damit das nicht überlesen wird.
+    const fremd = unbekannt.filter((r) => (art === "agent" ? istGeraeteRecht(r) : istRecht(r)));
+    if (fremd.length > 0) {
+      const von = art === "agent" ? "Geräte" : "Agenten";
+      const nicht = art === "agent" ? "Agenten" : "Geräte";
+      throw new GeraeteFehler(`Das Recht ${fremd.join(", ")} gibt es nur für ${von}, nicht für ${nicht}. Bekannt: ${bekannt}.`, "ungueltig");
+    }
+    throw new GeraeteFehler(`Unbekanntes Recht: ${unbekannt.join(", ")}. Bekannt: ${bekannt}.`, "ungueltig");
   }
-  if (roh.length === 0) throw new GeraeteFehler(`Mindestens ein Recht angeben. Bekannt: ${RECHTE_NAMEN.join(", ")}.`, "ungueltig");
-  return roh as Recht[];
+  if (art === "agent" && roh.length === 0) throw new GeraeteFehler(`Mindestens ein Recht angeben. Bekannt: ${bekannt}.`, "ungueltig");
+  return [...roh] as (Recht | GeraeteRecht)[];
 }
 
 /**
  * Legt einen Agent-Zugang an — sofort freigegeben, ohne Freigabecode. Der Weg ist die
- * Kommandozeile des Servers (wie die Freigabe eines Geräts): wer sie bedienen kann, ist der
- * Betreiber, und ein Agent hat keinen Bildschirm, auf dem ein Code stünde. Das Token wird
- * hier einmal zurückgegeben und nie gespeichert (nur sein Hash).
+ * Kommandozeile des Servers oder ein Verwaltungsgerät mit dem Server-Passwort
+ * (`verwaltung.ts`): ein Agent hat keinen Bildschirm, auf dem ein Code stünde. Das Token
+ * wird hier einmal zurückgegeben und nie gespeichert (nur sein Hash).
  */
 export async function agentAnlegen(
   db: Datenbankzugang,
@@ -205,7 +250,7 @@ export async function agentAnlegen(
   jetzt: Date,
 ): Promise<{ id: string; name: string; token: string; rechte: Recht[] }> {
   const name = nameGepruefft(agentname);
-  const gepruefte = rechteGepruefft(rechte);
+  const gepruefte = rechteGepruefft(rechte, "agent");
   const token = randomBytes(32).toString("base64url");
   const id = randomUUID();
   await db.execute(
@@ -216,21 +261,65 @@ export async function agentAnlegen(
   return { id, name, token, rechte: gepruefte };
 }
 
-/** Ändert die Rechte eines Agent-Zugangs. Ein Gerät hat keine; ein widerrufener Zugang bleibt widerrufen. */
+/**
+ * Ein aktiver Verwalter ist ein freigegebenes, nicht widerrufenes GERÄT mit dem Recht
+ * `verwalten`. `alias` ist der Name der Tabelle in der Abfrage. Die Rechte stehen als
+ * JSON-Liste; `LIKE` genügt, weil nur Code sie schreibt und `verwalten` ein ganzes Wort in
+ * Anführungszeichen ist.
+ */
+const verwalter = (alias: string) =>
+  `(${alias}.art = 'geraet' AND ${alias}.freigegeben_am IS NOT NULL AND ${alias}.widerrufen_am IS NULL AND ${alias}.rechte LIKE '%"verwalten"%')`;
+
+/** Gilt, wenn nach der Änderung an `$2` noch ein ANDERER aktiver Verwalter da ist — oder `$2` selbst keiner ist. */
+const verwalterBleibt = `(NOT ${verwalter("geraet")} OR EXISTS (SELECT 1 FROM geraet o WHERE o.id <> $2 AND ${verwalter("o")}))`;
+
+const LETZTER_VERWALTER = "Das ist das letzte Verwaltungsgerät. Ernenne zuerst ein anderes, sonst sperrst du dich aus.";
+
+export interface SchutzOptionen {
+  /**
+   * Verhindert, dass der letzte aktive Verwalter sein Recht oder seinen Zugang verliert.
+   * Für alles, was über das Netz kommt: wer sich aussperrt, kommt nur noch am Server wieder
+   * hinein. Die Kommandozeile setzt es nicht — dort sitzt der Betreiber, der das Recht
+   * jederzeit neu vergibt, und eine Sperre ohne Ausweg wäre dort ein Hindernis ohne Schutz.
+   */
+  readonly verwalterBehalten?: boolean;
+}
+
+/**
+ * Setzt die Rechte eines Zugangs, gegen den Katalog SEINER Art: ein Agent kennt `lesen`, ein
+ * Gerät `verwalten` — das jeweils andere ist ein Abbruch. Ein widerrufener Zugang bleibt
+ * widerrufen und lässt sich nicht mehr ändern.
+ */
 export async function rechteSetzen(
   db: Datenbankzugang,
   kennung: string,
   rechte: readonly string[],
-): Promise<{ id: string; name: string; rechte: Recht[] }> {
-  const gepruefte = rechteGepruefft(rechte);
+  optionen: SchutzOptionen = {},
+): Promise<{ id: string; name: string; art: Zugangsart; rechte: (Recht | GeraeteRecht)[] }> {
   const gefunden = await zugangZurKennung(db, kennung);
-  if (gefunden.art !== "agent") throw new GeraeteFehler("Rechte gibt es nur für Agent-Zugänge, nicht für Geräte.", "ungueltig");
-  await db.execute("UPDATE geraet SET rechte = $1 WHERE id = $2", [JSON.stringify(gepruefte), gefunden.id]);
-  return { id: gefunden.id, name: gefunden.name, rechte: gepruefte };
+  const gepruefte = rechteGepruefft(rechte, gefunden.art);
+  // Wer `verwalten` behält oder bekommt, kann den Letzten nicht ausgesperrt haben.
+  const schuetzen = optionen.verwalterBehalten === true && !(gepruefte as string[]).includes("verwalten");
+  const wirkung = await db.execute(
+    `UPDATE geraet SET rechte = $1 WHERE id = $2 AND widerrufen_am IS NULL${schuetzen ? ` AND ${verwalterBleibt}` : ""}`,
+    [JSON.stringify(gepruefte), gefunden.id],
+  );
+  if (wirkung.rowsAffected === 0) throw new GeraeteFehler(LETZTER_VERWALTER, "letzterVerwalter");
+  return { id: gefunden.id, name: gefunden.name, art: gefunden.art, rechte: gepruefte };
 }
 
-/** Gibt das wartende Gerät mit diesem Code frei und liefert seinen Namen. */
-export async function freigeben(db: Datenbankzugang, code: string, jetzt: Date): Promise<{ id: string; name: string }> {
+/**
+ * Gibt das wartende Gerät mit diesem Code frei und liefert seinen Namen. Mit `rechte`
+ * (`["verwalten"]`) wird es in demselben Schritt zum Verwaltungsgerät: das ERSTE kommt so zu
+ * seinem Recht, ohne dass es je freigegeben und noch ohne Recht war. Ohne diesen Anker
+ * kann sich kein Gerät selbst erheben — das Netz kennt keinen Weg dahin.
+ */
+export async function freigeben(
+  db: Datenbankzugang,
+  code: string,
+  jetzt: Date,
+  rechte: readonly GeraeteRecht[] = [],
+): Promise<{ id: string; name: string }> {
   const wartend = "freigabecode = $1 AND freigegeben_am IS NULL AND widerrufen_am IS NULL AND angelegt_am > $2";
   const werte = [codeNormieren(code), vor(jetzt, WARTEZEIT_MS)];
   const gefunden = (await db.select<{ id: string; name: string }[]>(`SELECT id, name FROM geraet WHERE ${wartend}`, werte))[0];
@@ -239,8 +328,8 @@ export async function freigeben(db: Datenbankzugang, code: string, jetzt: Date):
   // Die Bedingung steht beim Schreiben noch einmal: zwischen Lesen und Schreiben kann ein
   // Widerruf liegen, und der gewinnt.
   const wirkung = await db.execute(
-    `UPDATE geraet SET freigegeben_am = $3, freigabecode = NULL WHERE id = $4 AND ${wartend}`,
-    [...werte, jetzt.toISOString(), gefunden.id],
+    `UPDATE geraet SET freigegeben_am = $3, freigabecode = NULL, rechte = $5 WHERE id = $4 AND ${wartend}`,
+    [...werte, jetzt.toISOString(), gefunden.id, JSON.stringify(rechteGepruefft(rechte, "geraet"))],
   );
   if (wirkung.rowsAffected === 0) throw nichtDa();
   return gefunden;
@@ -250,25 +339,42 @@ export async function freigeben(db: Datenbankzugang, code: string, jetzt: Date):
  * Der nicht widerrufene Zugang zu einer Kennung: die Id oder ein eindeutiger Anfang davon,
  * wie ihn die Liste zeigt.
  */
-async function zugangZurKennung(db: Datenbankzugang, kennung: string): Promise<{ id: string; name: string; art: Zugangsart }> {
+export async function zugangZurKennung(
+  db: Datenbankzugang,
+  kennung: string,
+): Promise<{ id: string; name: string; art: Zugangsart; rechte: (Recht | GeraeteRecht)[] }> {
   const anfang = kennung.trim().toLowerCase();
   if (anfang.length < 4 || !/^[0-9a-f-]+$/.test(anfang)) {
     throw new GeraeteFehler("Die Kennung ist zu kurz oder keine Gerätekennung (mindestens 4 Zeichen aus der Liste).", "ungueltig");
   }
-  const treffer = await db.select<{ id: string; name: string; art: Zugangsart }[]>(
-    "SELECT id, name, art FROM geraet WHERE widerrufen_am IS NULL AND substr(id, 1, $1) = $2",
+  const treffer = await db.select<{ id: string; name: string; art: Zugangsart; rechte: string }[]>(
+    "SELECT id, name, art, rechte FROM geraet WHERE widerrufen_am IS NULL AND substr(id, 1, $1) = $2",
     [anfang.length, anfang],
   );
   if (treffer.length === 0) throw new GeraeteFehler("Kein Gerät mit dieser Kennung (oder schon widerrufen).", "unbekannt");
   if (treffer.length > 1) throw new GeraeteFehler("Die Kennung ist nicht eindeutig; mehr Zeichen angeben.", "ungueltig");
-  return treffer[0]!;
+  const z = treffer[0]!;
+  return { id: z.id, name: z.name, art: z.art, rechte: rechteDerArt(z.rechte, z.art) };
 }
 
 /** Widerruft einen Zugang (Gerät oder Agent; freigegeben oder wartend). */
-export async function widerrufen(db: Datenbankzugang, kennung: string, jetzt: Date): Promise<{ id: string; name: string }> {
+export async function widerrufen(
+  db: Datenbankzugang,
+  kennung: string,
+  jetzt: Date,
+  optionen: SchutzOptionen = {},
+): Promise<{ id: string; name: string; art: Zugangsart }> {
   const gefunden = await zugangZurKennung(db, kennung);
-  await db.execute("UPDATE geraet SET widerrufen_am = $1, freigabecode = NULL WHERE id = $2", [jetzt.toISOString(), gefunden.id]);
-  return { id: gefunden.id, name: gefunden.name };
+  // Die Bedingung steht in demselben Statement: zwei Verwalter, die sich gleichzeitig
+  // widerrufen, kämen sonst beide durch und der Server hätte keinen mehr.
+  const wirkung = await db.execute(
+    `UPDATE geraet SET widerrufen_am = $1, freigabecode = NULL WHERE id = $2 AND widerrufen_am IS NULL${
+      optionen.verwalterBehalten ? ` AND ${verwalterBleibt}` : ""
+    }`,
+    [jetzt.toISOString(), gefunden.id],
+  );
+  if (wirkung.rowsAffected === 0) throw new GeraeteFehler(LETZTER_VERWALTER, "letzterVerwalter");
+  return { id: gefunden.id, name: gefunden.name, art: gefunden.art };
 }
 
 /** Alle Geräte, neueste zuerst. Der Freigabecode steht nicht darin — er gehört dem Gerät. */
@@ -290,7 +396,7 @@ export async function auflisten(db: Datenbankzugang, jetzt: Date): Promise<Gerae
     id: z.id,
     name: z.name,
     art: z.art,
-    rechte: rechteLesen(z.rechte),
+    rechte: rechteDerArt(z.rechte, z.art),
     zustand: z.widerrufen_am
       ? "widerrufen"
       : z.freigegeben_am

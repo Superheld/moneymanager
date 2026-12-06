@@ -21,6 +21,8 @@
 
 import * as dienste from "./dienste";
 import { abmelden as leitungAbmelden, anmelden as leitungAnmelden, aufrufen, LeitungFehler } from "./leitung/client";
+import { verwaltungAufrufen } from "./leitung/verwaltungsclient";
+import type { VerwaltungAgent, VerwaltungIch, VerwaltungZugang } from "./leitung/verwaltungsform";
 import { weicheBauen, type Betrieb } from "./leitung/weiche";
 import { sqliteEinstellungenRepository } from "./persistence/sqliteEinstellungenRepository";
 import {
@@ -69,6 +71,8 @@ export function beiLeitungsstoerung(hoerer: (fehler: LeitungFehler) => void): ()
 }
 
 export { LeitungFehler } from "./leitung/client";
+export { VerwaltungFehler } from "./leitung/verwaltungsclient";
+export type { VerwaltungAgent, VerwaltungFehlercode, VerwaltungIch, VerwaltungZugang } from "./leitung/verwaltungsform";
 export { NichtImServerbetrieb } from "./leitung/serverbetrieb";
 
 const weiche = weicheBauen(() => dienste, {
@@ -357,3 +361,44 @@ export async function fensterFreigabePruefen(): Promise<"freigegeben" | "wartet"
 export function fensterAbmelden(): Promise<void> {
   return leitungAbmelden(fensterVerbindung());
 }
+
+// --- Was nur der Server-Betrieb hat: die Verwaltung der Zugänge -------------
+//
+// `POST /api/verwaltung/*` (`server/CLAUDE.md`, „Server verwalten“). Es geht nicht über die
+// Weiche: die Verwaltung ist kein Aufruf aus `dienste`, sondern ein eigener Endpunkt mit
+// eigenem Recht und eigenem Passwort. Und es gibt sie nur, wenn die Oberfläche ohnehin mit
+// dem Server arbeitet — die App klopft nicht von selbst an, weil jemand die Karte öffnet.
+
+function verwaltungsverbindung() {
+  const b = aktuellerBetrieb;
+  if (b.art === "fenster") return { adresse: b.adresse, cookie: true };
+  if (b.art === "server") return { adresse: b.adresse, token: b.token };
+  throw new LeitungFehler("nichtAngemeldet");
+}
+
+/** Was dieses Gerät am Server darf; `rechte` enthält `verwalten`, wenn der Abschnitt gezeigt wird. */
+export const verwaltungIch = () => verwaltungAufrufen<VerwaltungIch>(verwaltungsverbindung(), "ich");
+
+export async function verwaltungGeraete(): Promise<VerwaltungZugang[]> {
+  return (await verwaltungAufrufen<{ geraete: VerwaltungZugang[] }>(verwaltungsverbindung(), "geraete")).geraete;
+}
+
+/** Gibt das wartende Gerät frei, dessen Code getippt wird. */
+export const verwaltungFreigeben = (code: string) =>
+  verwaltungAufrufen<{ kennung: string; name: string }>(verwaltungsverbindung(), "freigeben", { code });
+
+/** Widerruft ein Gerät oder einen Agenten; das Passwort nur, wenn das Ziel ein Verwalter ist. */
+export const verwaltungWiderrufen = (kennung: string, passwort?: string) =>
+  verwaltungAufrufen<{ kennung: string; name: string }>(verwaltungsverbindung(), "widerrufen", { kennung, ...(passwort ? { passwort } : {}) });
+
+/** Macht ein Gerät zum Verwalter (`verwalter`) oder nimmt es ihm; verlangt das Server-Passwort. */
+export const verwaltungVerwalterSetzen = (kennung: string, verwalter: boolean, passwort: string) =>
+  verwaltungAufrufen<{ kennung: string; name: string }>(verwaltungsverbindung(), "rechte", {
+    kennung,
+    rechte: verwalter ? ["verwalten"] : [],
+    passwort,
+  });
+
+/** Legt einen Agenten mit lesendem Zugriff an; das Token kommt genau einmal in der Antwort. */
+export const verwaltungAgentAnlegen = (name: string, passwort: string) =>
+  verwaltungAufrufen<VerwaltungAgent>(verwaltungsverbindung(), "agent-anlegen", { name, rechte: ["lesen"], passwort });

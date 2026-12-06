@@ -541,7 +541,9 @@ describe("Die Kommandozeile für Agenten", () => {
     const geraetId = (await laufend.db.select<{ id: string }[]>("SELECT id FROM geraet WHERE name = 'Handy'"))[0]!.id;
     const geraet = await befehl("rechte", geraetId.slice(0, 8), "lesen");
     expect(geraet.code).toBe(1);
-    expect(geraet.text).toContain("nur für Agent-Zugänge");
+    // Ein Gerät kennt `verwalten`, nicht `lesen` — der Katalog gehört der Art.
+    expect(geraet.text).toContain("Das Recht lesen gibt es nur für Agenten");
+    expect(geraet.text).toContain("Bekannt: verwalten");
 
     const client = await verbinden(token);
     await rufen(client, "konten");

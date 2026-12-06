@@ -100,6 +100,7 @@ const ERWARTETE_TABELLEN = [
   "ruecklage", "ruecklage_ausbuchung",
   // v79 — eine Rücklage: die Reihe der freien Raten und die ausdrückliche Zuordnung
   "ruecklage_rate", "ruecklage_zuordnung",
+  "server_geheimnis", // v94 — was nur der Server haelt (Passwort-Hash, spaeter DK-Nummer und PINs); die App legt die Tabelle an und benutzt sie nicht
   "trainingslauf", // v75 — jedes Training mit Konfiguration, Kennzahlen, Vorhersagen
   // v44 — der Beleg und was wir daraus gemacht haben, getrennt nach Lebenszyklus
   "umsatz_roh", "umsatz_verarbeitung",
@@ -937,6 +938,18 @@ describe("Migration 93 — Art und Rechte eines Zugangs", () => {
     expect(() =>
       db.run("INSERT INTO geraet (id, name, token_hash, angelegt_am, art) VALUES ('g2', 'X', 'h2', '2026-12-01T00:00:00.000Z', 'roboter')"),
     ).toThrow();
+    db.close();
+  });
+});
+
+describe("Migration 94 — Server-Geheimnisse", () => {
+  it("legt die Tabelle an, hält den Namen eindeutig und weist einen leeren Namen ab", () => {
+    const db = new SQL.Database();
+    apply(db);
+    expect(spalten(db, "server_geheimnis")).toEqual(["name", "wert", "geaendert_am"]);
+    db.run("INSERT INTO server_geheimnis (name, wert, geaendert_am) VALUES ('passwort', 'hash', '2026-12-06T00:00:00.000Z')");
+    expect(() => db.run("INSERT INTO server_geheimnis (name, wert, geaendert_am) VALUES ('passwort', 'x', '2026-12-06T00:00:00.000Z')")).toThrow();
+    expect(() => db.run("INSERT INTO server_geheimnis (name, wert, geaendert_am) VALUES ('', 'x', '2026-12-06T00:00:00.000Z')")).toThrow();
     db.close();
   });
 });

@@ -225,7 +225,7 @@ Fachgliederung schon vergeben hat, der vierte, weil ein Reiter keinen Navigation
 
 ### Das Datenmodell
 
-36 Tabellen, angelegt über `adapters/persistence/migrations.ts`. Welche heute leben, sagt
+37 Tabellen, angelegt über `adapters/persistence/migrations.ts`. Welche heute leben, sagt
 weder die Migrationskette (append-only, enthält auch Gedroppte) noch eine Übersicht — hier
 ist sie. Die ausführbare Gegenprobe steht in `migrations.test.ts`: `ERWARTETE_TABELLEN`
 prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Test rot:
@@ -256,7 +256,9 @@ prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Te
 - **Vorsorgen:** `vorsorgeziel` + `vorsorgeziel_annahme` (die Reihe seiner Annahmen,
   gültig ab einem Monat — wie `budget_betrag`), siehe `src/core/vermoegen/CLAUDE.md`
 - **Sonstiges:** `person` · `einstellung` · `geraet` (die am Server angemeldeten Geräte, seit
-  Migration 92; die Desktop-App legt sie mit an und benutzt sie nicht, siehe `server/CLAUDE.md`)
+  Migration 92) · `server_geheimnis` (was nur der Server hält, seit Migration 94: der Hash
+  des Server-Passworts, mit Stufe 3b Produktnummer und PINs); die Desktop-App legt beide mit an und
+  benutzt sie nicht, siehe `server/CLAUDE.md`
 
 Gedroppt und nicht wiederzubeleben: `topf`, `szenario`, `szenario_posten` — aufgegangen in
 den Budgets bzw. im Monatsausblick. Ebenso `umsatz`, aufgeteilt in die beiden folgenden,

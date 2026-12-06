@@ -71,7 +71,7 @@ export interface Verbindung {
 /** Ein Import trägt tausende Zeilen; eine Minute ist lang genug, ohne ewig zu warten. */
 const ZEITLIMIT_MS = 60_000;
 
-async function senden(
+export async function senden(
   verbindung: Verbindung,
   pfad: string,
   koerper: string,
@@ -101,7 +101,7 @@ async function senden(
 }
 
 /** Der Körper eines 426: wer ist zu alt? */
-function versionsfehler(text: string): LeitungFehler {
+export function versionsfehler(text: string): LeitungFehler {
   try {
     const k = JSON.parse(text) as { leitung?: unknown; angenommen?: unknown; erhalten?: unknown };
     // Die Version, die der Server von uns gesehen hat: dieselbe wie unsere, ausser ein

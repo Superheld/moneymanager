@@ -121,6 +121,34 @@ Ein Code gilt eine Stunde. Ein verlorenes Handy widerrufst du am Server; seine A
 danach wertlos. **Nach der Härtung** (Abschnitt 8) heissen dieselben Befehle
 `sudo moneymanager-geraete liste | freigeben <code> | widerrufen <anfang-der-kennung>`.
 
+### Geräte über die App verwalten
+
+Statt jedes Mal am Server zu freigeben, kann ein Gerät mit dem Recht `verwalten` das in der
+App tun: *Einstellungen → Über die App*, Abschnitt „Server verwalten“ (Desktop-App: in der
+Karte „Server“, sobald „Mit dem Server arbeiten“ an ist; Handy: in der Karte „Dieses Gerät“).
+Dort: den Code eintippen, den das neue Gerät zeigt (er steht nicht in der Liste — das ist der
+Schutz vor einem fremden wartenden Gerät), Geräte widerrufen, Verwalter ernennen, Agenten
+anlegen (das Token steht genau einmal da).
+
+Zwei Dinge brauchst du dafür **einmal am Server**, weil die App sie nicht selbst vergeben kann:
+
+```bash
+# 1. das ERSTE Verwaltungsgerät (danach geht alles weitere in der App)
+docker compose exec moneymanager node server.mjs geraete freigeben <code> --verwalter
+#    oder für ein schon freigegebenes Gerät:
+docker compose exec moneymanager node server.mjs geraete rechte <anfang-der-kennung> verwalten
+
+# 2. das Server-Passwort (Terminal, ohne Echo, zweimal; mindestens 12 Zeichen)
+docker compose exec moneymanager node server.mjs passwort-setzen
+```
+
+Nach der Härtung: `sudo moneymanager-geraete freigeben <code> --verwalter` und
+`sudo moneymanager-passwort`. Das Passwort fragt die App nur für das Heikle ab: Verwalter
+ernennen oder entziehen, Rechte ändern, Agent anlegen — sonst nicht. Ohne gesetztes Passwort
+sind diese Aktionen gesperrt, nicht offen. Fünf falsche Passwörter (oder Freigabecodes) in
+15 Minuten sperren das Gerät für 15 Minuten; ein Neustart des Servers hebt die Sperre auf.
+Das letzte Verwaltungsgerät kann sich über die App nicht aussperren; am Server geht alles.
+
 ## Lokal entwickeln
 
 Wer an der App oder am Server entwickelt, arbeitet nicht gegen den Server im Betrieb, sondern

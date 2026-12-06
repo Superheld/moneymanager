@@ -115,7 +115,7 @@ function senden(
   antwort.end(text);
 }
 
-const sendenJson = (
+export const sendenJson = (
   antwort: ServerResponse,
   status: number,
   koerper: unknown,
@@ -151,7 +151,7 @@ const TOKEN_FORM = "[A-Za-z0-9_-]{20,128}";
  * Das Token der Anfrage: `Authorization: Bearer` (Desktop-App), sonst das Cookie (Fenster).
  * Steht beides da, gilt der Kopf: wer ihn ausdrücklich schickt, meint ihn.
  */
-function geraeteToken(anfrage: IncomingMessage): string | null {
+export function geraeteToken(anfrage: IncomingMessage): string | null {
   const bearer = new RegExp(`^Bearer (${TOKEN_FORM})$`).exec(anfrage.headers.authorization ?? "");
   if (bearer) return bearer[1]!;
   for (const teil of (anfrage.headers.cookie ?? "").split(";")) {
@@ -165,7 +165,7 @@ const cookieSetzen = (token: string) => `${COOKIE_GERAET}=${token}; ${COOKIE_ATT
 const cookieLoeschen = () => `${COOKIE_GERAET}=; ${COOKIE_ATTRIBUTE}; Max-Age=0`;
 
 /** `null`, wenn die Version stimmt; sonst ist die Antwort schon gesendet. */
-function versionPruefen(anfrage: IncomingMessage, antwort: ServerResponse): boolean {
+export function versionPruefen(anfrage: IncomingMessage, antwort: ServerResponse): boolean {
   const roh = anfrage.headers[KOPF_LEITUNG];
   const version = typeof roh === "string" && /^\d{1,6}$/.test(roh) ? Number(roh) : null;
   if (version !== null && angenommeneVersionen().includes(version)) return true;
@@ -178,7 +178,7 @@ function versionPruefen(anfrage: IncomingMessage, antwort: ServerResponse): bool
   return false;
 }
 
-function jsonTyp(anfrage: IncomingMessage): boolean {
+export function jsonTyp(anfrage: IncomingMessage): boolean {
   return /^application\/json\s*(;|$)/i.test(anfrage.headers["content-type"] ?? "");
 }
 
@@ -237,8 +237,9 @@ async function anmeldenBehandeln(
 
 /**
  * `POST /api/abmelden`: löscht das Cookie dieses Browsers. Das Gerät bleibt freigegeben —
- * widerrufen kann nur der Betreiber am Server (`geraete widerrufen`); ein Aufruf aus dem
- * Netz, der Freigaben zurücknähme, wäre ein Weg, jedes Gerät aus dem Server zu werfen.
+ * widerrufen kann der Betreiber am Server (`geraete widerrufen`) oder ein Verwaltungsgerät
+ * (`verwaltung.ts`); ein Aufruf, den jedes Gerät machen dürfte und der Freigaben zurücknähme,
+ * wäre ein Weg, jedes Gerät aus dem Server zu werfen.
  * Ohne Anmeldung, weil es nichts preisgibt und nichts verändert, was dem Server gehört.
  */
 async function abmeldenBehandeln(anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> {
