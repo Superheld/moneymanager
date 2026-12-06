@@ -6,7 +6,13 @@
 # jedem Aufbau an, und was Docker verwaltet, kann es beim Neustart umsortieren. Diese Tabelle
 # hängt mit Priorität -10 VOR Dockers Regeln (Priorität 0); ein drop ist in nftables endgültig.
 #
-# Der Bankabruf (Stufe 3) öffnet hier später gezielt die Adressen der Banken — sonst nichts.
+# Der Bankabruf (Stufe 3e) geht NICHT durch die Sperre hindurch, sondern an ihr vorbei zu genau
+# einem Ziel: dem Vermittler auf dem Rechner (vermittler.conf, tinyproxy auf 172.30.99.1:8888).
+# Er reicht nur Verbindungen zu den Banken aus vermittler-banken.txt weiter. Darum gibt es im
+# input-Hook EINE Ausnahme (Adresse und Port des Vermittlers) und im forward-Hook keine: der
+# Container erreicht kein Ziel ausserhalb des Rechners, auch keine Bank, ausser über den
+# Vermittler. Namen löst der Vermittler auf; der Container braucht keinen DNS-Weg (Dockers
+# eingebetteter DNS fragt aus dem Netz des Containers weiter und bleibt im forward-Hook hängen).
 
 # Anlegen, löschen, neu definieren: so ist die Datei beliebig oft ladbar.
 table inet moneymanager
@@ -18,6 +24,8 @@ table inet moneymanager {
   }
   chain input {
     type filter hook input priority -10; policy accept;
+    # Die einzige Ausnahme: der Vermittler. Alles andere am Rechner (SSH, Tailscale, Docker) bleibt zu.
+    iifname "br-moneymanager" ip daddr 172.30.99.1 tcp dport 8888 ct state new accept
     iifname "br-moneymanager" ct state new counter drop
   }
 }

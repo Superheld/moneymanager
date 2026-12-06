@@ -122,3 +122,7 @@ console.log(
     `(${ohneZugang} ohne Zugang übersprungen) → ${ZIEL}`,
 );
 console.log(`${hosts.length} verschiedene Endpunkt-Hosts → ${ZIEL_CAPABILITY}`);
+
+// Drittes Erzeugnis, abgeleitet vom zweiten: die Filterdatei des Vermittlers auf dem Server.
+// Er darf genau die Hosts erreichen, die auch die Capability freigibt.
+await import("./vermittler-banken.mjs");
