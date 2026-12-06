@@ -238,6 +238,7 @@ import { standardkategorienAnlegen as standardkategorienUseCase } from "../appli
 import type { Abrufadapter, Bankzugang, Zugangsart } from "../application/fints/abrufPort";
 import type { Kontozuordnung } from "../application/fints/bankzugangPort";
 import { abrufstandLaden, type Abrufstand } from "../application/fints/abrufstand";
+import { bankzugangPruefen as bankzugangPruefenUseCase, type Bankzugangspruefung } from "../application/fints/bankzugangPruefen";
 import {
   sqliteBankzugangRepository,
   sqliteKontozuordnungRepository,
@@ -1025,8 +1026,27 @@ export async function bankAbrufen(
   heute: string,
   rueckgriffTage?: number,
 ): Promise<Abrufergebnis> {
+  return bankAbrufenMit(abrufAdapterFuer(zugang.art), zugang, pin, frageTan, heute, rueckgriffTage);
+}
+
+/**
+ * Derselbe Abruf mit einem Adapter, den der Aufrufer bestimmt.
+ *
+ * Der Server ruft ihn mit seinem eigenen FinTS-Adapter (Produktnummer aus der Verwaltung,
+ * Endpunkt gegen die DK-Liste geprüft) statt mit dem der Desktop-App, der seine Nummer zur
+ * Bauzeit trägt. Die Verdrahtung der Repositories ist dieselbe — es gibt EINEN Abruf, nur
+ * einen anderen Zugang zur Bank.
+ */
+export async function bankAbrufenMit(
+  adapter: Abrufadapter,
+  zugang: Bankzugang,
+  pin: string,
+  frageTan: TanFrager,
+  heute: string,
+  rueckgriffTage?: number,
+): Promise<Abrufergebnis> {
   return abrufAusfuehren(zugang, pin, frageTan, {
-    adapter: abrufAdapterFuer(zugang.art),
+    adapter,
     zugangRepo: sqliteBankzugangRepository,
     zuordnungRepo: sqliteKontozuordnungRepository,
     kontoRepo: sqliteZahlungskontoRepository,
@@ -1055,6 +1075,29 @@ export async function bankAbrufen(
     heute,
     rueckgriffTage,
   });
+}
+
+/**
+ * Einen Bankzugang prüfen (anmelden, Bankparameter und Profil speichern, Salden holen).
+ * Im Server-Betrieb geht der Aufruf über die Weiche zum Auftragsclient — er läuft dann auf
+ * dem Server, mit dessen PIN und Produktnummer.
+ */
+export async function bankzugangPruefen(
+  zugang: Bankzugang,
+  pin: string,
+  frageTan: TanFrager,
+): Promise<Bankzugangspruefung> {
+  return bankzugangPruefenMit(abrufAdapterFuer(zugang.art), zugang, pin, frageTan);
+}
+
+/** Die Prüfung mit einem Adapter, den der Aufrufer bestimmt — der Server nimmt seinen eigenen. */
+export async function bankzugangPruefenMit(
+  adapter: Abrufadapter,
+  zugang: Bankzugang,
+  pin: string,
+  frageTan: TanFrager,
+): Promise<Bankzugangspruefung> {
+  return bankzugangPruefenUseCase(zugang, pin, frageTan, { adapter, zugangRepo: sqliteBankzugangRepository });
 }
 
 

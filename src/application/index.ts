@@ -387,6 +387,7 @@ export { bereichskonten, type Bereichskonto, type Kontenbereich } from "./konten
 export { kategorieAnlegen, type KategorieEingabe } from "./kategorien/kategorieAnlegen";
 export { standardkategorienAnlegen } from "./kategorien/standardkategorien";
 export type {
+  Abrufadapter,
   Bankkonto,
   Bankprofil,
   Bankzugang,
@@ -397,6 +398,7 @@ export type {
   Zugangsart,
 } from "./fints/abrufPort";
 export type { Formatwahl, Kontozuordnung } from "./fints/bankzugangPort";
+export type { Bankzugangspruefung } from "./fints/bankzugangPruefen";
 export type { AbrufBefund, Abrufergebnis, DepotBefund } from "./abrufAusfuehren";
 export type { Abrufstand, Zugangsstand } from "./fints/abrufstand";
 export type { Anspruchsart, Belegungshinweis, Belegungssicht } from "./kontobelegung";
