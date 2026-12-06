@@ -55,7 +55,7 @@ import {
   type IstBuchung,
   type Uebersichtsdaten,
 } from "../../../application";
-import { abrufstand, depots, uebersicht } from "../../dienstzugang";
+import { abrufstand, depots, serverBetrieb, uebersicht } from "../../dienstzugang";
 import { Button, Card, CoverageTrack, Pill } from "../bausteine";
 import { AbrufDialog } from "../bausteine/AbrufDialog";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
@@ -210,7 +210,7 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
         // Nur, wenn es einen Zugang gibt — ein Knopf, der nichts tun kann, ist eine Frage
         // an den Nutzer statt einer Antwort (dieselbe Regel wie im Kontoauszug).
         action={
-          abruf?.hatZugang ? (
+          abruf?.hatZugang && !serverBetrieb() ? (
             <Button variant="primary" onClick={() => setAbrufOffen("")}>{t("konten.abrufen")}</Button>
           ) : undefined
         }

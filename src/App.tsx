@@ -16,8 +16,12 @@ import { useExperimente } from "./adapters/ui/bausteine/einstellungenKontext";
 import { Fehlergrenze } from "./adapters/ui/bausteine/Fehlergrenze";
 import { Sperrbildschirm } from "./adapters/ui/zugang/Sperrbildschirm";
 import { useZeitsperre } from "./adapters/ui/zugang/useZeitsperre";
+import { ServerStoerung } from "./adapters/ui/bausteine/ServerStoerung";
 import {
   appStarten,
+  beiLeitungsstoerung,
+  betriebLaden,
+  type LeitungFehler,
   zeitsperre,
   zugangEinrichten,
   zugangEntsperren,
@@ -45,6 +49,12 @@ export default function App() {
   >({ art: "laedt" });
   const [bereit, setBereit] = useState(false);
   const [minuten, setMinuten] = useState(0);
+  // Die Leitung zum Server hat versagt: dann gibt es keine Screens, sondern den Zustand
+  // „nicht erreichbar“ (kein stiller Rückfall auf den Bestand dieses Rechners).
+  const [stoerung, setStoerung] = useState<LeitungFehler | null>(null);
+  // Hochgezählt, damit „Erneut versuchen“ die Screens neu aufbaut und sie neu laden.
+  const [versuch, setVersuch] = useState(0);
+  useEffect(() => beiLeitungsstoerung(setStoerung), []);
 
   const standHolen = useCallback(async () => {
     const s = await zugangsstand();
@@ -71,6 +81,10 @@ export default function App() {
     if (stand.art !== "offen") return;
     let abgebrochen = false;
     void (async () => {
+      // Zuerst: mit welchem Bestand arbeitet diese Sitzung? Steht im LOKALEN Bestand und
+      // gilt, bevor irgendein Screen etwas lädt. Ein Fehler hier heisst lokal — der
+      // Schalter ist ein Zusatz, die App muss ohne ihn starten.
+      await betriebLaden().catch(() => {});
       await appStarten().catch(() => {});
       const m = await zeitsperre().catch(() => 0);
       if (!abgebrochen) {
@@ -121,8 +135,22 @@ export default function App() {
 
   if (!bereit) return null;
 
+  if (stoerung) {
+    return (
+      <ServerStoerung
+        fehler={stoerung}
+        onErneut={async () => {
+          setStoerung(null);
+          // Der Start gehört zur Sitzung; scheitert er wieder, meldet die Leitung es erneut.
+          await appStarten().catch(() => {});
+          setVersuch((v) => v + 1);
+        }}
+      />
+    );
+  }
+
   return (
-    <EinstellungenProvider>
+    <EinstellungenProvider key={versuch}>
       <Arbeitsflaeche screen={screen} setScreen={setScreen} sperren={sperren} />
     </EinstellungenProvider>
   );

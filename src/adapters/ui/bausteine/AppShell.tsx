@@ -17,6 +17,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { serverAdresse } from "../../dienstzugang";
 import { APP_IST_VORAB, APP_VERSION } from "../../../version";
 import { AktualisierungKnopf } from "./AktualisierungKnopf";
 import { Icon } from "./IconButton";
@@ -237,7 +238,17 @@ export function AppShell({
           <div>
             Moneymanager {APP_VERSION} {APP_IST_VORAB && <span className="bdg">{t("shell.abzeichenVorab")}</span>}
           </div>
-          <div>{t("shell.footLokal")}</div>
+          {/* Man muss sehen, womit man arbeitet: mit dem Server steht hier „Server“ statt
+              „Lokal“, die Adresse im `title`. Schmal bleibt das Icon, wie beim Update-Knopf:
+              es ist Auskunft, aber eine, die man nicht verpassen darf. */}
+          {serverAdresse() === null ? (
+            <div>{t("shell.footLokal")}</div>
+          ) : (
+            <div className="serverhinweis" title={t("server.seitenleisteTitel", { adresse: serverAdresse() })}>
+              <Icon name="server" groesse={13} />
+              <span className="lbl">{t("server.seitenleiste")}</span>
+            </div>
+          )}
           {/* Erscheint nur, wenn wirklich etwas bereitliegt — sonst rendert er nichts. */}
           <AktualisierungKnopf />
         </div>
