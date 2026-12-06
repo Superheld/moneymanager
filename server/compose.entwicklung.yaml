@@ -33,6 +33,9 @@ services:
       MM_MCP_PORT: "3001"
       # Die Herkunft von `tauri dev` (Vite): ohne sie lehnt der Server dessen CORS-Anfragen ab.
       MM_HERKUNFT: "http://localhost:1420"
+      # Der Name dieses Servers für Passkeys (das Fenster im Browser entsperrt sich damit).
+      # `localhost`, nicht 127.0.0.1: eine IP-Adresse ist keine gültige RP-ID.
+      MM_URSPRUNG: "http://localhost:3000"
       # Das Skript setzt 1 nur, solange das Volume noch keine Datenbank hat; der Server bricht bei
       # einer bestehenden Datei ab (mit Absicht), und `0` heisst bei ihm „aus".
       MM_SPIELSTAND: ${MM_SPIELSTAND:-0}

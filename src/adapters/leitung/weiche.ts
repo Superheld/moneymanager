@@ -54,7 +54,7 @@ export function weicheBauen<T extends Record<string, unknown>>(lokal: () => T, o
         (fehler: unknown) => {
           // Gemeldet wird, was nur der Server-Zustand erklärt; ein FachlicherFehler ist die
           // normale Antwort eines Use-Cases und kein Grund, den Bildschirm zu ersetzen.
-          if (fehler instanceof LeitungFehler && ["netz", "nichtAngemeldet", "appZuAlt", "serverZuAlt"].includes(fehler.art)) {
+          if (fehler instanceof LeitungFehler && ["netz", "nichtAngemeldet", "appGesperrt", "appZuAlt", "serverZuAlt"].includes(fehler.art)) {
             optionen.beiStoerung?.(fehler);
           }
           throw fehler;

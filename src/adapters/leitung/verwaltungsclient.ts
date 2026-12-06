@@ -6,7 +6,7 @@
 // `VerwaltungFehler` mit dem Code des Servers an; die Oberfläche übersetzt ihn über den Code
 // und nie über den Text der Antwort (der Text könnte ein Zwischenglied sein).
 
-import { senden, versionsfehler, LeitungFehler, type Verbindung } from "./client";
+import { fehlerBei401, senden, versionsfehler, LeitungFehler, type Verbindung } from "./client";
 import type { VerwaltungFehlercode, Verwaltungsaktion } from "./verwaltungsform";
 import { PRAEFIX_VERWALTUNG } from "./verwaltungsform";
 
@@ -48,7 +48,7 @@ export async function verwaltungAufrufen<T>(verbindung: Verbindung, aktion: Verw
       throw new LeitungFehler("antwort", status);
     }
   }
-  if (status === 401) throw new LeitungFehler("nichtAngemeldet", status);
+  if (status === 401) throw fehlerBei401(text);
   if (status === 426) throw versionsfehler(text);
   if (status === 500) throw new LeitungFehler("server", status);
   try {

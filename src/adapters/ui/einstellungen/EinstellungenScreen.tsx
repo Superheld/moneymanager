@@ -99,7 +99,7 @@ export function EinstellungenScreen({ onSperren }: { onSperren?: () => void }) {
             <>
               {!imFenster && <AktualisierungCard />}
               <ExperimenteCard />
-              {imFenster ? <FensterKarte /> : <ServerKarte />}
+              {imFenster ? <FensterKarte onSperren={onSperren} /> : <ServerKarte />}
             </>
           ),
         },

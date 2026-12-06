@@ -21,6 +21,14 @@
 
 import * as dienste from "./dienste";
 import { abmelden as leitungAbmelden, anmelden as leitungAnmelden, aufrufen, LeitungFehler } from "./leitung/client";
+import {
+  passkeyEinrichten,
+  passkeyEntsperren,
+  passkeySperren,
+  passkeyZustand,
+  type Anmeldedaten,
+  type PasskeyZustand,
+} from "./leitung/passkey";
 import { verwaltungAufrufen } from "./leitung/verwaltungsclient";
 import type { VerwaltungAgent, VerwaltungGeheimnisse, VerwaltungIch, VerwaltungZugang } from "./leitung/verwaltungsform";
 import { weicheBauen, type Betrieb } from "./leitung/weiche";
@@ -71,6 +79,8 @@ export function beiLeitungsstoerung(hoerer: (fehler: LeitungFehler) => void): ()
 }
 
 export { LeitungFehler } from "./leitung/client";
+export { PasskeyFehler } from "./leitung/passkey";
+export type { PasskeyZustand } from "./leitung/passkey";
 export { VerwaltungFehler } from "./leitung/verwaltungsclient";
 export type { VerwaltungAgent, VerwaltungFehlercode, VerwaltungGeheimnisse, VerwaltungIch, VerwaltungZugang } from "./leitung/verwaltungsform";
 export { NichtImServerbetrieb } from "./leitung/serverbetrieb";
@@ -343,19 +353,38 @@ export async function fensterAnmelden(geraetename: string): Promise<{ freigabeco
 }
 
 /**
- * Ist dieser Browser freigegeben? Derselbe Aufruf wie in der Karte „Server“: einer, der nichts
- * verändert. Wartende und Unbekannte meldet der Server gleich (401), mehr als „noch nicht“
- * gibt es nicht zu sagen.
+ * Wo steht dieser Browser? Nicht angemeldet oder noch nicht freigegeben (der Server meldet
+ * beides gleich, 401: `anmelden`), freigegeben ohne Passkey (`einrichten`), mit Passkey aber
+ * ohne Sitzung (`gesperrt`), entsperrt (`offen`), oder der Server kennt seinen eigenen Namen
+ * nicht (`nichtKonfiguriert`: ohne ihn lässt sich kein Passkey prüfen). Fragt nur, ändert nichts.
  */
-export async function fensterFreigabePruefen(): Promise<"freigegeben" | "wartet"> {
+export async function fensterStand(): Promise<"anmelden" | "offen" | Exclude<PasskeyZustand, "entsperrt">> {
   try {
-    await aufrufen(fensterVerbindung(), "letztesKonto", []);
+    const z = await passkeyZustand(fensterVerbindung());
+    return z === "entsperrt" ? "offen" : z;
   } catch (fehler) {
-    if (fehler instanceof LeitungFehler && fehler.art === "nichtAngemeldet") return "wartet";
+    if (fehler instanceof LeitungFehler && fehler.art === "nichtAngemeldet") return "anmelden";
     throw fehler;
   }
-  return "freigegeben";
 }
+
+/**
+ * Ist dieser Browser freigegeben? Wartende und Unbekannte meldet der Server gleich (401),
+ * mehr als „noch nicht“ gibt es nicht zu sagen. Freigegeben heisst nicht entsperrt: das
+ * zeigt `fensterStand`.
+ */
+export async function fensterFreigabePruefen(): Promise<"freigegeben" | "wartet"> {
+  return (await fensterStand()) === "anmelden" ? "wartet" : "freigegeben";
+}
+
+/** Richtet den Passkey dieses Geräts ein (Face ID, Touch ID oder Gerätecode) und entsperrt es. */
+export const fensterPasskeyEinrichten = (ersatz?: Anmeldedaten) => passkeyEinrichten(fensterVerbindung(), ersatz);
+
+/** Entsperrt mit dem Passkey dieses Geräts. */
+export const fensterEntsperren = (ersatz?: Anmeldedaten) => passkeyEntsperren(fensterVerbindung(), ersatz);
+
+/** Beendet die Sitzung am Server. Ein Fehler hier ändert nichts am Sperrbildschirm: die Sitzung läuft dann von selbst ab. */
+export const fensterSperren = () => passkeySperren(fensterVerbindung());
 
 /** Löscht das Cookie dieses Browsers; das Gerät bleibt am Server freigegeben, bis der Betreiber es widerruft. */
 export function fensterAbmelden(): Promise<void> {
@@ -376,32 +405,48 @@ function verwaltungsverbindung() {
   throw new LeitungFehler("nichtAngemeldet");
 }
 
+/**
+ * Wie `verwaltungAufrufen`, nur dass eine abgelaufene Sitzung dieselbe Meldung auslöst wie
+ * jeder Aufruf der Leitung: die Oberfläche zeigt den Sperrbildschirm, nicht einen Fehler in
+ * der Karte.
+ */
+function verwaltet<T>(aktion: Parameters<typeof verwaltungAufrufen>[1], koerper: Record<string, unknown> = {}): Promise<T> {
+  return verwaltungAufrufen<T>(verwaltungsverbindung(), aktion, koerper).catch((fehler: unknown) => {
+    if (fehler instanceof LeitungFehler && fehler.art === "appGesperrt") stoerungsHoerer.forEach((h) => h(fehler));
+    throw fehler;
+  });
+}
+
 /** Was dieses Gerät am Server darf; `rechte` enthält `verwalten`, wenn der Abschnitt gezeigt wird. */
-export const verwaltungIch = () => verwaltungAufrufen<VerwaltungIch>(verwaltungsverbindung(), "ich");
+export const verwaltungIch = () => verwaltet<VerwaltungIch>("ich");
 
 export async function verwaltungGeraete(): Promise<VerwaltungZugang[]> {
-  return (await verwaltungAufrufen<{ geraete: VerwaltungZugang[] }>(verwaltungsverbindung(), "geraete")).geraete;
+  return (await verwaltet<{ geraete: VerwaltungZugang[] }>("geraete")).geraete;
 }
 
 /** Gibt das wartende Gerät frei, dessen Code getippt wird. */
 export const verwaltungFreigeben = (code: string) =>
-  verwaltungAufrufen<{ kennung: string; name: string }>(verwaltungsverbindung(), "freigeben", { code });
+  verwaltet<{ kennung: string; name: string }>("freigeben", { code });
 
 /** Widerruft ein Gerät oder einen Agenten; das Passwort nur, wenn das Ziel ein Verwalter ist. */
 export const verwaltungWiderrufen = (kennung: string, passwort?: string) =>
-  verwaltungAufrufen<{ kennung: string; name: string }>(verwaltungsverbindung(), "widerrufen", { kennung, ...(passwort ? { passwort } : {}) });
+  verwaltet<{ kennung: string; name: string }>("widerrufen", { kennung, ...(passwort ? { passwort } : {}) });
 
 /** Macht ein Gerät zum Verwalter (`verwalter`) oder nimmt es ihm; verlangt das Server-Passwort. */
 export const verwaltungVerwalterSetzen = (kennung: string, verwalter: boolean, passwort: string) =>
-  verwaltungAufrufen<{ kennung: string; name: string }>(verwaltungsverbindung(), "rechte", {
+  verwaltet<{ kennung: string; name: string }>("rechte", {
     kennung,
     rechte: verwalter ? ["verwalten"] : [],
     passwort,
   });
 
+/** Setzt die Passkeys eines Geräts zurück (Passwort nötig): es richtet beim nächsten Öffnen neu ein. Nur für ein Gerät, das man in der Hand hat. */
+export const verwaltungPasskeyZuruecksetzen = (kennung: string, passwort: string) =>
+  verwaltet<{ kennung: string; name: string }>("passkey-zuruecksetzen", { kennung, passwort });
+
 /** Legt einen Agenten mit lesendem Zugriff an; das Token kommt genau einmal in der Antwort. */
 export const verwaltungAgentAnlegen = (name: string, passwort: string) =>
-  verwaltungAufrufen<VerwaltungAgent>(verwaltungsverbindung(), "agent-anlegen", { name, rechte: ["lesen"], passwort });
+  verwaltet<VerwaltungAgent>("agent-anlegen", { name, rechte: ["lesen"], passwort });
 
 // --- Die Geheimnisse des Bankabrufs auf dem Server (Stufe 3b) ----------------
 //
@@ -410,16 +455,16 @@ export const verwaltungAgentAnlegen = (name: string, passwort: string) =>
 // Zustand, kein Ergebnis, kein Speicher hält ihn (`ServerVerwaltung`).
 
 /** Ob die Produktnummer und je Bankzugang eine PIN hinterlegt ist, und seit wann — nie was. */
-export const verwaltungGeheimnisse = () => verwaltungAufrufen<VerwaltungGeheimnisse>(verwaltungsverbindung(), "geheimnisse");
+export const verwaltungGeheimnisse = () => verwaltet<VerwaltungGeheimnisse>("geheimnisse");
 
 export const verwaltungProduktnummerSetzen = (produktnummer: string, passwort: string) =>
-  verwaltungAufrufen<VerwaltungGeheimnisse>(verwaltungsverbindung(), "produktnummer-setzen", { produktnummer, passwort });
+  verwaltet<VerwaltungGeheimnisse>("produktnummer-setzen", { produktnummer, passwort });
 
 export const verwaltungProduktnummerLoeschen = (passwort: string) =>
-  verwaltungAufrufen<VerwaltungGeheimnisse>(verwaltungsverbindung(), "produktnummer-loeschen", { passwort });
+  verwaltet<VerwaltungGeheimnisse>("produktnummer-loeschen", { passwort });
 
 export const verwaltungPinSetzen = (zugang: string, pin: string, passwort: string) =>
-  verwaltungAufrufen<VerwaltungGeheimnisse>(verwaltungsverbindung(), "pin-setzen", { zugang, pin, passwort });
+  verwaltet<VerwaltungGeheimnisse>("pin-setzen", { zugang, pin, passwort });
 
 export const verwaltungPinLoeschen = (zugang: string, passwort: string) =>
-  verwaltungAufrufen<VerwaltungGeheimnisse>(verwaltungsverbindung(), "pin-loeschen", { zugang, passwort });
+  verwaltet<VerwaltungGeheimnisse>("pin-loeschen", { zugang, passwort });

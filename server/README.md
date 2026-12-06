@@ -104,6 +104,39 @@ Dann am Handy „Freigabe prüfen". Über *Teilen → Zum Home-Bildschirm* liegt
 eigene auf dem Startbildschirm. Gespeichert wird auf dem Handy nichts ausser der Anmeldung —
 es gibt keinen Offline-Speicher mit Finanzdaten.
 
+**Face ID einrichten (Handy):** Gleich danach fragt die App „Face ID für dieses Gerät
+einrichten“. Ein *Passkey* ist ein Schlüssel, der auf dem Handy bleibt und nur nach Face ID,
+Touch ID oder Gerätecode freigegeben wird; der Server kennt nur den öffentlichen Teil. „Passkey
+einrichten“ antippen, Face ID bestätigen — fertig. Danach öffnet sich die App nur noch mit
+„Entsperren“ (Face ID), und sie sperrt sich wieder, wenn du sie länger als ein paar Minuten
+verlässt oder 15 Minuten nichts tust (spätestens nach 12 Stunden). Das gilt für den Browser
+und für die Startbildschirm-App; die Desktop-App schützt weiter ihre Passphrase.
+
+Damit das geht, muss der Server wissen, unter welcher Adresse er erreichbar ist — **trage sie
+in der Compose-Datei unter `environment:` ein** (genau die Adresse aus dem Browser, mit `:8443`,
+wenn du `--https=8443` gewählt hast; ohne Schrägstrich am Ende):
+
+```yaml
+    environment:
+      MM_URSPRUNG: "https://<name>.<tailnet>.ts.net:8443"
+```
+
+Ohne `MM_URSPRUNG` bleibt das Handy gesperrt („Der Server ist noch nicht bereit“) und der
+Server warnt beim Start. Nach dem Eintragen: `docker compose up -d`. Safari am iPhone braucht
+dafür die `https`-Adresse von `tailscale serve`; über `http` gibt es keine Passkeys.
+
+**Passkey weg** (neues Handy, Schlüsselbund gelöscht)? Hast du das Gerät in der Hand:
+
+```bash
+docker compose exec moneymanager node server.mjs geraete passkey-zuruecksetzen <anfang-der-kennung>
+```
+
+(oder in der App: *Einstellungen → Über die App → Dieses Gerät → Server verwalten*, bei dem
+Gerät „Passkey zurücksetzen“, mit dem Server-Passwort). Das Gerät richtet beim nächsten Öffnen
+einen neuen ein. **Ist das Handy verloren oder gestohlen, setze nichts zurück, sondern
+widerrufe es** (unten) — wer sein Cookie hat, kann sich nach einem Zurücksetzen einen neuen
+Passkey einrichten. Ein ganz neues Handy meldest du einfach neu an und gibst es frei.
+
 **Desktop-App:** *Einstellungen → Über die App → Server*: Adresse eintragen, „Anmelden", Code
 am Server freigeben wie oben, „Freigabe prüfen", dann „Mit dem Server arbeiten" einschalten.
 Ausschalten führt zurück zum Bestand auf dem Rechner; der bleibt im Server-Betrieb unberührt.

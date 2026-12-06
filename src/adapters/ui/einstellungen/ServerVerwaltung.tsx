@@ -32,6 +32,7 @@ import {
   verwaltungGeraete,
   verwaltungIch,
   verwaltungVerwalterSetzen,
+  verwaltungPasskeyZuruecksetzen,
   verwaltungWiderrufen,
   type VerwaltungAgent,
   type VerwaltungIch,
@@ -126,6 +127,18 @@ export function ServerVerwaltung({ aktiv }: { aktiv: boolean }) {
     }
   }
 
+  /** Passkeys eines Geräts löschen: es richtet beim nächsten Öffnen neu ein. Immer mit dem Passwort. */
+  function passkeyZuruecksetzen(z: VerwaltungZugang) {
+    setFrage({
+      titel: t("verwaltung.passkeyZuruecksetzenTitel", { name: z.name }),
+      text: `${t("verwaltung.passkeyZuruecksetzenText")} ${t("verwaltung.passwortText")}`,
+      ausfuehren: async (passwort) => {
+        await verwaltungPasskeyZuruecksetzen(z.kennung, passwort);
+        setAuskunft(t("verwaltung.passkeyZurueckgesetzt", { name: z.name }));
+      },
+    });
+  }
+
   function verwalterSetzen(z: VerwaltungZugang, verwalter: boolean) {
     setFrage({
       titel: t(verwalter ? "verwaltung.ernennenTitel" : "verwaltung.entziehenTitel", { name: z.name }),
@@ -215,12 +228,18 @@ export function ServerVerwaltung({ aktiv }: { aktiv: boolean }) {
                   {z.art === "agent" ? t("verwaltung.artAgent") : t("verwaltung.artGeraet")}
                   {z.zustand === "wartend" ? ` · ${t("verwaltung.wartet")}` : ""}
                   {z.rechte.includes("verwalten") ? ` · ${t("verwaltung.verwalter")}` : ""}
+                  {z.passkey === "eingerichtet" || z.passkey === "fehlt" ? ` · ${t(z.passkey === "eingerichtet" ? "verwaltung.passkeyDa" : "verwaltung.passkeyFehlt")}` : ""}
                 </div>
               </div>
               <div className="verwaltung-knoepfe">
                 {z.art === "geraet" && z.zustand === "freigegeben" && (
                   <Button onClick={() => verwalterSetzen(z, !z.rechte.includes("verwalten"))} disabled={laeuft}>
                     {z.rechte.includes("verwalten") ? t("verwaltung.entziehen") : t("verwaltung.ernennen")}
+                  </Button>
+                )}
+                {z.passkey === "eingerichtet" && z.zustand === "freigegeben" && (
+                  <Button onClick={() => passkeyZuruecksetzen(z)} disabled={laeuft}>
+                    {t("verwaltung.passkeyZuruecksetzen")}
                   </Button>
                 )}
                 {!z.dies && (

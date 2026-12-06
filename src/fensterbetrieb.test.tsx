@@ -59,6 +59,13 @@ function serverMitFreigabe() {
       return new Response(JSON.stringify({ freigabecode: "XYZ-234", wartezeitMinuten: 60 }), { status: 201 });
     }
     if (pfad === "/api/abmelden") return new Response("{}", { status: 200 });
+    // Der Start fragt zuerst nach dem Zustand des Geräts (`/api/passkey/status`): erst die
+    // Freigabe, dann (hier schon entsperrt) die App. Das Sperren selbst prüft `fensterSperre.test.tsx`.
+    if (pfad === "/api/passkey/status") {
+      return zustand.freigegeben
+        ? new Response('{"zustand":"entsperrt"}', { status: 200 })
+        : new Response('{"fehler":"nicht angemeldet"}', { status: 401 });
+    }
     if (!zustand.freigegeben) return new Response('{"fehler":"nicht angemeldet"}', { status: 401 });
     return echt(eingabe, init);
   });
@@ -85,9 +92,9 @@ describe("Startbild im Fenster", () => {
     const anmeldung = netz.mock.calls.find(([u]) => String(u).endsWith("/api/anmelden"))!;
     expect(JSON.parse(String(anmeldung[1]?.body))).toEqual({ geraetename: "Küchen-Handy", cookie: true });
 
-    // Kein automatisches Nachfragen: bis hierher gab es genau EINEN Aufruf (den der Startprüfung).
-    const vorPruefen = aufrufNamen(netz);
-    expect(vorPruefen).toEqual(["letztesKonto"]);
+    // Kein automatisches Nachfragen: bis hierher gab es genau EINE Frage (die der Startprüfung).
+    const vorPruefen = netz.mock.calls.map(([u]) => new URL(String(u)).pathname).filter((p) => p !== "/api/anmelden");
+    expect(vorPruefen).toEqual(["/api/passkey/status"]);
 
     // „Freigabe prüfen“, noch nicht freigegeben.
     await nutzer.click(screen.getByRole("button", { name: i18n.t("server.pruefen") }));

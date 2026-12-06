@@ -222,6 +222,41 @@ describe("Server verwalten — der Abschnitt", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(i18n.t("verwaltung.fehler.gesperrt", { minuten: 10 }));
   });
 
+  it("zeigt je Fenster „Passkey eingerichtet“ oder „fehlt“; Zurücksetzen verlangt das Passwort und schickt es nur im Dialog", async () => {
+    const geraete = GERAETE.map((g) =>
+      g.kennung === "tab-2222" ? { ...g, passkey: "eingerichtet" } : g.kennung === "ich-1111" ? { ...g, passkey: "fehlt" } : { ...g, passkey: "keiner" },
+    );
+    const aufrufe = server({
+      geraete: { geraete },
+      "passkey-zuruecksetzen": (k: Record<string, unknown>) =>
+        k.passwort === "richtiges-passwort" ? new Response('{"kennung":"tab-2222","name":"Küchen-Tablet"}', { status: 200 }) : fehlerAntwort(403, "passwortFalsch"),
+    });
+    const nutzer = userEvent.setup();
+    rendere(<ServerVerwaltung aktiv />);
+    const tablet = within(await screen.findByTestId("zugang-tab-2222"));
+    expect(tablet.getByText(new RegExp(i18n.t("verwaltung.passkeyDa")))).toBeInTheDocument();
+    expect(within(screen.getByTestId("zugang-ich-1111")).getByText(new RegExp(i18n.t("verwaltung.passkeyFehlt")))).toBeInTheDocument();
+    // Wo kein Passkey ist (fehlt, keiner), gibt es nichts zurückzusetzen.
+    expect(within(screen.getByTestId("zugang-ich-1111")).queryByRole("button", { name: i18n.t("verwaltung.passkeyZuruecksetzen") })).toBeNull();
+    expect(within(screen.getByTestId("zugang-wart-3333")).queryByText(new RegExp(i18n.t("verwaltung.passkeyDa")))).toBeNull();
+
+    await nutzer.click(tablet.getByRole("button", { name: i18n.t("verwaltung.passkeyZuruecksetzen") }));
+    expect(aufrufe.some((a) => a.aktion === "passkey-zuruecksetzen")).toBe(false);
+    const dialog = await screen.findByRole("dialog");
+    await nutzer.type(within(dialog).getByLabelText(i18n.t("verwaltung.passwort")), "falsches-passwort");
+    await nutzer.click(within(dialog).getByRole("button", { name: i18n.t("verwaltung.bestaetigen") }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(i18n.t("verwaltung.fehler.passwortFalsch"));
+    const feld = within(dialog).getByLabelText(i18n.t("verwaltung.passwort"));
+    await nutzer.clear(feld);
+    await nutzer.type(feld, "richtiges-passwort");
+    await nutzer.click(within(dialog).getByRole("button", { name: i18n.t("verwaltung.bestaetigen") }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(aufrufe.filter((a) => a.aktion === "passkey-zuruecksetzen").slice(-1)[0]?.koerper).toEqual({
+      kennung: "tab-2222",
+      passwort: "richtiges-passwort", // privacy-ok
+    });
+  });
+
   it("widerruft ein Gerät ohne Passwort, einen Verwalter nur mit", async () => {
     const geraete = GERAETE.map((g) => (g.kennung === "wart-3333" ? { ...g, rechte: ["verwalten"], zustand: "freigegeben" } : g));
     const aufrufe = server({ geraete: { geraete } });

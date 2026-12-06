@@ -62,17 +62,18 @@ import {
   agentAnlegen,
   auflisten,
   freigeben,
-  geraetPruefen,
   GeraeteFehler,
   rechteSetzen,
   widerrufen,
   zugangZurKennung,
   type Zugang,
 } from "./geraete";
-import { geraeteToken, jsonTyp, koerperLesen, sendenJson, versionPruefen, ZuGross, type LeitungOptionen } from "./leitung";
+import { jsonTyp, koerperLesen, sendenJson, versionPruefen, ZuGross, type LeitungOptionen } from "./leitung";
 import type { GeraeteRecht } from "./mcp/rechte";
 import { PASSWORT_MAX, passwortGesetzt, passwortPruefen } from "./passwort";
+import { passkeysZuruecksetzen } from "./passkey";
 import { Sperre } from "./sperre";
+import { abweisung, geraetAusweisen, type Tor } from "./tor";
 
 /** Die Aktionen tragen Namen, Kennungen, Codes und eine Rechteliste — Kilobytes, keine Megabytes. */
 const MAX_KOERPER = 4 * 1024;
@@ -171,6 +172,7 @@ async function ausfuehren(
   geraet: Zugang<GeraeteRecht>,
   sperren: Verwaltungssperren,
   jetzt: Date,
+  tor: Tor,
 ): Promise<void> {
   const mitPasswort = () => passwortVerlangen(db, antwort, koerper, geraet, sperren, jetzt);
 
@@ -185,6 +187,8 @@ async function ausfuehren(
       angelegtAm: z.angelegtAm,
       zuletztAm: z.zuletztAm,
       dies: z.id === geraet.id,
+      // Nur ein Fenster hat einen Passkey; für App und Agent ist die Frage ohne Gegenstand.
+      passkey: z.art === "geraet" && z.eingang === "fenster" ? (z.passkeys > 0 ? "eingerichtet" : "fehlt") : "keiner",
     }));
     return sendenJson(antwort, 200, { geraete: liste });
   }
@@ -227,6 +231,18 @@ async function ausfuehren(
     const g = await rechteSetzen(db, koerper.kennung, rechte, { verwalterBehalten: true });
     console.log(`Verwaltung: Gerät "${geraet.name}" hat die Rechte von "${g.name}" geändert.`);
     return sendenJson(antwort, 200, { kennung: g.id, name: g.name, rechte: g.rechte });
+  }
+
+  if (aktion === "passkey-zuruecksetzen") {
+    if (!istText(koerper.kennung, 64)) return fehler(antwort, "ungueltig");
+    const ziel = await zugangZurKennung(db, koerper.kennung); // unbekannt wird 404, bevor nach dem Passwort gefragt wird
+    if (ziel.art !== "geraet") return fehler(antwort, "ungueltig", { meldung: "Nur ein Gerät hat Passkeys." });
+    // Immer mit Passwort: wer die Passkeys eines Geräts löscht, öffnet es für den, der sein Cookie hat.
+    if (!(await mitPasswort())) return;
+    await passkeysZuruecksetzen(db, ziel.id);
+    tor.sitzungen.beendenFuerGeraet(ziel.id);
+    console.log(`Verwaltung: Gerät "${geraet.name}" hat die Passkeys von "${ziel.name}" zurückgesetzt.`);
+    return sendenJson(antwort, 200, { kennung: ziel.id, name: ziel.name });
   }
 
   if (aktion === "geheimnisse") return sendenJson(antwort, 200, await auskunftGeben(db));
@@ -291,6 +307,7 @@ export async function verwaltungBehandeln(
   antwort: ServerResponse,
   optionen: LeitungOptionen,
   sperren: Verwaltungssperren,
+  tor: Tor,
 ): Promise<boolean> {
   const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
   if (!pfad.startsWith(PRAEFIX_VERWALTUNG)) return false;
@@ -301,20 +318,24 @@ export async function verwaltungBehandeln(
   }
 
   const jetzt = optionen.jetzt();
-  let geraet: Zugang<GeraeteRecht> | null = null;
+  let ausweis;
   try {
-    const token = geraeteToken(anfrage);
-    geraet = token ? await geraetPruefen(db, token, jetzt) : null;
+    ausweis = await geraetAusweisen(db, anfrage, tor, jetzt);
   } catch (e) {
     console.error("Prüfung des Geräts gescheitert:", e instanceof Error ? e.message : "unbekannt");
     sendenJson(antwort, 500, { fehler: "Interner Fehler" }, true);
     return true;
   }
-  // Dieselbe Antwort wie an der Leitung: kein Token, falsches, wartendes, widerrufenes, ein Agent-Token.
-  if (!geraet) {
-    sendenJson(antwort, 401, { fehler: "nicht angemeldet" }, true);
+  // Dieselbe Antwort wie an der Leitung (`tor.ts`): kein Token, falsches, wartendes,
+  // widerrufenes, ein Agent-Token, ein Fenster mit Token im Kopf — und für ein Fenster ohne
+  // Sitzung `appGesperrt`. Die Verwaltung ist das Stärkste, was es gibt: sie steht hinter
+  // demselben Tor wie jeder Aufruf, nicht davor.
+  if (ausweis.art !== "ok") {
+    const { status, koerper } = abweisung(ausweis);
+    sendenJson(antwort, status, koerper, true);
     return true;
   }
+  const geraet: Zugang<GeraeteRecht> = ausweis.geraet;
 
   if (!versionPruefen(anfrage, antwort)) return true;
   if (!jsonTyp(anfrage)) {
@@ -354,7 +375,7 @@ export async function verwaltungBehandeln(
       };
       sendenJson(antwort, 200, ich);
     } else {
-      await ausfuehren(aktion as Exclude<Verwaltungsaktion, "ich">, db, antwort, koerper, geraet, sperren, jetzt);
+      await ausfuehren(aktion as Exclude<Verwaltungsaktion, "ich">, db, antwort, koerper, geraet, sperren, jetzt, tor);
     }
   } catch (e) {
     if (e instanceof GeraeteFehler) {

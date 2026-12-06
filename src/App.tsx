@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppShell, type ScreenId } from "./adapters/ui/bausteine/AppShell";
 import { UebersichtScreen } from "./adapters/ui/uebersicht/UebersichtScreen";
 import { AnalyseScreen } from "./adapters/ui/analyse/AnalyseScreen";
@@ -18,12 +18,14 @@ import { Sperrbildschirm } from "./adapters/ui/zugang/Sperrbildschirm";
 import { useZeitsperre } from "./adapters/ui/zugang/useZeitsperre";
 import { ServerStoerung } from "./adapters/ui/bausteine/ServerStoerung";
 import { FensterAnmeldung } from "./adapters/ui/zugang/FensterAnmeldung";
+import { FensterSperre, type SperrZustand } from "./adapters/ui/zugang/FensterSperre";
 import {
   appStarten,
   beiLeitungsstoerung,
   betriebLaden,
   fensterBetrieb,
-  fensterFreigabePruefen,
+  fensterSperren,
+  fensterStand,
   LeitungFehler,
   zeitsperre,
   zugangEinrichten,
@@ -33,6 +35,9 @@ import {
   zugangSperren,
 } from "./adapters/dienstzugang";
 import "./adapters/ui/zugang/zugang.css";
+
+/** So lange darf das Fenster im Hintergrund sein, bevor es wieder gesperrt ist. */
+const FENSTER_SPERRE_NACH_MS = 3 * 60 * 1000;
 
 /**
  * **Das Tor steht vor allem anderen.**
@@ -53,6 +58,8 @@ export default function App() {
     | { art: "entsperren" }
     // Nur im Fenster: dieser Browser ist noch nicht freigegeben und wird angemeldet.
     | { art: "anmelden" }
+    // Nur im Fenster: freigegeben, aber nicht entsperrt (Passkey einrichten oder bestätigen).
+    | { art: "gesperrt"; zustand: SperrZustand }
     | { art: "offen" }
   >({ art: "laedt" });
   const [bereit, setBereit] = useState(false);
@@ -62,6 +69,8 @@ export default function App() {
   const [stoerung, setStoerung] = useState<LeitungFehler | null>(null);
   // Hochgezählt, damit „Erneut versuchen“ die Screens neu aufbaut und sie neu laden.
   const [versuch, setVersuch] = useState(0);
+  // Der Hörer unten entsteht vor `standHolen`; er ruft es über diese Hülle.
+  const standHolenRef = useRef<() => Promise<void>>(async () => {});
   useEffect(
     () =>
       beiLeitungsstoerung((fehler) => {
@@ -70,6 +79,14 @@ export default function App() {
         if (fensterBetrieb() && fehler.art === "nichtAngemeldet") {
           setBereit(false);
           setStand({ art: "anmelden" });
+          return;
+        }
+        // Die Sitzung ist abgelaufen (oder zurückgesetzt): sofort zum Sperrbildschirm, die Daten
+        // im Speicher gehen mit den Screens. Der Server sagt, ob entsperrt oder erst eingerichtet wird.
+        if (fensterBetrieb() && fehler.art === "appGesperrt") {
+          setBereit(false);
+          setStand({ art: "gesperrt", zustand: "gesperrt" });
+          void standHolenRef.current();
           return;
         }
         setStoerung(fehler);
@@ -83,7 +100,8 @@ export default function App() {
       // Schlüsseldatei offen, und dieses Gerät weist sich per Cookie aus. Die einzige Frage
       // ist, ob der Server es kennt und freigegeben hat.
       try {
-        setStand((await fensterFreigabePruefen()) === "freigegeben" ? { art: "offen" } : { art: "anmelden" });
+        const f = await fensterStand();
+        setStand(f === "offen" ? { art: "offen" } : f === "anmelden" ? { art: "anmelden" } : { art: "gesperrt", zustand: f });
       } catch (fehler) {
         // Der Server antwortet nicht: der Zustand dafür, nicht eine Fehlerseite.
         if (fehler instanceof LeitungFehler) setStoerung(fehler);
@@ -106,8 +124,34 @@ export default function App() {
   const [startfehler, setStartfehler] = useState<Error | null>(null);
 
   useEffect(() => {
+    standHolenRef.current = standHolen;
     standHolen().catch((e: unknown) => setStartfehler(e instanceof Error ? e : new Error(String(e))));
   }, [standHolen]);
+
+  // Im Fenster: kehrt die App nach einigen Minuten aus dem Hintergrund zurück, ist sie wieder
+  // gesperrt. Der Server beendet die Sitzung nach 15 Minuten ohnehin (`server/sitzung.ts`);
+  // das hier ist die kürzere Frist, die man am Handy erwartet — wer den Bildschirm sperrt
+  // und eine Minute später zurückkommt, soll nicht neu bestätigen, wer ihn eine Stunde
+  // liegen lässt, schon. Die Daten verschwinden mit den Screens aus dem Speicher.
+  useEffect(() => {
+    if (!fensterBetrieb() || stand.art !== "offen") return;
+    let verstecktSeit: number | null = null;
+    const beiSichtbarkeit = () => {
+      if (document.visibilityState === "hidden") {
+        verstecktSeit = Date.now();
+        return;
+      }
+      const lang = verstecktSeit !== null && Date.now() - verstecktSeit > FENSTER_SPERRE_NACH_MS;
+      verstecktSeit = null;
+      if (!lang) return;
+      setBereit(false);
+      setStand({ art: "gesperrt", zustand: "gesperrt" });
+      // Der Server soll es auch wissen; scheitert das, endet die Sitzung von selbst.
+      void fensterSperren().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", beiSichtbarkeit);
+    return () => document.removeEventListener("visibilitychange", beiSichtbarkeit);
+  }, [stand.art]);
 
   // Bootstrap und Zeitsperre-Einstellung erst NACH dem Entsperren — beide reden mit der
   // Datenbank.
@@ -134,6 +178,13 @@ export default function App() {
 
   const sperren = useCallback(() => {
     void (async () => {
+      if (fensterBetrieb()) {
+        // Im Fenster endet die Sitzung am Server; das Gerät bleibt angemeldet.
+        await fensterSperren().catch(() => {});
+        setBereit(false);
+        setStand({ art: "gesperrt", zustand: "gesperrt" });
+        return;
+      }
       await zugangSperren();
       setBereit(false);
       setStand({ art: "entsperren" });
@@ -152,6 +203,10 @@ export default function App() {
   if (stand.art === "laedt") return null;
 
   if (stand.art === "anmelden") return <FensterAnmeldung onFreigegeben={() => void standHolen()} />;
+
+  if (stand.art === "gesperrt") {
+    return <FensterSperre zustand={stand.zustand} onEntsperrt={() => void standHolen()} onErneut={() => void standHolen()} />;
+  }
 
   if (stand.art !== "offen") {
     return (

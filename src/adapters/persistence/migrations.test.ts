@@ -91,6 +91,7 @@ const ERWARTETE_TABELLEN = [
   "dubletten_freigabe", // v34 — „kein Duplikat", von Hand festgehalten
   "einstellung",
   "geraet", // v92 — Zugänge am Server (v93: mit Art und Rechten); die App legt die Tabelle an und benutzt sie nicht
+  "geraet_passkey", // v95 — Passkeys je Gerät am Server; die App legt die Tabelle an und benutzt sie nicht
   "import_lauf", "ist_buchung",
   "ist_buchung_aufteilung", "kategorie", "klassifikator_modell",
   "kontostand_anker", // v35 — was an einem Stichtag wirklich auf dem Konto lag
@@ -938,6 +939,25 @@ describe("Migration 93 — Art und Rechte eines Zugangs", () => {
     expect(() =>
       db.run("INSERT INTO geraet (id, name, token_hash, angelegt_am, art) VALUES ('g2', 'X', 'h2', '2026-12-01T00:00:00.000Z', 'roboter')"),
     ).toThrow();
+    db.close();
+  });
+});
+
+describe("Migration 95 — Passkeys und Eingang eines Geräts", () => {
+  it("lässt bestehende Geräte ohne Eingang, weist einen dritten ab und hält Passkeys am Gerät", () => {
+    const db = new SQL.Database();
+    apply(db, 0, 94);
+    db.run("INSERT INTO geraet (id, name, token_hash, angelegt_am) VALUES ('g1', 'Handy', 'h1', '2026-12-01T00:00:00.000Z')");
+    apply(db, 94, 95);
+    expect(db.exec("SELECT eingang FROM geraet WHERE id = 'g1'")[0].values).toEqual([[null]]);
+    expect(() => db.run("UPDATE geraet SET eingang = 'roboter' WHERE id = 'g1'")).toThrow();
+    db.run("UPDATE geraet SET eingang = 'fenster' WHERE id = 'g1'");
+    expect(spalten(db, "geraet_passkey")).toEqual([
+      "id", "geraet_id", "oeffentlicher_schluessel", "zaehler", "transporte", "angelegt_am", "zuletzt_am",
+    ]);
+    db.run("INSERT INTO geraet_passkey (id, geraet_id, oeffentlicher_schluessel, angelegt_am) VALUES ('c1', 'g1', 'k', '2026-12-06T00:00:00.000Z')");
+    expect(() => db.run("INSERT INTO geraet_passkey (id, geraet_id, oeffentlicher_schluessel, angelegt_am) VALUES ('c1', 'g1', 'k', 'x')")).toThrow();
+    expect(db.exec("PRAGMA foreign_key_check")).toEqual([]);
     db.close();
   });
 });
