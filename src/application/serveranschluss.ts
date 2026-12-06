@@ -57,7 +57,7 @@ export interface Serveranschluss {
 
 export type Adressbefund =
   | { readonly ok: true; readonly adresse: string }
-  | { readonly ok: false; readonly grund: "form" | "nichtErlaubt" | "pfad" };
+  | { readonly ok: false; readonly grund: "form" | "nichtErlaubt" | "pfad" | "entwicklung" };
 
 /**
  * Ist das eine Adresse, an die die App einen Bestand schicken darf?
@@ -77,7 +77,20 @@ export type Adressbefund =
 /** Die Ports von `tailscale serve` für HTTPS; `""` ist 443 (die URL lässt den Standardport weg). */
 const TAILNET_PORTS: readonly string[] = ["", "8443", "10000"];
 
-export function adresseTesten(eingabe: string): Adressbefund {
+/**
+ * `entwicklung` ist der Entwicklungs-Build (`import.meta.env.DEV`; die Anwendung kennt ihn
+ * nicht, die Tür reicht ihn herein). Dort sind NUR lokale Adressen erlaubt: die Entwicklung
+ * arbeitet gegen den Server in Docker auf diesem Rechner, mit dem erfundenen Spielstand
+ * (`npm run server:lokal`). Eine Adresse im Tailnet führte zum Server im Betrieb — mit
+ * echten Daten —, und die sollen nie in die Entwicklung kommen. Die Adresse wird deshalb
+ * mit einem eigenen Grund abgelehnt, nicht als „nicht erlaubt": in der ausgelieferten App
+ * wäre sie es.
+ */
+export interface Adressoptionen {
+  readonly entwicklung?: boolean;
+}
+
+export function adresseTesten(eingabe: string, optionen: Adressoptionen = {}): Adressbefund {
   const text = eingabe.trim();
   let url: URL;
   try {
@@ -95,6 +108,7 @@ export function adresseTesten(eingabe: string): Adressbefund {
     TAILNET_PORTS.includes(url.port);
   const lokal = url.protocol === "http:" && (host === "127.0.0.1" || host === "localhost");
   if (!tailnet && !lokal) return { ok: false, grund: "nichtErlaubt" };
+  if (optionen.entwicklung && !lokal) return { ok: false, grund: "entwicklung" };
   return { ok: true, adresse: url.origin };
 }
 

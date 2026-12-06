@@ -42,6 +42,18 @@ describe("adresseTesten", () => {
     expect(adresseTesten("http://localhost:3000")).toEqual({ ok: true, adresse: "http://localhost:3000" });
   });
 
+  it("nimmt im Entwicklungs-Build nur lokale Adressen, und sagt bei Tailnet-Adressen warum", () => {
+    const entwicklung = { entwicklung: true };
+    expect(adresseTesten("http://127.0.0.1:3000", entwicklung)).toEqual({ ok: true, adresse: "http://127.0.0.1:3000" });
+    expect(adresseTesten("http://localhost:3000", entwicklung)).toEqual({ ok: true, adresse: "http://localhost:3000" });
+    expect(adresseTesten("https://pi.beispiel.ts.net", entwicklung)).toEqual({ ok: false, grund: "entwicklung" });
+    expect(adresseTesten("https://pi.beispiel.ts.net:8443", entwicklung)).toEqual({ ok: false, grund: "entwicklung" });
+    // Was ohnehin nirgends erlaubt ist, behält seinen Grund.
+    expect(adresseTesten("https://example.org", entwicklung)).toEqual({ ok: false, grund: "nichtErlaubt" });
+    // Die ausgelieferte App bleibt, wie sie war.
+    expect(adresseTesten("https://pi.beispiel.ts.net", { entwicklung: false }).ok).toBe(true);
+  });
+
   it("lehnt jede andere Adresse ab, auch wenn sie ähnlich aussieht", () => {
     for (const eingabe of [
       "https://example.org",

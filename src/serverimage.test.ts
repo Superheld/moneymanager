@@ -55,7 +55,7 @@ describe(".dockerignore", () => {
   });
 
   it("schliesst nach dem Aufmachen wieder aus, was nie ins Image gehört", () => {
-    for (const muster of ["**/node_modules", "**/dist", "**/*.db", "**/*.db-*", "server/vorlagen"]) {
+    for (const muster of ["**/node_modules", "**/dist", "**/*.db", "**/*.db-*", "server/vorlagen", "server/.lokal"]) {
       expect(IGNORE, muster).toContain(muster);
     }
   });

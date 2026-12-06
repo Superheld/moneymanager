@@ -33,13 +33,17 @@ const KONFIG = JSON.parse(readFileSync(join(WURZEL, "src-tauri", "tauri.conf.jso
 // Für `…ts.net` genau die drei Ports, auf denen `tailscale serve` HTTPS anbietet (443, 8443,
 // 10000). Ohne Port gälte nur 443 — ein Server hinter 8443, weil 443 schon belegt ist, wäre
 // für die App unerreichbar, obwohl die Karte ihn annimmt.
+const LOKALE_QUELLEN = ["http://127.0.0.1:*", "http://localhost:*"];
 const SERVER_QUELLEN = [
   "https://*.ts.net",
   "https://*.ts.net:8443",
   "https://*.ts.net:10000",
-  "http://127.0.0.1:*",
-  "http://localhost:*",
+  ...LOKALE_QUELLEN,
 ];
+// Die Entwicklungs-App spricht NUR mit dem Server auf diesem Rechner (Docker, erfundener
+// Spielstand): ein Tailnet-Eintrag in `devCsp` wäre der Weg, auf dem `tauri dev` den Server im
+// Betrieb mit echten Daten erreichte. Die Grenze soll die CSP halten, nicht nur die Eingabe.
+const DEV_SERVER_QUELLEN = LOKALE_QUELLEN;
 const EIGENE_QUELLEN = ["'self'", "ipc:", "http://ipc.localhost"];
 
 const csp: string | null = KONFIG.app?.security?.csp ?? null;
@@ -99,6 +103,12 @@ describe("Content Security Policy", () => {
     for (const quelle of SERVER_QUELLEN) expect(connect.split(/\s+/), quelle).toContain(quelle);
   });
 
+  it("die Dev-CSP lässt das Tailnet nicht durch, nur den lokalen Server", () => {
+    const connect = direktive(devCsp!, "connect-src").split(/\s+/);
+    for (const quelle of DEV_SERVER_QUELLEN) expect(connect, quelle).toContain(quelle);
+    expect(connect.filter((q) => q.includes("ts.net"))).toEqual([]);
+  });
+
   it("die Eingabe der Karte „Server“ lässt genau zu, was die CSP durchlässt", () => {
     // Zwei Listen für dieselbe Sache: erlaubte die Eingabe mehr als die CSP, scheiterte ein
     // Anmelden mit einer Meldung des Browsers statt eines Satzes; erlaubte die CSP mehr,
@@ -122,6 +132,9 @@ describe("Content Security Policy", () => {
     ];
     for (const a of ok) expect(adresseTesten(a).ok, a).toBe(true);
     for (const a of nein) expect(adresseTesten(a).ok, a).toBe(false);
+    // Im Entwicklungs-Build gilt dasselbe wie die Dev-CSP: nur, was lokal liegt.
+    for (const a of ok) expect(adresseTesten(a, { entwicklung: true }).ok, `dev ${a}`).toBe(!a.includes("ts.net"));
+    for (const a of nein) expect(adresseTesten(a, { entwicklung: true }).ok, `dev ${a}`).toBe(false);
   });
 
   it("holt Schriften ausschliesslich aus der App selbst", () => {
@@ -142,7 +155,7 @@ describe("Content Security Policy", () => {
     const connect = direktive(devCsp!, "connect-src");
     for (const quelle of connect.split(/\s+/).filter(Boolean)) {
       const oertlich =
-        [...EIGENE_QUELLEN, ...SERVER_QUELLEN].includes(quelle) ||
+        [...EIGENE_QUELLEN, ...DEV_SERVER_QUELLEN].includes(quelle) ||
         /^(ws|http):\/\/localhost:1420$/.test(quelle);
       expect(oertlich, `devCsp connect-src erlaubt ${quelle}`).toBe(true);
     }

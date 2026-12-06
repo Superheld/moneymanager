@@ -13,8 +13,9 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { adresseTesten, type Serveranschluss } from "../../../application";
+import type { Serveranschluss } from "../../../application";
 import {
+  adresseFuerDiesenBau,
   serverAbmelden,
   serverAnmelden,
   serverAnschluss,
@@ -63,7 +64,7 @@ export function ServerKarte() {
   async function anmelden() {
     // Die Prüfung der Adresse VOR dem Netz: eine abgelehnte Adresse soll gar nicht erst
     // angesprochen werden, und der Satz sagt warum.
-    const befund = adresseTesten(adresse);
+    const befund = adresseFuerDiesenBau(adresse);
     if (!befund.ok) return setFehler(t(`server.adresseAbgelehnt.${befund.grund}`));
     await tun(async () => setAnschluss(await serverAnmelden(adresse, name)));
   }

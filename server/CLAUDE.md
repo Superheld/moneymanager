@@ -63,6 +63,25 @@ einer Datei. Ob er die Hülle trotzdem nachbaut (um dieselbe Datei neben der App
 um den Schlüssel zu wechseln), ist offen und zu entscheiden, wenn die Datei des Servers
 und die der App zusammenkommen sollen.
 
+## Entwicklung und Betrieb sind zwei Server
+
+Entwickelt wird gegen einen Server in Docker auf dem Entwicklungsrechner, immer mit dem
+Spielstand (`npm run server:lokal`, `scripts/server-lokal.mjs`, `compose.entwicklung.yaml`,
+Anleitung im `README.md`: „Lokal entwickeln“); der Pi im Betrieb trägt später echte Daten und
+wird nur von der ausgelieferten App und vom Handy benutzt. Was das Skript entscheidet, jeweils
+mit Grund:
+
+- **Der Spielstand nur beim Anlegen.** Der Server bricht bei `MM_SPIELSTAND=1` und bestehender
+  Datei ab, und das bleibt so; das Skript setzt die Variable nur, solange das Volume keine
+  Datenbank hat (die Compose-Datei reicht `0` durch, und `0` heisst „aus").
+- **Eigene Namen.** Projekt `moneymanager-entwicklung`, Volume `moneymanager_entwicklung`
+  (`external`, vom Skript angelegt und gelöscht): nie der Name des Betriebs.
+- **Der Schlüssel liegt in `server/.lokal/`** (Rechte 600, gitignoriert und aus dem
+  Docker-Kontext). Der Container liest ihn mit `user: 1000` ohne Rechte-Trick, weil Docker
+  Desktop Bind-Mounts mit dem Besitzer des Containerprozesses zeigt.
+- **Die Entwicklungs-App erreicht den Pi nicht:** `adresseTesten` mit `entwicklung: true` und
+  die `devCsp` kennen nur lokale Adressen (Wurzel-`CLAUDE.md`, „Zwei Datenbestände“).
+
 ## Die Leitung (Stufe 2a)
 
 Drei Wege, alle nur `POST`, alle mit dem Kopf `x-mm-leitung` (die Version, s. u.):

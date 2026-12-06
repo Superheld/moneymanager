@@ -433,6 +433,9 @@ npm run typecheck
 npm run build       # tsc + vite build; die CI prüft dasselbe in zwei Schritten
 npm run seed        # Spielstand neu schreiben (siehe src/testwerkzeug/CLAUDE.md)
 npm run installieren # macOS: bauen und nach /Applications installieren
+npm run server:lokal # der Entwicklungsserver in Docker (Image bauen, starten, mit Spielstand beim Anlegen)
+npm run server:neu   # Container und Entwicklungs-Volume weg, frisch mit Spielstand starten
+npm run server:aus   # den Entwicklungsserver anhalten (der Bestand bleibt)
 npm run test:watch  # Vitest im Wachmodus — derselbe Bestand, laeuft nur nicht einmal durch
 npm run bankenliste # die DK-Bankenliste neu erzeugen (Capabilities und Muster-Guard haengen dran)
 npm run preview     # NICHT `vorschau`: liefert den fertigen BUILD aus, ohne Attrappe und
@@ -501,6 +504,25 @@ zwischen „kaputt" und „weg".
 |---|---|---|
 | echt | `moneymanager.db` | die installierte App (`tauri build`) |
 | Spielstand | `moneymanager-dev.db` | `npm run tauri dev` |
+
+**Der Server hat dieselbe Trennung, und sie ist härter als eine Zeile Unterschied:**
+
+| | Server | wer arbeitet damit |
+|---|---|---|
+| Entwicklung | Docker auf dem Entwicklungsrechner, **immer mit dem erfundenen Spielstand** (`npm run server:lokal`, Projekt `moneymanager-entwicklung`, Volume `moneymanager_entwicklung`) | `npm run tauri dev`, Claude Code (MCP) |
+| Betrieb | der Raspberry Pi, später mit echten Daten | die ausgelieferte App und das Handy |
+
+**Die Entwicklungs-App kann den Pi nicht erreichen — mechanisch, nicht per Disziplin.** In
+einem Entwicklungs-Build (`import.meta.env.DEV`) nimmt `adresseTesten` nur `http://127.0.0.1`
+und `http://localhost` an und lehnt `https://*.ts.net` mit einem eigenen Grund ab, und die
+`devCsp` in `tauri.conf.json` lässt kein `*.ts.net` durch (`src/absicherung.test.ts` hält
+beides fest). Der Grund: persönliche Daten sind schon einmal aus der Entwicklung nach aussen
+gelangt (siehe „Echte Daten kommen in der Entwicklung nicht vor"), und sobald der Pi echte Daten
+trägt, wäre jede Entwicklungs-App mit einer Adresse im Tailnet ein neuer Weg dorthin. Die
+ausgelieferte App bleibt, wie sie ist. Das Entwicklungs-Volume trägt nie denselben Namen wie das
+im Betrieb, damit kein Befehl für das eine das andere trifft. Der Schlüssel des Entwicklungsservers
+liegt in `server/.lokal/` (gitignoriert, auch aus dem Docker-Kontext) und schützt nur den
+Spielstand.
 
 Entschieden wird das an genau einer Stelle:
 `src/adapters/persistence/datenbankdatei.ts`. **Der Dateiname trennt, nicht der

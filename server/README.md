@@ -121,7 +121,33 @@ Ein Code gilt eine Stunde. Ein verlorenes Handy widerrufst du am Server; seine A
 danach wertlos. **Nach der Härtung** (Abschnitt 8) heissen dieselben Befehle
 `sudo moneymanager-geraete liste | freigeben <code> | widerrufen <anfang-der-kennung>`.
 
+## Lokal entwickeln
+
+Wer an der App oder am Server entwickelt, arbeitet nicht gegen den Server im Betrieb, sondern
+gegen einen eigenen auf dem Entwicklungsrechner — in Docker, immer mit dem erfundenen
+Spielstand. Docker muss laufen.
+
+```bash
+npm run server:lokal   # Image bauen und starten; wiederholbar, der Bestand bleibt
+npm run server:neu     # Container und Entwicklungs-Volume weg, frisch mit Spielstand starten
+npm run server:aus     # anhalten
+```
+
+Er lauscht auf `http://127.0.0.1:3000` (App, Handy-Fenster) und `http://127.0.0.1:3001/mcp`
+(Agent auf diesem Rechner); die Adresse kommt in die Karte „Server“ der Entwicklungs-App. Das
+Skript legt beim ersten Lauf einen Schlüssel in `server/.lokal/` an (gitignoriert, nur für den
+Spielstand) und spielt den Spielstand nur ein, solange das Volume noch keine Datenbank hat.
+Compose-Datei, Projektname und Volume (`moneymanager_entwicklung`) sind andere als im Betrieb.
+Am Ende des Laufs stehen die Befehle, mit denen du einen Agenten anlegst oder ein Gerät
+freigibst. Die Entwicklungs-App nimmt keine `…ts.net`-Adresse an: den Server im Betrieb
+erreicht nur die ausgelieferte App.
+
 ## 5. Aktualisieren
+
+**Liegen auf dem Server echte Daten, kommen nur noch ausgelieferte Versionen darauf:** der Tag
+`x.y.z` bzw. `x.y.z-pre.n`, nie ein Stand wie `develop-…`. Ein Zwischenstand kann eine Migration
+tragen, die noch ein Entwurf ist, und eine Migration ist forward-only: auf dem echten Bestand
+lässt sie sich nicht zurücknehmen. Ausprobiert wird sie auf dem lokalen Entwicklungsserver.
 
 Neues Image bauen und übertragen (Schritt 1), den Tag in der compose.yaml ändern, dann:
 
@@ -141,7 +167,7 @@ Eingangsordner statt direkt in Docker:
 
 ```bash
 # im Repo
-TAG=develop-$(git rev-parse --short HEAD)
+TAG=0.31.0   # ein ausgelieferter Tag, kein develop-Stand
 docker build --platform linux/arm64 -f Dockerfile.server -t moneymanager-server:$TAG .
 docker save moneymanager-server:$TAG | gzip -1 | \
   ssh <server> "cat > /opt/moneymanager/eingang/moneymanager-server-$TAG.tar.gz"
