@@ -30,7 +30,16 @@ const KONFIG = JSON.parse(readFileSync(join(WURZEL, "src-tauri", "tauri.conf.jso
  * „Server" in den Einstellungen). Mehr nicht — jede weitere wäre ein Weg, auf dem sich
  * aus dem Webview Daten hinaustragen lassen.
  */
-const SERVER_QUELLEN = ["https://*.ts.net", "http://127.0.0.1:*", "http://localhost:*"];
+// Für `…ts.net` genau die drei Ports, auf denen `tailscale serve` HTTPS anbietet (443, 8443,
+// 10000). Ohne Port gälte nur 443 — ein Server hinter 8443, weil 443 schon belegt ist, wäre
+// für die App unerreichbar, obwohl die Karte ihn annimmt.
+const SERVER_QUELLEN = [
+  "https://*.ts.net",
+  "https://*.ts.net:8443",
+  "https://*.ts.net:10000",
+  "http://127.0.0.1:*",
+  "http://localhost:*",
+];
 const EIGENE_QUELLEN = ["'self'", "ipc:", "http://ipc.localhost"];
 
 const csp: string | null = KONFIG.app?.security?.csp ?? null;
@@ -94,8 +103,23 @@ describe("Content Security Policy", () => {
     // Zwei Listen für dieselbe Sache: erlaubte die Eingabe mehr als die CSP, scheiterte ein
     // Anmelden mit einer Meldung des Browsers statt eines Satzes; erlaubte die CSP mehr,
     // hätte sie ein Loch, das keine Eingabe je benutzt, und ein anderer Weg schon.
-    const ok = ["https://pi.beispiel.ts.net", "https://pi.beispiel.ts.net:8443", "http://127.0.0.1:3000", "http://localhost:1420"];
-    const nein = ["https://example.org", "http://pi.beispiel.ts.net", "http://192.168.0.2:3000", "https://127.0.0.1:3000"];
+    const ok = [
+      "https://pi.beispiel.ts.net",
+      "https://pi.beispiel.ts.net:443",
+      "https://pi.beispiel.ts.net:8443",
+      "https://pi.beispiel.ts.net:10000",
+      "http://127.0.0.1:3000",
+      "http://localhost:1420",
+    ];
+    const nein = [
+      "https://example.org",
+      "http://pi.beispiel.ts.net",
+      "http://192.168.0.2:3000",
+      "https://127.0.0.1:3000",
+      // Ein Port, den die CSP nicht kennt: die Eingabe muss ihn ablehnen, sonst scheitert
+      // das Anmelden mit einer Meldung des Browsers statt mit einem Satz.
+      "https://pi.beispiel.ts.net:9000",
+    ];
     for (const a of ok) expect(adresseTesten(a).ok, a).toBe(true);
     for (const a of nein) expect(adresseTesten(a).ok, a).toBe(false);
   });

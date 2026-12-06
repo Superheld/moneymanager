@@ -5,9 +5,11 @@ Gilt für die Rust-Shell und ihre Konfiguration. Was überall gilt, steht in der
 ## Die CSP ist die Sperre, nicht die Absicht
 
 `app.security.csp` in `tauri.conf.json` erlaubt `'self'`, den Tauri-IPC und — seit dem
-Server (Stufe 2b) — in `connect-src` genau drei Muster dazu: `https://*.ts.net` (ein Gerät im
-Tailnet, mit Zertifikat über `tailscale serve`), `http://127.0.0.1:*` und
-`http://localhost:*` (lokal ausprobieren). **Das ist ein Weg nach draussen und kein
+Server (Stufe 2b) — in `connect-src` genau diese Muster dazu: `https://*.ts.net` samt `:8443` und
+`:10000` (ein Gerät im Tailnet, mit Zertifikat über `tailscale serve` — das bietet HTTPS
+nur auf diesen drei Ports an, und ohne Portangabe gälte nur 443; ist 443 auf dem Server
+schon belegt, läuft er auf 8443), `http://127.0.0.1:*` und `http://localhost:*` (lokal
+ausprobieren). **Das ist ein Weg nach draussen und kein
 kleiner:** was im Webview läuft, kann dorthin senden. Er ist erlaubt, weil der Nutzer ihn
 in der Karte „Server“ ausdrücklich einrichtet; die Eingabe lässt dieselben Adressen zu
 und keine anderen (`adresseTesten`), und `absicherung.test.ts` hält beide Listen

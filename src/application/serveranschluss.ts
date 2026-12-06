@@ -63,7 +63,8 @@ export type Adressbefund =
  * Ist das eine Adresse, an die die App einen Bestand schicken darf?
  *
  * Erlaubt sind genau zwei Arten: `https://<name>.ts.net` (ein Gerät im eigenen Tailnet,
- * mit Zertifikat über `tailscale serve`) und `http://127.0.0.1` oder `http://localhost`
+ * mit Zertifikat über `tailscale serve`, auf einem der drei Ports, die `tailscale serve`
+ * für HTTPS anbietet: 443, 8443, 10000 — die CSP lässt genau diese durch) und `http://127.0.0.1` oder `http://localhost`
  * (lokal ausprobieren, ohne Zertifikat). Alles andere lehnt schon diese Prüfung ab: die
  * App spricht nach draussen nur dahin, wo der Nutzer es ausdrücklich eingetragen hat, und
  * ein offener Adressraum wäre ein Weg, den Bestand an jeden Host zu schicken, den ein
@@ -73,6 +74,9 @@ export type Adressbefund =
  * Leitung hängt ihre Pfade an den Ursprung, und ein stilles Abschneiden machte aus einer
  * Eingabe eine andere.
  */
+/** Die Ports von `tailscale serve` für HTTPS; `""` ist 443 (die URL lässt den Standardport weg). */
+const TAILNET_PORTS: readonly string[] = ["", "8443", "10000"];
+
 export function adresseTesten(eingabe: string): Adressbefund {
   const text = eingabe.trim();
   let url: URL;
@@ -85,7 +89,10 @@ export function adresseTesten(eingabe: string): Adressbefund {
     return { ok: false, grund: "pfad" };
   }
   const host = url.hostname.toLowerCase();
-  const tailnet = url.protocol === "https:" && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(host);
+  const tailnet =
+    url.protocol === "https:" &&
+    /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(host) &&
+    TAILNET_PORTS.includes(url.port);
   const lokal = url.protocol === "http:" && (host === "127.0.0.1" || host === "localhost");
   if (!tailnet && !lokal) return { ok: false, grund: "nichtErlaubt" };
   return { ok: true, adresse: url.origin };
