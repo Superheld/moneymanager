@@ -18,6 +18,8 @@
 // **Das Server-Passwort wird je Aktion abgefragt** (Dialog), nie gemerkt: weder im Zustand
 // noch im Speicher des Browsers. Es liegt nur so lange im Dialog, wie der Dialog offen ist.
 //
+// **Produktnummer und PIN stehen in `BankabrufGeheimnisse`**: eintragen und entfernen, nie anzeigen.
+//
 // **Das Token eines Agenten steht genau einmal da.** Der Server gibt es nur in dieser einen
 // Antwort heraus; die Anzeige verschwindet mit „Fertig“, und es gibt keinen Weg, sie wieder
 // aufzurufen.
@@ -39,6 +41,7 @@ import { Button, FormField, Pill } from "../bausteine";
 import { Stapel } from "../bausteine/Anordnung";
 import { fehlerNachricht } from "../bausteine/einstellungenKontext";
 import { Modal } from "../bausteine/Modal";
+import { BankabrufGeheimnisse } from "./BankabrufGeheimnisse";
 
 /** Was nach der Passwortabfrage geschieht. Das Passwort kommt erst im Dialog dazu. */
 interface Passwortfrage {
@@ -261,6 +264,8 @@ export function ServerVerwaltung({ aktiv }: { aktiv: boolean }) {
             </div>
           </Stapel>
         )}
+
+        <BankabrufGeheimnisse />
 
         {auskunft && (
           <div role="status" className="hinweis">

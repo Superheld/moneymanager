@@ -41,6 +41,8 @@ const de = {
   fehler: {
     server: {
       nichtFreigegeben: "Der Server hat dieses Gerät noch nicht freigegeben.",
+      bankzugangUngueltig: "Der Bankzugang ist unvollständig.",
+      bankzugangMitAusweis: "Die Client-Kennung eines Bankzugangs setzt man nicht über den Server.",
     },
     anker: {
       kontoFehlt: "Das Konto gibt es nicht.",
@@ -240,7 +242,7 @@ const de = {
       aufrufUnbekannt: "Der Server kennt diesen Aufruf nicht. Wahrscheinlich sind App und Server verschieden alt.",
     },
     nichtVerfuegbar:
-      "Mit dem Server nicht verfügbar. Bankabruf und Export kommen später auf den Server; bis dahin gibt es sie nur mit dem Bestand auf diesem Rechner.",
+      "Mit dem Server nicht verfügbar. Der Export gibt es nur mit dem Bestand auf diesem Rechner; der Bankabruf über den Server kommt später.",
     seitenleiste: "Server",
     seitenleisteTitel: "Du arbeitest mit dem Bestand auf dem Server {{adresse}}",
     stoerung: {
@@ -303,6 +305,32 @@ const de = {
     bestaetigen: "Bestätigen",
     abbrechen: "Abbrechen",
     pruefeLaeuft: "Prüfe …",
+    bank: {
+      titel: "Bankabruf auf dem Server",
+      erklaerung:
+        "Damit der Server bei der Bank abrufen kann, braucht er die Produktnummer und je Bankzugang die PIN. Beide gehen nur hin und werden nie wieder angezeigt.",
+      produktnummer: "Produktnummer",
+      pin: "PIN",
+      hinterlegtSeit: "hinterlegt seit {{datum}}",
+      fehlt: "fehlt",
+      eintragen: "Eintragen",
+      hinterlegen: "Hinterlegen",
+      ersetzen: "Ersetzen",
+      entfernen: "Entfernen",
+      keineZugaenge: "Noch kein Bankzugang auf dem Server.",
+      produktnummerTitel: "Produktnummer eintragen",
+      produktnummerText:
+        "Die Produktnummer, die du bei der Deutschen Kreditwirtschaft für dein Produkt bekommen hast. Der Server bringt keine mit; ohne sie ist der Abruf gesperrt.",
+      produktnummerGesetzt: "Die Produktnummer ist hinterlegt.",
+      produktnummerEntfernenTitel: "Produktnummer entfernen",
+      produktnummerEntfernt: "Die Produktnummer ist entfernt. Der Abruf am Server ist gesperrt, bis du eine neue einträgst.",
+      pinTitel: "PIN für „{{name}}“ hinterlegen",
+      pinText:
+        "Die PIN liegt verschlüsselt auf dem Server, damit der Abruf auch nachts ohne dich laufen kann. Sie wird nie angezeigt, nur ersetzt oder entfernt.",
+      pinGesetzt: "Die PIN für „{{name}}“ ist hinterlegt.",
+      pinEntfernenTitel: "PIN für „{{name}}“ entfernen",
+      pinEntfernt: "Die PIN für „{{name}}“ ist entfernt.",
+    },
     fehler: {
       keinRecht: "Dieses Gerät darf Zugänge nicht verwalten.",
       passwortNichtGesetzt:
@@ -342,6 +370,7 @@ const de = {
   bankabruf: {
     titel: "Bankabruf",
     untertitel: "Umsätze direkt von der Bank holen, statt sie zu exportieren",
+    serverKommt: "Der Abruf über den Server kommt noch. Bis dahin gibt es ihn mit dem Bestand auf diesem Rechner.",
     keineProduktId:
       "Es ist keine FinTS-Produktregistrierungsnummer hinterlegt (VITE_FINTS_PRODUKT_ID). " +
       "Ohne eigene Nummer wird nichts an die Bank gesendet — sie ist kostenlos unter fints.org zu beantragen.",
@@ -3065,6 +3094,8 @@ const en: typeof de = {
   fehler: {
     server: {
       nichtFreigegeben: "The server has not approved this device yet.",
+      bankzugangUngueltig: "The bank connection is incomplete.",
+      bankzugangMitAusweis: "The client ID of a bank connection cannot be set through the server.",
     },
     anker: {
       kontoFehlt: "That account does not exist.",
@@ -3256,7 +3287,7 @@ const en: typeof de = {
       aufrufUnbekannt: "The server does not know this call. App and server are probably of different ages.",
     },
     nichtVerfuegbar:
-      "Not available with the server. Bank retrieval and export will come to the server later; until then they only exist with the data on this computer.",
+      "Not available with the server. Export only exists with the data on this computer; bank retrieval through the server will come later.",
     seitenleiste: "Server",
     seitenleisteTitel: "You are working with the data on the server {{adresse}}",
     stoerung: {
@@ -3319,6 +3350,32 @@ const en: typeof de = {
     bestaetigen: "Confirm",
     abbrechen: "Cancel",
     pruefeLaeuft: "Checking \u2026",
+    bank: {
+      titel: "Bank retrieval on the server",
+      erklaerung:
+        "For the server to retrieve from the bank it needs the product number and, per bank connection, the PIN. Both only go there and are never shown again.",
+      produktnummer: "Product number",
+      pin: "PIN",
+      hinterlegtSeit: "stored since {{datum}}",
+      fehlt: "missing",
+      eintragen: "Enter",
+      hinterlegen: "Store",
+      ersetzen: "Replace",
+      entfernen: "Remove",
+      keineZugaenge: "No bank connection on the server yet.",
+      produktnummerTitel: "Enter product number",
+      produktnummerText:
+        "The product number you received from the German banking industry for your product. The server does not ship with one; without it retrieval is blocked.",
+      produktnummerGesetzt: "The product number is stored.",
+      produktnummerEntfernenTitel: "Remove product number",
+      produktnummerEntfernt: "The product number is removed. Retrieval on the server is blocked until you enter a new one.",
+      pinTitel: "Store PIN for “{{name}}”",
+      pinText:
+        "The PIN is kept encrypted on the server so retrieval can run at night without you. It is never shown, only replaced or removed.",
+      pinGesetzt: "The PIN for “{{name}}” is stored.",
+      pinEntfernenTitel: "Remove PIN for “{{name}}”",
+      pinEntfernt: "The PIN for “{{name}}” is removed.",
+    },
     fehler: {
       keinRecht: "This device may not manage access.",
       passwortNichtGesetzt:
@@ -3358,6 +3415,7 @@ const en: typeof de = {
   bankabruf: {
     titel: "Bank retrieval",
     untertitel: "Fetch transactions straight from the bank instead of exporting them",
+    serverKommt: "Retrieval through the server is still to come. Until then it exists with the data on this computer.",
     keineProduktId:
       "No FinTS product registration number is configured (VITE_FINTS_PRODUKT_ID). " +
       "Without your own number nothing is sent to the bank — it is free to request at fints.org.",

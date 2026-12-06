@@ -30,6 +30,7 @@ import { dekodieren, fehlerKodieren, kodieren, KodierungsFehler } from "../src/a
 import { angenommeneVersionen, KOPF_LEITUNG, LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
 import { anmelden, GeraeteFehler, pruefen, WARTEZEIT_MS } from "./geraete";
+import { geschnitten } from "./schnitt";
 
 export interface LeitungOptionen {
   /** Die grösste Anfrage, die gelesen wird. */
@@ -298,7 +299,9 @@ async function aufrufBehandeln(
   try {
     // `ERLAUBT` ist geprüft (`aufrufe.test.ts`) gegen die Exporte; `Reflect.get` statt eines
     // Typs, weil der Name erst zur Laufzeit feststeht.
-    const aufruf = Reflect.get(dienste, name);
+    // Die Bankzugänge schneidet der Server selbst zu (`schnitt.ts`): kein Ausweis hinaus oder
+    // herein, und eine gelöschte PIN mit dem Zugang.
+    const aufruf = geschnitten(db, name) ?? Reflect.get(dienste, name);
     if (typeof aufruf !== "function") throw new Error(`Aufruf ${name} ist keine Funktion.`);
     const ergebnis = await Reflect.apply(aufruf, undefined, argumente);
     senden(antwort, 200, kodieren(ergebnis));

@@ -29,6 +29,7 @@ import {
   bankzugangSpeichern,
   kontozuordnungSpeichern,
   kontozuordnungen,
+  serverBetrieb,
 } from "../../dienstzugang";
 import { kannVorfall } from "../../../application";
 import { beiEnter } from "../bausteine/beiEnter";
@@ -39,9 +40,9 @@ import { TanDialog, useTanFrage } from "../bausteine/TanDialog";
 import { Button, Card, DataTable, FormField, Pill } from "../bausteine";
 import { IconButton } from "../bausteine/IconButton";
 import { Modal } from "../bausteine/Modal";
-import { useGeld } from "../bausteine/einstellungenKontext";
 import { useLoeschfrage } from "../bausteine/Loeschfrage";
 import { fehlerMelden } from "../bausteine/Meldungen";
+import { fehlerNachricht, useGeld } from "../bausteine/einstellungenKontext";
 
 interface KontoZeile extends Bankkonto {
   saldo?: number;
@@ -150,7 +151,8 @@ export function BankzugaengeScreen({
       setPinText("");
       await laden();
     } catch (e) {
-      setFehler(e instanceof Error ? e.message : String(e));
+      // Im Server-Betrieb gibt es das Prüfen noch nicht (3c): ein fester Text statt des rohen Fehlers.
+      setFehler(fehlerNachricht(t, e));
     } finally {
       setBusy(false);
     }
@@ -277,7 +279,8 @@ export function BankzugaengeScreen({
 
   return (
     <>
-      {!fintsEinsatzbereit && (
+      {/* Die Produktnummer des Servers steht in „Server verwalten“, nicht in diesem Bau. */}
+      {!fintsEinsatzbereit && !serverBetrieb() && (
         <Card>
           <div className="err">{t("bankabruf.keineProduktId")}</div>
         </Card>
@@ -336,13 +339,15 @@ export function BankzugaengeScreen({
                 key: "_p",
                 label: "",
                 align: "right" as const,
-                render: (z: Bankzugang) => (
-                  <IconButton
-                    icon="details"
-                    label={t("bankzugaenge.pruefen")}
-                    onClick={() => { setPin({ zugang: z }); setPinText(""); setFehler(null); }}
-                  />
-                ),
+                // Prüfen meldet sich bei der Bank an: mit dem Server kommt das mit dem Abruf (3c).
+                render: (z: Bankzugang) =>
+                  serverBetrieb() ? null : (
+                    <IconButton
+                      icon="details"
+                      label={t("bankzugaenge.pruefen")}
+                      onClick={() => { setPin({ zugang: z }); setPinText(""); setFehler(null); }}
+                    />
+                  ),
               },
               {
                 key: "_x",
@@ -362,6 +367,7 @@ export function BankzugaengeScreen({
             rows={zugaenge}
           />
         )}
+        {serverBetrieb() && <div className="hinweis" style={{ marginTop: "var(--sp-3)" }}>{t("bankabruf.serverKommt")}</div>}
         {fehler && !pin && <div className="err" style={{ marginTop: "var(--sp-3)" }}>{fehler}</div>}
       </Card>
 

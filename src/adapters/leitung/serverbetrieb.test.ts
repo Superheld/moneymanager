@@ -23,12 +23,16 @@ describe("Seiten im Server-Betrieb", () => {
     for (const name of ERLAUBT) expect(seiteImServerbetrieb(name), name).toBe("server");
   });
 
-  it("die Zuordnung im Einzelnen: Passphrase und Updater lokal, Bank und Export nicht da", () => {
+  it("die Zuordnung im Einzelnen: Passphrase und Updater lokal, Bankabruf und Export nicht da", () => {
     expect(seiteImServerbetrieb("zugangsstand")).toBe("lokal");
     expect(seiteImServerbetrieb("zeitsperre")).toBe("lokal");
     expect(seiteImServerbetrieb("aktualisierungInstallieren")).toBe("lokal");
     expect(seiteImServerbetrieb("bankAbrufen")).toBe("nichtDa");
-    expect(seiteImServerbetrieb("bankzugaenge")).toBe("nichtDa");
+    expect(seiteImServerbetrieb("abrufAdapterFuer")).toBe("nichtDa");
+    // Die Bankzugänge und ihre Zuordnungen gehen seit 3b zum Server.
+    for (const n of ["bankzugaenge", "bankzugangSpeichern", "bankzugangLoeschen", "kontozuordnungen", "kontozuordnungenNachZugang", "kontozuordnungSpeichern", "kontozuordnungLoeschen"]) {
+      expect(seiteImServerbetrieb(n), n).toBe("server");
+    }
     expect(seiteImServerbetrieb("bestandExport")).toBe("nichtDa");
     expect(seiteImServerbetrieb("konfigurationExport")).toBe("nichtDa");
   });
@@ -54,7 +58,7 @@ describe("Seiten im Fenster (Browser, vom Server ausgeliefert)", () => {
       expect(seiteImServerbetrieb(name)).toBe("lokal");
       expect(seiteImFenster(name), name).toBe("nichtDa");
     }
-    for (const name of ["bankAbrufen", "bankzugaenge", "bestandExport", "konfigurationExport"]) {
+    for (const name of ["bankAbrufen", "abrufAdapterFuer", "bestandExport", "konfigurationExport"]) {
       expect(seiteImFenster(name), name).toBe("nichtDa");
     }
   });

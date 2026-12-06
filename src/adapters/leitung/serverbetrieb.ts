@@ -48,7 +48,7 @@ export const LOKAL_IM_SERVERBETRIEB: Readonly<Record<string, string>> = {
   zeitsperreSetzen: ZUGANG,
 };
 
-const BANK = "Der Bankabruf kommt mit Stufe 3 auf den Server; bis dahin gibt es ihn im Server-Betrieb nicht.";
+const BANK = "Der Bankabruf über den Server kommt mit Stufe 3c; bis dahin gibt es ihn im Server-Betrieb nicht (die Bankzugänge selbst gehen über die Leitung).";
 const EXPORT = "Ein Export schreibt eine Datei dieses Rechners; im Server-Betrieb wäre es nicht der Bestand, den die Oberfläche zeigt.";
 
 /** Gibt es im Server-Betrieb nicht — die Oberfläche blendet es aus. */
@@ -57,13 +57,6 @@ export const NICHT_DA_IM_SERVERBETRIEB: Readonly<Record<string, string>> = {
   bestandExport: EXPORT,
   bankAbrufen: BANK,
   abrufAdapterFuer: BANK,
-  bankzugaenge: BANK,
-  bankzugangSpeichern: BANK,
-  bankzugangLoeschen: BANK,
-  kontozuordnungen: BANK,
-  kontozuordnungenNachZugang: BANK,
-  kontozuordnungSpeichern: BANK,
-  kontozuordnungLoeschen: BANK,
 };
 
 export type Seite = "server" | "lokal" | "nichtDa";

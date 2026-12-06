@@ -5,7 +5,8 @@ import type { Bankzugang } from "./abrufPort";
 
 /**
  * Aufbewahrung der hinterlegten Zugänge — OHNE PIN. Die ist bewusst nicht Teil von
- * `Bankzugang` und hat damit auch keinen Weg hierher.
+ * `Bankzugang` und hat damit auch keinen Weg hierher (auch der Server legt sie nicht hier
+ * ab, sondern in `server_geheimnis`).
  */
 export interface BankzugangRepository {
   alle(): Promise<Bankzugang[]>;

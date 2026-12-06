@@ -26,7 +26,6 @@ import {
   letztesKontoMerken,
   pruefmarkerSetzen,
   vertragsliste,
-  serverBetrieb,
 } from "../../dienstzugang";
 import type { ScreenId } from "../bausteine/AppShell";
 import { Button, Card, DataTable, Pill } from "../bausteine";
@@ -45,6 +44,7 @@ import { Auswahl } from "../bausteine/Auswahl";
 import { CategoryPicker } from "../bausteine/CategoryPicker";
 import { PageHead } from "../bausteine/PageHead";
 import { LeererZustand } from "../bausteine/LeererZustand";
+import { AbrufKnopf } from "../bausteine/AbrufKnopf";
 import { IconButton } from "../bausteine/IconButton";
 import { useDatum, useGeld, fehlerNachricht } from "../bausteine/einstellungenKontext";
 import { geldFarbe } from "../bausteine/geldFarbe";
@@ -252,12 +252,9 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
   const schmal = useSchmal();
   const listeUnten = schmal && kontozeilen.length > 0;
   /** Nur zeigen, wenn es überhaupt etwas abzurufen gibt — ein Knopf, der nichts tun kann, ist eine Frage an den Nutzer statt einer Antwort. */
-  // Im Server-Betrieb gibt es den Abruf nicht (er kommt mit dem Bankabruf auf dem Server):
-  // der Knopf wäre ein Versprechen, das der Aufruf mit einem Fehler bricht.
-  const abrufDa = !serverBetrieb() && kontozeilen.some((z) => z.online);
-  const abrufKnopf = abrufDa && (
-    <Button variant="primary" onClick={() => setAbruf(true)}>{t("konten.abrufen")}</Button>
-  );
+  // Im Server-Betrieb sagt der Knopf selbst, dass der Abruf dort noch kommt (`AbrufKnopf`).
+  const abrufDa = kontozeilen.some((z) => z.online);
+  const abrufKnopf = abrufDa && <AbrufKnopf onClick={() => setAbruf(true)} />;
   const belegungKarte = aktiv && belegung?.jeKonto.get(aktiv.id) && (
     <BelegungKarte
       belegung={belegung.jeKonto.get(aktiv.id)!}

@@ -21,6 +21,7 @@ function bauen(betrieb: Betrieb, fetchen: typeof fetch) {
     budgetuebersicht: vi.fn(async (am: string) => `lokal:${am}`),
     zugangsstand: vi.fn(async () => "lokal-zugang"),
     bankzugaenge: vi.fn(async () => ["lokal-bank"]),
+    bankAbrufen: vi.fn(async () => "lokal-abruf"),
   };
   const stoerungen: LeitungFehler[] = [];
   const weiche = weicheBauen(() => lokal, { betrieb: () => betrieb, fetch: fetchen, beiStoerung: (f) => stoerungen.push(f) });
@@ -59,12 +60,15 @@ describe("Weiche", () => {
     expect(netz).not.toHaveBeenCalled();
   });
 
-  it("Server: Bankzugänge gibt es nicht — kein lokaler Rückfall", async () => {
-    const netz = vi.fn();
+  it("Server: der Bankabruf gibt es (noch) nicht — kein lokaler Rückfall; die Bankzugänge gehen zum Server", async () => {
+    const netz = vi.fn(async () => antwort(200, kodieren(["fern-bank"])));
     const { weiche, lokal } = bauen(SERVER, netz as unknown as typeof fetch);
-    await expect(weiche("bankzugaenge")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
-    expect(lokal.bankzugaenge).not.toHaveBeenCalled();
+    await expect(weiche("bankAbrufen")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
+    expect(lokal.bankAbrufen).not.toHaveBeenCalled();
     expect(netz).not.toHaveBeenCalled();
+    expect(await weiche("bankzugaenge")()).toEqual(["fern-bank"]);
+    expect(lokal.bankzugaenge).not.toHaveBeenCalled();
+    expect(netz).toHaveBeenCalledTimes(1);
   });
 
   it("422 kommt als FachlicherFehler mit Code und Werten an und löst keine Störung aus", async () => {
@@ -143,7 +147,7 @@ describe("Weiche im Fenster", () => {
     const netz = vi.fn();
     const { weiche, lokal } = bauen(FENSTER, netz as unknown as typeof fetch);
     await expect(weiche("zugangsstand")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
-    await expect(weiche("bankzugaenge")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
+    await expect(weiche("bankAbrufen")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
     expect(lokal.zugangsstand).not.toHaveBeenCalled();
     expect(netz).not.toHaveBeenCalled();
   });

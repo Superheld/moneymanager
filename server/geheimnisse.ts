@@ -34,3 +34,18 @@ export async function geheimnisSetzen(db: Datenbankzugang, name: string, wert: s
 export async function geheimnisLoeschen(db: Datenbankzugang, name: string): Promise<void> {
   await db.execute("DELETE FROM server_geheimnis WHERE name = $1", [name]);
 }
+
+/**
+ * Seit wann die genannten Einträge stehen — NIE ihr Wert. Der Aufrufer nennt die Namen; wer
+ * einen nicht kennt, kann ihn auch hier nicht erfragen (es bleibt bei „nie Auflisten“). Für
+ * die Auskunft der Verwaltung („hinterlegt seit …“): die Abfrage wählt `wert` gar nicht
+ * erst aus, ein Wert berührt den Weg dorthin nie.
+ */
+export async function geheimnisStaende(db: Datenbankzugang, namen: readonly string[]): Promise<Map<string, string>> {
+  const staende = new Map<string, string>();
+  for (const name of namen) {
+    const zeilen = await db.select<{ geaendert_am: string }[]>("SELECT geaendert_am FROM server_geheimnis WHERE name = $1", [name]);
+    if (zeilen[0]) staende.set(name, zeilen[0].geaendert_am);
+  }
+  return staende;
+}

@@ -16,10 +16,8 @@ import {
   kontozuordnungen,
   kontozuordnungLoeschen,
   stammdaten,
-  serverBetrieb,
 } from "../../dienstzugang";
 import { Bereich } from "../bausteine/Bereich";
-import { Card } from "../bausteine";
 import { AbgleichBereich } from "./AbgleichBereich";
 import { BankzugaengeScreen } from "../fints/BankzugaengeScreen";
 import { KontenVerwaltung, type KontoVerbindung } from "./KontenVerwaltung";
@@ -41,14 +39,7 @@ export function KontenVerwaltungScreen({ onNavigate }: { onNavigate?: (id: Scree
   // Zusammen laden und zusammen setzen: gestaffelte setState lassen die abgeleiteten
   // Werte (realer Stand, Inhaber-Namen) kurz gegen leere Listen rechnen.
   async function laden() {
-    // Mit dem Server gibt es weder Bankzugänge noch Zuordnungen (Stufe 3): sie lokal zu
-    // lesen zeigte Verbindungen des anderen Bestands neben den Konten des Servers.
-    const ohneBank = serverBetrieb();
-    const [daten, zuordnungen, zugaenge] = await Promise.all([
-      stammdaten(),
-      ohneBank ? [] : kontozuordnungen(),
-      ohneBank ? [] : bankzugaenge(),
-    ]);
+    const [daten, zuordnungen, zugaenge] = await Promise.all([stammdaten(), kontozuordnungen(), bankzugaenge()]);
     setPersonen([...daten.personen]);
     setKonten([...daten.konten]);
     setKontostaende(daten.kontostaende);
@@ -113,17 +104,8 @@ export function KontenVerwaltungScreen({ onNavigate }: { onNavigate?: (id: Scree
           id: "zugaenge",
           label: t("konten.registerZugaenge"),
           untertitel: t("bankzugaenge.untertitel"),
-          inhalt: () =>
-            // Die Bankzugänge gehören dem Bestand auf diesem Rechner; mit dem Server gibt es
-            // sie nicht (Bank kommt mit Stufe 3 dorthin), und lokal anzuzeigen hiesse, den
-            // anderen Bestand neben dem des Servers zu zeigen.
-            serverBetrieb() ? (
-              <Card title={t("konten.registerZugaenge")}>
-                <p className="muted" style={{ margin: 0 }}>{t("server.nichtVerfuegbar")}</p>
-              </Card>
-            ) : (
-              <BankzugaengeScreen kontoNamen={new Map(konten.map((k) => [k.id, k.bezeichnung]))} />
-            ),
+          // Mit dem Server kommen Zugänge und Zuordnungen von dort (Stufe 3b, über die Leitung).
+          inhalt: () => <BankzugaengeScreen kontoNamen={new Map(konten.map((k) => [k.id, k.bezeichnung]))} />,
         },
       ]}
     />

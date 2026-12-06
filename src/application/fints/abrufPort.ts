@@ -79,8 +79,10 @@ export interface Bankzugang {
    * Ein Ausweis, mit dem sich die ANWENDUNG gegenüber der Bank ausweist — nicht der
    * Nutzer.
    *
-   * Er wird gespeichert, und das ist der Unterschied zur PIN, die es ausdrücklich nicht
-   * wird: die PIN ist das Geheimnis des Nutzers und lebt nur in der Sitzung. Dieser
+   * Er wird gespeichert, und das ist der Unterschied zur PIN, die es in der Desktop-App
+   * ausdrücklich nicht wird: die PIN ist das Geheimnis des Nutzers und lebt dort nur in der
+   * Sitzung. (Der Server hält sie, eine bewusste Ausnahme nur für ihn: `server/CLAUDE.md`,
+   * „Geheimnisse des Bankabrufs“.) Über die Leitung kommt dieser Ausweis nie. Dieser
    * Ausweis gehört zur Anwendung, ist bei jedem Aufruf nötig und ändert sich nicht — ihn
    * bei jedem Abruf erneut zu erfragen, hiesse den Nutzer etwas abtippen zu lassen, das
    * er selbst irgendwo herauslesen musste. Dieselbe Überlegung wie bei der
