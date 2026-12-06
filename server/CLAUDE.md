@@ -45,7 +45,7 @@ eigenem Token und Rechten (Abschnitt „Der Eingang für Agenten“).
 **Kann (Stufe 3f):** seinen Bestand selbst sichern, wie die App — Abschnitt „Sicherungen“.
 
 **Kann (Stufe 3c):** bei der Bank abrufen und einen Bankzugang prüfen, mit TAN-Rückweg zum Gerät —
-Abschnitt „Der Abruf auf dem Server“. Auf dem Pi geht er erst mit 3e hinaus.
+Abschnitt „Der Abruf auf dem Server“. Auf dem Pi geht er nur über den Vermittler hinaus — „Der Weg nach draussen (3e)“.
 
 **Kann ausdrücklich noch nicht** — und jedes davon ist eine eigene Entscheidung, kein
 vergessener Rest:
@@ -351,6 +351,55 @@ Die beiden Sperren gegen die `.env` (`envDir: false` im Bündel, die Positivlist
 Docker-Kontexts) bleiben stehen: dass der Server keine Nummer mitbringt, soll nicht davon
 abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 
+## Der Weg nach draussen (3e)
+
+Der Bankabruf (3c) braucht EINEN Weg hinaus, und der ist ein **Vermittler auf dem Rechner**
+(Forward-Proxy, `tinyproxy` aus Debian, `haertung/vermittler.conf`), nicht ein Loch in der Sperre.
+Die Gründe, jeweils einer je Entscheidung:
+
+- **Auf dem Rechner, nicht im Container.** Ein kompromittierter Container könnte seinen eigenen
+  Filter sonst ändern. Konfiguration und Filter gehören root und liegen in `/etc/moneymanager/`.
+- **Der Filter wirkt auf den Hostnamen des `CONNECT`.** Gemessen mit tinyproxy 1.11.2 aus
+  Debian 13: `FilterType fnmatch` + `FilterDefaultDeny Yes` lässt `CONNECT bank:443` durch und
+  beantwortet jeden anderen Namen, auch eine IP-Adresse, mit 403; andere Ports als 443 lehnt
+  `ConnectPort` ab. fnmatch statt Regex: ein Name je Zeile, ganze Zeichenkette, nichts zu
+  maskieren. Gross geschriebene Namen passen nicht (Node schreibt klein).
+- **Die Liste ist die Capability der Desktop-App.** `scripts/vermittler-banken.mjs` erzeugt
+  `haertung/vermittler-banken.txt` aus `src-tauri/capabilities/fints-banken.json` (eingehängt in
+  `npm run bankenliste`); `src/servervorlage.test.ts` prüft Gleichheit. Zwei Listen wären zwei
+  Wahrheiten: ein Host mehr wäre ein Weg ohne Freigabe, einer weniger ein Abruf, der nachts scheitert.
+- **Die Sperre bekommt eine Ausnahme, keine Öffnung.** Im `input`-Hook: Brücke → `172.30.99.1`,
+  `tcp dport 8888`, `ct state new accept`, vor dem drop. Im `forward`-Hook nichts: der Container
+  erreicht kein Ziel jenseits des Rechners. Die Wächter in `servervorlage.test.ts` halten fest, dass
+  Adresse und Port in Compose, Sperre, Konfiguration und Prüfskript dieselben sind und dass die
+  Ausnahme nur diese eine ist.
+- **DNS braucht der Container nicht.** Mit `HTTPS_PROXY` schickt Node den Namen im `CONNECT` mit und
+  der Vermittler löst auf (gemessen: Node 26.14 baut den Tunnel zu einem Namen, den der Container
+  selbst nicht auflösen kann). Dockers eingebetteter DNS (127.0.0.11) fragt für fremde Namen aus
+  dem Netz des Containers weiter und bliebe im `forward`-Hook hängen; `moneymanager-vermittler-pruefen`
+  erwartet genau das. Auf dem Pi ist das noch nicht gelaufen.
+- **`NODE_USE_ENV_PROXY=1` ist Pflicht.** Ohne sie beachtet Node `HTTPS_PROXY` nicht (gemessen:
+  `fetch` und `https.get` gehen dann direkt); mit ihr beide (Node-Dokumentation „Built-in proxy
+  support“, `nodejs.org/api/http.html#built-in-proxy-support`). `NO_PROXY=localhost,127.0.0.1`,
+  damit der Healthcheck nie über den Vermittler geht. Die Compose-Datei der Entwicklung hat beides
+  nicht: dort gibt es weder Sperre noch Vermittler, und ein Bankabruf in der Entwicklung ist
+  verboten (Wurzel-`CLAUDE.md`).
+- **Er bindet an die Brücke, die Docker anlegt.** tinyproxy kennt kein `IP_FREEBIND`, und
+  `net.ipv4.ip_nonlocal_bind` gälte für den ganzen Rechner. Stattdessen: das Drop-in setzt
+  `After=docker.service` und `PartOf=docker.service` (Docker neu → der Vermittler bindet neu) und
+  prüft vor dem Start, ob die Adresse da ist; fehlt sie, scheitert der Start und `Restart=on-failure`
+  versucht es nach 5 Sekunden wieder, bis `docker compose up` die Brücke angelegt hat.
+- **Gehärtet** (Drop-in aus `einrichten.sh`, jede Zeile dort begründet): eigener Benutzer, keine
+  Capabilities, `ProtectSystem=strict`, `NoNewPrivileges`, nur IP und Unix-Sockets, Systemaufrufe
+  gefiltert. Er schreibt nichts (Log ins Journal). Gemessen: `systemd-analyze security` 1.8 (OK);
+  tinyproxy läuft unter `--user tinyproxy --cap-drop ALL --read-only` unverändert.
+- **Was der Vermittler nicht kann:** er prüft den Namen, nicht den Inhalt. Über einen Bank-Host
+  ginge auch Klartext-HTTP auf Port 80 der Bank (tinyproxy kennt keinen Schalter dagegen); er
+  erreicht damit nur die Bank. Ein Weg zu einem anderen Ziel entsteht dadurch nicht.
+
+Der Test `ausgang.test.ts` (3c) gilt weiter für den Quelltext des Servers; der Weg des Abrufs ist
+der Vermittler, die Prüfung des Betriebs `sudo moneymanager-vermittler-pruefen`.
+
 ## Aufbau
 
 | Datei | tut |
@@ -375,7 +424,7 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 | `mcp/` | der Eingang `/mcp` für Agenten: Rechte, Werkzeuge, Protokoll (Abschnitt „Der Eingang für Agenten“) |
 | `bauen.mjs` | bündelt den Server zu EINER Datei (`dist/server.mjs`) |
 | `vorlagen.ts`, `vorlagenErzeugen.ts`, `vorlagen/` | die festen Verschlüsselungs-Vorlagen, siehe unten |
-| `haertung/` | Härtung des Server-Rechners: `einrichten.sh`, die Sperre nach aussen (`sperre.nft`), `moneymanager-aktualisieren`, `moneymanager-geraete` und `moneymanager-passwort` (alle nur mit sudo); Anleitung in `README.md`, Abschnitt 8 |
+| `haertung/` | Härtung des Server-Rechners: `einrichten.sh`, die Sperre nach aussen (`sperre.nft`), der Vermittler (`vermittler.conf`, `vermittler-banken.txt`, `moneymanager-vermittler-pruefen`), `moneymanager-aktualisieren`, `moneymanager-geraete` und `moneymanager-passwort` (alle nur mit sudo); Anleitung in `README.md`, Abschnitt 8 |
 
 Getestet wird mit `npm --prefix server test` (eigene Vitest-Konfiguration, echtes SQLCipher,
 keine Attrappe) und `npm --prefix server run typecheck`. Das **Bündel** braucht zusätzlich das
