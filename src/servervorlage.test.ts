@@ -11,11 +11,16 @@
 //
 // Ohne YAML-Parser mit Absicht: geprüft werden die Zeilen, wie sie dastehen.
 
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const VORLAGE = readFileSync(join(import.meta.dirname, "..", "server", "compose.beispiel.yaml"), "utf8");
+const HAERTUNG = join(import.meta.dirname, "..", "server", "haertung");
+const SPERRE = readFileSync(join(HAERTUNG, "sperre.nft"), "utf8");
+const EINRICHTEN = readFileSync(join(HAERTUNG, "einrichten.sh"), "utf8");
+const AKTUALISIEREN = readFileSync(join(HAERTUNG, "moneymanager-aktualisieren"), "utf8");
 
 /** Die wirksamen Zeilen: ohne Kommentare und Leerzeilen. */
 const wirksam = VORLAGE.split("\n")
@@ -64,5 +69,53 @@ describe("Compose-Vorlage des Servers", () => {
     expect(wirksam).toContain("    read_only: true");
     expect(wirksam).toContain("    cap_drop: [ALL]");
     expect(wirksam).toContain("      - no-new-privileges:true");
+  });
+
+  it("läuft unter einer eigenen UID, nicht unter der des Images", () => {
+    // 1000 ist im Image `node` — und auf einem Raspberry Pi meist der eigene Benutzer. Mit ihr
+    // gehörten Schlüssel und Daten jedem Prozess, der als dieser Benutzer läuft.
+    const nutzer = wirksam.filter((z) => /^\s*user:/.test(z));
+    expect(nutzer).toEqual(['    user: "10001:10001"']);
+  });
+
+  it("hängt im Netz, das die Sperre nach aussen trifft", () => {
+    // Die Sperre (server/haertung/sperre.nft) erkennt den Container an der Brücke. Heisst sie in
+    // der Vorlage anders, sperrt die Regel nichts — und niemand merkt es.
+    const brueckeVorlage = /com\.docker\.network\.bridge\.name:\s*(\S+)/.exec(VORLAGE)?.[1];
+    const brueckeSperre = [...SPERRE.matchAll(/iifname "([^"]+)"/g)].map((m) => m[1]);
+    expect(brueckeVorlage).toBe("br-moneymanager");
+    expect(brueckeSperre.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(brueckeSperre)).toEqual(new Set([brueckeVorlage]));
+    expect(wirksam).toContain("    networks: [mm]");
+  });
+});
+
+describe("Härtung des Server-Rechners (server/haertung/)", () => {
+  it("die Sperre verwirft neue Verbindungen aus dem Container in beide Richtungen", () => {
+    expect(SPERRE).toMatch(/hook forward priority -10;[^}]*iifname "br-moneymanager" ct state new counter drop/s);
+    expect(SPERRE).toMatch(/hook input priority -10;[^}]*iifname "br-moneymanager" ct state new counter drop/s);
+  });
+
+  it("die Werkzeuge für Aktualisieren und Geräte verlangen sudo und keine Regel erlaubt sie ohne", () => {
+    // Ohne Passwort könnte jeder Prozess des Benutzers ein eigenes Image einspielen oder ein
+    // Gerät freigeben — die Härtung wäre damit umgangen. Darum legt das Einrichten keine
+    // sudoers-Regel an.
+    expect(EINRICHTEN).not.toMatch(/sudoers|NOPASSWD/);
+    expect(EINRICHTEN).toMatch(/gpasswd -d "\$NUTZER" docker/);
+  });
+
+  it("die Aktualisierung prüft das Archiv, bevor sie es lädt, und sichert vorher", () => {
+    const pruefen = AKTUALISIEREN.indexOf("Archiv abgelehnt");
+    const sichern = AKTUALISIEREN.indexOf("-cf \"/s/$sicherung\"");
+    const laden = AKTUALISIEREN.indexOf("| docker load");
+    expect(pruefen).toBeGreaterThan(-1);
+    expect(sichern).toBeGreaterThan(pruefen);
+    expect(laden).toBeGreaterThan(sichern);
+  });
+
+  it("die Skripte sind gültige Shell", () => {
+    for (const datei of ["einrichten.sh", "moneymanager-aktualisieren", "moneymanager-geraete"]) {
+      expect(() => execFileSync("sh", ["-n", join(HAERTUNG, datei)]), datei).not.toThrow();
+    }
   });
 });

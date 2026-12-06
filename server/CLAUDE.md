@@ -214,6 +214,7 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 | `mcp/` | der Eingang `/mcp` für Agenten: Rechte, Werkzeuge, Protokoll (Abschnitt „Der Eingang für Agenten“) |
 | `bauen.mjs` | bündelt den Server zu EINER Datei (`dist/server.mjs`) |
 | `vorlagen.ts`, `vorlagenErzeugen.ts`, `vorlagen/` | die festen Verschlüsselungs-Vorlagen, siehe unten |
+| `haertung/` | Härtung des Server-Rechners: `einrichten.sh`, die Sperre nach aussen (`sperre.nft`), `moneymanager-aktualisieren` und `moneymanager-geraete` (beide nur mit sudo); Anleitung in `README.md`, Abschnitt 8 |
 
 Getestet wird mit `npm --prefix server test` (eigene Vitest-Konfiguration, echtes SQLCipher,
 keine Attrappe) und `npm --prefix server run typecheck`. Das **Bündel** braucht zusätzlich das
@@ -683,6 +684,15 @@ Werkzeuge nicht lieferten. **Wer ein Werkzeug ändert, ändert den Skill mit** �
 
 ## Offen für die nächsten Stufen
 
+- **Den Server aus der App aktualisieren** (Stufe 4, entschieden 2026-12-06). Heute braucht
+  jedes Update `sudo moneymanager-aktualisieren` mit Passwort — ein Update OHNE Passwort hiesse,
+  dass jeder Prozess des Benutzers ein eigenes Image mit Zugriff auf Schlüssel und Bestand
+  einspielen könnte. Der geplante Weg: der Release-Workflow baut und signiert das Image und legt
+  es in die Registry; die App vergleicht ihre Version mit der aus `/health` und bietet den Knopf
+  an; der Server legt nur einen AUFTRAG ab (er selbst hat weder Docker noch einen Weg nach
+  aussen); ein Dienst auf dem Rechner holt das Image, prüft die Signatur des Workflows, nimmt
+  keine ältere Version an, sichert, startet und holt bei einem Fehlschlag die vorige Fassung
+  zurück. Ein untergeschobener Auftrag kann dann nur „die neueste signierte Fassung" verlangen.
 - **Der Export im Server-Betrieb:** heute „nicht da“. Soll ein Gerät den Bestand des Servers
   als Datei holen können, ist das ein eigener Weg (Download) und eine Entscheidung, kein Aufruf.
 - **Ein Server mit mehreren Geräten und die Zeitsperre:** sie gehört heute der App und
