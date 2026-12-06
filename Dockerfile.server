@@ -36,6 +36,13 @@ COPY package.json package-lock.json ./
 # den Bankabruf buendelt (Stufe 3), fehlte ihm dort sein dist/ — gemessen, siehe Skill
 # `abhaengigkeiten`.
 RUN npm ci --no-audit --no-fund
+# Die Abhaengigkeiten des SERVERS gehoeren ins Buendel mit (das MCP-SDK, zod). Sie stehen nur
+# in server/package.json, und `server/node_modules` kommt nicht in den Kontext
+# (`.dockerignore`) — ohne diesen Schritt fand der Buendler das SDK nicht. Ohne Install-Skripte:
+# das einzige Paket mit einem (das native Modul) bleibt beim Buendeln extern und kommt im
+# Schritt `modul` an seinen Platz.
+COPY server/package.json server/package-lock.json ./server/
+RUN npm ci --prefix server --ignore-scripts --no-audit --no-fund
 COPY tsconfig.json tsconfig.node.json ./
 COPY src ./src
 COPY server ./server
