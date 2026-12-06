@@ -2,7 +2,8 @@
 //
 // - der App-Lauscher (`anfrageBehandeln`): `/health` (offen, ohne Zahlen aus dem Bestand),
 //   alles unter `/api/` (die Leitung, siehe `leitung.ts` — angemeldet, ausser dem Anmelden
-//   selbst; dazu `/api/verwaltung/*`, siehe `verwaltung.ts`, und `/api/passkey/*`, siehe
+//   selbst; dazu `/api/verwaltung/*`, siehe `verwaltung.ts`, `/api/abruf/*` (die Abrufaufträge,
+//   `abruf.ts`) und `/api/passkey/*`, siehe
 //   `passkeyEndpunkte.ts`; ein Fenster kommt nur mit Passkey-Sitzung durch, `tor.ts`) und, wenn der Betreiber sie nennt, die Dateien der Oberfläche (`oberflaeche.ts`).
 //   `/mcp` gibt es hier NICHT: dieser Port geht über `tailscale serve` ins Tailnet.
 // - der MCP-Lauscher (`mcpAnfrageBehandeln`): `/mcp` (der Eingang für Agenten,
@@ -13,6 +14,7 @@ import { MIGRATIONS } from "../src/adapters/persistence/migrations";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
 import { APP_VERSION } from "../src/version";
 import { LEITUNG_VERSION } from "../src/adapters/leitung/version";
+import { abrufBehandeln, type AbrufEinrichtung } from "./abruf";
 import { leitungBehandeln, LEITUNG_VORGABEN, type LeitungOptionen } from "./leitung";
 import { mcpBehandeln } from "./mcp/eingang";
 import { oberflaecheBehandeln, type Oberflaeche } from "./oberflaeche";
@@ -72,6 +74,7 @@ export function anfrageBehandeln(
   leitung: LeitungOptionen = LEITUNG_VORGABEN,
   oberflaeche?: Oberflaeche,
   sicherung?: SicherungsAuskunft,
+  abruf?: AbrufEinrichtung,
 ) {
   // Die Zähler der Fehlversuche leben so lang wie dieser Handler, also wie der Server.
   const sperren = neueSperren();
@@ -81,6 +84,8 @@ export function anfrageBehandeln(
     if (await leitungBehandeln(db, anfrage, antwort, leitung, tor)) return;
     // Die Verwaltung hängt an `/api/` und hat CORS und Vorabfrage von der Leitung geerbt.
     if (await verwaltungBehandeln(db, anfrage, antwort, leitung, sperren, tor)) return;
+    // Die Abrufaufträge ebenso (`abruf.ts`): dasselbe Tor, jedes entsperrte Gerät.
+    if (abruf && (await abrufBehandeln(db, anfrage, antwort, leitung, tor, abruf))) return;
     // Der Passkey ebenso: er steht VOR dem Tor (er öffnet es), prüft aber selbst das Geräte-Cookie.
     if (await passkeyBehandeln(db, anfrage, antwort, leitung, tor)) return;
     const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
