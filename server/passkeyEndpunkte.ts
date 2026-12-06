@@ -35,7 +35,7 @@ import {
   PasskeyFehler,
   passkeysZaehlen,
 } from "./passkey";
-import { cookieSitzung, cookieSitzungLoeschen, sitzungsToken } from "./sitzung";
+import { sitzungsToken } from "./sitzung";
 import { fensterGeraet, type Tor } from "./tor";
 
 const PRAEFIX = "/api/passkey/";
@@ -105,7 +105,6 @@ async function ausfuehren(
   tor: Tor,
   jetzt: Date,
 ): Promise<void> {
-  const sicher = tor.ursprung?.sicher ?? true;
   const hatSitzung = () => {
     const t = sitzungsToken(anfrage);
     return t !== null && tor.sitzungen.pruefen(t, geraet.id, jetzt);
@@ -120,7 +119,7 @@ async function ausfuehren(
   if (aktion === "sperren") {
     const t = sitzungsToken(anfrage);
     if (t) tor.sitzungen.beenden(t);
-    return sendenJson(antwort, 200, { zustand: "gesperrt" }, false, { "set-cookie": cookieSitzungLoeschen(sicher) });
+    return sendenJson(antwort, 200, { zustand: "gesperrt" });
   }
 
   // Ab hier braucht es einen Namen für WebAuthn. Ohne ihn lässt sich keine Zeremonie führen.
@@ -141,7 +140,7 @@ async function ausfuehren(
     }
     const token = tor.sitzungen.eroeffnen(geraet.id, jetzt);
     console.log(`Passkey: Gerät "${geraet.name}" hat einen Passkey eingerichtet.`);
-    return sendenJson(antwort, 200, { zustand: "entsperrt" }, false, { "set-cookie": cookieSitzung(token, sicher) });
+    return sendenJson(antwort, 200, { zustand: "entsperrt", sitzung: token });
   }
 
   // entsperren-start / entsperren-ende
@@ -164,7 +163,7 @@ async function ausfuehren(
   }
   tor.bestaetigung.erfolg(geraet.id);
   const token = tor.sitzungen.eroeffnen(geraet.id, jetzt);
-  return sendenJson(antwort, 200, { zustand: "entsperrt" }, false, { "set-cookie": cookieSitzung(token, sicher) });
+  return sendenJson(antwort, 200, { zustand: "entsperrt", sitzung: token });
 }
 
 function zuVieleVersuche(antwort: ServerResponse, verbleibendMs: number): void {

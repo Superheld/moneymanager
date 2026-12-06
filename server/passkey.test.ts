@@ -16,7 +16,8 @@ import { agentAnlegen, auflisten, freigeben } from "./geraete";
 import { passwortSetzen } from "./passwort";
 import { MAX_PASSKEYS, ursprungLesen } from "./passkey";
 import { codeAusSchluessel } from "./schluessel";
-import { COOKIE_SITZUNG, HOECHSTDAUER_MS, LEERLAUF_MS } from "./sitzung";
+import { COOKIE_SITZUNG, HOECHSTDAUER_MS, KOPF_SITZUNG, LEERLAUF_MS } from "./sitzung";
+import { koepfeMit, sitzungAusAntwort } from "./testSitzung";
 import { MAX_FEHLVERSUCHE } from "./sperre";
 import { SoftwareAuthenticator, type Abweichung } from "./softwareAuthenticator";
 import { konfigurationLesen, starten, type Konfiguration, type LaufenderServer } from "./start";
@@ -85,7 +86,7 @@ function post(pfad: string, optionen: { cookie?: string; token?: string; koerper
     method: "POST",
     headers: {
       ...KOPF,
-      ...(optionen.cookie ? { cookie: optionen.cookie } : {}),
+      ...(optionen.cookie ? koepfeMit(optionen.cookie) : {}),
       ...(optionen.token ? { authorization: `Bearer ${optionen.token}` } : {}),
     },
     body: JSON.stringify(optionen.koerper ?? {}),
@@ -137,7 +138,7 @@ async function einrichten(f: Fenster, auth: SoftwareAuthenticator, abweichung: A
   if (start.status !== 200) return { start, ende: undefined, sitzung: null };
   const optionen = await json<{ challenge: string }>(start);
   const ende = await post("/api/passkey/einrichten-ende", { cookie, koerper: { antwort: await auth.registrieren(optionen, abweichung) } });
-  return { start, ende, sitzung: cookieTeil(ende, COOKIE_SITZUNG) };
+  return { start, ende, sitzung: await sitzungAusAntwort(ende) };
 }
 
 async function entsperren(f: Fenster, auth: SoftwareAuthenticator, abweichung: Abweichung = {}) {
@@ -145,7 +146,7 @@ async function entsperren(f: Fenster, auth: SoftwareAuthenticator, abweichung: A
   const optionen = await json<{ challenge: string }>(start);
   const antwort = await auth.bestaetigen(optionen, abweichung);
   const ende = await post("/api/passkey/entsperren-ende", { cookie: f.cookie, koerper: { antwort } });
-  return { start, optionen, antwort, ende, sitzung: cookieTeil(ende, COOKIE_SITZUNG) };
+  return { start, optionen, antwort, ende, sitzung: await sitzungAusAntwort(ende) };
 }
 
 /** Ein entsperrtes Fenster: Gerätecookie plus Sitzung in einer Kopfzeile. */
@@ -201,7 +202,7 @@ describe("Ein Fenster-Gerät ohne Sitzung bekommt keine Daten", () => {
   it("ein erfundenes Sitzungstoken öffnet nichts", async () => {
     const f = await neuesFenster();
     await einrichten(f, await neuerAuthenticator());
-    expect((await aufruf(`${f.cookie}; ${COOKIE_SITZUNG}=${"x".repeat(43)}`)).status).toBe(401);
+    expect((await aufruf(`${f.cookie}; sitzung=${"x".repeat(43)}`)).status).toBe(401);
   });
 
   it("ohne MM_URSPRUNG bleibt das Fenster gesperrt: kein stiller Rückfall auf „ohne Sperre“", async () => {
@@ -258,7 +259,6 @@ describe("Die Sitzung läuft ab", () => {
     const e = await entsperrtesFenster();
     const sperren = await post("/api/passkey/sperren", { cookie: e.cookie });
     expect(sperren.status).toBe(200);
-    expect(sperren.headers.getSetCookie().some((c) => c.startsWith(`${COOKIE_SITZUNG}=;`) && c.includes("Max-Age=0"))).toBe(true);
     expect((await aufruf(e.cookie)).status).toBe(401);
 
     const zweites = await entsperrtesFenster("Zweites");
@@ -267,24 +267,65 @@ describe("Die Sitzung läuft ab", () => {
   });
 });
 
-describe("Das Sitzungs-Cookie", () => {
-  it("trägt HttpOnly, Secure, SameSite=Strict und Path=/ — und nur für http://localhost kein Secure", async () => {
+describe("Die Sitzung lebt im Speicher der Seite, nicht im Cookie", () => {
+  it("das Entsperren gibt das Token im Körper heraus und setzt kein Sitzungs-Cookie mit Wert", async () => {
     const f = await neuesFenster();
-    const r = await einrichten(f, await neuerAuthenticator());
-    const z = r.ende!.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE_SITZUNG}=`))!;
-    const teile = z.split(";").map((t) => t.trim());
-    expect(teile[0]).toMatch(new RegExp(`^${COOKIE_SITZUNG}=[A-Za-z0-9_-]{43}$`));
-    expect(teile).toEqual(expect.arrayContaining(["HttpOnly", "Secure", "SameSite=Strict", "Path=/"]));
-    expect(teile.find((t) => t.startsWith("Max-Age="))).toBe(`Max-Age=${HOECHSTDAUER_MS / 1000}`);
-    expect(teile.some((t) => /^domain=/i.test(t))).toBe(false);
+    const auth = await neuerAuthenticator();
+    const r = await einrichten(f, auth);
+    const k = await json<{ zustand: string; sitzung: string }>(r.ende!);
+    expect(k.zustand).toBe("entsperrt");
+    expect(k.sitzung).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const e = await entsperren(f, auth);
+    for (const antwort of [r.ende!, e.ende]) {
+      const mit = antwort.headers.getSetCookie().filter((c) => c.startsWith(`${COOKIE_SITZUNG}=`) && !c.startsWith(`${COOKIE_SITZUNG}=;`));
+      expect(mit).toEqual([]);
+    }
+  });
 
-    await neuStarten({ ursprung: ursprungLesen("http://localhost:3999") });
-    const l = await neuesFenster();
-    const lokal = await einrichten(l, await SoftwareAuthenticator.neu("http://localhost:3999", "localhost"));
-    const lz = lokal.ende!.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE_SITZUNG}=`))!;
-    expect(lz).not.toContain("Secure");
-    expect(lz).toContain("HttpOnly");
-    expect(lz).toContain("SameSite=Strict");
+  it("Sitzung im Kopf plus Geräte-Cookie kommt durch", async () => {
+    const { cookie } = await entsperrtesFenster();
+    expect((await aufruf(cookie)).status).toBe(200);
+  });
+
+  it("nur das Geräte-Cookie wird abgewiesen — auch mit einem alten mm_sitzung-Cookie, selbst mit dem echten Token darin", async () => {
+    const e = await entsperrtesFenster();
+    const token = e.sitzung.split("=")[1]!;
+    expect((await aufruf(e.f.cookie)).status).toBe(401);
+    expect((await aufruf(`${e.f.cookie}; ${COOKIE_SITZUNG}=${token}`)).status).toBe(401);
+    // Mit dem Kopf geht dasselbe Token durch: es zählt der Weg, nicht der Wert.
+    expect((await aufruf(e.cookie)).status).toBe(200);
+  });
+
+  it("eine Sitzung im Kopf mit dem Cookie eines anderen Geräts wird abgewiesen", async () => {
+    const a = await entsperrtesFenster("A");
+    const b = await entsperrtesFenster("B");
+    expect((await aufruf(`${b.f.cookie}; ${a.sitzung}`)).status).toBe(401);
+    expect((await aufruf(a.cookie)).status).toBe(200);
+  });
+
+  it("die Sitzung im Kopf ohne Geräte-Cookie öffnet nichts, und mit dem Token im Authorization-Kopf bleibt ein Fenster-Gerät draussen", async () => {
+    const e = await entsperrtesFenster();
+    expect((await aufruf(e.sitzung)).status).toBe(401);
+    const a = await post("/api/aufruf/einstellungen", { token: e.f.token, cookie: e.sitzung, koerper: [] });
+    expect(a.status).toBe(401);
+  });
+
+  it("räumt das alte Sitzungs-Cookie beim nächsten Kontakt ab (Path=/, wie es gesetzt wurde)", async () => {
+    const f = await neuesFenster();
+    const r = await post("/api/passkey/status", { cookie: `${f.cookie}; ${COOKIE_SITZUNG}=${"y".repeat(43)}` });
+    const z = r.headers.getSetCookie().find((c) => c.startsWith(`${COOKIE_SITZUNG}=;`))!;
+    expect(z).toBeDefined();
+    expect(z.split(";").map((t) => t.trim())).toEqual(expect.arrayContaining(["HttpOnly", "Secure", "SameSite=Strict", "Path=/", "Max-Age=0"]));
+    // Ohne altes Cookie kommt keines.
+    const sauber = await post("/api/passkey/status", { cookie: f.cookie });
+    expect(sauber.headers.getSetCookie().some((c) => c.startsWith(`${COOKIE_SITZUNG}=`))).toBe(false);
+  });
+
+  it("der Kopf trägt nur die Form eines Tokens: Müll öffnet nichts", async () => {
+    const e = await entsperrtesFenster();
+    const roh = (wert: string) =>
+      fetch(url("/api/aufruf/einstellungen"), { method: "POST", headers: { ...KOPF, cookie: e.f.cookie, [KOPF_SITZUNG]: wert }, body: "[]" });
+    for (const wert of ["", "kurz", "x y z", "a".repeat(200)]) expect((await roh(wert)).status, wert).toBe(401);
   });
 });
 

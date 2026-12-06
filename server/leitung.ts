@@ -34,7 +34,7 @@ import type { Datenbankzugang } from "../src/adapters/persistence/naht";
 import { anmelden, GeraeteFehler, WARTEZEIT_MS } from "./geraete";
 import type { Ursprung } from "./passkey";
 import { geschnitten } from "./schnitt";
-import { cookieSitzungLoeschen, sitzungsToken } from "./sitzung";
+import { altesSitzungsCookie, cookieSitzungLoeschen, sitzungsToken } from "./sitzung";
 import { abweisung, geraetAusweisen, type Tor } from "./tor";
 
 export interface LeitungOptionen {
@@ -247,7 +247,7 @@ async function abmeldenBehandeln(anfrage: IncomingMessage, antwort: ServerRespon
   } catch {
     return sendenJson(antwort, 413, { fehler: "zu gross oder nicht lesbar" }, true);
   }
-  // Auch die Sitzung geht: wer sich abmeldet, will nicht, dass sie noch eine Viertelstunde offen steht.
+  // Auch die Sitzung (aus dem Kopf) geht: wer sich abmeldet, will nicht, dass sie noch eine Viertelstunde offen steht.
   const sitzung = sitzungsToken(anfrage);
   if (sitzung) tor.sitzungen.beenden(sitzung);
   sendenJson(antwort, 200, {}, false, {
@@ -337,6 +337,11 @@ export async function leitungBehandeln(
   if (!istApi) return false;
 
   const freigegeben = herkunftFreigeben(anfrage, antwort, optionen);
+  // Das Sitzungs-Cookie von früher gilt nicht mehr (die Sitzung lebt im Speicher der Seite).
+  // Es liegt sonst bis zu zwölf Stunden im Browser; der Server räumt es beim nächsten Kontakt
+  // ab. Gesetzt wird es hier für alle Wege unter `/api/`; Antworten, die selbst `set-cookie`
+  // tragen (Anmelden, Abmelden), ersetzen es, Abmelden löscht es ohnehin mit.
+  if (altesSitzungsCookie(anfrage)) antwort.setHeader("set-cookie", cookieSitzungLoeschen(tor.ursprung?.sicher ?? true));
   if (anfrage.method === "OPTIONS") {
     // Die Vorabfrage des Browsers: sie trägt weder Token noch Körper und verrät nichts. Eine
     // fremde Herkunft bekommt dieselbe leere Antwort, nur ohne die Köpfe, die sie bräuchte.
