@@ -1,0 +1,13 @@
+#!/bin/sh
+# Geräte und Agent-Zugänge des Moneymanager-Servers verwalten.
+#
+#   sudo moneymanager-geraete liste
+#   sudo moneymanager-geraete freigeben <code>
+#   sudo moneymanager-geraete widerrufen <anfang-der-kennung>
+#   sudo moneymanager-geraete agent-anlegen <name> --rechte lesen
+#
+# Braucht sudo mit Passwort, und das mit Absicht: wer ein Gerät freigibt oder einen Agenten
+# anlegt, gibt Zugang zum Bestand. Ein Prozess, der nur als dein Benutzer läuft, soll das
+# nicht können. Die Argumente gehen einzeln an den Server, keine Shell setzt sie zusammen.
+set -eu
+exec docker compose -f /opt/moneymanager/compose.yaml exec -T moneymanager node server.mjs geraete "$@"

@@ -1,0 +1,106 @@
+#!/bin/sh
+# Den Moneymanager-Server auf ein neues Image heben.
+#
+#   sudo moneymanager-aktualisieren <tag>
+#
+# Das Image liegt vorher als /opt/moneymanager/eingang/moneymanager-server-<tag>.tar.gz bereit
+# (server/README.md, „Aktualisieren"). Braucht sudo mit Passwort: wer ein Image einspielt,
+# bestimmt, welcher Code mit Schlüssel und Bestand läuft. Ohne Passwort könnte das jeder
+# Prozess, der als dein Benutzer läuft — und die Härtung wäre umsonst.
+#
+# Ablauf: Tag prüfen → Archiv prüfen (es darf nur dieses eine Image tragen) → Bestand sichern
+# → laden → Tag in der compose.yaml setzen → starten → warten, bis gesund. Wird er es nicht,
+# kommen die Sicherung und das vorige Image zurück.
+set -eu
+
+ORT=/opt/moneymanager
+COMPOSE="$ORT/compose.yaml"
+EINGANG="$ORT/eingang"
+SICHERUNGEN="$ORT/sicherungen"
+VOLUME=moneymanager_daten
+BEHALTEN=5
+
+fehler() { echo "moneymanager-aktualisieren: $*" >&2; exit 1; }
+
+tag="${1:-}"
+echo "$tag" | grep -Eq '^(develop-[0-9a-f]{7,12}|[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+)?)$' \
+  || fehler "kein gültiger Tag: '$tag' (develop-<hash> oder eine Versionsnummer)"
+bild="moneymanager-server:$tag"
+archiv="$EINGANG/moneymanager-server-$tag.tar.gz"
+[ -f "$archiv" ] || fehler "fehlt: $archiv"
+[ -f "$COMPOSE" ] || fehler "fehlt: $COMPOSE"
+
+alt="$(sed -n 's/^ *image: *//p' "$COMPOSE" | head -n1)"
+[ -n "$alt" ] || fehler "kein image: in $COMPOSE"
+[ "$alt" != "$bild" ] || fehler "$bild läuft schon"
+
+# Das Archiv kommt von einem Benutzer ohne Rechte. Ein `docker load` setzt jeden Tag, den es
+# mitbringt — auch den eines anderen Projekts auf diesem Rechner. Darum vor dem Laden: genau
+# dieses eine Image, sonst nichts.
+python3 - "$archiv" "$bild" <<'PY' || fehler "Archiv abgelehnt"
+import json, sys, tarfile
+archiv, erwartet = sys.argv[1], sys.argv[2]
+with tarfile.open(archiv, "r:gz") as t:
+    namen = set(t.getnames())
+    tags = []
+    if "manifest.json" in namen:
+        for eintrag in json.load(t.extractfile("manifest.json")):
+            tags += eintrag.get("RepoTags") or []
+    if "index.json" in namen:
+        for m in json.load(t.extractfile("index.json")).get("manifests", []):
+            name = (m.get("annotations") or {}).get("io.containerd.image.name")
+            if name:
+                tags.append(name.removeprefix("docker.io/library/"))
+tags = sorted(set(tags))
+if tags != [erwartet]:
+    sys.exit(f"Archiv trägt {tags}, erwartet [{erwartet}]")
+PY
+
+behaelter() { docker compose -f "$COMPOSE" ps -q moneymanager; }
+gesund_warten() {
+  i=0
+  while [ $i -lt 45 ]; do
+    id="$(behaelter)"
+    if [ -n "$id" ] && [ "$(docker inspect -f '{{.State.Health.Status}}' "$id" 2>/dev/null)" = healthy ]; then
+      return 0
+    fi
+    i=$((i + 1)); sleep 2
+  done
+  return 1
+}
+
+# Sicherung VOR dem neuen Image: es fährt beim Start die Migrationen, und der Server macht
+# selbst noch keine Tagessicherung. Als root im alten Image, ohne Netz.
+umask 077
+mkdir -p "$SICHERUNGEN"
+sicherung="vor-$tag-$(date +%Y%m%d-%H%M%S).tar"
+docker compose -f "$COMPOSE" stop
+docker run --rm --network none --user 0 --entrypoint tar \
+  -v "$VOLUME:/daten:ro" -v "$SICHERUNGEN:/s" "$alt" -cf "/s/$sicherung" -C /daten .
+echo "Gesichert: $SICHERUNGEN/$sicherung"
+
+gunzip -c "$archiv" | docker load
+sed -i "s#^\( *image: *\).*#\1$bild#" "$COMPOSE"
+docker compose -f "$COMPOSE" up -d
+
+if gesund_warten; then
+  rm -f "$archiv"
+  # Die jüngsten Sicherungen bleiben, ältere gehen.
+  ls -1t "$SICHERUNGEN"/vor-*.tar 2>/dev/null | tail -n +$((BEHALTEN + 1)) | xargs -r rm -f
+  docker image rm "$alt" >/dev/null 2>&1 || true
+  echo "Aktualisiert: $alt -> $bild"
+  docker compose -f "$COMPOSE" ps --format '{{.Status}}'
+  exit 0
+fi
+
+echo "Nicht gesund nach dem Start. Letzte Zeilen:" >&2
+docker compose -f "$COMPOSE" logs --no-log-prefix --tail 15 >&2 || true
+echo "Stelle $alt und die Sicherung wieder her." >&2
+docker compose -f "$COMPOSE" stop
+docker run --rm --network none --user 0 --entrypoint sh \
+  -v "$VOLUME:/daten" -v "$SICHERUNGEN:/s:ro" "$alt" \
+  -c "rm -f /daten/* && tar -xf /s/$sicherung -C /daten"
+sed -i "s#^\( *image: *\).*#\1$alt#" "$COMPOSE"
+docker compose -f "$COMPOSE" up -d
+gesund_warten && echo "Zurück auf $alt." >&2 || echo "Auch $alt wird nicht gesund — Log lesen." >&2
+exit 1

@@ -1,0 +1,23 @@
+# Der Moneymanager-Container (Netz br-moneymanager, siehe compose.beispiel.yaml) beginnt keine
+# Verbindung: weder ins Netz (forward) noch zu Diensten des Rechners selbst (input). Antworten
+# auf Anfragen an ihn — App, Handy, Healthcheck — bleiben erlaubt (ct state established).
+#
+# Eine eigene Tabelle statt Dockers Ketten: Docker 26 aus Debian legt `DOCKER-USER` nicht in
+# jedem Aufbau an, und was Docker verwaltet, kann es beim Neustart umsortieren. Diese Tabelle
+# hängt mit Priorität -10 VOR Dockers Regeln (Priorität 0); ein drop ist in nftables endgültig.
+#
+# Der Bankabruf (Stufe 3) öffnet hier später gezielt die Adressen der Banken — sonst nichts.
+
+# Anlegen, löschen, neu definieren: so ist die Datei beliebig oft ladbar.
+table inet moneymanager
+delete table inet moneymanager
+table inet moneymanager {
+  chain forward {
+    type filter hook forward priority -10; policy accept;
+    iifname "br-moneymanager" ct state new counter drop
+  }
+  chain input {
+    type filter hook input priority -10; policy accept;
+    iifname "br-moneymanager" ct state new counter drop
+  }
+}

@@ -10,6 +10,9 @@ services:
     # Der Tag des Images, das du gebaut und übertragen hast (README: „Das Image").
     image: moneymanager-server:<tag>
     init: true
+    # Eigene UID statt der des Images (1000 — auf einem Raspberry Pi meist dein Benutzer):
+    # Schlüssel und Daten gehören nur ihr (server/haertung/einrichten.sh setzt die Rechte).
+    user: "10001:10001"
     # Geschrieben wird nur ins Volume unter /daten; alles andere bleibt unveränderlich.
     read_only: true
     tmpfs:
@@ -35,8 +38,13 @@ services:
     volumes:
       - daten:/daten
       - ./geheim/mm_schluessel:/run/secrets/mm_schluessel:ro
+    # Ein eigenes Netz mit festem Namen: die Sperre nach aussen (server/haertung/sperre.nft)
+    # trifft genau diese Brücke und kein anderes Projekt auf dem Rechner.
+    networks: [mm]
     restart: unless-stopped
     mem_limit: 512m
+    pids_limit: 128
+    cpus: 1.0
 
 volumes:
   daten:
@@ -44,3 +52,11 @@ volumes:
     # ein `docker compose down -v` den Bestand nicht mitnimmt.
     name: moneymanager_daten
     external: true
+
+networks:
+  mm:
+    driver_opts:
+      com.docker.network.bridge.name: br-moneymanager
+    ipam:
+      config:
+        - subnet: 172.30.99.0/24

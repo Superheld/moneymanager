@@ -118,7 +118,8 @@ docker compose exec moneymanager node server.mjs geraete widerrufen <anfang-der-
 ```
 
 Ein Code gilt eine Stunde. Ein verlorenes Handy widerrufst du am Server; seine Anmeldung ist
-danach wertlos.
+danach wertlos. **Nach der Härtung** (Abschnitt 8) heissen dieselben Befehle
+`sudo moneymanager-geraete liste | freigeben <code> | widerrufen <anfang-der-kennung>`.
 
 ## 5. Aktualisieren
 
@@ -133,6 +134,23 @@ docker compose logs --tail 5     # „Datenbank offen …, Migration <n>"
 Der Server bringt den Bestand beim Start selbst auf den neuen Stand (Migrationen). **Eine
 Sicherung davor macht er noch nicht** — vorher von Hand sichern (nächster Abschnitt). Es gibt
 keine automatischen Updates: aktualisiert wird nur, wenn du es tust.
+
+**Nach der Härtung** (Abschnitt 8) geht das in einem Befehl, der vorher selbst sichert und bei
+einem Fehlschlag die vorige Fassung samt Sicherung zurückholt. Das Image kommt dafür in den
+Eingangsordner statt direkt in Docker:
+
+```bash
+# im Repo
+TAG=develop-$(git rev-parse --short HEAD)
+docker build --platform linux/arm64 -f Dockerfile.server -t moneymanager-server:$TAG .
+docker save moneymanager-server:$TAG | gzip -1 | \
+  ssh <server> "cat > /opt/moneymanager/eingang/moneymanager-server-$TAG.tar.gz"
+# auf dem Server, mit deinem Passwort
+sudo moneymanager-aktualisieren $TAG
+```
+
+Das Skript nimmt nur ein Archiv an, das genau dieses eine Image trägt — ein untergeschobenes
+Archiv könnte sonst die Images anderer Projekte auf dem Rechner überschreiben.
 
 ## 6. Sichern und wiederherstellen
 
@@ -199,6 +217,48 @@ Oder ohne Plugin: `claude mcp add --transport http moneymanager <adresse>/mcp --
 "Authorization: Bearer <token>"`. **Ein anderer Agent** braucht dasselbe: die Adresse, den
 Kopf `Authorization: Bearer <token>` und als Anleitung die Datei
 [`agent/moneymanager/skills/moneymanager/SKILL.md`](../agent/moneymanager/skills/moneymanager/SKILL.md).
+
+## 8. Härten (empfohlen)
+
+Der Server hält den Schlüssel in einer Datei, weil er ohne dich starten muss. Diese Datei ist
+so sicher wie die Frage, wer auf dem Rechner root werden kann — und die Gruppe `docker` ist
+root ohne Passwort. Läuft auf dem Rechner noch anderes (etwa ein Agent), gehört deshalb um den
+Moneymanager mehr als eine Schicht. [`haertung/einrichten.sh`](haertung/einrichten.sh) legt sie
+an, jede Zeile lässt sich wiederholen:
+
+```bash
+scp -r server/haertung <server>:/tmp/mm-haertung
+ssh -t <server> sudo sh /tmp/mm-haertung/einrichten.sh
+```
+
+| Schicht | was das Skript tut |
+|---|---|
+| SSH | nur mit Schlüssel, kein root, nur dein Benutzer (übersprungen, solange du keinen Schlüssel hinterlegt hast) |
+| Updates | Sicherheitsupdates von Debian täglich (`unattended-upgrades`) |
+| Protokoll | `auditd` schreibt mit, wer den Schlüssel liest oder die Einrichtung ändert: `sudo ausearch -k mm_schluessel` |
+| Netz | der Container beginnt keine Verbindung, weder ins Netz noch zum Rechner selbst ([`haertung/sperre.nft`](haertung/sperre.nft)); Antworten an App und Handy bleiben |
+| Dateien | die compose.yaml gehört root; Schlüssel und Daten gehören nur der UID des Servers (10001), dein Benutzer liest sie nicht |
+| Docker | dein Benutzer verlässt die Gruppe `docker`; Aktualisieren und Geräte gehen über `sudo moneymanager-aktualisieren` und `sudo moneymanager-geraete` |
+
+Die Compose-Vorlage passt dazu (eigene UID, eigenes Netz `br-moneymanager`, Grenzen für
+Prozesse und CPU). Wer seine compose.yaml aus einer älteren Vorlage hat, übernimmt diese Zeilen
+vor dem Einrichten.
+
+**Was danach nicht mehr passieren darf:**
+
+- `tailscale funnel` statt `serve` — das stellt den Server ins offene Internet.
+- Einen Port ohne `127.0.0.1:` veröffentlichen.
+- `/var/run/docker.sock` in einen Container einhängen oder jemanden in die Gruppe `docker`
+  aufnehmen — beides ist root.
+- Die Rechte unter `geheim/` „reparieren": dass du den Schlüssel nicht lesen kannst, ist Absicht.
+  Eine Kopie gehört in deinen Passwortmanager, nicht neben die Sicherungen.
+- Den SSH-Schlüssel deines Benutzers verlieren: per SSH gibt es dann kein Passwort mehr, nur
+  noch Tastatur und Bildschirm am Rechner. Ein zweiter hinterlegter Schlüssel hilft.
+
+**Was die Härtung nicht leistet:** Wer die SD-Karte mitnimmt, hat Schlüssel und Bestand
+zusammen. Dagegen hilft nur, den Schlüssel nicht auf derselben Karte zu halten — verschlüsselt
+mit Entsperren übers Heimnetz (Clevis/Tang, braucht ein zweites Gerät) oder per USB-Stick. Das
+steht noch aus.
 
 ## Wenn etwas nicht geht
 
