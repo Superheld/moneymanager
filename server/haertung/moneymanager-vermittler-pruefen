@@ -33,8 +33,9 @@ bank="${1:-}"
 [ -n "$bank" ] || bank="$(grep -v '^#' "$LISTE" | grep . | head -n1)"
 [ -n "$bank" ] || { echo "Keine Bank in $LISTE." >&2; exit 1; }
 
-# Wegwerf-Container mit denselben Beschränkungen wie der Server; Node ist im Image.
-exec docker run --rm --network "$NETZ" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+# Wegwerf-Container mit denselben Beschränkungen wie der Server (auch dns aus der compose.yaml:
+# sie gilt nur für den Server-Container, nicht für diesen); Node ist im Image.
+exec docker run --rm --network "$NETZ" --dns 127.0.0.1 --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   --user 10001:10001 --entrypoint node "$bild" -e '
 const net = require("node:net");
 const tls = require("node:tls");

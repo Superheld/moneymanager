@@ -205,6 +205,9 @@ describe("Der Vermittler: der einzige Weg des Containers nach draussen", () => {
     // an der Sperre vorbei (server/CLAUDE.md, „Der Weg nach draussen (3e)“).
     expect(wirksam.map((z) => z.trim())).toContain('dns: ["127.0.0.1"]');
     expect(PRUEFEN).toContain('dns.promises.lookup("example.com")');
+    // Die Prüfung startet einen EIGENEN Container; compose.yaml gilt für ihn nicht. Ohne denselben
+    // Eintrag prüfte sie einen Container, den es im Betrieb nicht gibt (auf dem Pi so passiert).
+    expect(PRUEFEN).toMatch(/^exec docker run [^\n]*--dns 127\.0\.0\.1 /m);
   });
 
   it("die Entwicklung kennt keinen Vermittler", () => {
