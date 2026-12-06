@@ -126,6 +126,15 @@ Ein paar Entscheidungen, die das Ding prägen:
   dasselbe für Commit-Texte. Beide brechen ab, wenn sie nichts sehen können — ein Wächter,
   der nichts prüft, ist schlimmer als keiner, weil er beruhigt.
 
+## Server und Handy (optional)
+
+Wer den Bestand auf einem Gerät halten will, das immer läuft — etwa einem Raspberry Pi —,
+kann den Moneymanager zusätzlich als Server ohne Fenster betreiben, in Docker und nur über
+Tailscale erreichbar. Desktop-App und Handy (im Browser) arbeiten dann als Fenster auf diesem
+einen Bestand; die Desktop-App bleibt ohne ihn lauffähig wie bisher. Die Daten bleiben auch so
+auf deinen eigenen Geräten. Einrichten, Geräte anmelden, Aktualisieren und Sichern:
+[`server/README.md`](server/README.md).
+
 ## Entwicklung
 
 Voraussetzungen: Node 26 (steht in der `mise.toml` — `mise install` genügt), npm,
