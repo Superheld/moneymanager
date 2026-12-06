@@ -2830,4 +2830,26 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE geraet ADD COLUMN rechte TEXT NOT NULL DEFAULT '[]'`,
     ],
   },
+  {
+    version: 94, // Server-Geheimnisse: was nur der Server haelt (zuerst das Server-Passwort) — nur das Schema, die App benutzt es nicht
+    sql: [
+      // Eine Tabelle fuer Dinge, die am Server liegen und ueber keine Leitung zurueckkommen:
+      // heute der Hash des Server-Passworts (`server/passwort.ts`), mit Stufe 3b die
+      // Produktnummer der DK und die PIN der Bankzugaenge. Schluessel-Wert statt einer Spalte
+      // je Geheimnis, weil jedes weitere nur ein Eintrag ist und keine Migration braucht —
+      // eine Migrationskette verzweigt nicht, und die App legt die Tabelle mit an.
+      //
+      // `name` ist der Schluessel (`passwort`, spaeter `dk.produktnummer` …) und steht im
+      // Code als Konstante; `wert` ist je nach Eintrag ein Hash oder der Klartext, den die
+      // Datenbank selbst verschluesselt haelt (SQLCipher) — wer ihn braucht, um ihn zu
+      // BENUTZEN (PIN), kann ihn nicht hashen, und wer ihn nur PRUEFT (Passwort), speichert
+      // nur den Hash. `geaendert_am` sagt, seit wann, ohne den Wert zu zeigen. Die App
+      // schreibt und liest nie hinein; kein Export liest sie.
+      `CREATE TABLE IF NOT EXISTS server_geheimnis (
+         name TEXT PRIMARY KEY CHECK (name <> ''),
+         wert TEXT NOT NULL,
+         geaendert_am TEXT NOT NULL
+       )`,
+    ],
+  },
 ];
