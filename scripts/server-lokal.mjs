@@ -134,8 +134,11 @@ Der Entwicklungsserver läuft${neuerSpielstand ? " (Spielstand neu eingespielt)"
 Einen Agenten anlegen (das Token steht danach genau einmal auf der letzten Zeile):
   docker compose -f server/compose.entwicklung.yaml exec moneymanager node server.mjs geraete agent-anlegen "Entwicklung" --rechte lesen
 
-Ein Gerät freigeben (Code aus der Karte „Server“):
-  docker compose -f server/compose.entwicklung.yaml exec moneymanager node server.mjs geraete freigeben <code>
+Ein Gerät freigeben (Code aus der Karte „Server“); mit --verwalter darf es danach in der App Zugänge verwalten:
+  docker compose -f server/compose.entwicklung.yaml exec moneymanager node server.mjs geraete freigeben <code> [--verwalter]
+
+Das Server-Passwort für heikle Aktionen der Verwaltung (Verwalter ernennen, Agent anlegen) setzen — mit Terminal, ohne Echo:
+  docker compose -f server/compose.entwicklung.yaml exec moneymanager node server.mjs passwort-setzen
 
 Zurücksetzen: npm run server:neu    Anhalten: npm run server:aus`);
 }

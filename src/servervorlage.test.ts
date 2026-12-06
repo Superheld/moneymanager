@@ -113,8 +113,17 @@ describe("Härtung des Server-Rechners (server/haertung/)", () => {
     expect(laden).toBeGreaterThan(sichern);
   });
 
+  it("das Passwort-Werkzeug nimmt kein Argument, keinen Wert aus der Umgebung und hat ein Terminal", () => {
+    const PASSWORT = readFileSync(join(HAERTUNG, "moneymanager-passwort"), "utf8");
+    // Ohne -T: der Container braucht das Terminal, damit die Eingabe kein Echo hat.
+    expect(PASSWORT).toMatch(/exec docker compose -f \/opt\/moneymanager\/compose\.yaml exec moneymanager node server\.mjs passwort-setzen$/m);
+    expect(PASSWORT).not.toMatch(/exec -T|\$@|\$\*|-e |--env/);
+    // Und es wird mit eingerichtet, wie die anderen beiden.
+    expect(EINRICHTEN).toContain('install -m 755 "$HIER/moneymanager-passwort" /usr/local/sbin/moneymanager-passwort');
+  });
+
   it("die Skripte sind gültige Shell", () => {
-    for (const datei of ["einrichten.sh", "moneymanager-aktualisieren", "moneymanager-geraete"]) {
+    for (const datei of ["einrichten.sh", "moneymanager-aktualisieren", "moneymanager-geraete", "moneymanager-passwort"]) {
       expect(() => execFileSync("sh", ["-n", join(HAERTUNG, datei)]), datei).not.toThrow();
     }
   });

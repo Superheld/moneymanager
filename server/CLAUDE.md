@@ -134,8 +134,9 @@ aktualisiert sich nie zugleich mit dem Pi.
 **Anmeldung per Gerätetoken, Freigabe am Server.** Der Server hat keinen Nutzer, der sich
 ausweist, und Tailscale sagt nur, wer den Port erreicht, nicht wozu. Ein Gerät meldet sich
 deshalb selbst an und zeigt den `freigabecode` an; der Betreiber gibt es **an der
-Kommandozeile des Servers** frei — das Netz kennt diesen Weg nicht. Das erste Gerät kann
-sich so nicht selbst freigeben, und das ist der Zweck.
+Kommandozeile des Servers** frei — oder, seit Stufe 3a, ein Gerät mit dem Recht `verwalten`
+(Abschnitt „Server verwalten“). Das wartende Gerät kann sich nicht selbst freigeben, und
+das ist der Zweck; das erste Verwaltungsgerät bestimmt der Betreiber am Server.
 
 ```bash
 docker exec <container> node server.mjs geraete liste
@@ -164,7 +165,8 @@ Was dabei gilt, jeweils mit Grund:
   kann die Plätze belegen und eine echte Anmeldung eine Stunde lang aussperren; dagegen
   hilft Tailscale, nicht diese Tabelle.
 - **Der Freigabecode ist ein kurzer Name** (sechs Zeichen ohne 0, 1, I, O), kein Passwort:
-  erraten lässt er sich nicht online, weil es online keine Freigabe gibt. Er steht nur,
+  erraten lässt er sich nicht anonym, weil Freigeben die Kommandozeile oder ein angemeldetes
+  Verwaltungsgerät verlangt — und dort ist das Raten begrenzt (`sperre.ts`). Er steht nur,
   solange das Gerät wartet, in keinem Protokoll und nicht in der Liste (er gehört dem Gerät,
   der Betreiber vergleicht ihn mit dem, was das Gerät zeigt).
 - **Reihenfolge der Prüfungen:** Methode (405), Anmeldung (401), Version (426), Inhaltstyp
@@ -188,6 +190,86 @@ Was dabei gilt, jeweils mit Grund:
   zwei Datenbankzugriffen eines Use-Cases dazwischenfahren; jede Transaktion ist trotzdem
   ein Block (`transaktion`). Ein Use-Case, der über mehrere `await`s „lesen, dann
   schreiben" meint, hat dasselbe Problem mit zwei Fenstern, ob lokal oder hier.
+
+## Server verwalten (Stufe 3a)
+
+Freigeben, Widerrufen und Agenten anlegen gingen anfangs nur am Server (`moneymanager-geraete`,
+mit sudo). Jetzt geht es auch aus der App, von einem Gerät mit dem Recht `verwalten`. Die
+Kommandozeile bleibt: sie ist der **Anker** und der Notausgang.
+
+**Das Recht `verwalten`** (Art `geraet`, in der Spalte `geraet.rechte`) ist das stärkste, das es
+gibt: wer es hat, kann jedem den Bestand öffnen. Kein Gerät vergibt es sich selbst — das ERSTE
+bestimmt der Betreiber am Server:
+
+```bash
+docker exec <container> node server.mjs geraete freigeben ABC-DEF --verwalter
+docker exec <container> node server.mjs geraete rechte 9475e43e verwalten   # schon freigegeben
+docker exec <container> node server.mjs geraete rechte 9475e43e keine       # wieder nehmen (nur Geräte)
+```
+
+**Das Server-Passwort** deckt die heiklen Aktionen zusätzlich: Verwalter ernennen oder
+entziehen, Rechte ändern, Agent anlegen (es gibt ein Token heraus) — und mit Stufe 3b
+Geheimnisse setzen (Produktnummer, PIN). Warum zusätzlich: ein gestohlenes, entsperrtes Handy
+wäre sonst mehr als ein Lesezugang; der Dieb vergäbe sich einen eigenen, den man nicht findet.
+Das Passwort steht nicht auf dem Gerät, sondern im Kopf des Betreibers.
+
+- **Gesetzt wird es nur am Server** (`node server.mjs passwort-setzen`, im Betrieb
+  `sudo moneymanager-passwort`), nie über das Netz: ein Weg dorthin wäre ein Weg, es mit einem
+  gestohlenen Gerät zu ersetzen. Es kommt von einem Terminal ohne Echo (zweimal) oder aus
+  stdin — nie als Argument (Prozessliste), nie aus der Umgebung (`docker inspect`).
+  Mindestens 12 Zeichen.
+- **scrypt** (`node:crypto`, keine Abhängigkeit), N = 2^16, r = 8, p = 2, Salz 16 Bytes: die
+  zweite Empfehlung von OWASP, 64 MiB je Prüfung — bei 512 MiB Container-Grenze tragbar, und
+  gleichzeitig prüfen wenige, weil Fehlversuche begrenzt sind. Die Parameter stehen im Wert
+  (`scrypt$N$r$p$salz$hash`) und werden beim Prüfen gelesen, aber gedeckelt: eine
+  untergeschobene Zeile mit absurdem N zwingt den Server nicht in den Speicher, sie gilt als
+  falsch. Der Vergleich ist zeitkonstant (`timingSafeEqual`).
+- **Tabelle `server_geheimnis`** (Migration 94): `name` (Schlüssel), `wert`, `geaendert_am`.
+  Schlüssel-Wert, damit 3b nur Einträge braucht und keine Migration: die Produktnummer und
+  die PINs müssen BENUTZT werden und liegen im Klartext in der verschlüsselten Datenbank, das
+  Passwort wird nur GEPRÜFT und liegt als Hash dort (`geheimnisse.ts` kennt nur Lesen und
+  Schreiben, nie Auflisten). Die Desktop-App legt die Tabelle mit an und benutzt sie nicht.
+- **Ohne gesetztes Passwort sind die heiklen Aktionen gesperrt**, mit der Meldung, wie man es
+  setzt — nie offen. „Noch keins“ darf nie „keine Prüfung“ heissen.
+- **Fehlversuche** (`sperre.ts`): fünf in 15 Minuten, dann ist das Gerät 15 Minuten gesperrt —
+  auch für das richtige Passwort, sonst wäre die Sperre nur ein Hinweis. Je Gerät, nicht je
+  Adresse (hinter `tailscale serve` haben alle dieselbe), im Speicher (ein Neustart hebt sie
+  auf; der Neustart ist ein Eingriff des Betreibers). Dieselbe Bremse gilt für den
+  Freigabecode, den ein Verwaltungsgerät tippt: sechs Zeichen sind erratbar, sobald es einen
+  Weg gibt, sie zu raten.
+
+**Die Endpunkte** (`verwaltung.ts`, Formen in `src/adapters/leitung/verwaltungsform.ts`), alle
+`POST` mit JSON, Token oder Cookie wie die Leitung, **nicht** über `dienste`:
+
+| Aktion | Körper | verlangt |
+|---|---|---|
+| `ich` | — | jedes angemeldete Gerät; Antwort: Kennung, Rechte, ob das Passwort gesetzt ist (nur Verwaltern) |
+| `geraete` | — | `verwalten`; Liste ohne Token, Hash und Freigabecode |
+| `freigeben` | `{code}` | `verwalten`; ein Fehlversuch zählt |
+| `widerrufen` | `{kennung}` | `verwalten`; ist das Ziel ein Verwalter: Passwort |
+| `rechte` | `{kennung, rechte, passwort}` | `verwalten` + Passwort, immer |
+| `agent-anlegen` | `{name, rechte, passwort}` | `verwalten` + Passwort; das Token steht in dieser einen Antwort |
+
+Ohne Anmeldung (oder mit dem Token eines Agenten) 401, wie an der Leitung dieselbe Antwort für
+jedes unbekannte Token; ohne Recht 403 `keinRecht`. Die Fehler tragen `{fehler: <code>,
+meldung}` (`passwortNichtGesetzt`, `passwortNoetig`, `passwortFalsch` je 403, `gesperrt` 429 mit
+`wartenSekunden`, `letzterVerwalter` 409, `unbekannt` 404, `ungueltig` 400). Dieselbe Härte
+und Reihenfolge wie die Leitung (Methode, Anmeldung, Version, Inhaltstyp, Aktion, Recht,
+Körpergrösse 4 KiB, JSON), CORS und Vorabfrage erledigt die Leitung für ganz `/api/`.
+
+- **Die Liste zeigt den Freigabecode nicht.** Man tippt den Code ein, den das NEUE Gerät
+  anzeigt: das ist der Schutz gegen ein fremdes wartendes Gerät, das sich in die Liste
+  gedrängt hat — ein Antippen in der Liste würde nur bestätigen, was man nicht geprüft hat.
+- **Das letzte Verwaltungsgerät sperrt sich nicht aus.** Die Bedingung steht im selben
+  Statement wie die Änderung (`verwalterBehalten`): zwei Verwalter, die sich gleichzeitig
+  entziehen, kämen sonst beide durch. Am Server (Befehl) gilt sie nicht — dort sitzt der
+  Betreiber, der das Recht jederzeit neu vergibt.
+- **`ich` ist die eine Ausnahme von „alles verlangt `verwalten`“:** ein Gerät muss erfahren
+  können, ob es verwalten darf, um den Abschnitt zu zeigen oder zu verbergen; die Antwort
+  betrifft nur es selbst.
+- **Im Protokoll stehen Namen (wer hat wen freigegeben), nie Token, Passwort oder Code.**
+- Die Oberfläche zeigt den Abschnitt nur mit dem Recht und nur, wenn die App ohnehin mit dem
+  Server arbeitet (Schalter an) oder im Fenster läuft: die App klopft nicht von selbst an.
 
 ## Die Produktnummer trägt der Betreiber ein
 
@@ -229,11 +311,13 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 | `leitung.ts` | die Leitung: Anmelden und Aufrufe, die Prüfungen in ihrer Reihenfolge |
 | `oberflaeche.ts` | liefert die gebaute Oberfläche aus (nur mit `MM_OBERFLAECHE`), samt CSP und Schutz gegen Pfad-Ausbruch |
 | `geraete.ts` | Zugänge (Geräte und Agenten) anmelden bzw. anlegen, freigeben, prüfen, widerrufen, Rechte setzen (Tabelle `geraet`) |
-| `befehle.ts` | die Kommandozeile `geraete liste \| freigeben \| widerrufen \| agent-anlegen \| rechte` |
+| `befehle.ts` | die Kommandozeile `geraete liste \| freigeben [--verwalter] \| widerrufen \| agent-anlegen \| rechte` und `passwort-setzen` |
+| `verwaltung.ts` | `POST /api/verwaltung/*`: Zugänge von einem Gerät mit dem Recht `verwalten` aus verwalten (Abschnitt „Server verwalten“) |
+| `passwort.ts`, `sperre.ts`, `geheimnisse.ts`, `terminal.ts` | das Server-Passwort (scrypt), die Sperre nach Fehlversuchen, die Tabelle `server_geheimnis`, die Eingabe ohne Echo |
 | `mcp/` | der Eingang `/mcp` für Agenten: Rechte, Werkzeuge, Protokoll (Abschnitt „Der Eingang für Agenten“) |
 | `bauen.mjs` | bündelt den Server zu EINER Datei (`dist/server.mjs`) |
 | `vorlagen.ts`, `vorlagenErzeugen.ts`, `vorlagen/` | die festen Verschlüsselungs-Vorlagen, siehe unten |
-| `haertung/` | Härtung des Server-Rechners: `einrichten.sh`, die Sperre nach aussen (`sperre.nft`), `moneymanager-aktualisieren` und `moneymanager-geraete` (beide nur mit sudo); Anleitung in `README.md`, Abschnitt 8 |
+| `haertung/` | Härtung des Server-Rechners: `einrichten.sh`, die Sperre nach aussen (`sperre.nft`), `moneymanager-aktualisieren`, `moneymanager-geraete` und `moneymanager-passwort` (alle nur mit sudo); Anleitung in `README.md`, Abschnitt 8 |
 
 Getestet wird mit `npm --prefix server test` (eigene Vitest-Konfiguration, echtes SQLCipher,
 keine Attrappe) und `npm --prefix server run typecheck`. Das **Bündel** braucht zusätzlich das
@@ -446,7 +530,8 @@ beides gegen denselben Hash in `geraet`.
   den Kopf wird abgewiesen (426), falscher Inhaltstyp (415), GET (405), und eine fremde
   Herkunft bekommt keinen einzigen `access-control-*`-Kopf.
 - **`POST /api/abmelden` löscht nur das Cookie.** Das Gerät bleibt am Server freigegeben;
-  widerrufen kann es nur der Betreiber (`geraete widerrufen`). Ein Aufruf aus dem Netz, der
+  widerrufen kann es der Betreiber (`geraete widerrufen`) oder ein Verwaltungsgerät
+  (`/api/verwaltung/widerrufen`). Ein Aufruf, den jedes Gerät machen dürfte und der
   Freigaben zurücknähme, wäre ein Weg, jedes Gerät hinauszuwerfen.
 - **`Secure` und lokal:** Chrome und Firefox akzeptieren das Cookie auch über
   `http://127.0.0.1`; für Safari ist das nicht geprüft. Im Tailnet gilt `https://….ts.net`
@@ -544,7 +629,7 @@ steht in der Abfrage (`geraete.ts`, `zugangLesen`), nicht dahinter:
 |---|---|---|
 | gilt an | `/api/aufruf/*` (Bearer oder Cookie) | `/mcp` (nur Bearer) |
 | entsteht | selbst angemeldet, am Server **freigegeben** (Code) | am Server angelegt, **sofort frei** |
-| Rechte | keine (die Leitung kennt keine Abstufung) | Liste aus dem Katalog |
+| Rechte | höchstens `verwalten` (die Leitung selbst kennt keine Abstufung) | Liste aus dem Katalog (`lesen`) |
 
 Das Gegenteil ist jeweils 401, **Byte für Byte dieselbe Antwort** wie bei jedem anderen
 unbekannten Token — auch das Cookie des Fensters öffnet `/mcp` nicht. Warum getrennt: ein
@@ -570,6 +655,12 @@ ab und nennt die bekannten. `rechte` gilt nur für Agenten und nicht für einen 
 Zugang. Die Änderung wirkt bei der nächsten Anfrage, ohne neues Token.
 
 ### Rechte
+
+**Zwei Kataloge, einer je Art** (`mcp/rechte.ts`): Agenten kennen `lesen`, Geräte `verwalten`.
+Ein Recht der anderen Art ist ein Abbruch mit eigenem Satz, kein stilles Überspringen, und
+steht es trotzdem in der Spalte, erlaubt es nichts (`rechteLesen` filtert gegen den Katalog
+der Art). Ein Agent kann `verwalten` nie bekommen: sein Token liegt in der Konfiguration
+eines Programms, und ein Programm soll keine Zugänge vergeben.
 
 `mcp/rechte.ts` ist die einzige Liste; die Tabelle trägt nur Namen daraus. Was die Tabelle
 enthält und der Katalog nicht (ein Recht, das später wegfiel), **erlaubt nichts** — fail

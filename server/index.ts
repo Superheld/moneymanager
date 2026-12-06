@@ -10,15 +10,16 @@
 //   MM_OBERFLAECHE      Verzeichnis mit der gebauten Oberfläche (Fenster fürs Handy); ohne sie keine Auslieferung
 //   MM_HERKUNFT         weitere Herkünfte für CORS, durch Komma getrennt (nur zum Entwickeln)
 //
-// Mit dem Wort `geraete` als erstem Argument startet kein Server, sondern ein Befehl der
-// Verwaltung (`befehle.ts`): `node server.mjs geraete liste`.
+// Mit dem Wort `geraete` oder `passwort-setzen` als erstem Argument startet kein Server,
+// sondern ein Befehl der Verwaltung (`befehle.ts`): `node server.mjs geraete liste`.
 
-import { geraeteBefehl } from "./befehle";
+import { geraeteBefehl, passwortBefehl } from "./befehle";
 import { konfigurationLesen, starten } from "./start";
 
-if (process.argv[2] === "geraete") {
+if (process.argv[2] === "geraete" || process.argv[2] === "passwort-setzen") {
   try {
-    process.exitCode = await geraeteBefehl(process.argv.slice(3), { umgebung: process.env, ausgabe: console.log });
+    const befehl = process.argv[2] === "geraete" ? geraeteBefehl : passwortBefehl;
+    process.exitCode = await befehl(process.argv.slice(3), { umgebung: process.env, ausgabe: console.log });
   } catch (fehler) {
     console.error("Befehl gescheitert:", fehler instanceof Error ? fehler.message : String(fehler));
     process.exitCode = 1;

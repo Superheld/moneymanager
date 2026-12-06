@@ -3,6 +3,8 @@
 #
 #   sudo moneymanager-geraete liste
 #   sudo moneymanager-geraete freigeben <code>
+#   sudo moneymanager-geraete freigeben <code> --verwalter   (das ERSTE Verwaltungsgerät; danach in der App)
+#   sudo moneymanager-geraete rechte <anfang-der-kennung> verwalten
 #   sudo moneymanager-geraete widerrufen <anfang-der-kennung>
 #   sudo moneymanager-geraete agent-anlegen <name> --rechte lesen
 #

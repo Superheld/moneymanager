@@ -1,0 +1,310 @@
+// Die Verwaltung: `POST /api/verwaltung/<aktion>` — Zugänge am Server von einem Gerät aus
+// verwalten, statt am Server mit `sudo moneymanager-geraete`.
+//
+// **Eigene Endpunkte, nicht die Aufrufe der Leitung.** Ein Aufruf aus `dienste` kann jedes
+// freigegebene Gerät; hier geht es um das Stärkste, was es gibt (wer darf den Bestand
+// öffnen). Das verlangt ein Recht (`verwalten`, `mcp/rechte.ts`), und für das Heikelste ein
+// zweites Mittel, das nicht auf dem Gerät liegt: das Server-Passwort (`passwort.ts`).
+//
+// **Was welche Aktion verlangt:**
+//
+// | Aktion | Recht | Passwort |
+// |---|---|---|
+// | `ich` | jedes angemeldete Gerät | nein |
+// | `geraete` | `verwalten` | nein |
+// | `freigeben` {code} | `verwalten` | nein — der Code vom Bildschirm des neuen Geräts ist der Beweis |
+// | `widerrufen` {kennung} | `verwalten` | nur, wenn das Ziel selbst Verwalter ist |
+// | `rechte` {kennung, rechte} | `verwalten` | immer: es vergibt oder nimmt Befugnisse |
+// | `agent-anlegen` {name, rechte} | `verwalten` | immer: es gibt ein Token heraus |
+//
+// **Reihenfolge der Prüfungen** wie an der Leitung (jede Zeile sagt weniger als die nächste):
+// Methode (405), Anmeldung (401, dieselbe Antwort für jedes unbekannte Token, auch das eines
+// Agenten), Version (426), Inhaltstyp (415), Aktion (404), Recht (403), Körpergrösse (413),
+// JSON (400), dann erst die Eingabe und das Passwort.
+//
+// **Letztes Verwaltungsgerät.** Über das Netz kann sich keiner aussperren: die Änderung, die
+// den letzten Verwalter träfe, wird in der Datenbank selbst abgewiesen (`geraete.ts`,
+// `verwalterBehalten`) — 409. Am Server gilt das nicht, dort sitzt der Betreiber.
+//
+// **Nie im Protokoll:** Token, Passwort, Freigabecode. Es stehen Namen darin (wer hat wen
+// freigegeben), die frei von Steuerzeichen sind (`geraete.ts`, `nameGepruefft`).
+
+import type { IncomingMessage, ServerResponse } from "node:http";
+import {
+  PRAEFIX_VERWALTUNG,
+  VERWALTUNGSAKTIONEN,
+  type VerwaltungAgent,
+  type VerwaltungFehlercode,
+  type VerwaltungIch,
+  type VerwaltungZugang,
+  type Verwaltungsaktion,
+} from "../src/adapters/leitung/verwaltungsform";
+import type { Datenbankzugang } from "../src/adapters/persistence/naht";
+import {
+  agentAnlegen,
+  auflisten,
+  freigeben,
+  geraetPruefen,
+  GeraeteFehler,
+  rechteSetzen,
+  widerrufen,
+  zugangZurKennung,
+  type Zugang,
+} from "./geraete";
+import { geraeteToken, jsonTyp, koerperLesen, sendenJson, versionPruefen, ZuGross, type LeitungOptionen } from "./leitung";
+import type { GeraeteRecht } from "./mcp/rechte";
+import { PASSWORT_MAX, passwortGesetzt, passwortPruefen } from "./passwort";
+import { Sperre } from "./sperre";
+
+/** Die Aktionen tragen Namen, Kennungen, Codes und eine Rechteliste — Kilobytes, keine Megabytes. */
+const MAX_KOERPER = 4 * 1024;
+
+/** Die Zähler der Fehlversuche, je Server einmal (`anfragen.ts`). */
+export interface Verwaltungssperren {
+  readonly passwort: Sperre;
+  readonly code: Sperre;
+}
+
+export const neueSperren = (): Verwaltungssperren => ({ passwort: new Sperre(), code: new Sperre() });
+
+const MELDUNGEN: Record<VerwaltungFehlercode, string> = {
+  keinRecht: "Dieses Gerät darf Zugänge nicht verwalten.",
+  passwortNichtGesetzt:
+    "Am Server ist noch kein Passwort gesetzt. Setze es dort mit `sudo moneymanager-passwort` (oder `node server.mjs passwort-setzen` im Container).",
+  passwortNoetig: "Diese Aktion verlangt das Server-Passwort.",
+  passwortFalsch: "Das Server-Passwort stimmt nicht.",
+  gesperrt: "Zu viele Fehlversuche. Es ist gesperrt, bitte später noch einmal.",
+  letzterVerwalter: "Das ist das letzte Verwaltungsgerät. Ernenne zuerst ein anderes, sonst sperrst du dich aus.",
+  unbekannt: "Nicht gefunden.",
+  ungueltig: "Die Eingabe passt nicht.",
+};
+
+const STATUS: Record<VerwaltungFehlercode, number> = {
+  keinRecht: 403,
+  passwortNichtGesetzt: 403,
+  passwortNoetig: 403,
+  passwortFalsch: 403,
+  gesperrt: 429,
+  letzterVerwalter: 409,
+  unbekannt: 404,
+  ungueltig: 400,
+};
+
+function fehler(antwort: ServerResponse, code: VerwaltungFehlercode, extra: { meldung?: string; wartenSekunden?: number } = {}): void {
+  sendenJson(
+    antwort,
+    STATUS[code],
+    { fehler: code, meldung: extra.meldung ?? MELDUNGEN[code], ...(extra.wartenSekunden ? { wartenSekunden: extra.wartenSekunden } : {}) },
+    false,
+    code === "gesperrt" && extra.wartenSekunden ? { "retry-after": String(extra.wartenSekunden) } : {},
+  );
+}
+
+const gesperrt = (antwort: ServerResponse, verbleibendMs: number) =>
+  fehler(antwort, "gesperrt", { wartenSekunden: Math.max(1, Math.ceil(verbleibendMs / 1000)) });
+
+const istText = (wert: unknown, max: number): wert is string => typeof wert === "string" && wert.length > 0 && wert.length <= max;
+
+/** `rechte` als Liste kurzer Wörter; sonst `null`. Ob sie im Katalog stehen, prüft `geraete.ts`. */
+function rechteListe(wert: unknown): string[] | null {
+  if (!Array.isArray(wert) || wert.length > 10) return null;
+  return wert.every((r) => istText(r, 30)) ? (wert as string[]) : null;
+}
+
+/**
+ * Verlangt das Server-Passwort. `true`, wenn es stimmt; sonst ist die Antwort gesendet.
+ * Gesperrt wird je Gerät, und die Sperre gilt auch für das richtige Passwort (`sperre.ts`).
+ */
+async function passwortVerlangen(
+  db: Datenbankzugang,
+  antwort: ServerResponse,
+  koerper: Record<string, unknown>,
+  geraet: Zugang<GeraeteRecht>,
+  sperren: Verwaltungssperren,
+  jetzt: Date,
+): Promise<boolean> {
+  // Ohne gesetztes Passwort ist es GESPERRT, nicht offen (`passwort.ts`).
+  if (!(await passwortGesetzt(db))) return fehler(antwort, "passwortNichtGesetzt"), false;
+  const schluessel = geraet.id;
+  const rest = sperren.passwort.verbleibend(schluessel, jetzt);
+  if (rest > 0) return gesperrt(antwort, rest), false;
+  const eingabe = koerper.passwort;
+  if (typeof eingabe !== "string" || eingabe === "") return fehler(antwort, "passwortNoetig"), false;
+  // Ein Passwort über der Grenze kann nicht das gesetzte sein; es zählt als Fehlversuch, ohne zu rechnen.
+  const befund = eingabe.length > PASSWORT_MAX ? "falsch" : await passwortPruefen(db, eingabe);
+  if (befund === "ok") {
+    sperren.passwort.erfolg(schluessel);
+    return true;
+  }
+  if (sperren.passwort.fehlschlag(schluessel, jetzt)) {
+    console.log(`Verwaltung: Gerät "${geraet.name}" ist nach Fehlversuchen beim Server-Passwort gesperrt.`);
+    gesperrt(antwort, sperren.passwort.verbleibend(schluessel, jetzt));
+  } else {
+    fehler(antwort, "passwortFalsch");
+  }
+  return false;
+}
+
+async function ausfuehren(
+  aktion: Exclude<Verwaltungsaktion, "ich">,
+  db: Datenbankzugang,
+  antwort: ServerResponse,
+  koerper: Record<string, unknown>,
+  geraet: Zugang<GeraeteRecht>,
+  sperren: Verwaltungssperren,
+  jetzt: Date,
+): Promise<void> {
+  const mitPasswort = () => passwortVerlangen(db, antwort, koerper, geraet, sperren, jetzt);
+
+  if (aktion === "geraete") {
+    const zeilen = await auflisten(db, jetzt);
+    const liste: VerwaltungZugang[] = zeilen.map((z) => ({
+      kennung: z.id,
+      name: z.name,
+      art: z.art,
+      rechte: z.rechte,
+      zustand: z.zustand,
+      angelegtAm: z.angelegtAm,
+      zuletztAm: z.zuletztAm,
+      dies: z.id === geraet.id,
+    }));
+    return sendenJson(antwort, 200, { geraete: liste });
+  }
+
+  if (aktion === "freigeben") {
+    if (!istText(koerper.code, 20)) return fehler(antwort, "ungueltig");
+    const rest = sperren.code.verbleibend(geraet.id, jetzt);
+    if (rest > 0) return gesperrt(antwort, rest);
+    try {
+      const g = await freigeben(db, koerper.code, jetzt);
+      sperren.code.erfolg(geraet.id);
+      console.log(`Verwaltung: Gerät "${geraet.name}" hat "${g.name}" freigegeben.`);
+      return sendenJson(antwort, 200, { kennung: g.id, name: g.name });
+    } catch (e) {
+      if (!(e instanceof GeraeteFehler) || e.art !== "unbekannt") throw e;
+      // Der Code ist erratbar (sechs Zeichen); ein falscher zählt wie ein falsches Passwort.
+      if (sperren.code.fehlschlag(geraet.id, jetzt)) {
+        console.log(`Verwaltung: Gerät "${geraet.name}" ist nach Fehlversuchen beim Freigabecode gesperrt.`);
+        return gesperrt(antwort, sperren.code.verbleibend(geraet.id, jetzt));
+      }
+      return fehler(antwort, "unbekannt", { meldung: "Kein wartendes Gerät mit diesem Code (unbekannt oder verfallen)." });
+    }
+  }
+
+  if (aktion === "widerrufen") {
+    if (!istText(koerper.kennung, 64)) return fehler(antwort, "ungueltig");
+    const ziel = await zugangZurKennung(db, koerper.kennung);
+    // Ein Verwalter zu entziehen ist so heikel wie einen zu ernennen.
+    if (ziel.art === "geraet" && (ziel.rechte as string[]).includes("verwalten") && !(await mitPasswort())) return;
+    const g = await widerrufen(db, koerper.kennung, jetzt, { verwalterBehalten: true });
+    console.log(`Verwaltung: Gerät "${geraet.name}" hat "${g.name}" widerrufen.`);
+    return sendenJson(antwort, 200, { kennung: g.id, name: g.name });
+  }
+
+  if (aktion === "rechte") {
+    const rechte = rechteListe(koerper.rechte);
+    if (!istText(koerper.kennung, 64) || !rechte) return fehler(antwort, "ungueltig");
+    await zugangZurKennung(db, koerper.kennung); // unbekannt wird 404, bevor nach dem Passwort gefragt wird
+    if (!(await mitPasswort())) return;
+    const g = await rechteSetzen(db, koerper.kennung, rechte, { verwalterBehalten: true });
+    console.log(`Verwaltung: Gerät "${geraet.name}" hat die Rechte von "${g.name}" geändert.`);
+    return sendenJson(antwort, 200, { kennung: g.id, name: g.name, rechte: g.rechte });
+  }
+
+  // agent-anlegen
+  const rechte = rechteListe(koerper.rechte);
+  if (!istText(koerper.name, 200) || !rechte) return fehler(antwort, "ungueltig");
+  if (!(await mitPasswort())) return;
+  const a = await agentAnlegen(db, koerper.name, rechte, jetzt);
+  console.log(`Verwaltung: Gerät "${geraet.name}" hat den Agenten "${a.name}" angelegt.`);
+  const agent: VerwaltungAgent = { kennung: a.id, name: a.name, rechte: a.rechte, token: a.token };
+  sendenJson(antwort, 200, agent);
+}
+
+/**
+ * Behandelt `/api/verwaltung/*`. `false`, wenn der Pfad nicht dazu gehört; sonst ist die
+ * Antwort Sache dieser Funktion. Die CORS-Köpfe und die Vorabfrage (`OPTIONS`) hat die
+ * Leitung schon erledigt, weil sie für ganz `/api/` gelten.
+ */
+export async function verwaltungBehandeln(
+  db: Datenbankzugang,
+  anfrage: IncomingMessage,
+  antwort: ServerResponse,
+  optionen: LeitungOptionen,
+  sperren: Verwaltungssperren,
+): Promise<boolean> {
+  const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
+  if (!pfad.startsWith(PRAEFIX_VERWALTUNG)) return false;
+
+  if (anfrage.method !== "POST") {
+    sendenJson(antwort, 405, { fehler: "nur POST" }, true, { allow: "POST" });
+    return true;
+  }
+
+  const jetzt = optionen.jetzt();
+  let geraet: Zugang<GeraeteRecht> | null = null;
+  try {
+    const token = geraeteToken(anfrage);
+    geraet = token ? await geraetPruefen(db, token, jetzt) : null;
+  } catch (e) {
+    console.error("Prüfung des Geräts gescheitert:", e instanceof Error ? e.message : "unbekannt");
+    sendenJson(antwort, 500, { fehler: "Interner Fehler" }, true);
+    return true;
+  }
+  // Dieselbe Antwort wie an der Leitung: kein Token, falsches, wartendes, widerrufenes, ein Agent-Token.
+  if (!geraet) {
+    sendenJson(antwort, 401, { fehler: "nicht angemeldet" }, true);
+    return true;
+  }
+
+  if (!versionPruefen(anfrage, antwort)) return true;
+  if (!jsonTyp(anfrage)) {
+    sendenJson(antwort, 415, { fehler: "nur application/json" }, true);
+    return true;
+  }
+  // Der Pfad ist schon als URL gelesen; eine Aktion ist ein Wort aus der Liste, nichts Kodiertes.
+  const aktion = pfad.slice(PRAEFIX_VERWALTUNG.length);
+  if (!(VERWALTUNGSAKTIONEN as readonly string[]).includes(aktion)) {
+    sendenJson(antwort, 404, { fehler: "unbekannte Aktion" }, true);
+    return true;
+  }
+  const verwalter = geraet.rechte.includes("verwalten");
+  if (aktion !== "ich" && !verwalter) {
+    fehler(antwort, "keinRecht");
+    return true;
+  }
+
+  let koerper: Record<string, unknown>;
+  try {
+    const text = await koerperLesen(anfrage, MAX_KOERPER);
+    const roh: unknown = text.trim() === "" ? {} : JSON.parse(text);
+    if (typeof roh !== "object" || roh === null || Array.isArray(roh)) throw new Error("kein Objekt");
+    koerper = roh as Record<string, unknown>;
+  } catch (e) {
+    if (e instanceof ZuGross) sendenJson(antwort, 413, { fehler: "zu gross" }, true);
+    else sendenJson(antwort, 400, { fehler: "ungueltig", meldung: "kein gültiges JSON-Objekt" });
+    return true;
+  }
+
+  try {
+    if (aktion === "ich") {
+      const ich: VerwaltungIch = {
+        kennung: geraet.id,
+        rechte: geraet.rechte,
+        passwortGesetzt: verwalter ? await passwortGesetzt(db) : false,
+      };
+      sendenJson(antwort, 200, ich);
+    } else {
+      await ausfuehren(aktion as Exclude<Verwaltungsaktion, "ich">, db, antwort, koerper, geraet, sperren, jetzt);
+    }
+  } catch (e) {
+    if (e instanceof GeraeteFehler) {
+      const code: VerwaltungFehlercode = e.art === "letzterVerwalter" ? "letzterVerwalter" : e.art === "unbekannt" ? "unbekannt" : "ungueltig";
+      return fehler(antwort, code, { meldung: e.message }), true;
+    }
+    // Nur Art und Text, nie das Objekt und nie die Argumente.
+    console.error(`Verwaltung ${aktion} gescheitert:`, e instanceof Error ? `${e.name}: ${e.message}` : "unbekannt");
+    if (!antwort.headersSent) sendenJson(antwort, 500, { fehler: "Interner Fehler" });
+  }
+  return true;
+}

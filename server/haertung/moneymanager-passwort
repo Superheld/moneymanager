@@ -1,0 +1,16 @@
+#!/bin/sh
+# Das Server-Passwort des Moneymanager-Servers setzen oder ersetzen.
+#
+#   sudo moneymanager-passwort
+#
+# Es sichert die heiklen Aktionen der Verwaltung in der App (Verwalter ernennen, Agent
+# anlegen, später PIN und Produktnummer). Es wird NUR hier gesetzt, nie aus der App: ein
+# Weg dorthin wäre ein Weg, es mit einem gestohlenen Gerät zu ersetzen.
+#
+# Das Passwort kommt von diesem Terminal ohne Echo (zweimal) oder aus stdin, nie als
+# Argument (Prozessliste, Verlauf) und nie aus der Umgebung. Darum ohne -T: der Container
+# braucht das Terminal. Braucht sudo mit Passwort, aus demselben Grund wie die anderen
+# Werkzeuge: wer es ersetzen kann, vergibt Zugang zum Bestand.
+set -eu
+[ "$#" -eq 0 ] || { echo "Aufruf: sudo moneymanager-passwort (ohne Argumente; das Passwort wird abgefragt)" >&2; exit 2; }
+exec docker compose -f /opt/moneymanager/compose.yaml exec moneymanager node server.mjs passwort-setzen
