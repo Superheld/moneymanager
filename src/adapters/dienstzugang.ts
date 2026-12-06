@@ -25,6 +25,7 @@ import { weicheBauen, type Betrieb } from "./leitung/weiche";
 import { sqliteEinstellungenRepository } from "./persistence/sqliteEinstellungenRepository";
 import {
   adresseTesten,
+  type Adressbefund,
   serverAbmelden as serverAbmeldenUseCase,
   serverBetriebSchalten as serverBetriebSchaltenUseCase,
   serverFreigabeVermerken,
@@ -256,9 +257,18 @@ export async function betriebLaden(): Promise<Betrieb> {
   return neu;
 }
 
+/**
+ * Die Prüfung der Adresse für DIESEN Build: im Entwicklungs-Build (`tauri dev`) nur lokale
+ * Adressen, damit die Entwicklung den Server im Betrieb nicht erreicht (siehe `adresseTesten`).
+ * `import.meta.env.DEV` steht hier und nicht in der Anwendung, die kein Vite kennt.
+ */
+export function adresseFuerDiesenBau(eingabe: string): Adressbefund {
+  return adresseTesten(eingabe, { entwicklung: import.meta.env.DEV });
+}
+
 /** Fehler der Eingabe, bevor etwas das Netz berührt. */
 export class AdresseAbgelehnt extends Error {
-  constructor(public readonly grund: "form" | "nichtErlaubt" | "pfad") {
+  constructor(public readonly grund: "form" | "nichtErlaubt" | "pfad" | "entwicklung") {
     super(`Adresse abgelehnt: ${grund}`);
     this.name = "AdresseAbgelehnt";
   }
@@ -266,7 +276,7 @@ export class AdresseAbgelehnt extends Error {
 
 /** Meldet dieses Gerät beim Server an und merkt sich Token und Code. Es wartet danach auf die Freigabe. */
 export async function serverAnmelden(adresse: string, geraetename: string): Promise<Serveranschluss> {
-  const befund = adresseTesten(adresse);
+  const befund = adresseFuerDiesenBau(adresse);
   if (!befund.ok) throw new AdresseAbgelehnt(befund.grund);
   const name = geraetename.trim();
   const angemeldet = await leitungAnmelden({ adresse: befund.adresse }, name);

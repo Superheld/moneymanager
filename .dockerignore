@@ -23,6 +23,9 @@
 **/*.db-*
 # Die Vorlagen sind Testdaten (mit Testschluessel) und gehoeren nicht ins Image.
 server/vorlagen
+# Der Schluessel des lokalen Entwicklungsservers (`npm run server:lokal`): `!server` oben machte
+# ihn sonst zum Teil des Kontexts, und damit womoeglich zu einer Schicht des Images.
+server/.lokal
 **/*.test.ts
 **/*.test.tsx
 

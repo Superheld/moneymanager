@@ -21,7 +21,10 @@
     "seed": "vite-node scripts/seed-anlegen.mjs",
     "installieren": "bash scripts/installieren.sh",
     "updater-probe": "node scripts/updater-probe.mjs",
-    "bankenliste": "node scripts/bankenliste-erzeugen.mjs"
+    "bankenliste": "node scripts/bankenliste-erzeugen.mjs",
+    "server:lokal": "node scripts/server-lokal.mjs start",
+    "server:neu": "node scripts/server-lokal.mjs neu",
+    "server:aus": "node scripts/server-lokal.mjs aus"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

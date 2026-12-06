@@ -68,3 +68,7 @@ CLAUDE.local.md
 
 # Die fachliche Doku wird ausserhalb des Repos gefuehrt; was hier liegt, sind Notizen.
 docs/
+
+# Der Schluessel des lokalen Entwicklungsservers (npm run server:lokal). Er schuetzt nur einen
+# erfundenen Spielstand, gehoert aber trotzdem nicht ins Repo - und nicht ins Image (.dockerignore).
+server/.lokal/

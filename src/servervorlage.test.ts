@@ -119,3 +119,30 @@ describe("Härtung des Server-Rechners (server/haertung/)", () => {
     }
   });
 });
+
+describe("Compose-Datei des Entwicklungsservers", () => {
+  const ENTWICKLUNG = readFileSync(join(import.meta.dirname, "..", "server", "compose.entwicklung.yaml"), "utf8");
+  const zeilenEntwicklung = ENTWICKLUNG.split("\n")
+    .map((z) => z.replace(/#.*$/, "").trimEnd())
+    .filter((z) => z.trim() !== "");
+
+  it("trägt weder Projektname noch Volume des Betriebs", () => {
+    // Zwei Welten (Wurzel-CLAUDE.md): ein Befehl für die Entwicklung darf den Bestand im Betrieb nie treffen.
+    expect(zeilenEntwicklung).toContain("name: moneymanager-entwicklung");
+    expect(zeilenEntwicklung).toContain("    name: moneymanager_entwicklung");
+    expect(zeilenEntwicklung.some((z) => /moneymanager_daten|name: moneymanager$/.test(z))).toBe(false);
+  });
+
+  it("veröffentlicht jeden Port nur an 127.0.0.1", () => {
+    const ports = zeilenEntwicklung.filter((z) => /^\s*-\s*"[\d.:]*\d+:\d+"$/.test(z));
+    expect(ports.length).toBe(2);
+    for (const p of ports) expect(p, p).toMatch(/"127\.0\.0\.1:\d+:\d+"$/);
+  });
+
+  it("der Schlüsselordner ist gitignoriert", () => {
+    // `check-ignore` antwortet mit den echten Regeln, nicht mit einem Textvergleich.
+    expect(() =>
+      execFileSync("git", ["check-ignore", "-q", "server/.lokal/schluessel.txt"], { cwd: join(import.meta.dirname, "..") }),
+    ).not.toThrow();
+  });
+});

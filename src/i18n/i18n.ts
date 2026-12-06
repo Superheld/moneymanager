@@ -211,6 +211,8 @@ const de = {
       nichtErlaubt:
         "Diese Adresse ist nicht erlaubt. Die App spricht nur mit Adressen in deinem Tailnet (https://….ts.net) und mit lokalen (http://127.0.0.1, http://localhost), damit sie ihren Bestand nie an einen fremden Rechner schickt.",
       pfad: "Die Adresse darf nur den Rechner nennen, ohne Pfad, Abfrage oder Benutzerangabe.",
+      entwicklung:
+        "Die Entwicklungs-App spricht nur mit dem lokalen Server (http://127.0.0.1 oder http://localhost), damit keine echten Daten in die Entwicklung kommen. Den Server im Betrieb erreicht nur die ausgelieferte App.",
     },
     angemeldetBei: "Angemeldet bei {{adresse}} als „{{name}}“.",
     wartetTitel: "Wartet auf die Freigabe",
@@ -3172,6 +3174,8 @@ const en: typeof de = {
       nichtErlaubt:
         "This address is not allowed. The app only talks to addresses in your tailnet (https://….ts.net) and local ones (http://127.0.0.1, http://localhost), so it never sends its data to a foreign computer.",
       pfad: "The address may only name the computer, without path, query or user details.",
+      entwicklung:
+        "The development app only talks to the local server (http://127.0.0.1 or http://localhost), so no real data gets into development. Only the shipped app reaches the production server.",
     },
     angemeldetBei: "Signed in at {{adresse}} as “{{name}}”.",
     wartetTitel: "Waiting for approval",

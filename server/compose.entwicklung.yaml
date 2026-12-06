@@ -1,0 +1,52 @@
+# Der Moneymanager-Server für die ENTWICKLUNG: Docker auf diesem Rechner, immer mit dem
+# erfundenen Spielstand. Gestartet wird er mit `npm run server:lokal` (scripts/server-lokal.mjs),
+# nicht von Hand — das Skript entscheidet, ob MM_SPIELSTAND gesetzt wird, und legt den Schlüssel an.
+#
+# Warum es diese Datei neben `compose.beispiel.yaml` gibt: Entwicklung und Betrieb sind zwei
+# Welten (Wurzel-CLAUDE.md, „Zwei Datenbestände"). Hier gilt deshalb ein eigener Projektname
+# und ein eigenes Volume — NIE derselbe Name wie im Betrieb, damit kein Befehl, der für das
+# eine gedacht war, das andere trifft. Geräte verwalten:
+#   docker compose -f server/compose.entwicklung.yaml exec moneymanager node server.mjs geraete liste
+name: moneymanager-entwicklung
+
+services:
+  moneymanager:
+    image: moneymanager-server:entwicklung
+    init: true
+    # Die UID des Images (`node`, 1000) statt einer eigenen wie im Betrieb: ein frisches
+    # Volume übernimmt den Besitzer von /daten aus dem Image, und mit einer fremden UID
+    # könnte der Server dort nicht schreiben. Im Betrieb setzt `haertung/einrichten.sh` die
+    # Rechte; für ein Wegwerf-Volume wäre das Aufwand ohne Gewinn.
+    user: "1000:1000"
+    # Härtung wie im Betrieb: geschrieben wird nur ins Volume unter /daten.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # NUR an 127.0.0.1 dieses Rechners. 3001 ist der MCP-Eingang für einen Agenten hier.
+    ports:
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:3001:3001"
+    environment:
+      MM_MCP_PORT: "3001"
+      # Die Herkunft von `tauri dev` (Vite): ohne sie lehnt der Server dessen CORS-Anfragen ab.
+      MM_HERKUNFT: "http://localhost:1420"
+      # Das Skript setzt 1 nur, solange das Volume noch keine Datenbank hat; der Server bricht bei
+      # einer bestehenden Datei ab (mit Absicht), und `0` heisst bei ihm „aus".
+      MM_SPIELSTAND: ${MM_SPIELSTAND:-0}
+    volumes:
+      - daten:/daten
+      # Gitignorierter Ordner neben dieser Datei; das Skript legt den Schlüssel dort an.
+      - ./.lokal/schluessel.txt:/run/secrets/mm_schluessel:ro
+    restart: "no"
+    mem_limit: 512m
+    pids_limit: 128
+
+volumes:
+  daten:
+    name: moneymanager_entwicklung
+    # Wie im Betrieb `external`: das Skript legt es an und löscht es (`server:neu`), Compose nie —
+    # sonst nähme ein `docker compose down -v` den Bestand mit.
+    external: true

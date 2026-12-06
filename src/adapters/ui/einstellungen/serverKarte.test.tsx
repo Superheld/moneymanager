@@ -28,12 +28,16 @@ let db: Database;
 
 beforeAll(sqlLaden);
 beforeEach(() => {
+  // Vitest läuft mit `DEV` an; die Karte soll hier wie in der ausgelieferten App prüfen.
+  // Der Entwicklungs-Build hat seinen eigenen Test unten.
+  vi.stubEnv("DEV", false);
   db?.close();
   db = frischeDb();
   halter.setzen(pluginApi(db));
   neuladen.aufgerufen.mockClear();
 });
 afterEach(() => {
+  vi.unstubAllEnvs();
   betriebSetzen({ art: "lokal" });
   vi.restoreAllMocks();
 });
@@ -73,6 +77,16 @@ describe("Karte Server", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t("server.adresseAbgelehnt.nichtErlaubt"));
     expect(netz).not.toHaveBeenCalled();
     // Und nichts steht im Bestand.
+    expect(await sqliteEinstellungenRepository.lesen()).not.toHaveProperty("server.token");
+  });
+
+  it("im Entwicklungs-Build lehnt sie eine Tailnet-Adresse mit eigenem Grund ab, ohne das Netz zu berühren", async () => {
+    vi.stubEnv("DEV", true);
+    const netz = serverAttrappe(() => true);
+    const nutzer = await karteOeffnen();
+    await anmelden(nutzer, ADRESSE);
+    expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t("server.adresseAbgelehnt.entwicklung"));
+    expect(netz).not.toHaveBeenCalled();
     expect(await sqliteEinstellungenRepository.lesen()).not.toHaveProperty("server.token");
   });
 
