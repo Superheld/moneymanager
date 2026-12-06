@@ -59,6 +59,7 @@ import { abrufstand, depots, uebersicht } from "../../dienstzugang";
 import { Card, CoverageTrack, Pill } from "../bausteine";
 import { AbrufDialog } from "../bausteine/AbrufDialog";
 import { AbrufKnopf } from "../bausteine/AbrufKnopf";
+import { FreigabeHinweis } from "../bausteine/FreigabeHinweis";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
 import { Buchungsliste } from "../bausteine/Buchungsliste";
 import { AUFKLAPP_ZEILEN_SCHMAL } from "../bausteine/aufklappen";
@@ -216,6 +217,10 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
       />
 
       {fehler && <Card style={{ borderColor: "var(--warn)" }}>{t("uebersicht.fehlerDb")} ({fehler})</Card>}
+
+      {/* Der Server hat nachts abgerufen und die Bank verlangte eine Freigabe: hier steht, bei
+          welchem Zugang, und „Jetzt abrufen“ öffnet den normalen Abruf mit TAN-Dialog. */}
+      {abruf && <FreigabeHinweis zugaenge={abruf.zugaenge} onAbrufen={setAbrufOffen} />}
 
       {daten && !einrichtungUnten && <EinrichtungKarte stand={daten.einrichtung} onNavigate={onNavigate} />}
 

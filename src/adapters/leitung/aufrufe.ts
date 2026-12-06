@@ -165,9 +165,9 @@ export const ERLAUBT: readonly string[] = [
 /** Aufrufe, die nicht über die Leitung gehen, je mit einem Satz Grund. */
 export const AUSGESCHLOSSEN: Readonly<Record<string, string>> = {
   konfigurationExport:
-    "Schreibt eine Datei ins Exportverzeichnis der Desktop-App (Tauri); eine Datei gehört auf das Gerät, das sie anlegt, nicht auf den Server.",
+    "Schreibt eine Datei ins Exportverzeichnis der Desktop-App (Tauri); eine Datei gehört auf das Gerät, das sie anlegt, nicht auf den Server. Im Server-Betrieb geht der Export über die Verwaltung (`export-konfiguration`, Recht `verwalten` und Server-Passwort, `verwaltungsform.ts`), nicht über die Leitung.",
   bestandExport:
-    "Wie `konfigurationExport`, und es trägt den ganzen Bestand: ein Export über die Leitung wäre ein Weg, ihn auf ein Gerät zu ziehen.",
+    "Wie `konfigurationExport`, und es trägt den ganzen Bestand: ein Aufruf, den jedes freigegebene Gerät ohne Weiteres ruft, wäre ein Weg, ihn auf ein Gerät zu ziehen. Im Server-Betrieb nur über die Verwaltung (`export-bestand`), mit Recht `verwalten`, Server-Passwort und der Sperre gegen Fehlversuche.",
   aktualisierungSuchen:
     "Der Updater der Desktop-App (Tauri); der Server aktualisiert sich über sein Image.",
   aktualisierungJetztSuchen:

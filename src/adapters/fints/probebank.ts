@@ -48,6 +48,13 @@ const DECOUPLED_VORGABE_MS = 4000;
 export interface ProbebankOptionen {
   /** Wie lange die decoupled-Freigabe dauert; Tests setzen es klein. */
   readonly decoupledMs?: number;
+  /**
+   * Keine Rückfrage — weder die Freigabe beim Anmelden noch die TAN beim Umsatzabruf. Der
+   * nächtliche Lauf des Servers stellt damit den Fall nach, in dem die Bank KEINE Freigabe
+   * verlangt (Ausnahme von der starken Kundenauthentifizierung), und ein erfolgreicher Lauf
+   * ohne Menschen lässt sich ansehen.
+   */
+  readonly ohneRueckfrage?: boolean;
 }
 
 /** Eine deutsche IBAN: Prüfziffern nach ISO 7064 (Modulo 97-10) über Bankleitzahl und Kontonummer. */
@@ -137,7 +144,10 @@ class ProbeSitzung implements Abrufsitzung {
   /** Die TAN wird je Sitzung einmal verlangt, nicht je Konto. */
   private tanErteilt = false;
 
-  constructor(private readonly frageTan: TanFrager) {}
+  constructor(
+    private readonly frageTan: TanFrager,
+    private readonly ohneRueckfrage = false,
+  ) {}
 
   bankparameter(): string {
     return JSON.stringify({ probebank: true });
@@ -149,7 +159,7 @@ class ProbeSitzung implements Abrufsitzung {
   }
 
   async umsaetze(konto: Bankkonto, vonIso: string, bisIso: string): Promise<AbrufErgebnis> {
-    if (!this.tanErteilt) {
+    if (!this.tanErteilt && !this.ohneRueckfrage) {
       const tan = await this.frageTan({ text: `Probebank: gib die TAN ${PROBE_TAN} ein.`, decoupled: false });
       if (tan === undefined) throw new Error("Abgebrochen: keine TAN eingegeben.");
       if (tan.trim() !== PROBE_TAN) throw new Error("Probebank: falsche TAN.");
@@ -178,6 +188,7 @@ export function probebank(opt: ProbebankOptionen = {}): Abrufadapter {
 
     async anmelden(_zugang: Bankzugang, pin: string, frageTan: TanFrager): Promise<Abrufsitzung> {
       if (!pin) throw new Error("Probebank: keine PIN.");
+      if (opt.ohneRueckfrage) return new ProbeSitzung(frageTan, true);
       // Die Freigabe „in der Banking-App“: angezeigt, dann wartet der Adapter selbst und
       // zieht die Anzeige danach zurück — derselbe Vertrag wie bei `fintsAdapter`.
       const rueckzug = new AbortController();

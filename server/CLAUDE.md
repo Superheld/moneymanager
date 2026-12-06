@@ -52,7 +52,6 @@ vergessener Rest:
 
 | fehlt | Stufe | warum es nicht „nebenbei" dazukommt |
 |---|---|---|
-| **Der nächtliche Abruf nach Zeitplan** | 3d | ein Zeitgeber, der einen Auftrag mit `gestartetVon: „Zeitplan“` startet und bei einer Rückfrage auf ein Gerät wartet (die Aufträge sind dafür gebaut) |
 | **Der Vermittler auf dem Pi** | 3e | die nftables-Sperre (`haertung/sperre.nft`) lässt den Server heute nichts nach draussen; der Abruf funktioniert dort erst, wenn ein Vermittler nur die Bankadressen der DK-Liste durchlässt |
 | **Passphrase-Hülle** | offen | siehe unten |
 | **Neuverschlüsseln, Schlüsselwechsel, Zeitsperre** | offen | die App kann es, der Server nicht; er hat keinen Nutzer, der entsperrt |
@@ -160,7 +159,7 @@ wird rot, wenn ein Export von `dienste.ts` in keiner der beiden steht, in beiden
 ein Eintrag auf keinen Export zeigt — **ein neuer Use-Case wird nie still über die Leitung
 erreichbar**, er braucht eine Entscheidung. Ausgeschlossen ist, was eine Funktion als
 Argument nimmt oder liefert (Bankabruf mit `TanFrager`), was an Tauri, Dateien oder dem
-Schlüssel der Desktop-App hängt (Export, Passphrase, Zeitsperre), der Updater der App und
+Schlüssel der Desktop-App hängt (Passphrase, Zeitsperre; der Export geht über die Verwaltung), der Updater der App und
 der Bankabruf (seit 3c ein eigener Weg: Aufträge, „Der Abruf auf dem Server“). Die Bankzugänge selbst sind seit 3b
 erlaubt (unten). Ein Aufruf, der nicht in `ERLAUBT` steht, antwortet 404,
 ein ausgeschlossener 403.
@@ -302,6 +301,7 @@ Das Passwort steht nicht auf dem Gerät, sondern im Kopf des Betreibers.
 | `rechte` | `{kennung, rechte, passwort}` | `verwalten` + Passwort, immer |
 | `agent-anlegen` | `{name, rechte, passwort}` | `verwalten` + Passwort; das Token steht in dieser einen Antwort |
 | `passkey-zuruecksetzen` | `{kennung, passwort}` | `verwalten` + Passwort, immer; löscht die Passkeys eines Geräts (siehe „Das Fenster“, App-Sperre) |
+| `export-konfiguration` · `export-bestand` | `{passwort}` | `verwalten` + Passwort, immer; Antwort `{name, typ, inhalt}` (Abschnitt „Exporte über die Verwaltung“) |
 
 Ohne Anmeldung (oder mit dem Token eines Agenten) 401, wie an der Leitung dieselbe Antwort für
 jedes unbekannte Token; ohne Recht 403 `keinRecht`. Die Fehler tragen `{fehler: <code>,
@@ -323,6 +323,50 @@ Körpergrösse 4 KiB, JSON), CORS und Vorabfrage erledigt die Leitung für ganz 
 - **Im Protokoll stehen Namen (wer hat wen freigegeben), nie Token, Passwort oder Code.**
 - Die Oberfläche zeigt den Abschnitt nur mit dem Recht und nur, wenn die App ohnehin mit dem
   Server arbeitet (Schalter an) oder im Fenster läuft: die App klopft nicht von selbst an.
+
+## Exporte über die Verwaltung
+
+Entschieden am 2026-12-06. Im Server-Betrieb zeigt die App den Bestand des Servers, und ohne
+einen Weg dorthin könnte der Eigentümer nach dem Umzug nicht mehr exportieren. Beide Exporte
+(Konfiguration und Bestand) gehen deshalb über `POST /api/verwaltung/export-konfiguration` und
+`export-bestand`, **nicht** über die Leitung: `konfigurationExport` und `bestandExport` bleiben in
+`AUSGESCHLOSSEN`, und ein Aufruf, den jedes freigegebene Gerät ohne Weiteres ruft, wäre ein Weg,
+den ganzen Bestand auf ein Gerät zu ziehen.
+
+- **Recht `verwalten` und Server-Passwort, immer** — dieselbe Prüfung und dieselbe Sperre gegen
+  Fehlversuche wie `agent-anlegen` (die Zähler sind EINE Sperre je Gerät: wer sich am Passwort
+  verraten hat, kommt auch an keinen Export). Der Grund: ein Export holt den Bestand in einem
+  Rutsch auf ein Gerät, und ein gestohlenes, entsperrtes Handy soll das nicht können. Ein
+  Agent-Token und ein gesperrtes Fenster kommen schon am Tor nicht durch.
+- **Der Inhalt entsteht in TypeScript, Rust schreibt nur die Datei** (`export_schreiben`). Beide
+  Use-Cases enden in `ExportZiel.schreiben(name, inhalt)`; `adapters/persistence/exportdatei.ts`
+  verdrahtet sie einmal mit den Repositories. `dienste.ts` ruft sie mit dem Tauri-Ziel, der
+  Server mit einem Ziel, das Namen und Inhalt nur festhält (`exportdateiErzeugen`). Es gibt keine
+  zweite Implementierung der Form; `server/export.test.ts` vergleicht den Inhalt des Servers mit
+  dem, was die App lokal an Tauri übergibt.
+- **Der Server schreibt keine Datei.** Die Datei gehört auf das Gerät, das exportiert: die
+  Desktop-App schreibt sie über dasselbe Tauri-Kommando wie lokal (Download-Ordner, einfacher
+  Dateiname), das Fenster bietet einen Download an (Blob und Link mit `download`,
+  `leitung/download.ts`).
+- **Der Name** ist `<art>-<Dateiname der Datenbank ohne .db>-<Tag>.json` (`LeitungOptionen.exportKennung`):
+  so unterscheiden sich Exporte zweier Server, wie die Kennung in der App den Spielstand vom
+  echten Bestand trennt.
+- **Die Antwort ist begrenzt: 64 MiB** (`EXPORT_MAX_BYTES`), darüber 413 `exportZuGross`. Gestreamt
+  wird nicht: der Use-Case baut die Datei ohnehin als Zeichenkette im Speicher, und der Client
+  braucht sie ganz (ein Blob oder ein Tauri-Aufruf), ein Strom sparte also auf keiner Seite
+  Speicher. Die Grenze schützt den Pi (512 MiB Container-Grenze, die Zeichenkette liegt mehrfach
+  vor: Text, Antwort, Puffer) und ist um ein Vielfaches grösser als ein Haushaltsbestand. Wird sie
+  je erreicht, ist Streamen eine eigene Entscheidung. Die 4-KiB-Grenze betrifft nur den Körper
+  der Anfrage.
+- **Nichts davon im Protokoll.** Es steht nur „Gerät <Name> hat den Export <Art> geholt (<Zeit>)“,
+  nie der Inhalt, der Dateiname oder das Passwort. Die Antwort trägt `cache-control: no-store`.
+- **In keinem Export stehen Geräte, Passkeys oder Geheimnisse:** die Use-Cases kennen weder
+  `geraet`, `geraet_passkey`, `einstellung` noch `server_geheimnis` (`server/export.test.ts` hält es fest).
+- **Der Import der Konfiguration** (`konfigurationImport`) läuft unverändert über die Leitung: er
+  legt nur Kategorien an und zieht nichts heraus.
+- **Die Oberfläche:** die Export-Karten fragen mit `ich` nach dem Recht; ohne es ist der Knopf
+  ausgegraut und sagt warum, mit ihm öffnet er den Passwortdialog der Verwaltung
+  (`ui/einstellungen/ExportKnopf.tsx`).
 
 ## Die Produktnummer trägt der Betreiber ein
 
@@ -447,6 +491,7 @@ Desktop-App in den Server (Anleitung: `README.md`, Abschnitt 9). Die Regeln, jew
 | `geraete.ts` | Zugänge (Geräte und Agenten) anmelden bzw. anlegen, freigeben, prüfen, widerrufen, Rechte setzen (Tabelle `geraet`) |
 | `befehle.ts` | die Kommandozeile `geraete liste \| freigeben [--verwalter] \| widerrufen \| agent-anlegen \| rechte \| passkey-zuruecksetzen` und `passwort-setzen` |
 | `verwaltung.ts` | `POST /api/verwaltung/*`: Zugänge von einem Gerät mit dem Recht `verwalten` aus verwalten (Abschnitt „Server verwalten“) |
+| `zeitplan.ts`, `zeitplanzustand.ts` | der tägliche Abruf (Abschnitt „Der tägliche Abruf“): Zeitgeber, Einstellung, Zustand je Zugang |
 | `abruf.ts`, `abrufauftraege.ts`, `abrufadapter.ts` | `POST /api/abruf/*` (Abschnitt „Der Abruf auf dem Server“), die Aufträge im Speicher, der Adapter des Servers samt Endpunkt-Prüfung und Probebank-Wahl |
 | `tor.ts` | wer an Leitung und Verwaltung darf und wie: Token im Kopf (Desktop-App) oder Geräte-Cookie plus Passkey-Sitzung im Kopf `x-mm-sitzung` (Fenster), `eingang` (Abschnitt „Das Fenster“, App-Sperre) |
 | `passkey.ts`, `passkeyEndpunkte.ts`, `sitzung.ts` | WebAuthn mit `@simplewebauthn/server` (`MM_URSPRUNG`, Herausforderungen, Passkeys in `geraet_passkey`), `POST /api/passkey/*`, die Sitzung im Speicher (Server und Fenster) |
@@ -595,6 +640,7 @@ docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
 | `MM_MCP_PORT`, `MM_MCP_HOST` | der zweite Lauscher NUR für `/mcp`; ohne den Port gibt es ihn nicht (MCP aus); gleicher Port wie `MM_PORT` bricht den Start ab | aus, `127.0.0.1` (im Image Host `0.0.0.0`, der Port **nicht** gesetzt) |
 | `MM_OBERFLAECHE` | Verzeichnis mit der gebauten Oberfläche (das Fenster); ohne sie liefert der Server keine Dateien aus | leer (im Image `/app/oberflaeche`) |
 | `MM_URSPRUNG` | die Adresse, unter der die Oberfläche erreichbar ist, für Passkeys: `https://<name>.<tailnet>.ts.net[:8443]` oder lokal `http://localhost:<port>`; ohne sie bleibt das Fenster gesperrt (Desktop-App und Agenten nicht) | leer |
+| `MM_PROBEBANK_NACHTS=frei` | nur mit Probebank: sie fragt dem täglichen Abruf nichts, sein Lauf geht ohne Freigabe durch (sonst endet er mit „Freigabe nötig“) | aus |
 | `MM_PROBEBANK=1` | die Probebank statt echter Banken; **nur auf einem Bestand mit Spielstand-Merker**, sonst bricht der Start ab; nie in `compose.beispiel.yaml` | aus |
 | `MM_BANKENLISTE` | die DK-Bankenliste (JSON); ohne Angabe `<MM_OBERFLAECHE>/bankenliste.json` (das Image legt sie dorthin, `Dockerfile.server`); ohne Liste ruft der Server bei keiner Bank ab | — |
 | `MM_HERKUNFT` | weitere Herkünfte für CORS, durch Komma getrennt; nur zum Entwickeln (`http://localhost:1420`) | leer |
@@ -622,8 +668,8 @@ Einstellungen → Karte „Server“. Wie das gebaut ist, jeweils mit Grund:
 - **Was die ausgeschlossenen Aufrufe im Server-Betrieb tun** (`leitung/serverbetrieb.ts`,
   je Eintrag mit Test): *lokal* läuft, was der App selbst gehört (Passphrase und Sperre,
   Zeitsperre, Updater); *nicht da* ist, was Daten des Haushalts betrifft und lokal den
-  falschen Bestand läse oder schriebe (beide Exporte, Aufrufe mit einem Adapter als Argument) — die Oberfläche
-  blendet es aus; *Auftrag* ist, was eine Funktion als Argument nimmt, dessen Wirkung aber dem Server gehört
+  falschen Bestand läse oder schriebe (die lokalen Exportaufrufe, Aufrufe mit einem Adapter als Argument) — die Oberfläche
+  blendet den lokalen Weg aus; der Export des Servers geht über die Verwaltung (Abschnitt „Exporte über die Verwaltung“); *Auftrag* ist, was eine Funktion als Argument nimmt, dessen Wirkung aber dem Server gehört
   (`bankAbrufen`, `bankzugangPruefen`, seit 3c): die Weiche führt es über den Auftragsclient. Die
   Bankzugänge und Kontozuordnungen sind seit 3b dort.
 - **Adresse, Token und Schalter liegen im lokalen, verschlüsselten Bestand** (`einstellung`,
@@ -800,8 +846,7 @@ für dieses Gerät einrichten“). Die Gründe stehen jeweils dabei:
   des Servers und einen Software-Authenticator bewiesen, nicht gegen Safari.
 
 
-**Was es im Fenster nicht gibt:** alles, was im Server-Betrieb der Desktop-App schon fehlt
-(beide Exporte), und was nur die Desktop-App hat: Updater,
+**Was es im Fenster nicht gibt:** was nur die Desktop-App hat (der Export kommt über die Verwaltung und wird dort als Download angeboten): Updater,
 Passphrase und Zeitsperre (in `LOKAL_IM_SERVERBETRIEB`, im Fenster „nicht da“, `seiteImFenster`),
 dazu die Karte „Server“ — an ihrer Stelle steht „Dieses Gerät“ mit „Abmelden“.
 `serverbetrieb.test.ts` hält fest, dass jeder ausgeschlossene Aufruf dort „nicht da“ ist — ausser dem Abruf
@@ -1175,13 +1220,94 @@ steht die Probe-Adresse nicht in der DK-Liste und wird als `endpunktUnbekannt` a
 `compose.beispiel.yaml` nie (`servervorlage.test.ts`). Ein Entwicklungs-Volume von vor 3c hat den Merker nicht
 und braucht `npm run server:neu`.
 
-**Was noch kommt:** 3d — der nächtliche Abruf nach Zeitplan (startet einen Auftrag ohne Gerät, wartet bei einer
-Rückfrage auf eines). 3e — ein Vermittler auf dem Pi: bis dahin sperrt die nftables-Sperre jede ausgehende
-Verbindung des Servers, und ein Abruf scheitert dort am Netz.
+**Was noch kommt:** nichts aus dieser Reihe; der Abruf nach Zeitplan steht im nächsten Abschnitt. Auf dem Pi geht der Abruf nur über den Vermittler hinaus (Abschnitt „Der Weg nach draussen (3e)“); ohne ihn scheitert er dort am Netz.
 
 **Nicht geprüft:** ein Abruf gegen eine echte Bank (auch nicht zur Probe, Wurzel-`CLAUDE.md`), `lib-fints` unter
 Node mit einem echten Endpunkt (die Bibliothek braucht `fetch` und `Buffer`, die Node mitbringt; der Test-Adapter
 und die Probebank ersetzen sie).
+
+## Der tägliche Abruf (Stufe 3d)
+
+Der Server ruft einmal je Tag selbst bei den Banken ab (`zeitplan.ts`, Zustand in
+`zeitplanzustand.ts`). **Der Grund für den Schalter je Zugang sind zwei Arten von Banken:**
+
+- **(A) Die Bank gibt den Abruf für längere Zeit frei** (etwa drei Monate, PSD2): nachts geht es ohne
+  Menschen. Verlangt sie doch eine Freigabe, bricht der Lauf ab, der Zugang steht auf „Freigabe nötig“,
+  und der Eigentümer meldet sich mit „Jetzt abrufen“ neu an.
+- **(B) Die Bank verlangt bei JEDEM Abruf eine Bestätigung.** Nachts ginge dort nichts, und jeder Versuch
+  wäre eine Push-Nachricht ins Leere, dazu ein „Freigabe nötig“, das niemand beheben kann. Die PIN liegt
+  trotzdem am Server (sie dient dem Abruf von Hand ohne Tippen), aber nachts wird gar nicht erst angefragt.
+
+**Wer nachts abgerufen wird:** Art FinTS, Schalter „Täglicher Abruf“ an, PIN hinterlegt, mindestens ein
+aktives zugeordnetes Konto, Produktnummer da. **Die PIN allein ist keine Zustimmung mehr.** Fehlt die PIN,
+steht der Zugang als `pinFehlt` da; fehlt die Produktnummer, läuft nichts und der Zugang steht als `fehler`
+mit dem Schlüssel `produktnummerFehlt` da.
+
+**Der Schalter liegt als Spalte `taeglicher_abruf` an `bankzugang`** (Migration 96, Vorgabe 0), nicht in der
+Zustandstabelle und nicht in `server_geheimnis`. Grund: er ist eine Eigenschaft des Zugangs, wird beim
+Einrichten gesetzt, bevor es einen Lauf gibt, geht mit dem Zugang (Speichern, Löschen) und reist über
+dieselbe Leitung (`bankzugangSpeichern`). Er ist eine Einstellung, kein Geheimnis, und kein Export liest
+`bankzugang`; in der Desktop-App ist die Spalte da und ohne Wirkung. **Gefragt wird beim Einrichten**
+(„Täglich automatisch abrufen?“ im Anlegen eines Online-Kontos, `bausteine/TaeglicherAbrufFrage`, Vorgabe
+aus, mit je einem Satz, wann es passt und wann nicht); umgestellt wird in den Bankzugängen (Spalte) oder in
+„Server verwalten“ → „Täglicher Abruf“ (Aktion `zeitplan-setzen` mit `zugang` + `taeglich`).
+
+**Uhrzeit und Gesamtschalter** stehen in `server_zeitplan` (eine Zeile, Migration 96): an/aus und `HH:MM`
+Europe/Berlin, Vorgabe an, 06:00. Verwalter ändern sie ohne Passwort (`zeitplan-setzen`): die Einstellung
+vergibt keinen Zugang und öffnet nichts, sie sagt nur, WANN der Server mit dem abruft, was der Eigentümer
+hinterlegt hat. Die Uhrzeit ist einstellbar, weil eine Bank, die nachts eine Freigabe verlangt, eine
+Push-Nachricht auslöst, die zu einer Zeit kommen soll, zu der man das Handy in der Hand hat.
+
+**Der Zeitgeber** ist wie der der Tagessicherung gebaut: Takt im Prozess (eine Minute), Uhr von aussen
+(`LeitungOptionen.jetzt`), `unref`, `beenden` in `herunterfahren`. Er startet höchstens einmal je
+Kalendertag (Berlin), sobald die Uhrzeit erreicht ist; war der Server dann aus, holt er es nach, sobald er
+läuft. „Einmal je Tag“ steht in `server_zeitplan.letzter_start_tag` und überlebt deshalb einen Neustart; der
+Tag wird VOR dem Lauf vermerkt, damit ein Absturz mittendrin dieselben Zugänge nicht noch einmal an die Bank
+schickt. **Vor dem ersten Abruf des Tages läuft die Tagessicherung** (`sicherungPflegen`), damit sie den Stand
+davor trägt; scheitert sie, steht es im Log und der Abruf läuft trotzdem (er fügt hinzu, ein Tag ohne Abruf
+wäre der grössere Schaden). Die Zugänge laufen **nacheinander** über dieselbe Ausführung wie bei einem Gerät
+(`auftragAnlegen` in `abruf.ts`, Starter „Zeitplan“, nicht über HTTP); läuft für einen Zugang schon ein
+Auftrag, wird er für den Tag mit Vermerk übersprungen (`uebersprungen`, `laeuftSchon`).
+
+**Nachts gibt es keine Rückfrage, die wartet.** Um die Uhrzeit beantwortet niemand eine Frage, und ein
+Auftrag, der auf sie wartet, hielte den Zugang für Minuten besetzt. Der Zeitplan reicht dem Lauf deshalb ein
+`TanFrager`, das sofort „abgebrochen“ liefert (`undefined`) und sich merkt, DASS gefragt wurde:
+
+- *Abtippen (TAN, photoTAN):* der Adapter bekommt `undefined`, der Konto-Abruf bricht ab (ohne den Lauf zu
+  kippen, ein Konto darf die anderen nicht aufhalten — deshalb zählt die unbeantwortete TAN auch bei
+  „fertig“). Ergebnis „Freigabe nötig“, der Auftrag ist beendet, der Zugang frei.
+- *Decoupled (Freigabe in der Banking-App), aus `fintsAdapter.ts` gelesen:* `lib-fints` ruft `frageTan`
+  nur zum ANZEIGEN (`void frageTan(…)`) und pollt die Bank danach selbst weiter, bis sie zustimmt oder ihre
+  eigene Frist endet. Die Antwort des Zeitplans ändert daran nichts, und der Lauf lässt sich von aussen nicht
+  unterbrechen: der Zugang ist bis zum Ende der Frist der Bank besetzt (ein „Jetzt abrufen“ währenddessen
+  bekommt `laeuftSchon`). Gibt der Eigentümer die Push-Nachricht in der Zeit doch frei, läuft der Abruf
+  erfolgreich durch; sonst endet er mit „Freigabe nötig“. **Die Push-Nachricht kommt zur Abrufzeit:** die Bank
+  schickt sie in dem Moment, in dem sie die Herausforderung ausstellt, und die steckt schon in der Antwort, die
+  `frageTan` auslöst (aus dem Protokoll abgeleitet, gegen keine echte Bank geprüft). Dass sie ins Leere läuft,
+  ist hinnehmbar, weil es selten vorkommt (etwa alle 90 Tage) und der Grund ist, warum die Uhrzeit einstellbar ist.
+
+**Der Zustand je Zugang** (`server_zeitplan_zugang`, Migration 96, überlebt den Neustart): `lauf_am`,
+`ergebnis` (`ok`, `freigabeNoetig`, `pinFehlt`, `fehler` mit Schlüssel, `uebersprungen`), `freigabe_seit`.
+Nicht in `server_geheimnis` (dort liegen Geheimnisse) und nicht in `einstellung` (die wandert in
+Konfigurationsexport und -import eines Geräts). Es steht nie ein Text der Bank darin. „Freigabe nötig seit“
+bleibt der erste Zeitpunkt, auch wenn die nächste Nacht wieder scheitert. **Sie verschwindet, sobald ein
+Abruf dieses Zugangs erfolgreich durchläuft, egal von wem gestartet** (`auftragAnlegen` nimmt sie nach einem
+Erfolg weg; der Zeitplan entscheidet das für seine eigenen Läufe selbst) und wenn der Schalter des Zugangs
+ausgeschaltet wird.
+
+**Wer es sieht:** `POST /api/abruf/freigaben` liefert `{freigaben: [{zugangId, seit}]}` für jedes entsperrte
+Gerät (Agent und gesperrtes Fenster bekommen dieselbe 401 wie überall); die Oberfläche liest es über den
+Abrufstand (`Zugangsstand.freigabeNoetigSeit`) und zeigt „Freigabe nötig“ mit dem Bankzugang und „Jetzt
+abrufen“ in der Übersicht (`bausteine/FreigabeHinweis`). Einstellung, Schalter und letzter Lauf je Zugang
+sehen nur Verwalter (`zeitplan`). `/health` bleibt, wie er ist. Im Log stehen Zählungen und Schlüssel, weder
+PIN noch TAN.
+
+**Die Probebank im Zeitplan:** sie fragt beim Anmelden per decoupled, nachts endet der Lauf also mit „Freigabe
+nötig“; danach „Jetzt abrufen“ in der App. Mit `MM_PROBEBANK_NACHTS=frei` fragt sie dem Zeitplan nichts
+(nur dem, nie einem Gerät), und ein erfolgreicher nächtlicher Lauf lässt sich ansehen.
+
+**Nicht geprüft:** ein nächtlicher Abruf gegen eine echte Bank, das Verhalten einer echten Bank bei
+`frageTan` ohne Antwort (Push-Nachricht, Frist), der Lauf in Docker.
 
 ## Offen für die nächsten Stufen
 
@@ -1194,8 +1320,6 @@ und die Probebank ersetzen sie).
   aussen); ein Dienst auf dem Rechner holt das Image, prüft die Signatur des Workflows, nimmt
   keine ältere Version an, sichert, startet und holt bei einem Fehlschlag die vorige Fassung
   zurück. Ein untergeschobener Auftrag kann dann nur „die neueste signierte Fassung" verlangen.
-- **Der Export im Server-Betrieb:** heute „nicht da“. Soll ein Gerät den Bestand des Servers
-  als Datei holen können, ist das ein eigener Weg (Download) und eine Entscheidung, kein Aufruf.
 - **Ein Server mit mehreren Geräten und die Zeitsperre:** sie gehört heute der App und
   läuft weiter lokal; ob ein Gerät sie je Server hält, ist offen.
 - **Eine Datei für App und Server** und was dazu gehört (die Passphrase-Hülle, siehe oben).

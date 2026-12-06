@@ -6,7 +6,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { getDb, zugangVergessen } from "../src/adapters/persistence/db";
 import { nahtSetzen, type Datenbanknaht } from "../src/adapters/persistence/naht";
 import { seedEinspielen } from "../src/testwerkzeug/seedDaten";
@@ -20,7 +20,9 @@ import { ursprungLesen, type Ursprung } from "./passkey";
 import { binden, datenbankOeffnen, platzhalterUebersetzen, type KnotenDatenbank } from "./datenbank";
 import { heuteInBerlin } from "./mcp/heute";
 import { schluesselAusDatei } from "./schluessel";
+import { sicherungPflegen } from "../src/application/sicherung";
 import { tagessicherungStarten, type Tagessicherung } from "./sicherung";
+import { zeitplanStarten, type Zeitplan } from "./zeitplan";
 
 /**
  * Der Merker, dass dieser Bestand als Spielstand angelegt wurde (Tabelle `server_geheimnis`).
@@ -67,6 +69,12 @@ export interface Konfiguration {
    */
   probebank?: boolean;
   /**
+   * Nur mit `probebank` (`MM_PROBEBANK_NACHTS=frei`): die Probebank fragt dem täglichen Abruf
+   * nichts, sein Lauf geht ohne Freigabe durch — so lässt sich auch ein ERFOLGREICHER
+   * nächtlicher Lauf ansehen. Ohne den Schalter endet er mit „Freigabe nötig".
+   */
+  probebankNachts?: boolean;
+  /**
    * Die Datei mit der DK-Bankenliste (`MM_BANKENLISTE`); ohne Angabe die neben der Oberfläche
    * (`<MM_OBERFLAECHE>/bankenliste.json`, im Image vorhanden). Ohne Liste ruft der Server bei
    * keiner Bank ab.
@@ -78,6 +86,8 @@ export interface Konfiguration {
   leitung?: Partial<LeitungOptionen>;
   /** Nur für Tests: wie oft der Zeitgeber der Tagessicherung nachsieht. */
   sicherungsintervallMs?: number;
+  /** Nur für Tests: wie oft der Zeitgeber des täglichen Abrufs nachsieht. */
+  zeitplanIntervallMs?: number;
 }
 
 /**
@@ -120,6 +130,7 @@ export function konfigurationLesen(umgebung: Record<string, string | undefined>)
       .filter(Boolean),
     oberflaeche: umgebung.MM_OBERFLAECHE || undefined,
     probebank: umgebung.MM_PROBEBANK === "1",
+    probebankNachts: umgebung.MM_PROBEBANK_NACHTS === "frei",
     bankenliste: umgebung.MM_BANKENLISTE || (umgebung.MM_OBERFLAECHE ? join(umgebung.MM_OBERFLAECHE, "bankenliste.json") : undefined),
     ...(umgebung.MM_URSPRUNG ? { ursprung: ursprungLesen(umgebung.MM_URSPRUNG) } : {}),
   };
@@ -138,6 +149,8 @@ export interface LaufenderServer {
   readonly tagessicherung: Tagessicherung;
   /** Die Abrufaufträge (im Speicher). */
   readonly auftraege: Auftraege;
+  /** Der Zeitgeber des täglichen Abrufs (Stufe 3d). */
+  readonly zeitplan: Zeitplan;
   herunterfahren(): Promise<void>;
 }
 
@@ -245,18 +258,29 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
   const auftraege = new Auftraege(konfig.abruf);
   const abruf = {
     auftraege,
+    probebank: konfig.probebank === true,
     adapterFuer: adapterWahl(db, {
       probebank: konfig.probebank,
       bankenliste: bankenliste ?? [],
       adapterBauen: konfig.abruf?.adapterBauen,
       probebankDecoupledMs: konfig.abruf?.probebankDecoupledMs,
+      probebankNachtsOhneRueckfrage: konfig.probebankNachts,
     }),
   };
+  // Der tägliche Abruf: derselbe Takt-Gedanke wie die Tagessicherung, dieselbe Uhr. Er sichert
+  // vor dem ersten Abruf des Tages selbst (`sichern`), über denselben Port wie die Naht.
+  const zeitplan = zeitplanStarten({
+    db,
+    abruf,
+    jetzt,
+    sichern: async () => void (await sicherungPflegen(db.sicherung, stichtag())),
+    intervallMs: konfig.zeitplanIntervallMs,
+  });
   if (konfig.probebank) console.log("Probebank an: der Abruf geht an eine erfundene Bank, nie an eine echte.");
 
   const behandeln = anfrageBehandeln(
     db,
-    { ...LEITUNG_VORGABEN, herkuenfte: konfig.herkuenfte ?? [], ursprung: konfig.ursprung ?? null, ...konfig.leitung },
+    { ...LEITUNG_VORGABEN, exportKennung: basename(konfig.datei), herkuenfte: konfig.herkuenfte ?? [], ursprung: konfig.ursprung ?? null, ...konfig.leitung },
     oberflaeche,
     tagessicherung,
     abruf,
@@ -294,6 +318,7 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
   } catch (fehler) {
     // Schlug der zweite Lauscher fehl, darf der erste nicht offen bleiben.
     for (const s of lauschende()) if (s.listening) s.close();
+    await zeitplan.beenden();
     await tagessicherung.beenden();
     nahtSetzen(null);
     zugangVergessen();
@@ -316,9 +341,12 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
     mcpPort,
     tagessicherung,
     auftraege,
+    zeitplan,
     async herunterfahren() {
       // Zuerst die Aufträge: eine offene Rückfrage hielte sonst den Lauf in der Luft.
       auftraege.stoppen();
+      // Dann der Zeitplan: er startet keinen weiteren Zugang und wartet kurz auf den laufenden.
+      await zeitplan.beenden();
       // Zuerst: ein laufender Lauf hält die Warteschlange, und `schliessen` wartet auf sie.
       await tagessicherung.beenden();
       const zu = lauschende().map((s) => new Promise<void>((fertig) => s.close(() => fertig())));

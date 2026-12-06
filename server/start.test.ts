@@ -61,6 +61,7 @@ describe("konfigurationLesen", () => {
       herkuenfte: [],
       // Aus: die Probebank gibt es nur auf ausdrücklichen Wunsch (und nur auf einem Spielstand).
       probebank: false,
+      probebankNachts: false,
     });
   });
 

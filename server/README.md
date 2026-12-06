@@ -211,6 +211,47 @@ Abschnitt 8) lässt vom Server keine ausgehende Verbindung zu. Das ändert Stufe
 der nur die Bankadressen der Liste durchlässt); bis dahin scheitert ein Abruf dort am Netz — am
 Server selbst ist nichts weiter zu tun. Der nächtliche Abruf nach Zeitplan ist Stufe 3d.
 
+### Täglicher Abruf
+
+Der Server kann selbst abrufen, einmal am Tag. Das passt nur zu Banken, die den Abruf für längere Zeit
+freigeben (etwa drei Monate). Verlangt eine Bank bei jedem Abruf eine Bestätigung, ruf von Hand ab: nachts
+ginge dort nichts als Push-Nachrichten ins Leere.
+
+1. Beim Einrichten eines Online-Kontos in der App fragt sie „Täglich automatisch abrufen?“ (Vorgabe: aus).
+   Später stellst du es je Bankzugang um: Bankzugänge → Spalte „Täglicher Abruf“, oder „Server verwalten“ →
+   „Täglicher Abruf“.
+2. Der Server ruft nur ab, wenn für den Zugang die PIN hinterlegt ist (siehe oben) und die Produktnummer
+   eingetragen ist. Die PIN allein genügt nicht: der Schalter muss an sein.
+3. Die Uhrzeit (Berlin, Vorgabe 06:00) und ein Gesamtschalter stehen in „Server verwalten“ → „Täglicher
+   Abruf“. Dort steht auch je Zugang der letzte Lauf. War der Server zur Uhrzeit aus, holt er den Abruf am
+   selben Tag nach, sobald er läuft.
+4. **„Freigabe nötig“** heisst: die Bank wollte beim nächtlichen Abruf eine TAN oder Freigabe, und nachts
+   antwortet niemand. Die App zeigt es in der Übersicht mit dem Bankzugang; **„Jetzt abrufen“** startet den
+   normalen Abruf mit TAN-Dialog, und danach ist der Hinweis weg. Ist die Uhrzeit ungünstig (die Bank schickt
+   zur Abrufzeit eine Push-Nachricht), stell sie auf eine Zeit, zu der du das Handy zur Hand hast.
+
+Im Entwicklungsserver lässt sich der Weg mit der Probebank ansehen: sie fragt nachts „Freigabe nötig“; mit
+`MM_PROBEBANK_NACHTS=frei` in der Compose-Datei geht der nächtliche Lauf ohne Rückfrage durch.
+
+### Exportieren, wenn die App mit dem Server arbeitet
+
+Einstellungen → Export (der Reiter erscheint, wenn der Schalter „Export“ in „Über die App“ an
+ist). Mit dem Server arbeitet die App auf dessen Bestand, und der Export holt die Datei von dort:
+
+1. Das Gerät braucht das Recht „Zugänge verwalten“. Ohne es sind beide Knöpfe ausgegraut, mit
+   einem Hinweis.
+2. Knopf drücken, das **Server-Passwort** eingeben (dasselbe wie für „Agent anlegen“; es wird
+   nicht gemerkt). Nach fünf Fehlversuchen ist das Gerät für eine Viertelstunde gesperrt, auch
+   für das Passwort, das stimmt.
+3. In der Desktop-App liegt die Datei danach im Download-Ordner (der volle Pfad steht da), im
+   Fenster auf dem Handy oder im Browser startet ein Download.
+
+Der Server schreibt nichts: die Datei entsteht nur auf dem Gerät, das exportiert. Der Name trägt
+die Art und den Namen der Datenbankdatei des Servers (`bestand-moneymanager-server-<tag>.json`).
+Die Bestandsdatei ist der ganze Kontoauszug im Klartext — nach Gebrauch löschen. Über 64 MiB
+liefert der Server nichts aus (Fehler „Export zu gross“). Das Einlesen einer Konfiguration geht
+wie bisher ohne Passwort.
+
 ## Lokal entwickeln
 
 Wer an der App oder am Server entwickelt, arbeitet nicht gegen den Server im Betrieb, sondern

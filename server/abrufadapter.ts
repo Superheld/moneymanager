@@ -57,15 +57,27 @@ export interface AbrufKonfiguration {
   readonly adapterBauen?: (kontext: { produktnummer: string; endpunktFreigeben: (url: string) => void }) => Abrufadapter;
   /** Wie lange die decoupled-Freigabe der Probebank dauert. */
   readonly probebankDecoupledMs?: number;
+  /**
+   * Die Probebank fragt dem Zeitplan (nachts) nichts: ihr Lauf geht ohne Freigabe durch, damit
+   * sich auch ein ERFOLGREICHER nächtlicher Lauf ansehen lässt. Ohne den Schalter fragt sie
+   * wie bei jedem Abruf, und der nächtliche Lauf endet mit „Freigabe nötig“ — der Fall, den
+   * eine echte Bank etwa alle 90 Tage stellt (`MM_PROBEBANK_NACHTS`, `start.ts`).
+   */
+  readonly probebankNachtsOhneRueckfrage?: boolean;
+}
+
+/** Für wen der Adapter gebraucht wird: `nachts` heisst, der Zeitplan startet den Lauf. */
+export interface AdapterKontext {
+  readonly nachts?: boolean;
 }
 
 /** Der Adapter für einen Zugang — oder ein `FachlicherFehler`, warum es keinen gibt. */
-export type AdapterWahl = (zugang: { readonly art: string; readonly url: string }) => Promise<Abrufadapter>;
+export type AdapterWahl = (zugang: { readonly art: string; readonly url: string }, kontext?: AdapterKontext) => Promise<Abrufadapter>;
 
 export function adapterWahl(db: Datenbankzugang, konfig: AbrufKonfiguration): AdapterWahl {
   const liste = konfig.bankenliste ?? [];
   const endpunktFreigeben = endpunktPruefung(liste);
-  return async (zugang) => {
+  return async (zugang, kontext = {}) => {
     // Nur FinTS läuft auf dem Server: der zweite Weg (`hanseatic`) ist experimentell, an die
     // Desktop-App gebunden und hängt an einem Ausweis, den der Server nie hält (`schnitt.ts`).
     if (zugang.art !== "fints") throw new FachlicherFehler("server.abruf.nurFints");
@@ -73,7 +85,7 @@ export function adapterWahl(db: Datenbankzugang, konfig: AbrufKonfiguration): Ad
     if (konfig.probebank) {
       // Ein Entwicklungsserver ruft bei KEINER echten Bank ab, auch nicht „zur Probe“.
       if (zugang.url !== PROBEBANK_URL) throw new FachlicherFehler("server.abruf.nurProbebank");
-      return probebank({ decoupledMs: konfig.probebankDecoupledMs });
+      return probebank({ decoupledMs: konfig.probebankDecoupledMs, ohneRueckfrage: kontext.nachts === true && konfig.probebankNachtsOhneRueckfrage === true });
     }
 
     const produktnummer = await produktnummerLesen(db);

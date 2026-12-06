@@ -391,6 +391,7 @@ const de = {
       letzterVerwalter: "Das ist das letzte Verwaltungsgerät. Mache zuerst ein anderes zum Verwalter, sonst sperrst du dich aus.",
       unbekannt: "Dazu gibt es nichts (mehr): unbekannter Code oder schon widerrufen. Prüfe den Code am neuen Gerät; er gilt eine Stunde.",
       ungueltig: "Die Eingabe passt nicht.",
+      exportZuGross: "Der Export ist grösser, als der Server ausliefert.",
     },
   },
   shell: {
@@ -1675,6 +1676,37 @@ const de = {
     name: "Verlauf je Monat",
     waehlen: "Einen Monat antippen oder mit den Pfeiltasten wählen.",
   },
+  taeglicherAbruf: {
+    titel: "Täglicher Abruf",
+    frage: "Täglich automatisch abrufen?",
+    hinweis:
+      "Das passt, wenn die Bank den Abruf für längere Zeit freigibt. Es passt nicht, wenn sie bei jedem Abruf eine Bestätigung verlangt: dann rufst du von Hand ab.",
+    spalte: "Täglicher Abruf",
+    an: "an",
+    aus: "aus",
+    freigabeNoetig: "Freigabe nötig",
+    freigabeText: "{{bank}}: Die Bank verlangt eine neue Freigabe, seit {{datum}}.",
+    jetztAbrufen: "Jetzt abrufen",
+    erklaerung:
+      "Der Server ruft einmal am Tag bei den Bankzugängen ab, bei denen „Täglicher Abruf“ an ist. Verlangt die Bank eine Freigabe, bricht der Abruf ab und die App zeigt „Freigabe nötig“.",
+    schalter: "Täglicher Abruf des Servers",
+    schalterAn: "Der Server ruft täglich ab.",
+    schalterAus: "Der Server ruft nicht von selbst ab.",
+    uhrzeit: "Uhrzeit (Berlin)",
+    uhrzeitSetzen: "Uhrzeit setzen",
+    uhrzeitUngueltig: "Bitte als Stunde und Minute eingeben, zum Beispiel 06:00.",
+    produktnummerFehlt: "Ohne Produktnummer der DK läuft kein Abruf.",
+    keineZugaenge: "Noch kein Bankzugang auf dem Server.",
+    laufAm: "Letzter Lauf: {{datum}}",
+    nochNie: "Noch nicht gelaufen.",
+    ergebnis: {
+      ok: "abgerufen",
+      freigabeNoetig: "Freigabe nötig",
+      pinFehlt: "keine PIN hinterlegt",
+      fehler: "Fehler",
+      uebersprungen: "übersprungen",
+    },
+  },
   bankzugaenge: {
     format: {
       spalte: "Format",
@@ -2432,6 +2464,14 @@ const de = {
       laeuft: "Wird geschrieben …",
       fertig: "Geschrieben nach:",
       fehler: "Der Export ist fehlgeschlagen: {{grund}}",
+      // Im Server-Betrieb kommt die Datei vom Server (Passwort, Recht `verwalten`).
+      server: {
+        keinRecht: "Im Server-Betrieb exportiert nur ein Gerät mit dem Recht „Zugänge verwalten“, und nur mit dem Server-Passwort. Dieses Gerät darf das nicht.",
+        pruefe: "Prüfe, was dieses Gerät am Server darf …",
+        passwortTitel: "Export vom Server holen",
+        passwortText: "Der Export zieht den ganzen Bestand des Servers auf dieses Gerät. Dafür braucht es das Server-Passwort.",
+        heruntergeladen: "Heruntergeladen als:",
+      },
       konfiguration: {
         titel: "Ordnung",
         text:
@@ -3487,6 +3527,7 @@ const en: typeof de = {
       letzterVerwalter: "This is the last managing device. Make another one a manager first, or you lock yourself out.",
       unbekannt: "Nothing there (any more): unknown code or already revoked. Check the code on the new device; it is valid for one hour.",
       ungueltig: "The input does not fit.",
+      exportZuGross: "The export is larger than the server delivers.",
     },
   },
   shell: {
@@ -4733,6 +4774,37 @@ const en: typeof de = {
     name: "History by month",
     waehlen: "Tap a month or use the arrow keys to choose one.",
   },
+  taeglicherAbruf: {
+    titel: "Daily retrieval",
+    frage: "Retrieve automatically every day?",
+    hinweis:
+      "This fits if the bank approves retrieval for a longer period. It does not fit if the bank asks for a confirmation on every retrieval: then retrieve by hand.",
+    spalte: "Daily retrieval",
+    an: "on",
+    aus: "off",
+    freigabeNoetig: "Approval needed",
+    freigabeText: "{{bank}}: The bank asks for a new approval, since {{datum}}.",
+    jetztAbrufen: "Retrieve now",
+    erklaerung:
+      "The server retrieves once a day for the bank connections with “Daily retrieval” on. If the bank asks for an approval, the retrieval stops and the app shows “Approval needed”.",
+    schalter: "Daily retrieval of the server",
+    schalterAn: "The server retrieves every day.",
+    schalterAus: "The server does not retrieve on its own.",
+    uhrzeit: "Time (Berlin)",
+    uhrzeitSetzen: "Set time",
+    uhrzeitUngueltig: "Please enter hour and minute, for example 06:00.",
+    produktnummerFehlt: "Without the DK product number no retrieval runs.",
+    keineZugaenge: "No bank connection on the server yet.",
+    laufAm: "Last run: {{datum}}",
+    nochNie: "Has not run yet.",
+    ergebnis: {
+      ok: "retrieved",
+      freigabeNoetig: "approval needed",
+      pinFehlt: "no PIN stored",
+      fehler: "error",
+      uebersprungen: "skipped",
+    },
+  },
   bankzugaenge: {
     format: {
       spalte: "Format",
@@ -5435,6 +5507,13 @@ const en: typeof de = {
       laeuft: "Writing …",
       fertig: "Written to:",
       fehler: "The export failed: {{grund}}",
+      server: {
+        keinRecht: "With a server, only a device with the \"manage access\" right can export, and only with the server password. This device may not.",
+        pruefe: "Checking what this device may do at the server …",
+        passwortTitel: "Fetch the export from the server",
+        passwortText: "The export pulls the server's entire data onto this device. It needs the server password.",
+        heruntergeladen: "Downloaded as:",
+      },
       konfiguration: {
         titel: "Structure",
         text:

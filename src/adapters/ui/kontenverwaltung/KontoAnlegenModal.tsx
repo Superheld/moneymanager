@@ -32,6 +32,7 @@ import {
 import { BankSuche } from "./BankSuche";
 import { TanDialog, useTanFrage } from "../bausteine/TanDialog";
 import { Button, FormField, Pill } from "../bausteine";
+import { TaeglicherAbrufFrage } from "../bausteine/TaeglicherAbrufFrage";
 import { beiEnter } from "../bausteine/beiEnter";
 import { Auswahl } from "../bausteine/Auswahl";
 import { Modal } from "../bausteine/Modal";
@@ -397,6 +398,11 @@ export function KontoAnlegenModal({
                     autoComplete="off"
                   />
                 </FormField>
+              )}
+              {/* Nur der Server ruft ohne Menschen ab, und nur über FinTS. Vorgabe aus: die
+                  PIN allein ist keine Zustimmung zum nächtlichen Abruf. */}
+              {serverBetrieb() && zugang.art === "fints" && (
+                <TaeglicherAbrufFrage an={zugang.taeglicherAbruf === true} aufAendern={(an) => setZugang((z) => ({ ...z, taeglicherAbruf: an }))} />
               )}
               <FormField
                 label={zugang.art === "hanseatic" ? t("bankabruf.feldPasswort") : t("bankabruf.feldPin")}

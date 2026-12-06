@@ -39,6 +39,7 @@ import { Bankprofilkarte } from "./Bankprofilkarte";
 import { TanDialog, useTanFrage } from "../bausteine/TanDialog";
 import { Button, Card, DataTable, FormField, Pill } from "../bausteine";
 import { IconButton } from "../bausteine/IconButton";
+import { Kaestchen } from "../bausteine/Kaestchen";
 import { Modal } from "../bausteine/Modal";
 import { useLoeschfrage } from "../bausteine/Loeschfrage";
 import { fehlerMelden } from "../bausteine/Meldungen";
@@ -295,6 +296,31 @@ export function BankzugaengeScreen({
                   return stände.length > 0 ? stände.sort()[0] : "—";
                 },
               },
+              // Nur der Server ruft ohne Menschen ab (und nur über FinTS): die Spalte gibt es
+              // nur dort. Vorgabe aus; die Frage dazu stellt schon das Einrichten.
+              ...(serverBetrieb()
+                ? [
+                    {
+                      key: "_taeglich",
+                      label: t("taeglicherAbruf.spalte"),
+                      render: (z: Bankzugang) =>
+                        z.art === "fints" ? (
+                          <Kaestchen
+                            an={z.taeglicherAbruf === true}
+                            label={`${z.bezeichnung} · ${t("taeglicherAbruf.spalte")}`}
+                            title={t("taeglicherAbruf.hinweis")}
+                            aufAendern={(an) => {
+                              void bankzugangSpeichern({ ...z, taeglicherAbruf: an })
+                                .then(laden)
+                                .catch(fehlerMelden);
+                            }}
+                          />
+                        ) : (
+                          "—"
+                        ),
+                    },
+                  ]
+                : []),
               {
                 key: "_profil",
                 label: "",

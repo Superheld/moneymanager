@@ -24,6 +24,11 @@
 // | `geheimnisse` | `verwalten` | nein — sagt nur, OB und seit wann, nie was |
 // | `produktnummer-setzen` {produktnummer} · `produktnummer-loeschen` | `verwalten` | immer |
 // | `pin-setzen` {zugang, pin} · `pin-loeschen` {zugang} | `verwalten` | immer |
+// | `export-konfiguration` · `export-bestand` | `verwalten` | immer: ein Export zieht den Bestand auf ein Gerät |
+//
+// **Exporte:** die Antwort ist die Datei selbst (`{ name, typ, inhalt }`), erzeugt vom selben
+// Code wie in der App (`persistence/exportdatei.ts`); der Server schreibt nichts. Sie steht nie
+// im Protokoll, das nennt nur Gerät, Art und Zeit. Über `EXPORT_MAX_BYTES` gibt es 413.
 //
 // **Reihenfolge der Prüfungen** wie an der Leitung (jede Zeile sagt weniger als die nächste):
 // Methode (405), Anmeldung (401, dieselbe Antwort für jedes unbekannte Token, auch das eines
@@ -39,18 +44,23 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
+  EXPORT_MAX_BYTES,
   PRAEFIX_VERWALTUNG,
   VERWALTUNGSAKTIONEN,
+  type VerwaltungExport,
   type VerwaltungAgent,
   type VerwaltungFehlercode,
   type VerwaltungIch,
+  type VerwaltungZeitplan,
   type VerwaltungZugang,
   type Verwaltungsaktion,
 } from "../src/adapters/leitung/verwaltungsform";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
+import { exportdateiErzeugen } from "../src/adapters/persistence/exportdatei";
 import {
   auskunftGeben,
   pinGeprueft,
+  produktnummerLesen,
   pinLoeschen,
   pinSetzen,
   produktnummerGeprueft,
@@ -68,11 +78,13 @@ import {
   zugangZurKennung,
   type Zugang,
 } from "./geraete";
+import type { AuftragEinrichtung } from "./abruf";
 import { jsonTyp, koerperLesen, sendenJson, versionPruefen, ZuGross, type LeitungOptionen } from "./leitung";
 import type { GeraeteRecht } from "./mcp/rechte";
 import { PASSWORT_MAX, passwortGesetzt, passwortPruefen } from "./passwort";
 import { passkeysZuruecksetzen } from "./passkey";
 import { Sperre } from "./sperre";
+import { einstellungLesen, einstellungSetzen, laeufeLesen, taeglichSetzen, uhrzeitGeprueft } from "./zeitplanzustand";
 import { abweisung, geraetAusweisen, type Tor } from "./tor";
 
 /** Die Aktionen tragen Namen, Kennungen, Codes und eine Rechteliste — Kilobytes, keine Megabytes. */
@@ -96,6 +108,7 @@ const MELDUNGEN: Record<VerwaltungFehlercode, string> = {
   letzterVerwalter: "Das ist das letzte Verwaltungsgerät. Ernenne zuerst ein anderes, sonst sperrst du dich aus.",
   unbekannt: "Nicht gefunden.",
   ungueltig: "Die Eingabe passt nicht.",
+  exportZuGross: "Der Export ist grösser, als der Server ausliefert.",
 };
 
 const STATUS: Record<VerwaltungFehlercode, number> = {
@@ -107,6 +120,7 @@ const STATUS: Record<VerwaltungFehlercode, number> = {
   letzterVerwalter: 409,
   unbekannt: 404,
   ungueltig: 400,
+  exportZuGross: 413,
 };
 
 function fehler(antwort: ServerResponse, code: VerwaltungFehlercode, extra: { meldung?: string; wartenSekunden?: number } = {}): void {
@@ -173,6 +187,8 @@ async function ausfuehren(
   sperren: Verwaltungssperren,
   jetzt: Date,
   tor: Tor,
+  optionen: LeitungOptionen,
+  abruf?: AuftragEinrichtung,
 ): Promise<void> {
   const mitPasswort = () => passwortVerlangen(db, antwort, koerper, geraet, sperren, jetzt);
 
@@ -245,6 +261,43 @@ async function ausfuehren(
     return sendenJson(antwort, 200, { kennung: ziel.id, name: ziel.name });
   }
 
+  if (aktion === "zeitplan" || aktion === "zeitplan-setzen") {
+    // Ohne Passwort: die Einstellung vergibt keinen Zugang und öffnet nichts. Sie sagt nur,
+    // WANN der Server mit dem abruft, was der Eigentümer schon hinterlegt hat (PIN, Produktnummer).
+    if (aktion === "zeitplan-setzen") {
+      // Entweder die Einstellung des Servers (`an`, `uhrzeit`) oder der Schalter eines Zugangs
+      // (`zugang` + `taeglich`) — zusammen oder einzeln, aber nie nichts.
+      const an = koerper.an;
+      const uhrzeit = koerper.uhrzeit === undefined ? undefined : uhrzeitGeprueft(koerper.uhrzeit);
+      const zugang = koerper.zugang;
+      const taeglich = koerper.taeglich;
+      const hatZugang = zugang !== undefined || taeglich !== undefined;
+      if (
+        (an !== undefined && typeof an !== "boolean") ||
+        uhrzeit === null ||
+        (hatZugang && (!istText(zugang, 64) || typeof taeglich !== "boolean")) ||
+        (an === undefined && uhrzeit === undefined && !hatZugang)
+      ) {
+        return fehler(antwort, "ungueltig");
+      }
+      if (hatZugang && !(await taeglichSetzen(db, zugang as string, taeglich as boolean))) {
+        return fehler(antwort, "unbekannt", { meldung: "Kein Bankzugang mit dieser Kennung." });
+      }
+      if (an !== undefined || uhrzeit !== undefined) {
+        await einstellungSetzen(db, { ...(an !== undefined ? { an } : {}), ...(uhrzeit !== undefined ? { uhrzeit } : {}) });
+      }
+      console.log(`Verwaltung: Gerät "${geraet.name}" hat den täglichen Abruf geändert.`);
+    }
+    const einst = await einstellungLesen(db);
+    const auskunft: VerwaltungZeitplan = {
+      ...einst,
+      // Nur ob, nie was. Die Probebank braucht keine Nummer; ihr Adapter fragt sie nicht.
+      produktnummerFehlt: abruf?.probebank !== true && (await produktnummerLesen(db)) === null,
+      zugaenge: await laeufeLesen(db),
+    };
+    return sendenJson(antwort, 200, auskunft);
+  }
+
   if (aktion === "geheimnisse") return sendenJson(antwort, 200, await auskunftGeben(db));
 
   // Die Protokollzeilen nennen, WAS geändert wurde, nie den Wert. Eine Zeile je Aktion statt
@@ -286,6 +339,24 @@ async function ausfuehren(
     return sendenJson(antwort, 200, await auskunftGeben(db));
   }
 
+  if (aktion === "export-konfiguration" || aktion === "export-bestand") {
+    // Immer mit Passwort, und mit derselben Sperre wie `agent-anlegen`: ein Export zieht den
+    // ganzen Bestand in einem Rutsch auf ein Gerät, und ein gestohlenes, entsperrtes Handy
+    // soll das nicht können.
+    if (!(await mitPasswort())) return;
+    const art = aktion === "export-bestand" ? "bestand" : "konfiguration";
+    const datei = await exportdateiErzeugen(art, jetzt, optionen.exportKennung ?? "server");
+    // Bytes, nicht Zeichen: die Grenze schützt den Speicher und die Leitung.
+    if (Buffer.byteLength(datei.inhalt, "utf8") > EXPORT_MAX_BYTES) {
+      console.log(`Verwaltung: Gerät "${geraet.name}" wollte den Export ${art} (${jetzt.toISOString()}); er ist zu gross.`);
+      return fehler(antwort, "exportZuGross");
+    }
+    // Nur Gerät, Art und Zeit: nie der Inhalt, nie das Passwort.
+    console.log(`Verwaltung: Gerät "${geraet.name}" hat den Export ${art} geholt (${jetzt.toISOString()}).`);
+    const antwortKoerper: VerwaltungExport = { name: datei.name, typ: datei.typ, inhalt: datei.inhalt };
+    return sendenJson(antwort, 200, antwortKoerper);
+  }
+
   // agent-anlegen
   const rechte = rechteListe(koerper.rechte);
   if (!istText(koerper.name, 200) || !rechte) return fehler(antwort, "ungueltig");
@@ -308,6 +379,7 @@ export async function verwaltungBehandeln(
   optionen: LeitungOptionen,
   sperren: Verwaltungssperren,
   tor: Tor,
+  abruf?: AuftragEinrichtung,
 ): Promise<boolean> {
   const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
   if (!pfad.startsWith(PRAEFIX_VERWALTUNG)) return false;
@@ -375,7 +447,7 @@ export async function verwaltungBehandeln(
       };
       sendenJson(antwort, 200, ich);
     } else {
-      await ausfuehren(aktion as Exclude<Verwaltungsaktion, "ich">, db, antwort, koerper, geraet, sperren, jetzt, tor);
+      await ausfuehren(aktion as Exclude<Verwaltungsaktion, "ich">, db, antwort, koerper, geraet, sperren, jetzt, tor, optionen, abruf);
     }
   } catch (e) {
     if (e instanceof GeraeteFehler) {

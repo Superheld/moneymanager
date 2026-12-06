@@ -14,7 +14,7 @@
 /** Das Präfix aller Aktionen. */
 export const PRAEFIX_ABRUF = "/api/abruf/";
 
-export const ABRUFAKTIONEN = ["starten", "stand", "tan", "abbrechen"] as const;
+export const ABRUFAKTIONEN = ["starten", "stand", "tan", "abbrechen", "freigaben"] as const;
 export type Abrufaktion = (typeof ABRUFAKTIONEN)[number];
 
 /** `abruf` holt die Umsätze (`bankAbrufen`), `pruefen` meldet nur an und liest Konten und Salden. */
