@@ -21,6 +21,12 @@ services:
     # Heimnetz. Wer hier die IP weglässt, stellt den Bestand ins ganze Netz.
     ports:
       - "127.0.0.1:3000:3000"
+    # Der MCP-Eingang für einen Agenten auf DIESEM Rechner (README: „Einen Agenten anschliessen“).
+    # Zum Einschalten beide Zeilen einkommentieren (und `environment:` unten gleich mit). Er hat einen
+    # eigenen Port und hängt nur an 127.0.0.1 des Hosts: NIE über `tailscale serve` weiterreichen —
+    # das leitet nur den App-Port (3000) ins Tailnet, und genau so soll /mcp dort nie erreichbar sein.
+    #   - "127.0.0.1:3001:3001"
+    # und in `environment:`  MM_MCP_PORT: "3001"
     # Für den ERSTEN Start mit dem erfundenen Spielstand einkommentieren und danach wieder
     # auskommentieren: bei einer bestehenden Datei bricht der Server sonst den Start ab
     # (mit Absicht — er soll nie einen echten Bestand überschreiben).

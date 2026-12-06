@@ -4,13 +4,13 @@
 // Getrennt vom Prozess (`index.ts`), damit Tests ihn mit eigener Umgebung und einem
 // zufälligen Port starten können.
 
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { getDb, zugangVergessen } from "../src/adapters/persistence/db";
 import { nahtSetzen } from "../src/adapters/persistence/naht";
 import { seedEinspielen } from "../src/testwerkzeug/seedDaten";
-import { anfrageBehandeln, gesundheit } from "./anfragen";
+import { anfrageBehandeln, gesundheit, mcpAnfrageBehandeln } from "./anfragen";
 import { LEITUNG_VORGABEN, type LeitungOptionen } from "./leitung";
 import { oberflaecheOeffnen } from "./oberflaeche";
 import { binden, datenbankOeffnen, platzhalterUebersetzen, type KnotenDatenbank } from "./datenbank";
@@ -25,6 +25,14 @@ export interface Konfiguration {
   spielstand: boolean;
   port: number;
   host: string;
+  /**
+   * Der Port des MCP-Lauschers (`MM_MCP_PORT`). Ohne Angabe gibt es keinen: MCP ist aus.
+   * Ein eigener Port, weil der App-Port über `tailscale serve` ins Tailnet geht und `/mcp`
+   * dort nie erreichbar sein soll.
+   */
+  mcpPort?: number;
+  /** Die Adresse des MCP-Lauschers (`MM_MCP_HOST`), wie `host`: nur diese Maschine, solange nichts anderes steht. */
+  mcpHost?: string;
   /** Weitere Herkünfte für CORS (`MM_HERKUNFT`, durch Komma getrennt), ausser denen der Tauri-App. */
   herkuenfte?: string[];
   /**
@@ -53,6 +61,14 @@ export function konfigurationLesen(umgebung: Record<string, string | undefined>)
   if (!schluesselDatei) throw new Error("MM_SCHLUESSELDATEI fehlt (Pfad der Datei mit dem Wiederherstellungscode).");
   const port = Number(umgebung.MM_PORT ?? 3000);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("MM_PORT ist keine Portnummer.");
+  let mcpPort: number | undefined;
+  if (umgebung.MM_MCP_PORT !== undefined && umgebung.MM_MCP_PORT !== "") {
+    mcpPort = Number(umgebung.MM_MCP_PORT);
+    if (!Number.isInteger(mcpPort) || mcpPort < 0 || mcpPort > 65535) throw new Error("MM_MCP_PORT ist keine Portnummer.");
+    // Port 0 heisst „irgendeiner" und kann nicht kollidieren; jeder andere gleiche Port schon,
+    // und das Lauschen scheiterte erst spät und mit einer Meldung des Betriebssystems.
+    if (mcpPort !== 0 && mcpPort === port) throw new Error("MM_MCP_PORT und MM_PORT sind gleich: der MCP-Eingang braucht einen eigenen Port.");
+  }
   return {
     datei: umgebung.MM_DATEI ?? "./daten/moneymanager-server.db",
     schluesselDatei,
@@ -61,6 +77,7 @@ export function konfigurationLesen(umgebung: Record<string, string | undefined>)
     // Voreinstellung: nur von dieser Maschine aus erreichbar. Im Container steht
     // `MM_HOST=0.0.0.0` im Image, und Docker veröffentlicht den Port nur nach Wahl.
     host: umgebung.MM_HOST ?? "127.0.0.1",
+    ...(mcpPort !== undefined ? { mcpPort, mcpHost: umgebung.MM_MCP_HOST ?? "127.0.0.1" } : {}),
     herkuenfte: (umgebung.MM_HERKUNFT ?? "")
       .split(",")
       .map((h) => h.trim())
@@ -74,6 +91,10 @@ export interface LaufenderServer {
   readonly db: KnotenDatenbank;
   /** Die tatsächliche Adresse (bei Port 0 erst nach dem Lauschen bekannt). */
   readonly port: number;
+  /** Der MCP-Lauscher, falls es einen gibt. */
+  readonly mcpServer?: Server;
+  /** Die tatsächliche Adresse des MCP-Lauschers; nur mit `mcpServer`. */
+  readonly mcpPort?: number;
   herunterfahren(): Promise<void>;
 }
 
@@ -148,32 +169,58 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
     { ...LEITUNG_VORGABEN, herkuenfte: konfig.herkuenfte ?? [], ...konfig.leitung },
     oberflaeche,
   );
-  const server = createServer((anfrage, antwort) => {
-    // Eine Anfrage, die scheitert, beendet nicht den Prozess: ein nicht gefangener Fehler in
-    // einem Versprechen täte genau das.
-    behandeln(anfrage, antwort).catch((fehler) => {
-      console.error("Anfrage gescheitert:", fehler instanceof Error ? fehler.message : "unbekannt");
-      if (!antwort.headersSent) antwort.writeHead(500, { "content-type": "application/json; charset=utf-8" });
-      antwort.end('{"fehler":"Interner Fehler"}');
+  // Beide Lauscher fangen einen gescheiterten Handler ab: ein nicht gefangener Fehler in
+  // einem Versprechen beendete sonst den Prozess.
+  const lauscher = (handler: (a: IncomingMessage, b: ServerResponse) => Promise<void>) =>
+    createServer((anfrage, antwort) => {
+      handler(anfrage, antwort).catch((fehler) => {
+        console.error("Anfrage gescheitert:", fehler instanceof Error ? fehler.message : "unbekannt");
+        if (!antwort.headersSent) antwort.writeHead(500, { "content-type": "application/json; charset=utf-8" });
+        antwort.end('{"fehler":"Interner Fehler"}');
+      });
     });
-  });
-  await new Promise<void>((fertig, fehler) => {
-    server.once("error", fehler);
-    server.listen(konfig.port, konfig.host, () => fertig());
-  });
-  const adresse = server.address();
-  const port = typeof adresse === "object" && adresse ? adresse.port : konfig.port;
+  const lauschen = (s: Server, wo: number, host: string) =>
+    new Promise<number>((fertig, fehler) => {
+      s.once("error", fehler);
+      s.listen(wo, host, () => {
+        const adresse = s.address();
+        fertig(typeof adresse === "object" && adresse ? adresse.port : wo);
+      });
+    });
+
+  const server = lauscher(behandeln);
+  const mcpServer =
+    konfig.mcpPort !== undefined
+      ? lauscher(mcpAnfrageBehandeln(db, { jetzt: konfig.leitung?.jetzt ?? LEITUNG_VORGABEN.jetzt }))
+      : undefined;
+  const lauschende = () => [server, mcpServer].filter((s): s is Server => s !== undefined);
+  let port: number;
+  let mcpPort: number | undefined;
+  try {
+    port = await lauschen(server, konfig.port, konfig.host);
+    if (mcpServer) mcpPort = await lauschen(mcpServer, konfig.mcpPort!, konfig.mcpHost ?? "127.0.0.1");
+  } catch (fehler) {
+    // Schlug der zweite Lauscher fehl, darf der erste nicht offen bleiben.
+    for (const s of lauschende()) if (s.listening) s.close();
+    nahtSetzen(null);
+    zugangVergessen();
+    await db.schliessen();
+    throw fehler;
+  }
   console.log(`Server bereit auf ${konfig.host}:${port}${oberflaeche ? ", mit Oberfläche" : ""}.`);
+  if (mcpServer) console.log(`MCP-Eingang bereit auf ${konfig.mcpHost ?? "127.0.0.1"}:${mcpPort} (nur /mcp).`);
 
   return {
     server,
     db,
     port,
+    mcpServer,
+    mcpPort,
     async herunterfahren() {
-      const zu = new Promise<void>((fertig) => server.close(() => fertig()));
+      const zu = lauschende().map((s) => new Promise<void>((fertig) => s.close(() => fertig())));
       // Eine offene Verbindung (Keep-Alive) hielte das Schliessen sonst bis zu ihrem Ablauf auf.
-      server.closeAllConnections();
-      await zu;
+      for (const s of lauschende()) s.closeAllConnections();
+      await Promise.all(zu);
       await db.schliessen();
       nahtSetzen(null);
       zugangVergessen();

@@ -1,7 +1,11 @@
-// Die Anfragen des Servers: `/health` (offen, ohne Zahlen aus dem Bestand), alles unter
-// `/api/` (die Leitung, siehe `leitung.ts` — angemeldet, ausser dem Anmelden selbst), `/mcp`
-// (der Eingang für Agenten, `mcp/eingang.ts`) und,
-// wenn der Betreiber sie nennt, die Dateien der Oberfläche (`oberflaeche.ts`).
+// Die Anfragen des Servers, an ZWEI Lauschern (`start.ts`):
+//
+// - der App-Lauscher (`anfrageBehandeln`): `/health` (offen, ohne Zahlen aus dem Bestand),
+//   alles unter `/api/` (die Leitung, siehe `leitung.ts` — angemeldet, ausser dem Anmelden
+//   selbst) und, wenn der Betreiber sie nennt, die Dateien der Oberfläche (`oberflaeche.ts`).
+//   `/mcp` gibt es hier NICHT: dieser Port geht über `tailscale serve` ins Tailnet.
+// - der MCP-Lauscher (`mcpAnfrageBehandeln`): `/mcp` (der Eingang für Agenten,
+//   `mcp/eingang.ts`) und `/health`, sonst nichts. Er hängt nur an dieser Maschine.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { MIGRATIONS } from "../src/adapters/persistence/migrations";
@@ -46,28 +50,44 @@ function senden(antwort: ServerResponse, status: number, koerper: unknown, kopfz
  * Der Handler für `node:http`. Eine Datenbank, die nicht antwortet, ist „nicht gesund" und kein Absturz.
  *
  * Ohne `oberflaeche` liefert der Server keine Dateien aus (`MM_OBERFLAECHE` nicht gesetzt):
- * alles ausser `/health` und `/api/` ist dann 404, wie bisher.
+ * alles ausser `/health` und `/api/` ist dann 404 — auch `/mcp`, das hat einen eigenen Lauscher.
  */
 export function anfrageBehandeln(db: Datenbankzugang, leitung: LeitungOptionen = LEITUNG_VORGABEN, oberflaeche?: Oberflaeche) {
   return async (anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> => {
     if (await leitungBehandeln(db, anfrage, antwort, leitung)) return;
-    // Der Eingang für Agenten: eigenes Token, eigene Prüfung (`mcp/eingang.ts`).
-    if (await mcpBehandeln(db, anfrage, antwort, { jetzt: leitung.jetzt })) return;
     const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
     if (pfad !== "/health") {
       if (oberflaeche) return oberflaecheBehandeln(oberflaeche, anfrage, antwort);
       return senden(antwort, 404, { fehler: "unbekannt" });
     }
-    if (anfrage.method !== "GET" && anfrage.method !== "HEAD") {
-      return senden(antwort, 405, { fehler: "nur GET" }, { allow: "GET, HEAD" });
-    }
-    try {
-      const befund = await gesundheit(db);
-      senden(antwort, befund.ok ? 200 : 503, befund);
-    } catch (fehler) {
-      // Die Meldung von SQLite bleibt im Log; nach aussen steht nur, DASS etwas fehlt.
-      console.error("Gesundheitsprüfung gescheitert:", fehler instanceof Error ? fehler.message : fehler);
-      senden(antwort, 503, { ok: false, fehler: "Datenbank nicht erreichbar" });
-    }
+    return gesundheitBeantworten(db, anfrage, antwort);
+  };
+}
+
+async function gesundheitBeantworten(db: Datenbankzugang, anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> {
+  if (anfrage.method !== "GET" && anfrage.method !== "HEAD") {
+    return senden(antwort, 405, { fehler: "nur GET" }, { allow: "GET, HEAD" });
+  }
+  try {
+    const befund = await gesundheit(db);
+    senden(antwort, befund.ok ? 200 : 503, befund);
+  } catch (fehler) {
+    // Die Meldung von SQLite bleibt im Log; nach aussen steht nur, DASS etwas fehlt.
+    console.error("Gesundheitsprüfung gescheitert:", fehler instanceof Error ? fehler.message : fehler);
+    senden(antwort, 503, { ok: false, fehler: "Datenbank nicht erreichbar" });
+  }
+}
+
+/**
+ * Der Handler des MCP-Lauschers: `/mcp` und `/health`, alles andere 404 — auch `/api/` und
+ * die Oberfläche. Der Lauscher ist nur für den Agenten auf diesem Rechner da und soll nichts
+ * beantworten, was zur App gehört.
+ */
+export function mcpAnfrageBehandeln(db: Datenbankzugang, optionen: { jetzt: () => Date }) {
+  return async (anfrage: IncomingMessage, antwort: ServerResponse): Promise<void> => {
+    if (await mcpBehandeln(db, anfrage, antwort, optionen)) return;
+    const pfad = new URL(anfrage.url ?? "/", "http://lokal").pathname;
+    if (pfad === "/health") return gesundheitBeantworten(db, anfrage, antwort);
+    return senden(antwort, 404, { fehler: "unbekannt" });
   };
 }

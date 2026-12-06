@@ -206,7 +206,7 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 | `datenbank.ts` | die Node-Umsetzung der Naht auf `better-sqlite3-multiple-ciphers` |
 | `warteschlange.ts` | jeder Zugriff nacheinander |
 | `schluessel.ts` | Wiederherstellungscode lesen, `PRAGMA key`-Wert bilden |
-| `anfragen.ts` | die Anfragen: `/health`, alles unter `/api/` geht an `leitung.ts`, `/mcp` an `mcp/eingang.ts` |
+| `anfragen.ts` | die Anfragen, zwei Handler: App-Lauscher (`/health`, `/api/` an `leitung.ts`, Oberfläche — kein `/mcp`) und MCP-Lauscher (`/mcp` an `mcp/eingang.ts`, `/health`, sonst 404) |
 | `leitung.ts` | die Leitung: Anmelden und Aufrufe, die Prüfungen in ihrer Reihenfolge |
 | `oberflaeche.ts` | liefert die gebaute Oberfläche aus (nur mit `MM_OBERFLAECHE`), samt CSP und Schutz gegen Pfad-Ausbruch |
 | `geraete.ts` | Zugänge (Geräte und Agenten) anmelden bzw. anlegen, freigeben, prüfen, widerrufen, Rechte setzen (Tabelle `geraet`) |
@@ -347,6 +347,7 @@ docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
 | `MM_DATEI` | Datenbankdatei | `./daten/moneymanager-server.db` (im Image `/daten/…`) |
 | `MM_SPIELSTAND=1` | erfundenen Spielstand einspielen; **nur in eine neue Datei**, sonst Abbruch | aus |
 | `MM_PORT`, `MM_HOST` | wo er lauscht | `3000`, `127.0.0.1` (im Image `0.0.0.0`) |
+| `MM_MCP_PORT`, `MM_MCP_HOST` | der zweite Lauscher NUR für `/mcp`; ohne den Port gibt es ihn nicht (MCP aus); gleicher Port wie `MM_PORT` bricht den Start ab | aus, `127.0.0.1` (im Image Host `0.0.0.0`, der Port **nicht** gesetzt) |
 | `MM_OBERFLAECHE` | Verzeichnis mit der gebauten Oberfläche (das Fenster); ohne sie liefert der Server keine Dateien aus | leer (im Image `/app/oberflaeche`) |
 | `MM_HERKUNFT` | weitere Herkünfte für CORS, durch Komma getrennt; nur zum Entwickeln (`http://localhost:1420`) | leer |
 
@@ -485,8 +486,20 @@ Im Image ist `MM_OBERFLAECHE` gesetzt; `docker run …` wie oben, dann
 
 Entschieden am 2026-12-06 vom Eigentümer: ein KI-Agent darf den Bestand **lesen**. Der Server
 spricht dafür das Model Context Protocol (MCP, „Streamable HTTP“) an einem eigenen Eingang,
-`POST /mcp`, hinter derselben Adresse wie App und Handy (`tailscale serve`). Es ist kein
-zweites Programm: dieselbe Datenbank, derselbe Prozess, dieselben Use-Cases wie die Leitung.
+`POST /mcp`. Es ist kein zweites Programm: dieselbe Datenbank, derselbe Prozess, dieselben
+Use-Cases wie die Leitung.
+
+**Der Eingang hat einen eigenen Lauscher und ist nur auf dem Server-Rechner erreichbar**
+(entschieden am 2026-12-06: „den MCP soll sonst niemand erreichen“). Der Prozess lauscht an
+zwei Ports: `MM_PORT` (App, Handy, `/health`, `/api/`, Oberfläche — den reicht `tailscale
+serve` ins Tailnet) und `MM_MCP_PORT` (nur `/mcp` und `/health`). Auf dem App-Port ist `/mcp`
+ein 404 wie jeder unbekannte Pfad, auf dem MCP-Port ist `/api/` und die Oberfläche eines.
+Warum zwei Ports statt einer Prüfung der Herkunft: was `tailscale serve` weiterreicht, kommt
+beim Server von `127.0.0.1`, eine Prüfung der Absenderadresse würde das Tailnet also durchlassen;
+nur ein Port, den niemand weiterreicht, ist nicht erreichbar. Ohne `MM_MCP_PORT` gibt es
+keinen MCP-Lauscher (aus). Das Image setzt den Port **nicht**, und die Compose-Vorlage hat
+ihn auskommentiert, veröffentlicht an `127.0.0.1` des Hosts — `src/servervorlage.test.ts`
+prüft das. Er gehört nie in `tailscale serve`.
 
 **Ein Recht zum Schreiben ist eine eigene Entscheidung** und kommt nicht nebenbei dazu
 (Rechte, unten). Was ein Agent liest, geht an den Anbieter seines Modells — siehe „Was die
@@ -619,7 +632,7 @@ dagegen wehren, eines, dem es nie jemand gesagt hat, nicht.
 - **Ein Fehler im Werkzeug** geht als „Interner Fehler.“ zum Agenten (sein Text kann einen
   Wert aus dem Bestand tragen); ein `EingabeFehler` nennt nur, was falsch eingegeben wurde.
 - **Das DNS-Rebinding-Schutzpaket des SDK ist aus** (`allowedHosts`): der Zugang hängt am
-  Token, nicht am Host-Kopf, und der Host ist `<name>.ts.net` hinter `tailscale serve`.
+  Token und am eigenen Port, nicht am Host-Kopf; der Lauscher ist nur lokal erreichbar.
 
 ### Die Abhängigkeit
 
@@ -642,18 +655,18 @@ SDK nur `server/mcp.js`, `server/streamableHttp.js` und `types.js` zu — nie de
 
 ```bash
 npm --prefix server run bauen
-MM_SCHLUESSELDATEI=/pfad/zu/testcode MM_DATEI=/tmp/mcp.db MM_SPIELSTAND=1 MM_PORT=3517 node server/dist/server.mjs
+MM_SCHLUESSELDATEI=/pfad/zu/testcode MM_DATEI=/tmp/mcp.db MM_SPIELSTAND=1 MM_PORT=3517 MM_MCP_PORT=3518 node server/dist/server.mjs
 MM_SCHLUESSELDATEI=/pfad/zu/testcode MM_DATEI=/tmp/mcp.db \
   node server/dist/server.mjs geraete agent-anlegen "Probe" --rechte lesen     # das Token steht auf der letzten Zeile
 
-claude mcp add --transport http moneymanager http://127.0.0.1:3517/mcp \
+claude mcp add --transport http moneymanager http://127.0.0.1:3518/mcp \
   --header "Authorization: Bearer <token>"
 claude mcp list                                                 # moneymanager: ... ✔ Connected
 ```
 
-Oder als Plugin (`agent/moneymanager/`, siehe dort): `export MONEYMANAGER_MCP_URL=http://127.0.0.1:3517/mcp`,
+Oder als Plugin (`agent/moneymanager/`, siehe dort): `export MONEYMANAGER_MCP_URL=http://127.0.0.1:3518/mcp`,
 `export MONEYMANAGER_TOKEN=<token>`, dann `claude --plugin-dir agent/moneymanager`. Im Betrieb
-steht dort `https://<name>.ts.net/mcp`. Nach dem Versuch `claude mcp remove moneymanager`, und
+steht dort `http://127.0.0.1:3001/mcp` (der Agent läuft auf dem Server-Rechner). Nach dem Versuch `claude mcp remove moneymanager`, und
 das Token mit `geraete widerrufen` sperren.
 
 ### Das Plugin

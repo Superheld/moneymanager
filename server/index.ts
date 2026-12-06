@@ -5,6 +5,8 @@
 //   MM_DATEI            Datenbankdatei (./daten/moneymanager-server.db)
 //   MM_SPIELSTAND=1     erfundenen Spielstand in eine NEUE Datei einspielen
 //   MM_PORT, MM_HOST    3000, 127.0.0.1
+//   MM_MCP_PORT         eigener Lauscher NUR für /mcp (Agent auf demselben Rechner); ohne ihn ist MCP aus
+//   MM_MCP_HOST         127.0.0.1 (im Image 0.0.0.0, damit Docker hineinkommt)
 //   MM_OBERFLAECHE      Verzeichnis mit der gebauten Oberfläche (Fenster fürs Handy); ohne sie keine Auslieferung
 //   MM_HERKUNFT         weitere Herkünfte für CORS, durch Komma getrennt (nur zum Entwickeln)
 //

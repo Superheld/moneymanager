@@ -28,6 +28,22 @@ describe("Compose-Vorlage des Servers", () => {
     expect(ports).toEqual(['      - "127.0.0.1:3000:3000"']);
   });
 
+  it("veröffentlicht jeden Port nur an 127.0.0.1 — auch einen einkommentierten Vorschlag", () => {
+    // Auch Kommentare zählen: wer einen Vorschlag einkommentiert, schreibt ihn ab, wie er dasteht.
+    const alle = VORLAGE.split("\n").map((z) => z.replace(/^\s*#\s*/, "").trim());
+    const ports = alle.filter((z) => /^-\s*"?[\d.]*:?\d+:\d+"?$/.test(z));
+    expect(ports.length).toBeGreaterThanOrEqual(2);
+    for (const p of ports) expect(p, p).toMatch(/^-\s*"127\.0\.0\.1:\d+:\d+"$/);
+  });
+
+  it("der MCP-Port ist ein anderer als der App-Port und ist nicht eingeschaltet", () => {
+    expect(VORLAGE).toMatch(/#\s*- "127\.0\.0\.1:3001:3001"/);
+    expect(VORLAGE).toMatch(/MM_MCP_PORT: "3001"/);
+    expect(wirksam.some((z) => z.includes("MM_MCP_PORT"))).toBe(false);
+    expect(wirksam.some((z) => z.includes("3001"))).toBe(false);
+    expect(VORLAGE).toContain("NIE über `tailscale serve`");
+  });
+
   it("spielt den Spielstand nicht ein, solange niemand es einkommentiert", () => {
     expect(wirksam.some((z) => z.includes("MM_SPIELSTAND"))).toBe(false);
     // Der Hinweis selbst bleibt da, sonst weiss niemand, wie der erste Start geht.
