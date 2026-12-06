@@ -81,7 +81,7 @@ import {
   vertragszuordnungenAbgleichen,
   vertragZuordnenVonHand,
   vertragZuordnungZuruecksetzen,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { Button, FormField, Pill } from ".";
 import { VertragModal } from "../vertraege/VertragModal";
 import { formularAusBuchung } from "../vertraege/vertragFormular";

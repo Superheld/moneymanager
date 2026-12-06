@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { IstBuchung, Kategorie, Sammelziel, Vertrag } from "../../../application";
-import { buchungenLoeschen, buchungenSammelbearbeiten, vertraegeSammelZuordnen } from "../../dienste";
+import { buchungenLoeschen, buchungenSammelbearbeiten, vertraegeSammelZuordnen } from "../../dienstzugang";
 import { Button, FormField, Pill } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { CategoryPicker } from "../bausteine/CategoryPicker";

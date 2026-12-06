@@ -39,6 +39,9 @@ const de = {
   // Fehler-Codes (FachlicherFehler.code) → Text. Verschachtelt, weil i18next Punkte als
   // Pfadtrenner liest: code "betrag.groesserNull" → fehler.betrag.groesserNull.
   fehler: {
+    server: {
+      nichtFreigegeben: "Der Server hat dieses Gerät noch nicht freigegeben.",
+    },
     anker: {
       kontoFehlt: "Das Konto gibt es nicht.",
       betragUngueltig: "Der Stand muss ein Betrag in ganzen Cent sein.",
@@ -189,6 +192,61 @@ const de = {
     leer: "Es gibt noch kein Konto.",
     speichern: "Speichern",
     abbrechen: "Abbrechen",
+  },
+  // Der Server (Einstellungen, Karte „Server“; Zustand „nicht erreichbar“; Seitenleiste).
+  server: {
+    titel: "Server",
+    untertitel: "Mit dem Bestand auf dem Server arbeiten statt mit dem auf diesem Rechner.",
+    erklaerung:
+      "Der Bestand auf diesem Rechner bleibt unberührt, solange du den Server benutzt. Beide Bestände sind getrennt, es wird nichts übertragen.",
+    adresse: "Adresse des Servers",
+    adresseHinweis:
+      "Zum Beispiel https://name.dein-tailnet.ts.net. Erlaubt sind nur Adressen in deinem Tailnet (…ts.net, mit Zertifikat) und lokale (127.0.0.1, localhost): dorthin darf die App sprechen, an andere Adressen schickt sie nichts.",
+    geraetename: "Name dieses Geräts",
+    geraetenameVorgabe: "Desktop-App",
+    anmelden: "Anmelden",
+    anmeldenLaeuft: "Melde an …",
+    adresseAbgelehnt: {
+      form: "Das ist keine Adresse. Sie beginnt mit https:// (oder http:// bei 127.0.0.1 und localhost).",
+      nichtErlaubt:
+        "Diese Adresse ist nicht erlaubt. Die App spricht nur mit Adressen in deinem Tailnet (https://….ts.net) und mit lokalen (http://127.0.0.1, http://localhost), damit sie ihren Bestand nie an einen fremden Rechner schickt.",
+      pfad: "Die Adresse darf nur den Rechner nennen, ohne Pfad, Abfrage oder Benutzerangabe.",
+    },
+    angemeldetBei: "Angemeldet bei {{adresse}} als „{{name}}“.",
+    wartetTitel: "Wartet auf die Freigabe",
+    codeText: "Gib dieses Gerät am Server frei. Dort muss derselbe Code stehen:",
+    befehlText: "Auf dem Server eingeben:",
+    kopieren: "Befehl kopieren",
+    kopiert: "Kopiert",
+    pruefen: "Freigabe prüfen",
+    pruefenLaeuft: "Prüfe …",
+    nochNicht: "Der Server hat dieses Gerät noch nicht freigegeben.",
+    freigegeben: "Dieses Gerät ist freigegeben.",
+    schalter: "Mit dem Server arbeiten",
+    schalterText: "Die App lädt neu und zeigt danach den Bestand des Servers.",
+    abmelden: "Abmelden",
+    abmeldenText: "Vergisst Adresse und Zugang. Der Bestand auf diesem Rechner bleibt, wie er ist.",
+    fehler: {
+      netz: "Der Server antwortet nicht. Läuft er, und ist Tailscale verbunden?",
+      nichtAngemeldet: "Der Server kennt dieses Gerät nicht (mehr) oder hat es noch nicht freigegeben.",
+      appZuAlt: "Diese App ist zu alt für den Server. Aktualisiere die App.",
+      serverZuAlt: "Der Server ist älter als diese App. Aktualisiere den Server.",
+      server: "Der Server meldet einen Fehler.",
+      antwort: "Die Antwort stammt nicht von einem Moneymanager-Server.",
+      zuViele: "Am Server warten schon zu viele Geräte auf Freigabe. Versuche es später oder gib dort eines frei.",
+      abgelehnt: "Der Server hat den Namen abgelehnt.",
+      aufrufUnbekannt: "Der Server kennt diesen Aufruf nicht. Wahrscheinlich sind App und Server verschieden alt.",
+    },
+    nichtVerfuegbar:
+      "Mit dem Server nicht verfügbar. Bankabruf und Export kommen später auf den Server; bis dahin gibt es sie nur mit dem Bestand auf diesem Rechner.",
+    seitenleiste: "Server",
+    seitenleisteTitel: "Du arbeitest mit dem Bestand auf dem Server {{adresse}}",
+    stoerung: {
+      titel: "Der Server ist nicht erreichbar",
+      text: "Die App zeigt stattdessen nichts von diesem Rechner: das wären andere Zahlen als die des Servers.",
+      erneut: "Erneut versuchen",
+      lokal: "Mit dem Bestand auf diesem Rechner arbeiten",
+    },
   },
   shell: {
     gruppeUeberblick: "Überblick",
@@ -2938,6 +2996,9 @@ const en: typeof de = {
     leeren: "Clear",
   },
   fehler: {
+    server: {
+      nichtFreigegeben: "The server has not approved this device yet.",
+    },
     anker: {
       kontoFehlt: "That account does not exist.",
       betragUngueltig: "The balance must be an amount in whole cents.",
@@ -3081,6 +3142,60 @@ const en: typeof de = {
     leer: "There is no account yet.",
     speichern: "Save",
     abbrechen: "Cancel",
+  },
+  server: {
+    titel: "Server",
+    untertitel: "Work with the data on the server instead of the data on this computer.",
+    erklaerung:
+      "The data on this computer stays untouched while you use the server. The two are separate, nothing is transferred.",
+    adresse: "Server address",
+    adresseHinweis:
+      "For example https://name.your-tailnet.ts.net. Only addresses in your tailnet (…ts.net, with a certificate) and local ones (127.0.0.1, localhost) are allowed: the app talks to those and sends nothing to other addresses.",
+    geraetename: "Name of this device",
+    geraetenameVorgabe: "Desktop app",
+    anmelden: "Sign in",
+    anmeldenLaeuft: "Signing in …",
+    adresseAbgelehnt: {
+      form: "That is not an address. It starts with https:// (or http:// for 127.0.0.1 and localhost).",
+      nichtErlaubt:
+        "This address is not allowed. The app only talks to addresses in your tailnet (https://….ts.net) and local ones (http://127.0.0.1, http://localhost), so it never sends its data to a foreign computer.",
+      pfad: "The address may only name the computer, without path, query or user details.",
+    },
+    angemeldetBei: "Signed in at {{adresse}} as “{{name}}”.",
+    wartetTitel: "Waiting for approval",
+    codeText: "Approve this device on the server. The same code must show up there:",
+    befehlText: "Enter on the server:",
+    kopieren: "Copy command",
+    kopiert: "Copied",
+    pruefen: "Check approval",
+    pruefenLaeuft: "Checking …",
+    nochNicht: "The server has not approved this device yet.",
+    freigegeben: "This device is approved.",
+    schalter: "Work with the server",
+    schalterText: "The app reloads and then shows the data on the server.",
+    abmelden: "Sign out",
+    abmeldenText: "Forgets address and access. The data on this computer stays as it is.",
+    fehler: {
+      netz: "The server does not answer. Is it running, and is Tailscale connected?",
+      nichtAngemeldet: "The server does not know this device (any more) or has not approved it yet.",
+      appZuAlt: "This app is too old for the server. Update the app.",
+      serverZuAlt: "The server is older than this app. Update the server.",
+      server: "The server reports an error.",
+      antwort: "The answer does not come from a Moneymanager server.",
+      zuViele: "Too many devices are already waiting for approval at the server. Try again later or approve one there.",
+      abgelehnt: "The server rejected the name.",
+      aufrufUnbekannt: "The server does not know this call. App and server are probably of different ages.",
+    },
+    nichtVerfuegbar:
+      "Not available with the server. Bank retrieval and export will come to the server later; until then they only exist with the data on this computer.",
+    seitenleiste: "Server",
+    seitenleisteTitel: "You are working with the data on the server {{adresse}}",
+    stoerung: {
+      titel: "The server cannot be reached",
+      text: "The app does not show anything from this computer instead: those would be different numbers than the server's.",
+      erneut: "Try again",
+      lokal: "Work with the data on this computer",
+    },
   },
   shell: {
     gruppeUeberblick: "Overview",

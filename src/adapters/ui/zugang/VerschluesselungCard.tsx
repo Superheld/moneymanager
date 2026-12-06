@@ -21,7 +21,7 @@ import {
   zugangCodeZeigen,
   zugangPassphraseWechseln,
   zugangSchluesselWechseln,
-} from "../../dienste";
+} from "../../dienstzugang";
 
 export function VerschluesselungCard({ onSperren }: { onSperren?: () => void }) {
   const { t } = useTranslation();

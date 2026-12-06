@@ -26,7 +26,8 @@ import {
   letztesKontoMerken,
   pruefmarkerSetzen,
   vertragsliste,
-} from "../../dienste";
+  serverBetrieb,
+} from "../../dienstzugang";
 import type { ScreenId } from "../bausteine/AppShell";
 import { Button, Card, DataTable, Pill } from "../bausteine";
 import { EinordnungsPillen, einordnungsText } from "./EinordnungsPillen";
@@ -251,7 +252,10 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
   const schmal = useSchmal();
   const listeUnten = schmal && kontozeilen.length > 0;
   /** Nur zeigen, wenn es überhaupt etwas abzurufen gibt — ein Knopf, der nichts tun kann, ist eine Frage an den Nutzer statt einer Antwort. */
-  const abrufKnopf = kontozeilen.some((z) => z.online) && (
+  // Im Server-Betrieb gibt es den Abruf nicht (er kommt mit dem Bankabruf auf dem Server):
+  // der Knopf wäre ein Versprechen, das der Aufruf mit einem Fehler bricht.
+  const abrufDa = !serverBetrieb() && kontozeilen.some((z) => z.online);
+  const abrufKnopf = abrufDa && (
     <Button variant="primary" onClick={() => setAbruf(true)}>{t("konten.abrufen")}</Button>
   );
   const belegungKarte = aktiv && belegung?.jeKonto.get(aktiv.id) && (
@@ -483,7 +487,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
               {/* Schmal hier statt im Kopf der Liste, die eingeklappt unten liegt. Gefüllt
                   nur, wenn das gewählte Konto selbst abgerufen wird — sonst ist „Buchung"
                   daneben der Hauptknopf. */}
-              {listeUnten && kontozeilen.some((z) => z.online) && (
+              {listeUnten && abrufDa && (
                 <Button variant={aktivZeile?.online ? "primary" : undefined} onClick={() => setAbruf(true)}>{t("konten.abrufen")}</Button>
               )}
               {/* Umbuchen legt ZWEI neue Buchungen an — beide müssen auf Konten landen,
@@ -614,7 +618,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
             <LeererZustand
               kopf={t("konten.keineGebucht")}
               aktionen={
-                aktivZeile?.online ? (
+                abrufDa && aktivZeile?.online ? (
                   <Button variant="primary" onClick={() => setAbruf(true)}>{t("konten.abrufen")}</Button>
                 ) : (
                   <Button onClick={() => onNavigate("import")}>

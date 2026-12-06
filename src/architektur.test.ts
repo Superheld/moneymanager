@@ -387,6 +387,13 @@ function exportHerkunft(datei: string, unterwegs = new Set<string>()): Map<strin
 }
 
 const DIENSTE = join(SRC, "adapters", "dienste.ts");
+/**
+ * Die Tür: die Oberfläche ruft über sie, nicht über `dienste.ts` (siehe dort). Für die
+ * Rangfolge ist sie dieselbe Sache — ein Name aus der Tür führt auf dieselben Use-Cases wie
+ * der gleichnamige aus `dienste`; sähe die Prüfung sie nicht so, wäre sie für die ganze
+ * Oberfläche blind geworden.
+ */
+const DIENSTZUGANG = join(SRC, "adapters", "dienstzugang.ts");
 
 /**
  * Was eine Funktion aus `adapters/dienste.ts` aufruft: die Dateien, aus denen die Namen in
@@ -427,7 +434,7 @@ function dienstHerkunft(name: string): string[] {
 function bezuege(datei: string): string[] {
   const raus = new Set<string>();
   for (const { ziel, namen } of importe(datei)) {
-    if (ziel === DIENSTE) {
+    if (ziel === DIENSTE || ziel === DIENSTZUGANG) {
       for (const n of namen) for (const h of dienstHerkunft(n)) raus.add(h);
     } else if (/[\\/]index\.tsx?$/.test(ziel)) {
       const herkunft = exportHerkunft(ziel);
@@ -686,6 +693,20 @@ function aufgeloesteImporte(datei: string): string[] {
   const quelle = readFileSync(datei, "utf8");
   return [...quelle.matchAll(/from\s*"(\.[^"]*)"/g)].map(([, pfad]) => resolve(dirname(datei), pfad).replace(/\.(tsx?|mjs)$/, ""));
 }
+
+describe("Die Tür zu den Use-Cases", () => {
+  it("die Oberfläche und der Einstieg rufen über die Tür, nie über dienste.ts", () => {
+    const oberflaeche = DATEIEN.filter((d) => schicht(d) === "adapters/ui" || dirname(d) === SRC);
+    expect(oberflaeche.length, "keine Oberfläche gefunden").toBeGreaterThan(20);
+    const verstoesse = oberflaeche.filter((d) => importe(d).some((i) => i.ziel === DIENSTE)).map(kurz);
+    expect(verstoesse).toEqual([]);
+  });
+
+  it("und benutzt die Tür tatsächlich", () => {
+    const nutzer = DATEIEN.filter((d) => importe(d).some((i) => i.ziel === DIENSTZUGANG));
+    expect(nutzer.length).toBeGreaterThan(20);
+  });
+});
 
 describe("Der Server", () => {
   const serverDateien = alleDateien(SERVER);

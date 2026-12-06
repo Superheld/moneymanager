@@ -28,7 +28,8 @@ import {
   kontoAnlegen,
   kontozuordnungSpeichern,
   umsaetze,
-} from "../../dienste";
+  serverBetrieb,
+} from "../../dienstzugang";
 import { BankSuche } from "./BankSuche";
 import { TanDialog, useTanFrage } from "../bausteine/TanDialog";
 import { Button, FormField, Pill } from "../bausteine";
@@ -287,7 +288,8 @@ export function KontoAnlegenModal({
             }}
             optionen={[
               { wert: "offline", text: t("konten.anlegen.artOffline") },
-              { wert: "online", text: t("konten.anlegen.artOnline") },
+              // Mit dem Server gibt es keinen Bankabruf (kommt mit Stufe 3): die Wahl entfällt.
+              ...(serverBetrieb() ? [] : [{ wert: "online", text: t("konten.anlegen.artOnline") }]),
             ]}
           />
         </FormField>

@@ -14,6 +14,7 @@
 
 import { createContext, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { AdresseAbgelehnt, LeitungFehler, NichtImServerbetrieb } from "../../dienstzugang";
 import {
   FachlicherFehler,
   EXPERIMENTE_AUS,
@@ -217,5 +218,9 @@ export function fehlerNachricht(
   e: unknown,
 ): string {
   if (e instanceof FachlicherFehler) return t(`fehler.${e.code}`, e.werte);
+  // Die Leitung zum Server hat eigene Fehler mit festen Texten (nie der Text der Antwort).
+  if (e instanceof LeitungFehler) return t(`server.fehler.${e.art}`);
+  if (e instanceof NichtImServerbetrieb) return t("server.nichtVerfuegbar");
+  if (e instanceof AdresseAbgelehnt) return t(`server.adresseAbgelehnt.${e.grund}`);
   return e instanceof Error ? e.message : String(e);
 }

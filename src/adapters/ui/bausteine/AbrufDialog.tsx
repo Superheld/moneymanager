@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { speicherzeitraumTage, type Abrufergebnis, type Bankprofil, type Bankzugang } from "../../../application";
-import { bankAbrufen, bankzugaenge } from "../../dienste";
+import { bankAbrufen, bankzugaenge } from "../../dienstzugang";
 import { TanDialog, useTanFrage } from "./TanDialog";
 import { useGeld } from "./einstellungenKontext";
 import { Button, FormField } from ".";

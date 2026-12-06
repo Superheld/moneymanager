@@ -14,11 +14,14 @@ import {
 } from "../../../application";
 import {
   stammdaten,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { Bereich } from "../bausteine/Bereich";
 import { VerschluesselungCard } from "../zugang/VerschluesselungCard";
 import { ExportCard } from "./ExportCard";
 import { BestandsexportCard } from "./BestandsexportCard";
+import { Card } from "../bausteine";
+import { ServerKarte } from "./ServerKarte";
+import { serverBetrieb } from "../../dienstzugang";
 import { KonfigurationImportCard } from "./KonfigurationImportCard";
 import {
   useExperimentSchalter,
@@ -88,6 +91,7 @@ export function EinstellungenScreen({ onSperren }: { onSperren?: () => void }) {
             <>
               <AktualisierungCard />
               <ExperimenteCard />
+              <ServerKarte />
             </>
           ),
         },
@@ -101,7 +105,14 @@ export function EinstellungenScreen({ onSperren }: { onSperren?: () => void }) {
                 label: t("einstellungen.export.titel"),
                 untertitel: t("einstellungen.export.untertitel"),
                 stapeln: true,
-                inhalt: () => (
+                // Im Server-Betrieb ist der Export nicht da: er schriebe den Bestand dieses
+                // Rechners, während der Bildschirm den des Servers zeigt.
+                inhalt: () =>
+                  serverBetrieb() ? (
+                    <Card title={t("einstellungen.export.titel")}>
+                      <p className="muted" style={{ margin: 0 }}>{t("server.nichtVerfuegbar")}</p>
+                    </Card>
+                  ) : (
                   <>
                     <ExportCard />
                     <BestandsexportCard />
@@ -110,7 +121,7 @@ export function EinstellungenScreen({ onSperren }: { onSperren?: () => void }) {
                         Wer den Reiter „Export" offen hat, hat die Frage schon gestellt. */}
                     <KonfigurationImportCard />
                   </>
-                ),
+                  ),
               },
             ]
           : []),

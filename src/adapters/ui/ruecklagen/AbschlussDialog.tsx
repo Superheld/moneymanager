@@ -15,7 +15,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { abschlussvorschau, hatZiel, minorZuMajor, type Ruecklage, type Ruecklagensicht } from "../../../application";
-import { ruecklageAbschliessen } from "../../dienste";
+import { ruecklageAbschliessen } from "../../dienstzugang";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { Datumsfeld } from "../bausteine/Datumsfeld";

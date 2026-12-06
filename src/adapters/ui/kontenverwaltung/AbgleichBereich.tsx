@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Abgleichzeile } from "../../../application";
-import { abgleich as abgleichLaden } from "../../dienste";
+import { abgleich as abgleichLaden } from "../../dienstzugang";
 import { Card, Pill, Button } from "../bausteine";
 import { useDatum, useGeld } from "../bausteine/einstellungenKontext";
 import { geldFarbe } from "../bausteine/geldFarbe";

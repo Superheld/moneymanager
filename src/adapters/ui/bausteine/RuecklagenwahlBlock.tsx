@@ -20,7 +20,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Ruecklagenwahl } from "../../../application";
-import { ruecklageZuordnen } from "../../dienste";
+import { ruecklageZuordnen } from "../../dienstzugang";
 import { Button, FormField } from ".";
 import { Auswahl, type AuswahlOption } from "./Auswahl";
 import { Feldzeile } from "./Feldzeile";

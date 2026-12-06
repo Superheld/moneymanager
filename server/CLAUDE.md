@@ -31,15 +31,17 @@ bindet ohne Anweisung nur an `127.0.0.1`.
   den dieser Code erwartet, dazu die Version der Leitung; 200, wenn beide gleich sind,
   sonst 503.
 
-**Kann (Stufe 2a):** die Leitung und die Anmeldung, siehe nächster Abschnitt. Es gibt noch
-keinen Client dafür (Stufe 2b).
+**Kann (Stufe 2a):** die Leitung und die Anmeldung, siehe nächster Abschnitt.
+
+**Kann (Stufe 2b-1):** die Desktop-App arbeitet auf Wunsch mit ihm (Abschnitt „Der Client
+der Desktop-App“); dafür antwortet er auf CORS-Vorabfragen der App.
 
 **Kann ausdrücklich noch nicht** — und jedes davon ist eine eigene Entscheidung, kein
 vergessener Rest:
 
 | fehlt | Stufe | warum es nicht „nebenbei" dazukommt |
 |---|---|---|
-| **Client** der Leitung (Desktop-App und Handy als Fenster auf den Server) | 2b | die Seite, die ruft; der Server ist fertig, aber noch niemand ruft ihn |
+| **Fenster fürs Handy** (der Server liefert die Oberfläche im Browser aus) | 2b-2 | der Client der Desktop-App steht (2b-1); die Tür funktioniert auch ohne Tauri, wenn Adresse und Token aus einer anderen Quelle kommen, aber ausgeliefert wird sie noch nicht |
 | **Bankabruf** (nachts) | 3 | öffnet den ersten Weg nach draussen (`ausgang.test.ts`); die Produktnummer trägt der Betreiber ein (nächster Abschnitt) |
 | **Sicherungen** (Tagessicherung vor den Migrationen, Rotation) | 3 | die Naht trägt keine (`sicherung?` fehlt) — der Server überspringt sie ausdrücklich, statt so zu tun |
 | **Passphrase-Hülle** | offen | siehe unten |
@@ -143,9 +145,18 @@ Was dabei gilt, jeweils mit Grund:
   (415), Aufruf (404/403), Körpergrösse (413), Kodierung (400). Wer nicht angemeldet ist,
   erfährt nichts über die Aufrufe, und sein Körper wird nicht einmal gelesen.
 - **Der Körper ist begrenzt** (413; auch ohne `Content-Length` zählt der Server mit), nur
-  `application/json`, und **es gibt keine CORS-Freigabe**: der Client in Stufe 2b ist
-  eine App und kein fremder Browser-Ursprung, und eine Freigabe lässt sich nachziehen,
-  aber nicht zurücknehmen, wenn jemand sich darauf verlassen hat.
+  `application/json`.
+- **CORS gibt es nur für die Herkünfte der Desktop-App** (`tauri://localhost`,
+  `http://tauri.localhost`, `https://tauri.localhost`) und für die, die der Betreiber in
+  `MM_HERKUNFT` nennt (für `npm run tauri dev`: `http://localhost:1420`). Die Vorabfrage
+  `OPTIONS` auf `/api/*` antwortet 204 mit Methode `POST` und den Köpfen `authorization`,
+  `content-type` und `x-mm-leitung`; jede andere Herkunft bekommt dieselbe leere Antwort
+  ohne CORS-Köpfe, ebenso alles ausserhalb von `/api/` (`/health`). Die Antwort nennt die
+  Herkunft, nie `*`, und `Vary: Origin`. Es ist keine Sicherheitsgrenze, sondern
+  das Durchlassen der eigenen App: es gibt keine Cookies, wer ruft, braucht das Token im
+  Kopf, und das hat keine fremde Seite. Dass die Freigabe erst mit dem Client kam, war
+  Absicht — sie lässt sich nachziehen, aber nicht zurücknehmen, wenn sich jemand darauf
+  verlassen hat.
 - **Aufrufe laufen nebeneinander, die Naht hintereinander.** Zwei Anfragen können zwischen
   zwei Datenbankzugriffen eines Use-Cases dazwischenfahren; jede Transaktion ist trotzdem
   ein Block (`transaktion`). Ein Use-Case, der über mehrere `await`s „lesen, dann
@@ -272,7 +283,7 @@ ausdrückliche Entscheidung und öffnet den Test für genau diesen Weg.
 **`src/` kennt `server/` nicht, und `server/` zieht aus `src/` nur, was dort steht:**
 Persistenz, Fassaden (`application/index`, `application/ports`, `core/index`),
 `adapters/dienste`, die Leitung (`adapters/leitung/`: Kodierung, Version, Liste der
-Aufrufe — die Dateien, die Client und Server teilen), `version` und den Spielstand. Keine Oberfläche, keine Interna einzelner
+Aufrufe, Client, Weiche — die Dateien, die Client und Server teilen), `version` und den Spielstand. Keine Oberfläche, keine Interna einzelner
 Bereiche. `src/architektur.test.ts` („Der Server") prüft beides; der Test löst die Importe
 selbst auf, weil der Schichtenprüfer alles ausserhalb von `src/` übergeht und einen Import
 von `server/` nie sähe.
@@ -323,17 +334,60 @@ docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
 | `MM_DATEI` | Datenbankdatei | `./daten/moneymanager-server.db` (im Image `/daten/…`) |
 | `MM_SPIELSTAND=1` | erfundenen Spielstand einspielen; **nur in eine neue Datei**, sonst Abbruch | aus |
 | `MM_PORT`, `MM_HOST` | wo er lauscht | `3000`, `127.0.0.1` (im Image `0.0.0.0`) |
+| `MM_HERKUNFT` | weitere Herkünfte für CORS, durch Komma getrennt; nur zum Entwickeln (`http://localhost:1420`) | leer |
 
 Die Befehle `geraete …` lesen dieselben Variablen (`MM_SCHLUESSELDATEI`, `MM_DATEI`); im Image
 stehen sie schon, `docker exec` erbt sie.
 
+## Der Client der Desktop-App (Stufe 2b-1)
+
+Die App arbeitet auf Wunsch mit dem Bestand auf dem Server statt mit ihrem eigenen:
+Einstellungen → Karte „Server“. Wie das gebaut ist, jeweils mit Grund:
+
+- **Eine Tür, `src/adapters/dienstzugang.ts`.** Die Oberfläche ruft Use-Cases nur noch von
+  dort (`architektur.test.ts` hält fest, dass sie `dienste.ts` nicht mehr direkt benutzt;
+  `dienstzugang.test.ts`, dass die Tür jeden Export führt). Je Aufruf entscheidet die
+  Weiche (`leitung/weiche.ts`): lokal, über die Leitung oder gar nicht. Rund fünfzig
+  Stellen, die den Betrieb je selbst abfragten, wären fünfzig, die ihn vergessen können —
+  und ein vergessener Aufruf läse still den falschen Bestand. Der Server importiert
+  `dienste.ts` weiter direkt.
+- **Nie still auf lokal zurück.** Zwei Bestände, die abwechselnd antworten, sind zwei
+  Wahrheiten. Jeder Fehler der Leitung ist ein eigener Fehler (`LeitungFehler`: `netz`,
+  `nichtAngemeldet`, `appZuAlt`, `serverZuAlt`, `server`, …); die Oberfläche zeigt dann
+  „Server nicht erreichbar“ mit „Erneut versuchen“ und „Mit dem Bestand auf diesem Rechner
+  arbeiten“, und die Umschaltung macht der Nutzer.
+- **Was die ausgeschlossenen Aufrufe im Server-Betrieb tun** (`leitung/serverbetrieb.ts`,
+  je Eintrag mit Test): *lokal* läuft, was der App selbst gehört (Passphrase und Sperre,
+  Zeitsperre, Updater); *nicht da* ist, was Daten des Haushalts betrifft und lokal den
+  falschen Bestand läse oder schriebe (Bankabruf, Bankzugänge, Kontozuordnungen, beide
+  Exporte) — die Oberfläche blendet es aus. Bank kommt mit Stufe 3 auf den Server.
+- **Adresse, Token und Schalter liegen im lokalen, verschlüsselten Bestand** (`einstellung`,
+  Schlüssel `server.*`, `application/serveranschluss.ts`), nicht im Browser-Speicher. Kein
+  Export liest die Tabelle; das Token steht in keinem Protokoll und in keiner
+  Fehlermeldung.
+- **Nur zwei Arten von Adressen:** `https://<name>.ts.net` und `http://127.0.0.1`/
+  `http://localhost`; alles andere lehnt schon die Eingabe ab, und die CSP der App sperrt es
+  (`src-tauri/CLAUDE.md`).
+- **Freigabe nur auf Verlangen.** Die Karte zeigt den Code und den Befehl für den Server und
+  fragt erst auf „Freigabe prüfen“ nach; es gibt keine Nachfrage im Hintergrund. Der Server
+  meldet Wartende und Freigegebene gleich (401), und die App fragt mit einem Aufruf, der nichts
+  verändert (`letztesKonto`): geht er durch, ist das Gerät freigegeben.
+- **Ein Wechsel lädt die Oberfläche neu.** Der Betrieb gilt je Sitzung; ein Wechsel mitten
+  drin liesse Ergebnisse aus zwei Beständen in einem Screen zusammenkommen.
+- **`kategorisierung` geht seit 2b-1 über die Leitung** (Stufe 2a hatte es ausgeschlossen, weil
+  es „Funktionen“ liefere): es liefert Karten, Regeln und das Modell, also Daten
+  (`client.test.ts` vergleicht es mit dem direkten Aufruf); die Review-Inbox braucht es.
+
 ## Offen für die nächsten Stufen
 
-- Der **Client** der Leitung (Stufe 2b): Desktop-App und Handy rufen `dienste` über das
-  Netz statt lokal. Dort ist offen, wie er die Anmeldung zeigt (Code anzeigen, auf die
-  Freigabe warten — der Server meldet Wartende und Freigegebene gleich als 401) und was mit
-  den ausgeschlossenen Aufrufen geschieht, die ein Gerät lokal trotzdem braucht
-  (Zeitsperre, Export).
+- Das **Fenster fürs Handy** (Stufe 2b-2): der Server liefert die Oberfläche im Browser aus.
+  Die Tür braucht dafür nur Adresse und Token aus einer anderen Quelle als dem lokalen Bestand
+  (`betriebSetzen`); die Karte „Server“, die Tauri-Naht (`zugang*`) und die Sperre gibt es
+  dort nicht, und für den Zugang im Browser ist noch offen, wie sich ein Gerät dort anmeldet.
+- **Der Export im Server-Betrieb:** heute „nicht da“. Soll ein Gerät den Bestand des Servers
+  als Datei holen können, ist das ein eigener Weg (Download) und eine Entscheidung, kein Aufruf.
+- **Ein Server mit mehreren Geräten und die Zeitsperre:** sie gehört heute der App und
+  läuft weiter lokal; ob ein Gerät sie je Server hält, ist offen.
 - **Eine Datei für App und Server** und was dazu gehört (die Passphrase-Hülle, siehe oben).
 - **Sicherungen** auf dem Server (heute überspringt er sie, weil die Naht keine trägt).
 - Die Basis des Images an Dependabot oder eine andere Wiedervorlage hängen.

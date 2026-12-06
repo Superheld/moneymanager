@@ -372,6 +372,16 @@ body {
   color: var(--warn-deep);
 }
 
+/* Der Hinweis „Server“ in der Fusszeile (siehe bausteine/AppShell.tsx): ein Icon und ein Wort,
+   in der Akzentfarbe, damit man ihn nicht mit dem „Lokal · keine Cloud“ verwechselt, das er
+   ersetzt. Schmal bleibt das Icon (siehe die Ausnahme in der schmalen Fusszeile unten). */
+.serverhinweis {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+}
+
 /* --- Main --- */
 .main {
   overflow: auto;
@@ -1713,7 +1723,8 @@ select.field.tabellenfilter {
      waere von einem pauschalen `.foot > div` mit ausgeblendet worden — der Knopf haette
      bei schmalem Fenster gefehlt, und ein Update, von dem niemand erfaehrt, ist keines.
      **Auskunft darf weichen, eine Handlung nicht.** */
-  .side .foot > div:not(.aktualisierung) { display: none; }
+  .side .foot > div:not(.aktualisierung):not(.serverhinweis) { display: none; }
+  .serverhinweis { justify-content: center; }
   .side .foot { text-align: center; }
   .aktualisierungbtn { justify-content: center; }
 }

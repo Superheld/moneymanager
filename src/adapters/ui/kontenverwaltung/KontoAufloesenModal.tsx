@@ -31,7 +31,7 @@ import {
   kontoStilllegen,
   kontoVollstaendigLoeschen,
   kontoWiederaufnehmen,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { Button, Pill } from "../bausteine";
 import { Modal } from "../bausteine/Modal";
 import { fehlerNachricht } from "../bausteine/einstellungenKontext";

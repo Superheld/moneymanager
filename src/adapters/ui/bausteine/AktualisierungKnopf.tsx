@@ -21,7 +21,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Aktualisierung } from "../../../application";
 import { Icon } from "./IconButton";
-import { aktualisierungInstallieren, aktualisierungSuchen } from "../../dienste";
+import { aktualisierungInstallieren, aktualisierungSuchen } from "../../dienstzugang";
 import { Button as BaseButton } from "@base-ui/react/button";
 
 export function AktualisierungKnopf() {

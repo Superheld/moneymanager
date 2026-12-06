@@ -28,7 +28,7 @@ import {
   vorsorge as vorsorgeLaden,
   vorsorgezielLoeschen,
   wertEntfernen,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { Button, Card, DataTable, KPIStat, Pill } from "../bausteine";
 import { Zeile } from "../bausteine/Anordnung";
 import { Aufklapptabelle } from "../bausteine/Aufklapptabelle";

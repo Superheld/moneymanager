@@ -15,7 +15,7 @@ import { KOPF_LEITUNG, LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import { geraeteBefehl } from "./befehle";
 import { anmelden, auflisten, freigeben, MAX_WARTENDE, WARTEZEIT_MS, widerrufen } from "./geraete";
 import { codeAusSchluessel } from "./schluessel";
-import { starten, type Konfiguration, type LaufenderServer } from "./start";
+import { konfigurationLesen, starten, type Konfiguration, type LaufenderServer } from "./start";
 
 const TESTCODE = codeAusSchluessel(new Uint8Array(32).fill(0x3c));
 
@@ -256,7 +256,7 @@ describe("Ablehnungen", () => {
 
   it("GET und andere Methoden statt POST: 405", async () => {
     const token = await angemeldetesGeraet();
-    for (const method of ["GET", "PUT", "DELETE", "OPTIONS", "HEAD"]) {
+    for (const method of ["GET", "PUT", "DELETE", "HEAD"]) {
       const a = await senden("/api/aufruf/einstellungen", { token, method });
       expect(a.status, method).toBe(405);
       expect(a.headers.get("allow")).toBe("POST");
@@ -274,7 +274,9 @@ describe("Ablehnungen", () => {
     expect((await senden("/api/aufruf/einstellungen", { token, koerper: '[{"$mm":"gibtEsNicht"}]' })).status).toBe(400);
   });
 
-  it("keine CORS-Freigabe, auch nicht für fremde Herkunft", async () => {
+  const CORS_KOEPFE = (a: Response) => [...a.headers.keys()].filter((k) => k.startsWith("access-control"));
+
+  it("CORS: nur eine fremde Herkunft bekommt keinen CORS-Kopf, auch die Antwort selbst bleibt unverändert", async () => {
     const token = await angemeldetesGeraet();
     const a = await fetch(url("/api/aufruf/einstellungen"), {
       method: "POST",
@@ -282,7 +284,72 @@ describe("Ablehnungen", () => {
       body: "[]",
     });
     expect(a.status).toBe(200);
-    expect([...a.headers.keys()].filter((k) => k.startsWith("access-control"))).toEqual([]);
+    expect(CORS_KOEPFE(a)).toEqual([]);
+  });
+
+  it("CORS: die Herkünfte der Tauri-App bekommen genau ihre Herkunft zurück, nie *", async () => {
+    const token = await angemeldetesGeraet();
+    for (const origin of ["tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"]) {
+      const a = await fetch(url("/api/aufruf/einstellungen"), {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, [KOPF_LEITUNG]: "1", "content-type": "application/json", origin },
+        body: "[]",
+      });
+      expect(a.status, origin).toBe(200);
+      expect(a.headers.get("access-control-allow-origin"), origin).toBe(origin);
+      expect(a.headers.get("vary")).toBe("Origin");
+    }
+    // Auch eine Abweisung trägt den Kopf, sonst sähe die App nur „Netz" statt 401.
+    const ohne = await fetch(url("/api/aufruf/einstellungen"), {
+      method: "POST",
+      headers: { [KOPF_LEITUNG]: "1", "content-type": "application/json", origin: "tauri://localhost" },
+      body: "[]",
+    });
+    expect(ohne.status).toBe(401);
+    expect(ohne.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
+  });
+
+  it("CORS: die Vorabfrage (OPTIONS) auf /api/* nennt Methode und Köpfe, ohne Token und ohne Körper", async () => {
+    for (const pfad of ["/api/anmelden", "/api/aufruf/uebersicht", "/api/irgendwas"]) {
+      const a = await fetch(url(pfad), {
+        method: "OPTIONS",
+        headers: { origin: "tauri://localhost", "access-control-request-method": "POST", "access-control-request-headers": "authorization" },
+      });
+      expect(a.status, pfad).toBe(204);
+      expect(a.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
+      expect(a.headers.get("access-control-allow-methods")).toBe("POST");
+      const erlaubt = (a.headers.get("access-control-allow-headers") ?? "").split(",").map((k) => k.trim());
+      expect(erlaubt).toEqual(["authorization", "content-type", KOPF_LEITUNG]);
+    }
+  });
+
+  it("CORS: die Vorabfrage einer fremden Herkunft bekommt keinen CORS-Kopf; ausserhalb von /api gibt es keine", async () => {
+    const fremd = await fetch(url("/api/aufruf/uebersicht"), { method: "OPTIONS", headers: { origin: "https://fremd.example" } });
+    expect(fremd.status).toBe(204);
+    expect(CORS_KOEPFE(fremd)).toEqual([]);
+    const health = await fetch(url("/health"), { headers: { origin: "tauri://localhost" } });
+    expect(CORS_KOEPFE(health)).toEqual([]);
+  });
+
+  it("CORS: MM_HERKUNFT öffnet zusätzliche Herkünfte, und nur die", async () => {
+    await laufend.herunterfahren();
+    aktuelleKonfig = { ...konfig(), herkuenfte: ["http://localhost:1420"] };
+    laufend = await starten(aktuelleKonfig);
+    const mit = await fetch(url("/api/aufruf/uebersicht"), { method: "OPTIONS", headers: { origin: "http://localhost:1420" } });
+    expect(mit.headers.get("access-control-allow-origin")).toBe("http://localhost:1420");
+    const andere = await fetch(url("/api/aufruf/uebersicht"), { method: "OPTIONS", headers: { origin: "http://localhost:1421" } });
+    expect(CORS_KOEPFE(andere)).toEqual([]);
+    const tauri = await fetch(url("/api/aufruf/uebersicht"), { method: "OPTIONS", headers: { origin: "tauri://localhost" } });
+    expect(tauri.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
+  });
+
+  it("MM_HERKUNFT wird aus der Umgebung gelesen", () => {
+    const basis = { MM_SCHLUESSELDATEI: "/x" };
+    expect(konfigurationLesen(basis).herkuenfte).toEqual([]);
+    expect(konfigurationLesen({ ...basis, MM_HERKUNFT: "http://localhost:1420, http://a.example " }).herkuenfte).toEqual([
+      "http://localhost:1420",
+      "http://a.example",
+    ]);
   });
 
   it("unbekannte Pfade unter /api: 404", async () => {

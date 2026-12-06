@@ -42,7 +42,7 @@ import {
   geldJeKonto,
   ruecklageLoeschen,
   ruecklagen as ruecklagenLaden,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
 import { Button, Card, CoverageTrack, KPIStat, Pill } from "../bausteine";
 import { Registerleiste } from "../bausteine/Registerleiste";

@@ -20,7 +20,7 @@ import {
   vertragLoeschen,
   vertragZuordnenVonHand,
   vertragsvorschlagIgnorieren,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { Button, Card, DataTable, KPIStat, Pill } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import type { DataColumn } from "../bausteine/DataTable";

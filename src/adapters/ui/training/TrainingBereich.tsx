@@ -7,7 +7,7 @@
 
 import { useEffect, useState } from "react";
 import type { Kategorie } from "../../../application";
-import { stammdaten } from "../../dienste";
+import { stammdaten } from "../../dienstzugang";
 import { KategorisierungCards } from "./KategorisierungCards";
 import { fehlerMelden } from "../bausteine/Meldungen";
 

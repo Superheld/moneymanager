@@ -21,7 +21,7 @@ import {
   experimente as experimenteHolen,
   experimentSetzen as experimentSpeichern,
   regionSetzen as regionSpeichern,
-} from "../../dienste";
+} from "../../dienstzugang";
 import i18n from "../../../i18n/i18n";
 import { EinstellungenContext, type ContextWert } from "./einstellungenKontext";
 

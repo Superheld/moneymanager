@@ -16,7 +16,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Bereichskonto, Kontenbereich } from "../../../application";
-import { bereichskontenLaden, bereichskontenSetzen } from "../../dienste";
+import { bereichskontenLaden, bereichskontenSetzen } from "../../dienstzugang";
 import { Button } from "./Button";
 import { Kaestchen } from "./Kaestchen";
 import { Modal } from "./Modal";

@@ -1,0 +1,308 @@
+// Die Tür: der EINE Weg, auf dem die Oberfläche Use-Cases aufruft.
+//
+// Die Oberfläche importiert nicht mehr aus `dienste.ts`, sondern von hier. Jeder Export von
+// `dienste.ts` steht hier mit derselben Signatur noch einmal; ob ein Aufruf dann lokal
+// ausgeführt wird oder über die Leitung zum Server geht, entscheidet die Weiche
+// (`leitung/weiche.ts`) bei jedem Aufruf. `architektur.test.ts` hält fest, dass die
+// Oberfläche `dienste.ts` nicht mehr direkt benutzt, und `dienstzugang.test.ts`, dass diese
+// Datei keinen Export von `dienste.ts` auslässt — ein neuer Use-Case ist sonst für die
+// Oberfläche unsichtbar, nicht still lokal.
+//
+// **Warum eine Tür und nicht ein Schalter in jedem Screen:** rund fünfzig Stellen rufen
+// Use-Cases auf. Jede, die den Betrieb selbst abfragte, wäre eine, die ihn vergessen kann —
+// und ein vergessener Aufruf läse still den falschen Bestand.
+//
+// Der Server importiert weiter `dienste.ts` direkt: er IST der Bestand, den die Leitung
+// anbietet.
+//
+// **Die Datei liest sich in zwei Teilen.** Zuerst die Tür (für jeden Export eine Zeile),
+// dann, was nur die App hat und nie über die Leitung geht: der Anschluss selbst (Adresse,
+// Token, Schalter) und der Zustand „nicht erreichbar".
+
+import * as dienste from "./dienste";
+import { anmelden as leitungAnmelden, aufrufen, LeitungFehler } from "./leitung/client";
+import { weicheBauen, type Betrieb } from "./leitung/weiche";
+import { sqliteEinstellungenRepository } from "./persistence/sqliteEinstellungenRepository";
+import {
+  adresseTesten,
+  serverAbmelden as serverAbmeldenUseCase,
+  serverBetriebSchalten as serverBetriebSchaltenUseCase,
+  serverFreigabeVermerken,
+  serveranschlussLaden,
+  serveranschlussSpeichern,
+  type Serveranschluss,
+} from "../application/serveranschluss";
+
+// --- Welcher Betrieb gilt ---------------------------------------------------
+
+let aktuellerBetrieb: Betrieb = { art: "lokal" };
+const stoerungsHoerer = new Set<(fehler: LeitungFehler) => void>();
+
+/**
+ * Setzt den Betrieb für diese Sitzung. Die App ruft das einmal nach dem Entsperren, mit
+ * dem, was im lokalen Bestand steht (`betriebLaden`); ein Fenster im Browser mit Adresse
+ * und Token aus einer anderen Quelle.
+ */
+export function betriebSetzen(betrieb: Betrieb): void {
+  aktuellerBetrieb = betrieb;
+}
+
+export const betrieb = (): Betrieb => aktuellerBetrieb;
+
+/** Arbeitet die Oberfläche gerade mit dem Server? */
+export const serverBetrieb = (): boolean => aktuellerBetrieb.art === "server";
+
+/** Die Adresse des Servers im Server-Betrieb, sonst `null` — für die Anzeige. */
+export const serverAdresse = (): string | null => (aktuellerBetrieb.art === "server" ? aktuellerBetrieb.adresse : null);
+
+/** Meldet sich an, wenn die Leitung versagt (Netz, Anmeldung, Version). Gibt die Abmeldung zurück. */
+export function beiLeitungsstoerung(hoerer: (fehler: LeitungFehler) => void): () => void {
+  stoerungsHoerer.add(hoerer);
+  return () => void stoerungsHoerer.delete(hoerer);
+}
+
+export { LeitungFehler } from "./leitung/client";
+export { NichtImServerbetrieb } from "./leitung/serverbetrieb";
+
+const weiche = weicheBauen(() => dienste, {
+  betrieb: () => aktuellerBetrieb,
+  beiStoerung: (fehler) => stoerungsHoerer.forEach((h) => h(fehler)),
+});
+
+// --- Die Tür: jeder Export von dienste.ts ------------------------------------
+
+export const budgetuebersicht = weiche("budgetuebersicht");
+export const uebersicht = weiche("uebersicht");
+export const einrichtung = weiche("einrichtung");
+export const budgetbereich = weiche("budgetbereich");
+export const budgetLoeschen = weiche("budgetLoeschen");
+export const budgetBetragLoeschen = weiche("budgetBetragLoeschen");
+export const budgetAnlegen = weiche("budgetAnlegen");
+export const budgetvorschlagVerwerfen = weiche("budgetvorschlagVerwerfen");
+export const einstellungen = weiche("einstellungen");
+export const regionSetzen = weiche("regionSetzen");
+export const experimente = weiche("experimente");
+export const experimentSetzen = weiche("experimentSetzen");
+export const konfigurationExport = weiche("konfigurationExport");
+export const bestandExport = weiche("bestandExport");
+export const konfigurationPlan = weiche("konfigurationPlan");
+export const konfigurationImport = weiche("konfigurationImport");
+export const aktualisierungSuchen = weiche("aktualisierungSuchen");
+export const aktualisierungJetztSuchen = weiche("aktualisierungJetztSuchen");
+export const aktualisierungInstallieren = weiche("aktualisierungInstallieren");
+export const aktualisierungspruefung = weiche("aktualisierungspruefung");
+export const aktualisierungspruefungSetzen = weiche("aktualisierungspruefungSetzen");
+export const aktualisierungBeta = weiche("aktualisierungBeta");
+export const aktualisierungBetaSetzen = weiche("aktualisierungBetaSetzen");
+export const stammdaten = weiche("stammdaten");
+export const personAnlegen = weiche("personAnlegen");
+export const kontoAnlegen = weiche("kontoAnlegen");
+export const bereichskontenLaden = weiche("bereichskontenLaden");
+export const bereichskontenSetzen = weiche("bereichskontenSetzen");
+export const kategorieAnlegen = weiche("kategorieAnlegen");
+export const standardkategorienAnlegen = weiche("standardkategorienAnlegen");
+export const bankzugaenge = weiche("bankzugaenge");
+export const bankzugangSpeichern = weiche("bankzugangSpeichern");
+export const bankzugangLoeschen = weiche("bankzugangLoeschen");
+export const abrufstand = weiche("abrufstand");
+export const kontozuordnungen = weiche("kontozuordnungen");
+export const kontozuordnungenNachZugang = weiche("kontozuordnungenNachZugang");
+export const kontozuordnungSpeichern = weiche("kontozuordnungSpeichern");
+export const kontozuordnungLoeschen = weiche("kontozuordnungLoeschen");
+export const personLoeschen = weiche("personLoeschen");
+export const kategorieLoeschen = weiche("kategorieLoeschen");
+export const kontoLoeschen = weiche("kontoLoeschen");
+export const kontoStilllegen = weiche("kontoStilllegen");
+export const kontoWiederaufnehmen = weiche("kontoWiederaufnehmen");
+export const kontoloeschung = weiche("kontoloeschung");
+export const kontoVollstaendigLoeschen = weiche("kontoVollstaendigLoeschen");
+export const umsaetze = weiche("umsaetze");
+export const depots = weiche("depots");
+export const vermoegen = weiche("vermoegen");
+export const vorsorge = weiche("vorsorge");
+export const vorsorgezielFestlegen = weiche("vorsorgezielFestlegen");
+export const vorsorgezielLoeschen = weiche("vorsorgezielLoeschen");
+export const depotAendern = weiche("depotAendern");
+export const vermoegenswertAnlegen = weiche("vermoegenswertAnlegen");
+export const vermoegenswertAendern = weiche("vermoegenswertAendern");
+export const vermoegenswertFuehren = weiche("vermoegenswertFuehren");
+export const vermoegenswertLoeschen = weiche("vermoegenswertLoeschen");
+export const wertEintragen = weiche("wertEintragen");
+export const wertEntfernen = weiche("wertEntfernen");
+export const schuldAnlegen = weiche("schuldAnlegen");
+export const schuldAendern = weiche("schuldAendern");
+export const schuldFuehren = weiche("schuldFuehren");
+export const schuldLoeschen = weiche("schuldLoeschen");
+export const restschuldEintragen = weiche("restschuldEintragen");
+export const restschuldEntfernen = weiche("restschuldEntfernen");
+export const ruecklagen = weiche("ruecklagen");
+export const uebertragvorschlaege = weiche("uebertragvorschlaege");
+export const uebertragvorschlagVerwerfen = weiche("uebertragvorschlagVerwerfen");
+export const kontobelegung = weiche("kontobelegung");
+export const geldJeKonto = weiche("geldJeKonto");
+export const ruecklageAnlegen = weiche("ruecklageAnlegen");
+export const ruecklageAktualisieren = weiche("ruecklageAktualisieren");
+export const ruecklageRateLoeschen = weiche("ruecklageRateLoeschen");
+export const ruecklageZuordnen = weiche("ruecklageZuordnen");
+export const ruecklageAbschliessen = weiche("ruecklageAbschliessen");
+export const ruecklageAusbuchen = weiche("ruecklageAusbuchen");
+export const ruecklageLoeschen = weiche("ruecklageLoeschen");
+export const analyse = weiche("analyse");
+export const vertraege = weiche("vertraege");
+export const vertragAnlegen = weiche("vertragAnlegen");
+export const vertragAktualisieren = weiche("vertragAktualisieren");
+export const vertragLoeschen = weiche("vertragLoeschen");
+export const vertragsvorschlagIgnorieren = weiche("vertragsvorschlagIgnorieren");
+export const vertragszuordnungenAbgleichen = weiche("vertragszuordnungenAbgleichen");
+export const vertragskategorieUebertragen = weiche("vertragskategorieUebertragen");
+export const vertragsliste = weiche("vertragsliste");
+export const vertragserkennungen = weiche("vertragserkennungen");
+export const vertragserkennungSpeichern = weiche("vertragserkennungSpeichern");
+export const vertragszuordnungen = weiche("vertragszuordnungen");
+export const spuren = weiche("spuren");
+export const kategorisierung = weiche("kategorisierung");
+export const importUebernehmen = weiche("importUebernehmen");
+export const offeneUmsaetze = weiche("offeneUmsaetze");
+export const umsatzSpeichern = weiche("umsatzSpeichern");
+export const umsaetzeSammelKategorisieren = weiche("umsaetzeSammelKategorisieren");
+export const umsaetzeSammelVerwerfen = weiche("umsaetzeSammelVerwerfen");
+export const importLaeufe = weiche("importLaeufe");
+export const umsaetzeBuchen = weiche("umsaetzeBuchen");
+export const abrufAdapterFuer = weiche("abrufAdapterFuer");
+export const bankAbrufen = weiche("bankAbrufen");
+export const merkmalskonfiguration = weiche("merkmalskonfiguration");
+export const trainingsdaten = weiche("trainingsdaten");
+export const modellStand = weiche("modellStand");
+export const modellTrainieren = weiche("modellTrainieren");
+export const laufhistorie = weiche("laufhistorie");
+export const merkmalswirkung = weiche("merkmalswirkung");
+export const herkunftUmschalten = weiche("herkunftUmschalten");
+export const wortSperren = weiche("wortSperren");
+export const wortFreigeben = weiche("wortFreigeben");
+export const grundausstattungZurueck = weiche("grundausstattungZurueck");
+export const kategorieAbgleichVorschau = weiche("kategorieAbgleichVorschau");
+export const kategorieAbgleichAnwenden = weiche("kategorieAbgleichAnwenden");
+export const merkmaleZuBuchung = weiche("merkmaleZuBuchung");
+export const konten = weiche("konten");
+export const kontostandFesthalten = weiche("kontostandFesthalten");
+export const anfangsbestandAbgleichen = weiche("anfangsbestandAbgleichen");
+export const dublettenFreigeben = weiche("dublettenFreigeben");
+export const dublettenFreigabeAufheben = weiche("dublettenFreigabeAufheben");
+export const umbuchungErfassen = weiche("umbuchungErfassen");
+export const buchungenSammelbearbeiten = weiche("buchungenSammelbearbeiten");
+export const buchungenLoeschen = weiche("buchungenLoeschen");
+export const abgleich = weiche("abgleich");
+export const herkunft = weiche("herkunft");
+export const buchungsdetail = weiche("buchungsdetail");
+export const buchungErfassen = weiche("buchungErfassen");
+export const buchungBearbeiten = weiche("buchungBearbeiten");
+export const buchungLoeschen = weiche("buchungLoeschen");
+export const pruefmarkerSetzen = weiche("pruefmarkerSetzen");
+export const umbuchungLoeschen = weiche("umbuchungLoeschen");
+export const bankzeileVerwerfen = weiche("bankzeileVerwerfen");
+export const buchungSplitten = weiche("buchungSplitten");
+export const splitAufheben = weiche("splitAufheben");
+export const buchungenPaaren = weiche("buchungenPaaren");
+export const gegenbeinErzeugen = weiche("gegenbeinErzeugen");
+export const umbuchungsBeinBearbeiten = weiche("umbuchungsBeinBearbeiten");
+export const vertragZuordnenVonHand = weiche("vertragZuordnenVonHand");
+export const vertraegeSammelZuordnen = weiche("vertraegeSammelZuordnen");
+export const vertragZuordnungZuruecksetzen = weiche("vertragZuordnungZuruecksetzen");
+export const paarungLoesen = weiche("paarungLoesen");
+export const buchungshistorie = weiche("buchungshistorie");
+export const buchungZuruecksetzen = weiche("buchungZuruecksetzen");
+export const appStarten = weiche("appStarten");
+export const zugangsstand = weiche("zugangsstand");
+export const zugangEinrichten = weiche("zugangEinrichten");
+export const zugangEntsperren = weiche("zugangEntsperren");
+export const zugangMitCode = weiche("zugangMitCode");
+export const zugangPassphraseWechseln = weiche("zugangPassphraseWechseln");
+export const zugangCodeZeigen = weiche("zugangCodeZeigen");
+export const zugangSchluesselWechseln = weiche("zugangSchluesselWechseln");
+export const zugangSperren = weiche("zugangSperren");
+export const letztesKonto = weiche("letztesKonto");
+export const letztesKontoMerken = weiche("letztesKontoMerken");
+export const zeitsperre = weiche("zeitsperre");
+export const zeitsperreSetzen = weiche("zeitsperreSetzen");
+
+// --- Was nur die App hat: der Anschluss an den Server ----------------------
+//
+// Alles hier läuft lokal und geht nie über die Leitung. Es liegt nicht in `dienste.ts`,
+// weil der Server diese Datei benutzt und den Client (der `fetch` ruft) nicht im Bündel
+// tragen soll: `server/ausgang.test.ts` hält den Server frei von Wegen nach draussen.
+
+/** Was der lokale Bestand über den Server weiss; `null`, wenn die App nicht angemeldet ist. */
+export function serverAnschluss(): Promise<Serveranschluss | null> {
+  return serveranschlussLaden(sqliteEinstellungenRepository);
+}
+
+/**
+ * Setzt den Betrieb dieser Sitzung aus dem lokalen Bestand: Server nur, wenn angemeldet,
+ * freigegeben UND eingeschaltet. Einmal beim Start, nach dem Entsperren und vor dem
+ * ersten Aufruf.
+ */
+export async function betriebLaden(): Promise<Betrieb> {
+  const anschluss = await serveranschlussLaden(sqliteEinstellungenRepository);
+  const neu: Betrieb = anschluss?.betrieb
+    ? { art: "server", adresse: anschluss.adresse, token: anschluss.token }
+    : { art: "lokal" };
+  betriebSetzen(neu);
+  return neu;
+}
+
+/** Fehler der Eingabe, bevor etwas das Netz berührt. */
+export class AdresseAbgelehnt extends Error {
+  constructor(public readonly grund: "form" | "nichtErlaubt" | "pfad") {
+    super(`Adresse abgelehnt: ${grund}`);
+    this.name = "AdresseAbgelehnt";
+  }
+}
+
+/** Meldet dieses Gerät beim Server an und merkt sich Token und Code. Es wartet danach auf die Freigabe. */
+export async function serverAnmelden(adresse: string, geraetename: string): Promise<Serveranschluss> {
+  const befund = adresseTesten(adresse);
+  if (!befund.ok) throw new AdresseAbgelehnt(befund.grund);
+  const name = geraetename.trim();
+  const angemeldet = await leitungAnmelden({ adresse: befund.adresse }, name);
+  await serveranschlussSpeichern(sqliteEinstellungenRepository, {
+    adresse: befund.adresse,
+    geraetename: name,
+    token: angemeldet.token,
+    freigabecode: angemeldet.freigabecode,
+  });
+  const gespeichert = await serveranschlussLaden(sqliteEinstellungenRepository);
+  if (!gespeichert) throw new Error("Anschluss nicht gespeichert.");
+  return gespeichert;
+}
+
+/**
+ * Fragt den Server, ob er das Gerät angenommen hat. Nur auf Verlangen — es gibt keine
+ * Nachfrage im Hintergrund: die App soll nicht von selbst bei einem Server anklopfen.
+ *
+ * Der Server meldet Wartende und Freigegebene mit demselben 401 und sagt nicht, ob es das
+ * Gerät gibt; „noch nicht" ist deshalb die einzige Auskunft, die er geben kann.
+ */
+export async function serverFreigabePruefen(): Promise<"freigegeben" | "wartet"> {
+  const anschluss = await serveranschlussLaden(sqliteEinstellungenRepository);
+  if (!anschluss) throw new LeitungFehler("nichtAngemeldet");
+  try {
+    // Ein Aufruf, der nichts verändert und im Bestand keine Daten preisgibt.
+    await aufrufen({ adresse: anschluss.adresse, token: anschluss.token }, "letztesKonto", []);
+  } catch (fehler) {
+    if (fehler instanceof LeitungFehler && fehler.art === "nichtAngemeldet") return "wartet";
+    throw fehler;
+  }
+  await serverFreigabeVermerken(sqliteEinstellungenRepository);
+  return "freigegeben";
+}
+
+/** Schaltet die Arbeit mit dem Server ein oder aus. Die Oberfläche lädt danach neu. */
+export function serverBetriebSchalten(an: boolean): Promise<void> {
+  return serverBetriebSchaltenUseCase(sqliteEinstellungenRepository, an);
+}
+
+/** Vergisst Token und Adresse; der Bestand auf diesem Rechner bleibt unberührt. */
+export async function serverAbmelden(): Promise<void> {
+  await serverAbmeldenUseCase(sqliteEinstellungenRepository);
+  betriebSetzen({ art: "lokal" });
+}

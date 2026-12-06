@@ -17,7 +17,7 @@ import {
   personAnlegen,
   personLoeschen,
   standardkategorienAnlegen,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { Button, Card, DataTable, FormField, Pill } from "../bausteine";
 import { IconButton } from "../bausteine/IconButton";
 import { Auswahl } from "../bausteine/Auswahl";
