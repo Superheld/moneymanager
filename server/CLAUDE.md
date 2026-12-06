@@ -419,9 +419,17 @@ Die Gründe, jeweils einer je Entscheidung:
   Ausnahme nur diese eine ist.
 - **DNS braucht der Container nicht.** Mit `HTTPS_PROXY` schickt Node den Namen im `CONNECT` mit und
   der Vermittler löst auf (gemessen: Node 26.14 baut den Tunnel zu einem Namen, den der Container
-  selbst nicht auflösen kann). Dockers eingebetteter DNS (127.0.0.11) fragt für fremde Namen aus
-  dem Netz des Containers weiter und bliebe im `forward`-Hook hängen; `moneymanager-vermittler-pruefen`
-  erwartet genau das. Auf dem Pi ist das noch nicht gelaufen.
+  selbst nicht auflösen kann). **Und er darf es auch nicht, deshalb `dns: ["127.0.0.1"]` in Compose.**
+  Ohne die Zeile nimmt Dockers eingebetteter DNS (127.0.0.11) die Namensserver des Rechners. Einen
+  IPv4-Server fragt er aus dem Netz des Containers an, das bleibt im `forward`-Hook hängen. Einen
+  IPv6-Server fragt er aber aus dem Netz des RECHNERS an, wenn der Container kein IPv6 hat (Docker
+  26.1.5, `libnetwork/internal/resolvconf`, `addr.Is6() && !ipv6`), und dort gilt die Sperre nicht.
+  Gemessen auf dem Pi, dessen Tailscale einen IPv6-Namensserver einträgt: Nach 4 Sekunden (der erste
+  Server läuft in die Sperre) war jeder Name aufgelöst, ein erfundener kam als „gibt es nicht“ zurück.
+  Jede Anfrage nach einem Namen wäre damit ein Weg hinaus, an Vermittler und Sperre vorbei. Ein
+  eigener `dns:`-Eintrag hebt die Ausnahme auf (`NSOverride`); 127.0.0.1 im Container führt nirgendwohin,
+  eine Anfrage scheitert sofort, `localhost` steht in `/etc/hosts`. `moneymanager-vermittler-pruefen`
+  prüft, dass sich `example.com` nicht auflösen lässt.
 - **`NODE_USE_ENV_PROXY=1` ist Pflicht.** Ohne sie beachtet Node `HTTPS_PROXY` nicht (gemessen:
   `fetch` und `https.get` gehen dann direkt); mit ihr beide (Node-Dokumentation „Built-in proxy
   support“, `nodejs.org/api/http.html#built-in-proxy-support`). `NO_PROXY=localhost,127.0.0.1`,
