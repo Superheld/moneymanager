@@ -136,6 +136,24 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     expect((await dienste.stammdaten()).personen.map((p) => p.id)).toContain("person-ueber-leitung");
   });
 
+  it("ein teurer Aufruf steht mit Dauer und Grösse im Protokoll, nie mit Argumenten oder Inhalt", async () => {
+    // Unter der Vorgabe-Schwelle bleibt das Protokoll still (der Spielstand ist klein und schnell).
+    const token = await angemeldetesGeraet();
+    expect((await aufruf(token, "stammdaten")).status).toBe(200);
+    expect(protokoll.filter((z) => z.startsWith("Aufruf "))).toEqual([]);
+
+    // Mit Schwelle 0 steht jeder Aufruf da.
+    await laufend.herunterfahren();
+    aktuelleKonfig = { ...konfig(), leitung: { jetzt: () => uhr, maxKoerper: MAX_KOERPER_TEST, messschwelle: { ms: 0, bytes: 0 } } };
+    laufend = await starten(aktuelleKonfig);
+    const neu = await angemeldetesGeraet();
+    expect((await aufruf(neu, "personAnlegen", [{ name: "Kesselmann Messprobe" }, "person-messprobe"])).status).toBe(200);
+    const zeilen = protokoll.filter((z) => z.startsWith("Aufruf "));
+    expect(zeilen).toHaveLength(1);
+    expect(zeilen[0]).toMatch(/^Aufruf personAnlegen: \d+ ms gerechnet, \d+ ms kodiert, \d+ kB$/);
+    expect(protokoll.join("\n")).not.toMatch(/Kesselmann|person-messprobe/);
+  });
+
   it("Argumente mit Set, Map und undefined kommen an (buchungenLoeschen mit gesperrten Ids)", async () => {
     const token = await angemeldetesGeraet();
     // Ohne Buchungen ist das Löschen ein No-op — es geht um die Kodierung des Sets im Argument.

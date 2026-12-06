@@ -223,6 +223,11 @@ Was dabei gilt, jeweils mit Grund:
 - **Reihenfolge der Prüfungen:** Methode (405), Anmeldung (401), Version (426), Inhaltstyp
   (415), Aufruf (404/403), Körpergrösse (413), Kodierung (400). Wer nicht angemeldet ist,
   erfährt nichts über die Aufrufe, und sein Körper wird nicht einmal gelesen.
+- **Teure Aufrufe stehen im Protokoll** (`aufrufMessen`): ab 200 ms oder 256 kB eine Zeile mit
+  Name, Zeit im Use-Case, Zeit der Kodierung und Grösse der Antwort, nie Argumente oder Inhalt.
+  Darunter nicht, weil Docker sein Log nicht von selbst rotiert. Beides getrennt, weil ein Gerät
+  aus zwei Gründen langsam wird: ein Aufruf rechnet lange, oder er schickt viel (dann kosten
+  Übertragung und Auspacken am Gerät, nicht der Server).
 - **Der Körper ist begrenzt** (413; auch ohne `Content-Length` zählt der Server mit), nur
   `application/json`.
 - **CORS gibt es nur für die Herkünfte der Desktop-App** (`tauri://localhost`,
