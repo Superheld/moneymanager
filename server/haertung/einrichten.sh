@@ -169,10 +169,11 @@ if docker volume inspect moneymanager_daten >/dev/null 2>&1; then
     -c "chown -R $UID_SERVER:$UID_SERVER /daten && chmod 700 /daten && find /daten -type f -exec chmod 600 {} +"
 fi
 
-echo "== Werkzeuge: aktualisieren, Geräte und Passwort, alle nur mit sudo"
+echo "== Werkzeuge: aktualisieren, Geräte, Passwort und Umziehen, alle nur mit sudo"
 install -m 755 "$HIER/moneymanager-aktualisieren" /usr/local/sbin/moneymanager-aktualisieren
 install -m 755 "$HIER/moneymanager-geraete" /usr/local/sbin/moneymanager-geraete
 install -m 755 "$HIER/moneymanager-passwort" /usr/local/sbin/moneymanager-passwort
+install -m 755 "$HIER/moneymanager-umziehen" /usr/local/sbin/moneymanager-umziehen
 
 echo "== Docker nur noch mit sudo"
 # Die Gruppe docker ist root ohne Passwort. Wirkt ab der nächsten Anmeldung von $NUTZER.
