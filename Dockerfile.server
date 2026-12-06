@@ -78,6 +78,7 @@ ENV NODE_ENV=production \
     MM_SCHLUESSELDATEI=/run/secrets/mm_schluessel \
     MM_PORT=3000 \
     MM_HOST=0.0.0.0 \
+    MM_MCP_HOST=0.0.0.0 \
     MM_OBERFLAECHE=/app/oberflaeche
 WORKDIR /app
 COPY --from=modul /m/node_modules ./node_modules
@@ -88,6 +89,9 @@ COPY --from=buendeln /bau/dist-fenster ./oberflaeche
 RUN mkdir /daten && chown node:node /daten
 USER node
 VOLUME /daten
+# MM_MCP_PORT steht mit Absicht NICHT hier: der MCP-Eingang ist eine Entscheidung des Betreibers
+# (compose.beispiel.yaml). MM_MCP_HOST ist 0.0.0.0, weil Docker sonst nicht hineinkommt; wer ihn
+# veroeffentlicht, bindet ihn an 127.0.0.1 des Hosts.
 EXPOSE 3000
 # Prueft /health vom Container aus gegen sich selbst — kein Netz nach draussen. Ein 503
 # (Schema hinter dem Stand dieses Codes, Datenbank nicht erreichbar) gilt als nicht gesund.

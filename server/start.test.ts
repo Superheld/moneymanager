@@ -70,6 +70,29 @@ describe("konfigurationLesen", () => {
     }
   });
 
+  it("kennt ohne MM_MCP_PORT keinen MCP-Lauscher", () => {
+    const k = konfigurationLesen({ MM_SCHLUESSELDATEI: "x" });
+    expect(k.mcpPort).toBeUndefined();
+    expect(k.mcpHost).toBeUndefined();
+    // Ein Host allein schaltet nichts ein.
+    expect(konfigurationLesen({ MM_SCHLUESSELDATEI: "x", MM_MCP_HOST: "0.0.0.0" }).mcpPort).toBeUndefined();
+  });
+
+  it("liest den MCP-Port, mit Voreinstellung nur diese Maschine", () => {
+    expect(konfigurationLesen({ MM_SCHLUESSELDATEI: "x", MM_MCP_PORT: "3001" })).toMatchObject({ mcpPort: 3001, mcpHost: "127.0.0.1" });
+    expect(konfigurationLesen({ MM_SCHLUESSELDATEI: "x", MM_MCP_PORT: "3001", MM_MCP_HOST: "0.0.0.0" })).toMatchObject({
+      mcpPort: 3001,
+      mcpHost: "0.0.0.0",
+    });
+  });
+
+  it("weist einen unsinnigen MCP-Port und einen, der dem App-Port gleicht, ab", () => {
+    expect(() => konfigurationLesen({ MM_SCHLUESSELDATEI: "x", MM_MCP_PORT: "abc" })).toThrow("MM_MCP_PORT");
+    expect(() => konfigurationLesen({ MM_SCHLUESSELDATEI: "x", MM_MCP_PORT: "70000" })).toThrow("MM_MCP_PORT");
+    expect(() => konfigurationLesen({ MM_SCHLUESSELDATEI: "x", MM_MCP_PORT: "3000" })).toThrow("gleich");
+    expect(() => konfigurationLesen({ MM_SCHLUESSELDATEI: "x", MM_PORT: "4000", MM_MCP_PORT: "4000" })).toThrow("gleich");
+  });
+
   it("weist einen unsinnigen Port ab", () => {
     expect(() => konfigurationLesen({ MM_SCHLUESSELDATEI: "x", MM_PORT: "abc" })).toThrow("MM_PORT");
     expect(() => konfigurationLesen({ MM_SCHLUESSELDATEI: "x", MM_PORT: "70000" })).toThrow("MM_PORT");
@@ -83,6 +106,13 @@ describe("starten", () => {
     expect(antwort.status).toBe(200);
     expect(antwort.headers.get("cache-control")).toBe("no-store");
     expect(await antwort.json()).toEqual({ ok: true, version: APP_VERSION, leitung: LEITUNG_VERSION, migration: ERWARTETE_MIGRATION, erwartet: ERWARTETE_MIGRATION });
+  });
+
+  it("ohne MCP-Port gibt es keinen zweiten Lauscher, und der Start gelingt", async () => {
+    laufend = await starten(konfig());
+    expect(laufend.mcpServer).toBeUndefined();
+    expect(laufend.mcpPort).toBeUndefined();
+    expect((await abrufen(laufend.port, "/health")).status).toBe(200);
   });
 
   it("spielt auf Verlangen den Spielstand in eine NEUE Datei ein — und liest ihn danach", async () => {

@@ -46,6 +46,8 @@ beforeEach(async () => {
     spielstand: true,
     port: 0,
     host: "127.0.0.1",
+    mcpPort: 0,
+    mcpHost: "127.0.0.1",
     leitung: { jetzt: () => uhr },
   };
   laufend = await starten(konfig);
@@ -56,7 +58,10 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-const url = (pfad = "/mcp") => `http://127.0.0.1:${laufend.port}${pfad}`;
+/** Der MCP-Lauscher: nur dort gibt es `/mcp`. */
+const url = (pfad = "/mcp") => `http://127.0.0.1:${laufend.mcpPort}${pfad}`;
+/** Der App-Lauscher (der Port, den `tailscale serve` weiterreicht). */
+const appUrl = (pfad: string) => `http://127.0.0.1:${laufend.port}${pfad}`;
 
 /** Ein Agent-Zugang, am Server angelegt (wie `geraete agent-anlegen`). */
 async function neuerAgent(name = "Testagent", rechte: string[] = ["lesen"]) {
@@ -165,7 +170,7 @@ describe("Anmeldung und die zwei Arten von Zugängen", () => {
 
   it("ein Agent-Token gilt nicht an der Leitung, ein Gerätetoken nicht an /mcp — und ein Agent bleibt kein wartendes Gerät", async () => {
     const agent = await neuerAgent();
-    const leitung = await fetch(url("/api/aufruf/einstellungen"), {
+    const leitung = await fetch(appUrl("/api/aufruf/einstellungen"), {
       method: "POST",
       headers: { authorization: `Bearer ${agent.token}`, "content-type": "application/json", [KOPF_LEITUNG]: String(LEITUNG_VERSION) },
       body: "[]",
@@ -181,6 +186,31 @@ describe("Anmeldung und die zwei Arten von Zugängen", () => {
     // Und die Obergrenze der Wartenden zählt keinen Agenten.
     for (let i = 0; i < 6; i++) await neuerAgent(`A${i}`);
     await expect(anmelden(laufend.db, "Noch eins", uhr)).resolves.toBeDefined();
+  });
+
+  it("/mcp gibt es am App-Lauscher nicht, auch nicht mit gültigem Agent-Token (404 statt 401)", async () => {
+    const agent = await neuerAgent();
+    const kopf = { authorization: `Bearer ${agent.token}`, "content-type": "application/json", accept: "application/json, text/event-stream" };
+    for (const method of ["POST", "GET"]) {
+      const r = await fetch(appUrl("/mcp"), { method, headers: kopf, body: method === "POST" ? JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }) : undefined });
+      expect(r.status, method).toBe(404);
+    }
+    // Und ohne Token dasselbe: der Pfad existiert dort nicht, er verlangt keine Anmeldung.
+    expect((await fetch(appUrl("/mcp"), { method: "POST", body: "{}" })).status).toBe(404);
+  });
+
+  it("die Leitung gibt es am MCP-Lauscher nicht, auch nicht mit gültigem Gerätetoken; /health schon", async () => {
+    const g = await anmelden(laufend.db, "Handy", uhr);
+    await freigeben(laufend.db, g.freigabecode, uhr);
+    const r = await fetch(url("/api/aufruf/einstellungen"), {
+      method: "POST",
+      headers: { authorization: `Bearer ${g.token}`, "content-type": "application/json", [KOPF_LEITUNG]: String(LEITUNG_VERSION) },
+      body: "[]",
+    });
+    expect(r.status).toBe(404);
+    expect((await fetch(url("/api/anmelden"), { method: "POST", body: "{}" })).status).toBe(404);
+    expect((await fetch(url("/"))).status).toBe(404);
+    expect((await fetch(url("/health"))).status).toBe(200);
   });
 
   it("GET und DELETE gibt es nicht (zustandslos), und kaputtes JSON ist ein Parse-Fehler", async () => {
@@ -527,5 +557,23 @@ describe("Die Kommandozeile für Agenten", () => {
     const g = await anmelden(laufend.db, "Tablet", uhr);
     await freigeben(laufend.db, g.freigabecode, uhr);
     expect((await befehl("liste")).text).toMatch(/freigegeben\s+gerät\s+Tablet/);
+  });
+});
+
+describe("Die beiden Lauscher", () => {
+  it("beide Lauscher sind verschieden, und das Herunterfahren schliesst beide", async () => {
+    expect(laufend.mcpPort).toBeDefined();
+    expect(laufend.mcpPort).not.toBe(laufend.port);
+    const mcp = laufend.mcpPort!;
+    const app = laufend.port;
+    expect(laufend.server.listening).toBe(true);
+    expect(laufend.mcpServer!.listening).toBe(true);
+    await laufend.herunterfahren();
+    expect(laufend.server.listening).toBe(false);
+    expect(laufend.mcpServer!.listening).toBe(false);
+    await expect(fetch(`http://127.0.0.1:${mcp}/health`)).rejects.toThrow();
+    await expect(fetch(`http://127.0.0.1:${app}/health`)).rejects.toThrow();
+    // afterEach fährt noch einmal herunter; die Datenbank ist schon zu, und das darf nicht stören.
+    laufend = await starten({ ...konfig, datei: join(ordner, `db-neu${zaehler++}.db`), spielstand: false });
   });
 });

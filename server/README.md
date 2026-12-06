@@ -163,9 +163,16 @@ docker compose start
 
 ## 7. Einen Agenten anschliessen (MCP)
 
-Ein KI-Agent kann den Bestand über `/mcp` **lesen** — Überblick, Buchungen suchen, Ausgaben
+Ein KI-Agent kann den Bestand über `/mcp` **lesen** (nur ein Agent auf dem Server-Rechner selbst) — Überblick, Buchungen suchen, Ausgaben
 nach Kategorie, Budgets, Rücklagen, Verträge. Ändern kann er nichts. Was er liest, geht an den
 Anbieter seines Modells; schliess nur einen Agenten an, dem du das anvertraust.
+
+**Der MCP-Eingang ist ein eigener Port und nur auf diesem Rechner erreichbar.** Er ist aus,
+solange du ihn nicht einschaltest: in deiner Compose-Datei die Zeile `- "127.0.0.1:3001:3001"` bei
+`ports:` und `MM_MCP_PORT: "3001"` bei `environment:` einkommentieren, dann
+`docker compose up -d`. Reiche ihn **nie** über `tailscale serve` weiter — das leitet nur
+Port 3000 ins Tailnet, und dort soll `/mcp` niemand erreichen (auf Port 3000 antwortet es
+404). Die Adresse für einen Agenten auf demselben Rechner ist `http://127.0.0.1:3001/mcp`.
 
 Ein Agent meldet sich nicht mit Code an wie ein Handy, sondern bekommt am Server einen
 Zugang mit Rechten (heute gibt es nur `lesen`):
@@ -183,7 +190,7 @@ Rechte ändern: `geraete rechte <anfang-der-kennung> lesen`; sperren: `geraete w
 der App erklärt):
 
 ```bash
-export MONEYMANAGER_MCP_URL=https://<name>.<tailnet>.ts.net/mcp   # ggf. mit :8443
+export MONEYMANAGER_MCP_URL=http://127.0.0.1:3001/mcp   # auf dem Server-Rechner, nie über das Tailnet
 export MONEYMANAGER_TOKEN=<token>
 claude --plugin-dir agent/moneymanager
 ```
