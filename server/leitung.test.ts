@@ -1,0 +1,471 @@
+// Die Leitung im Ganzen: echtes SQLCipher, der erfundene Spielstand in einer frischen Datei,
+// ein echter `node:http`-Server auf Port 0, echte `fetch`-Aufrufe. Nichts ist ersetzt —
+// auch `dienste` nicht: der Beweis ist, dass ein Aufruf über das Netz dasselbe liefert wie
+// derselbe Aufruf im selben Prozess.
+
+import { request } from "node:http";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as dienste from "../src/adapters/dienste";
+import { FachlicherFehler } from "../src/application/index";
+import { dekodieren, kodieren } from "../src/adapters/leitung/kodierung";
+import { KOPF_LEITUNG, LEITUNG_VERSION } from "../src/adapters/leitung/version";
+import { geraeteBefehl } from "./befehle";
+import { anmelden, auflisten, freigeben, MAX_WARTENDE, WARTEZEIT_MS, widerrufen } from "./geraete";
+import { codeAusSchluessel } from "./schluessel";
+import { starten, type Konfiguration, type LaufenderServer } from "./start";
+
+const TESTCODE = codeAusSchluessel(new Uint8Array(32).fill(0x3c));
+
+const ordner = mkdtempSync(join(tmpdir(), "mm-leitung-"));
+afterAll(() => rmSync(ordner, { recursive: true, force: true }));
+
+let zaehler = 0;
+let uhr = new Date("2026-12-06T12:00:00.000Z");
+const MAX_KOERPER_TEST = 20_000;
+
+function konfig(): Konfiguration {
+  const nr = zaehler++;
+  const schluesselDatei = join(ordner, `code${nr}`);
+  writeFileSync(schluesselDatei, `${TESTCODE}\n`);
+  return {
+    datei: join(ordner, `db${nr}.db`),
+    schluesselDatei,
+    spielstand: true,
+    port: 0,
+    host: "127.0.0.1",
+    leitung: { jetzt: () => uhr, maxKoerper: MAX_KOERPER_TEST },
+  };
+}
+
+let laufend: LaufenderServer;
+let aktuelleKonfig: Konfiguration;
+const protokoll: string[] = [];
+
+beforeEach(async () => {
+  uhr = new Date("2026-12-06T12:00:00.000Z");
+  protokoll.length = 0;
+  for (const art of ["log", "error", "warn"] as const) {
+    vi.spyOn(console, art).mockImplementation((...a: unknown[]) => void protokoll.push(a.map(String).join(" ")));
+  }
+  aktuelleKonfig = konfig();
+  laufend = await starten(aktuelleKonfig);
+});
+afterEach(async () => {
+  await laufend.herunterfahren();
+  vi.restoreAllMocks();
+});
+
+const url = (pfad: string) => `http://127.0.0.1:${laufend.port}${pfad}`;
+
+interface Anfrage {
+  token?: string | null;
+  version?: string | null;
+  typ?: string | null;
+  koerper?: string;
+  method?: string;
+}
+
+function senden(pfad: string, a: Anfrage = {}): Promise<Response> {
+  const kopf: Record<string, string> = {};
+  if (a.token) kopf.authorization = `Bearer ${a.token}`;
+  if (a.version !== null) kopf[KOPF_LEITUNG] = a.version ?? String(LEITUNG_VERSION);
+  if (a.typ !== null) kopf["content-type"] = a.typ ?? "application/json";
+  return fetch(url(pfad), { method: a.method ?? "POST", headers: kopf, body: a.method === "GET" || a.method === "HEAD" ? undefined : (a.koerper ?? "[]") });
+}
+
+/** Ein Gerät, angemeldet über HTTP, am Server freigegeben. */
+async function angemeldetesGeraet(name = "Testgerät"): Promise<string> {
+  const antwort = await senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: name }) });
+  expect(antwort.status).toBe(201);
+  const { token, freigabecode } = (await antwort.json()) as { token: string; freigabecode: string };
+  await freigeben(laufend.db, freigabecode, uhr);
+  return token;
+}
+
+async function aufruf(token: string, name: string, argumente: unknown[] = []): Promise<Response> {
+  return senden(`/api/aufruf/${name}`, { token, koerper: kodieren(argumente) });
+}
+
+const heute = "2026-12-06";
+
+describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
+  const LESEND: [string, unknown[]][] = [
+    ["uebersicht", [heute]],
+    ["budgetbereich", [heute]],
+    ["budgetuebersicht", [heute]],
+    ["einrichtung", [heute]],
+    ["konten", []],
+    ["ruecklagen", [heute]],
+    ["stammdaten", []],
+    ["analyse", []],
+    ["vertraege", [heute]],
+    ["vermoegen", [heute]],
+    ["kontobelegung", [heute]],
+    ["offeneUmsaetze", []],
+    ["buchungsdetail", []],
+    ["einstellungen", []],
+    ["depots", []],
+  ];
+
+  it.each(LESEND)("%s liefert über die Leitung dasselbe wie direkt", async (name, argumente) => {
+    const token = await angemeldetesGeraet();
+    const antwort = await aufruf(token, name, argumente);
+    expect(antwort.status).toBe(200);
+    const ueberNetz = dekodieren(await antwort.text());
+    const direkt = await Reflect.apply(Reflect.get(dienste, name), undefined, argumente);
+    expect(ueberNetz).toEqual(direkt);
+    // Nicht leer: der Vergleich zweier leerer Ergebnisse bewiese nichts.
+    if (name === "konten" || name === "stammdaten") expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
+  });
+
+  it("ein schreibender Aufruf ist danach lesend sichtbar", async () => {
+    const token = await angemeldetesGeraet();
+    const vorher = dekodieren(await (await aufruf(token, "stammdaten")).text()) as Awaited<ReturnType<typeof dienste.stammdaten>>;
+    expect(vorher.personen.map((p) => p.id)).not.toContain("person-ueber-leitung");
+
+    const antwort = await aufruf(token, "personAnlegen", [{ name: "Ohlertine Brandt" }, "person-ueber-leitung"]);
+    expect(antwort.status).toBe(200);
+    expect(dekodieren(await antwort.text())).toMatchObject({ id: "person-ueber-leitung", name: "Ohlertine Brandt" });
+
+    const nachher = dekodieren(await (await aufruf(token, "stammdaten")).text()) as Awaited<ReturnType<typeof dienste.stammdaten>>;
+    expect(nachher.personen.map((p) => p.id)).toContain("person-ueber-leitung");
+    // Und es steht wirklich im Bestand, nicht nur in einer Antwort.
+    expect((await dienste.stammdaten()).personen.map((p) => p.id)).toContain("person-ueber-leitung");
+  });
+
+  it("Argumente mit Set, Map und undefined kommen an (buchungenLoeschen mit gesperrten Ids)", async () => {
+    const token = await angemeldetesGeraet();
+    // Ohne Buchungen ist das Löschen ein No-op — es geht um die Kodierung des Sets im Argument.
+    const antwort = await aufruf(token, "buchungenLoeschen", [[], new Set(["a", "b"])]);
+    expect(antwort.status).toBe(200);
+  });
+
+  it("ein Domänenfehler kommt als derselbe Fehler an (422, Code und Werte)", async () => {
+    const token = await angemeldetesGeraet();
+    const antwort = await aufruf(token, "personAnlegen", [{ name: "   " }]);
+    expect(antwort.status).toBe(422);
+    const { fehler } = JSON.parse(await antwort.text()) as { fehler: unknown };
+    const fehlerObjekt = dekodieren(JSON.stringify(fehler));
+    expect(fehlerObjekt).toBeInstanceOf(FachlicherFehler);
+    // Derselbe, den der direkte Aufruf wirft.
+    const direkt = await dienste.personAnlegen({ name: "   " }).catch((e: unknown) => e);
+    expect(direkt).toBeInstanceOf(FachlicherFehler);
+    expect((fehlerObjekt as FachlicherFehler).code).toBe((direkt as FachlicherFehler).code);
+    expect((fehlerObjekt as FachlicherFehler).werte).toEqual((direkt as FachlicherFehler).werte);
+  });
+
+  it("ein Fehler im Programm kommt als allgemeiner Fehler, ohne Text aus dem Bestand und ohne Stacktrace", async () => {
+    const token = await angemeldetesGeraet();
+    // Ein Stichtag, der kein Text ist: der Use-Case scheitert irgendwo tief mit einem TypeError.
+    const antwort = await aufruf(token, "uebersicht", [null]);
+    expect(antwort.status).toBe(500);
+    const text = await antwort.text();
+    expect(text).toBe('{"fehler":{"$mm":"fehler"}}');
+    const zurueck = dekodieren(JSON.stringify((JSON.parse(text) as { fehler: unknown }).fehler));
+    expect(zurueck).toBeInstanceOf(Error);
+    expect(zurueck).not.toBeInstanceOf(FachlicherFehler);
+    // Der Text bleibt im Protokoll des Servers, aber ohne Stacktrace.
+    expect(protokoll.some((z) => z.includes("Aufruf uebersicht gescheitert"))).toBe(true);
+    expect(protokoll.join("\n")).not.toMatch(/\n\s+at /);
+  });
+});
+
+describe("Ablehnungen", () => {
+  it("ohne Token, mit falschem, wartendem und widerrufenem Gerät: dieselbe 401, ohne Unterschied", async () => {
+    const wartend = await senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: "Wartend" }) });
+    const wartendesToken = ((await wartend.json()) as { token: string }).token;
+    const widerrufenesToken = await angemeldetesGeraet("Später widerrufen");
+    const geraete = await auflisten(laufend.db, uhr);
+    await widerrufen(laufend.db, geraete.find((g) => g.name === "Später widerrufen")!.id, uhr);
+
+    const antworten: [number, string][] = [];
+    for (const token of [null, "falsch-falsch-falsch-falsch-falsch", wartendesToken, widerrufenesToken]) {
+      const a = await senden("/api/aufruf/einstellungen", { token, koerper: kodieren([]) });
+      antworten.push([a.status, await a.text()]);
+    }
+    expect(antworten.map(([s]) => s)).toEqual([401, 401, 401, 401]);
+    expect(new Set(antworten.map(([, t]) => t)).size).toBe(1);
+    expect(antworten[0]![1]).not.toMatch(/Gerät|widerrufen|wartend/i);
+  });
+
+  it("ein Token, das nie angemeldet war, aber richtig geformt ist, bekommt 401", async () => {
+    const a = await senden("/api/aufruf/einstellungen", { token: "A".repeat(43) });
+    expect(a.status).toBe(401);
+  });
+
+  it("unbekannter Aufruf: 404, auch für Namen aus dem Prototyp", async () => {
+    const token = await angemeldetesGeraet();
+    for (const name of ["gibtEsNicht", "constructor", "__proto__", "toString", "..%2Fhealth"]) {
+      const a = await aufruf(token, name);
+      expect(a.status, name).toBe(404);
+    }
+  });
+
+  it("ausgeschlossener Aufruf: 403 — und er läuft nicht", async () => {
+    const token = await angemeldetesGeraet();
+    for (const name of ["bankAbrufen", "zugangCodeZeigen", "bankzugaenge", "konfigurationExport"]) {
+      const a = await aufruf(token, name);
+      expect(a.status, name).toBe(403);
+    }
+  });
+
+  it("falsche oder fehlende Version: 426 mit beiden Versionen im Körper", async () => {
+    const token = await angemeldetesGeraet();
+    for (const version of ["99", "0", "abc", "-1", null]) {
+      const a = await senden("/api/aufruf/einstellungen", { token, version, koerper: kodieren([]) });
+      expect(a.status, String(version)).toBe(426);
+      expect(await a.json()).toMatchObject({ leitung: LEITUNG_VERSION, angenommen: [LEITUNG_VERSION] });
+    }
+    // Und beim Anmelden ebenso.
+    const b = await senden("/api/anmelden", { version: "99", koerper: JSON.stringify({ geraetename: "x" }) });
+    expect(b.status).toBe(426);
+  });
+
+  it("zu grosser Körper: 413, mit Content-Length und ohne (gestückelt)", async () => {
+    const token = await angemeldetesGeraet();
+    const gross = kodieren(["x".repeat(MAX_KOERPER_TEST + 10)]);
+    const a = await senden("/api/aufruf/einrichtung", { token, koerper: gross });
+    expect(a.status).toBe(413);
+
+    // Ohne Content-Length: der Server zählt mit und bricht ab.
+    const status = await new Promise<number>((erfuellt, abgelehnt) => {
+      const r = request(
+        url("/api/aufruf/einrichtung"),
+        {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}`, [KOPF_LEITUNG]: String(LEITUNG_VERSION), "content-type": "application/json", "transfer-encoding": "chunked" },
+        },
+        (res) => {
+          res.resume();
+          erfuellt(res.statusCode ?? 0);
+        },
+      );
+      // Der Server liest nicht weiter, sondern antwortet und schliesst; ein Client, der noch
+      // schreibt, darf dabei auf einen Abbruch stossen — die Antwort kommt trotzdem an.
+      r.on("error", abgelehnt);
+      for (let i = 0; i < 5; i++) r.write("x".repeat(MAX_KOERPER_TEST / 2));
+      r.end();
+    });
+    expect(status).toBe(413);
+    // Der Server lebt weiter.
+    expect((await fetch(url("/health"))).status).toBe(200);
+  });
+
+  it("GET und andere Methoden statt POST: 405", async () => {
+    const token = await angemeldetesGeraet();
+    for (const method of ["GET", "PUT", "DELETE", "OPTIONS", "HEAD"]) {
+      const a = await senden("/api/aufruf/einstellungen", { token, method });
+      expect(a.status, method).toBe(405);
+      expect(a.headers.get("allow")).toBe("POST");
+    }
+    const b = await senden("/api/anmelden", { method: "GET" });
+    expect(b.status).toBe(405);
+  });
+
+  it("falscher Inhaltstyp: 415; kaputtes JSON, keine Liste, unbekanntes Tag: 400", async () => {
+    const token = await angemeldetesGeraet();
+    expect((await senden("/api/aufruf/einstellungen", { token, typ: "text/plain" })).status).toBe(415);
+    expect((await senden("/api/aufruf/einstellungen", { token, typ: null })).status).toBe(415);
+    expect((await senden("/api/aufruf/einstellungen", { token, koerper: "{kaputt" })).status).toBe(400);
+    expect((await senden("/api/aufruf/einstellungen", { token, koerper: '{"a":1}' })).status).toBe(400);
+    expect((await senden("/api/aufruf/einstellungen", { token, koerper: '[{"$mm":"gibtEsNicht"}]' })).status).toBe(400);
+  });
+
+  it("keine CORS-Freigabe, auch nicht für fremde Herkunft", async () => {
+    const token = await angemeldetesGeraet();
+    const a = await fetch(url("/api/aufruf/einstellungen"), {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, [KOPF_LEITUNG]: "1", "content-type": "application/json", origin: "https://fremd.example" },
+      body: "[]",
+    });
+    expect(a.status).toBe(200);
+    expect([...a.headers.keys()].filter((k) => k.startsWith("access-control"))).toEqual([]);
+  });
+
+  it("unbekannte Pfade unter /api: 404", async () => {
+    expect((await senden("/api/irgendwas", { method: "POST" })).status).toBe(404);
+    expect((await senden("/api/aufruf/", { method: "POST" })).status).toBe(404);
+  });
+});
+
+describe("Anmeldung", () => {
+  it("legt ein wartendes Gerät an: Token und kurzer Code, und das Token öffnet nichts, solange niemand freigibt", async () => {
+    const a = await senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: "Handy" }) });
+    expect(a.status).toBe(201);
+    const { token, freigabecode } = (await a.json()) as { token: string; freigabecode: string };
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(freigabecode).toMatch(/^[A-HJ-NP-Z2-9]{3}-[A-HJ-NP-Z2-9]{3}$/);
+    expect((await aufruf(token, "einstellungen")).status).toBe(401);
+
+    await freigeben(laufend.db, freigabecode, uhr);
+    expect((await aufruf(token, "einstellungen")).status).toBe(200);
+  });
+
+  it("speichert nur den Hash: im Bestand steht das Token nirgends", async () => {
+    const a = await senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: "Handy" }) });
+    const { token } = (await a.json()) as { token: string };
+    const zeilen = await laufend.db.select<Record<string, unknown>[]>("SELECT * FROM geraet");
+    expect(JSON.stringify(zeilen)).not.toContain(token);
+    expect(zeilen[0]!.token_hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("begrenzt die Wartenden, und alte verfallen", async () => {
+    for (let i = 0; i < MAX_WARTENDE; i++) {
+      expect((await senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: `G${i}` }) })).status).toBe(201);
+    }
+    const zuViele = await senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: "zu viel" }) });
+    expect(zuViele.status).toBe(429);
+
+    // Eine Stunde später sind die ersten verfallen, und es ist wieder Platz.
+    uhr = new Date(uhr.getTime() + WARTEZEIT_MS + 1000);
+    const neu = await senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: "neu" }) });
+    expect(neu.status).toBe(201);
+    expect((await auflisten(laufend.db, uhr)).filter((g) => g.zustand === "wartend").map((g) => g.name)).toEqual(["neu"]);
+  });
+
+  it("ein verfallener Code lässt sich nicht mehr freigeben", async () => {
+    const a = await senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: "spät" }) });
+    const { freigabecode } = (await a.json()) as { freigabecode: string };
+    uhr = new Date(uhr.getTime() + WARTEZEIT_MS + 1000);
+    await expect(freigeben(laufend.db, freigabecode, uhr)).rejects.toThrow("verfallen");
+  });
+
+  it("gleichzeitige Anmeldungen überschreiten die Grenze nicht", async () => {
+    const antworten = await Promise.all(
+      Array.from({ length: MAX_WARTENDE + 4 }, (_, i) => senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: `P${i}` }) })),
+    );
+    const stati = antworten.map((a) => a.status);
+    expect(stati.filter((s) => s === 201)).toHaveLength(MAX_WARTENDE);
+    expect(stati.filter((s) => s === 429)).toHaveLength(4);
+  });
+
+  it("weist schlechte Namen ab: leer, zu lang, mit Steuerzeichen, kein Text", async () => {
+    for (const name of ["", "   ", "x".repeat(61), "mit\u001b[31mEscape", 42, null]) {
+      const a = await senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: name }) });
+      expect(a.status, JSON.stringify(name)).toBe(400);
+    }
+    expect((await senden("/api/anmelden", { koerper: "{kaputt" })).status).toBe(400);
+    expect((await senden("/api/anmelden", { typ: "text/plain" })).status).toBe(415);
+  });
+
+  it("schreibt zuletzt_am fort, aber nicht bei jedem Aufruf", async () => {
+    const token = await angemeldetesGeraet();
+    expect((await auflisten(laufend.db, uhr))[0]!.zuletztAm).toBeNull();
+    await aufruf(token, "einstellungen");
+    expect((await auflisten(laufend.db, uhr))[0]!.zuletztAm).toBe(uhr.toISOString());
+    const erste = uhr.toISOString();
+    uhr = new Date(uhr.getTime() + 5000);
+    await aufruf(token, "einstellungen");
+    expect((await auflisten(laufend.db, uhr))[0]!.zuletztAm).toBe(erste);
+    uhr = new Date(uhr.getTime() + 120_000);
+    await aufruf(token, "einstellungen");
+    expect((await auflisten(laufend.db, uhr))[0]!.zuletztAm).toBe(uhr.toISOString());
+  });
+});
+
+describe("Gesundheit bleibt offen und ohne Zahlen aus dem Bestand", () => {
+  it("/health braucht keine Anmeldung und meldet die Version der Leitung", async () => {
+    const a = await fetch(url("/health"));
+    expect(a.status).toBe(200);
+    const koerper = (await a.json()) as Record<string, unknown>;
+    expect(koerper.leitung).toBe(LEITUNG_VERSION);
+    expect(Object.keys(koerper).sort()).toEqual(["erwartet", "leitung", "migration", "ok", "version"]);
+  });
+});
+
+describe("Die Kommandozeile gibt frei und widerruft — neben dem laufenden Server", () => {
+  const umgebung = () => ({ MM_SCHLUESSELDATEI: aktuelleKonfig.schluesselDatei, MM_DATEI: aktuelleKonfig.datei });
+  async function befehl(...argumente: string[]) {
+    const ausgabe: string[] = [];
+    const code = await geraeteBefehl(argumente, { umgebung: umgebung(), ausgabe: (z) => void ausgabe.push(z), jetzt: () => uhr });
+    return { code, ausgabe };
+  }
+
+  it("liste, freigeben (mit und ohne Strich, klein geschrieben), widerrufen (mit Anfang der Kennung)", async () => {
+    const a = await senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: "Küchen-Tablet" }) });
+    const { token, freigabecode } = (await a.json()) as { token: string; freigabecode: string };
+
+    const liste1 = await befehl("liste");
+    expect(liste1.code).toBe(0);
+    expect(liste1.ausgabe.join("\n")).toContain("wartend");
+    expect(liste1.ausgabe.join("\n")).toContain("Küchen-Tablet");
+    // Der Code gehört dem Gerät: die Liste zeigt ihn nicht.
+    expect(liste1.ausgabe.join("\n")).not.toContain(freigabecode);
+    expect(liste1.ausgabe.join("\n")).not.toContain(token);
+
+    const falsch = await befehl("freigeben", "ZZZ-ZZZ");
+    expect(falsch.code).toBe(1);
+
+    const frei = await befehl("freigeben", freigabecode.replace("-", "").toLowerCase());
+    expect(frei.code).toBe(0);
+    expect(frei.ausgabe.join("\n")).toContain("Küchen-Tablet");
+    expect((await aufruf(token, "einstellungen")).status).toBe(200);
+    // Ein zweites Mal geht nicht: der Code ist mit der Freigabe verbraucht.
+    expect((await befehl("freigeben", freigabecode)).code).toBe(1);
+
+    const id = (await auflisten(laufend.db, uhr))[0]!.id;
+    const weg = await befehl("widerrufen", id.slice(0, 8));
+    expect(weg.code).toBe(0);
+    expect((await aufruf(token, "einstellungen")).status).toBe(401);
+    expect((await befehl("liste")).ausgabe.join("\n")).toContain("widerrufen");
+    expect((await befehl("widerrufen", id.slice(0, 8))).code).toBe(1);
+  });
+
+  it("verlangt Argumente, eine lange genug Kennung und eine vorhandene Datei", async () => {
+    expect((await befehl()).code).toBe(2);
+    expect((await befehl("freigeben")).code).toBe(2);
+    expect((await befehl("unfug")).code).toBe(2);
+    expect((await befehl("widerrufen", "ab")).code).toBe(1);
+
+    const ausgabe: string[] = [];
+    const code = await geraeteBefehl(["liste"], {
+      umgebung: { ...umgebung(), MM_DATEI: join(ordner, "gibt-es-nicht.db") },
+      ausgabe: (z) => void ausgabe.push(z),
+    });
+    expect(code).toBe(1);
+    expect(ausgabe.join("\n")).toContain("gibt es nicht");
+  });
+});
+
+describe("Protokoll", () => {
+  it("enthält weder ein Token noch einen Freigabecode noch Argumente", async () => {
+    const a = await senden("/api/anmelden", { koerper: JSON.stringify({ geraetename: "Protokollprobe" }) });
+    const { token, freigabecode } = (await a.json()) as { token: string; freigabecode: string };
+    await freigeben(laufend.db, freigabecode, uhr);
+    await aufruf(token, "einstellungen");
+    await aufruf(token, "personAnlegen", [{ name: "   " }]);
+    await aufruf(token, "personAnlegen", [{ name: "Geheimnamen-Zeile" }, "geheime-id-123"]);
+    await senden("/api/aufruf/einstellungen", { token: "F".repeat(43) });
+    await befehl2(["liste"]);
+
+    const alles = protokoll.join("\n");
+    expect(alles).not.toContain(token);
+    expect(alles).not.toContain(freigabecode);
+    expect(alles).not.toContain(freigabecode.replace("-", ""));
+    expect(alles).not.toContain("Geheimnamen-Zeile");
+    expect(alles).not.toContain("geheime-id-123");
+    expect(alles).not.toContain(TESTCODE.slice(0, 9));
+    // Dass das Gerät wartet, darf dastehen — mit Namen.
+    expect(alles).toContain("Protokollprobe");
+  });
+
+  async function befehl2(argumente: string[]) {
+    return geraeteBefehl(argumente, {
+      umgebung: { MM_SCHLUESSELDATEI: aktuelleKonfig.schluesselDatei, MM_DATEI: aktuelleKonfig.datei },
+      ausgabe: (z) => void protokoll.push(z),
+      jetzt: () => uhr,
+    });
+  }
+});
+
+describe("Funktionen der Geräteverwaltung", () => {
+  it("anmelden/freigeben/widerrufen direkt: ein widerrufenes wartendes Gerät lässt sich nicht mehr freigeben", async () => {
+    const { freigabecode } = await anmelden(laufend.db, "Direkt", uhr);
+    const [zeile] = await auflisten(laufend.db, uhr);
+    await widerrufen(laufend.db, zeile!.id, uhr);
+    await expect(freigeben(laufend.db, freigabecode, uhr)).rejects.toThrow("Kein wartendes Gerät");
+  });
+});

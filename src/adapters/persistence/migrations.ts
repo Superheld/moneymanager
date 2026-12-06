@@ -2794,4 +2794,28 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE vormerkung ADD COLUMN gegenpartei_iban TEXT`,
     ],
   },
+  {
+    version: 92, // Geraete: wer am Server angemeldet ist (nur das Schema, die App benutzt es nicht)
+    sql: [
+      // Die Tabelle gehoert dem Server (`server/geraete.ts`): ein Geraet meldet sich dort mit
+      // einem Token an, und der Betreiber gibt es am Server frei. Die Desktop-App legt sie
+      // mit an, weil beide Seiten dieselbe Kette fahren und eine Kette nicht verzweigt —
+      // sie schreibt und liest nie hinein.
+      //
+      // Gespeichert wird nur der SHA-256 des Tokens, nie das Token selbst: wer die Datei hat,
+      // soll sich damit nicht als Geraet ausgeben koennen. Der Freigabecode steht nur,
+      // solange das Geraet wartet, und wird mit der Freigabe geleert.
+      `CREATE TABLE IF NOT EXISTS geraet (
+         id TEXT PRIMARY KEY,
+         name TEXT NOT NULL,
+         token_hash TEXT NOT NULL UNIQUE,
+         freigabecode TEXT,
+         angelegt_am TEXT NOT NULL,
+         freigegeben_am TEXT,
+         zuletzt_am TEXT,
+         widerrufen_am TEXT
+       )`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS ux_geraet_freigabecode ON geraet(freigabecode) WHERE freigabecode IS NOT NULL`,
+    ],
+  },
 ];

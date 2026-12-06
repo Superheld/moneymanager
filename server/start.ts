@@ -11,6 +11,7 @@ import { getDb, zugangVergessen } from "../src/adapters/persistence/db";
 import { nahtSetzen } from "../src/adapters/persistence/naht";
 import { seedEinspielen } from "../src/testwerkzeug/seedDaten";
 import { anfrageBehandeln, gesundheit } from "./anfragen";
+import { LEITUNG_VORGABEN, type LeitungOptionen } from "./leitung";
 import { binden, datenbankOeffnen, platzhalterUebersetzen, type KnotenDatenbank } from "./datenbank";
 import { schluesselAusDatei } from "./schluessel";
 
@@ -23,6 +24,8 @@ export interface Konfiguration {
   spielstand: boolean;
   port: number;
   host: string;
+  /** Nur für Tests: kleinere Grenzen und eine feste Uhr für die Leitung. */
+  leitung?: Partial<LeitungOptionen>;
 }
 
 /**
@@ -123,7 +126,16 @@ export async function starten(konfig: Konfiguration): Promise<LaufenderServer> {
     throw fehler;
   }
 
-  const server = createServer((anfrage, antwort) => void anfrageBehandeln(db)(anfrage, antwort));
+  const behandeln = anfrageBehandeln(db, { ...LEITUNG_VORGABEN, ...konfig.leitung });
+  const server = createServer((anfrage, antwort) => {
+    // Eine Anfrage, die scheitert, beendet nicht den Prozess: ein nicht gefangener Fehler in
+    // einem Versprechen täte genau das.
+    behandeln(anfrage, antwort).catch((fehler) => {
+      console.error("Anfrage gescheitert:", fehler instanceof Error ? fehler.message : "unbekannt");
+      if (!antwort.headersSent) antwort.writeHead(500, { "content-type": "application/json; charset=utf-8" });
+      antwort.end('{"fehler":"Interner Fehler"}');
+    });
+  });
   await new Promise<void>((fertig, fehler) => {
     server.once("error", fehler);
     server.listen(konfig.port, konfig.host, () => fertig());

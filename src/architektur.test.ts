@@ -659,6 +659,9 @@ const SERVER = resolve(SRC, "..", "server");
 const SERVER_DARF = [
   /^adapters\/persistence\/[^/]+$/,
   /^adapters\/dienste$/,
+  // Die Leitung: Kodierung, Version und die Liste der Aufrufe. Client und Server benutzen
+  // dieselben Dateien, damit es keine zweite Fassung gibt, die auseinanderläuft.
+  /^adapters\/leitung\/[^/]+$/,
   /^application\/(index|ports)$/,
   /^core\/index$/,
   /^version$/,

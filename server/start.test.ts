@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP_VERSION } from "../src/version";
+import { LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import { ERWARTETE_MIGRATION } from "./anfragen";
 import { codeAusSchluessel } from "./schluessel";
 import { konfigurationLesen, starten, type Konfiguration, type LaufenderServer } from "./start";
@@ -80,7 +81,7 @@ describe("starten", () => {
     const antwort = await abrufen(laufend.port, "/health");
     expect(antwort.status).toBe(200);
     expect(antwort.headers.get("cache-control")).toBe("no-store");
-    expect(await antwort.json()).toEqual({ ok: true, version: APP_VERSION, migration: ERWARTETE_MIGRATION, erwartet: ERWARTETE_MIGRATION });
+    expect(await antwort.json()).toEqual({ ok: true, version: APP_VERSION, leitung: LEITUNG_VERSION, migration: ERWARTETE_MIGRATION, erwartet: ERWARTETE_MIGRATION });
   });
 
   it("spielt auf Verlangen den Spielstand in eine NEUE Datei ein — und liest ihn danach", async () => {
