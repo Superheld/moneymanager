@@ -3,6 +3,48 @@
 Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.0.0/); Versionierung [SemVer](https://semver.org/lang/de/).
 
+## [0.31.0-pre.8] — 2026-12-06
+
+Der Server: die App kann statt mit dem Bestand auf diesem Rechner mit einem auf einem
+eigenen Server arbeiten — etwa einem Raspberry Pi im eigenen Tailnet —, und das Handy öffnet
+denselben Bestand im Browser. Wer keinen Server betreibt, merkt davon nichts: die App läuft
+allein wie bisher. Fünf Migrationen (92 bis 96): sie legen die Tabellen des Servers an
+(Geräte, Passkeys, Geheimnisse, Zeitplan) und am Bankzugang den Schalter für den täglichen
+Abruf. Die Desktop-App benutzt sie nicht, am Bestand ändert sich nichts.
+
+**Neu:** Unter Einstellungen die Karte **„Server“**: Adresse eintragen, das Gerät am Server
+freigeben lassen und umschalten. Im Server-Betrieb gehen alle Aufrufe an den Server, nie
+still zurück an den Bestand auf diesem Rechner; ist er nicht erreichbar, sagt die App es
+und lässt dich wählen. Erlaubt sind nur Adressen im eigenen Tailnet (`*.ts.net`) und lokale.
+
+**Neu:** **Das Handy als Fenster:** der Server liefert die Oberfläche selbst aus. Ein Gerät
+meldet sich mit einem Code an, den der Betreiber am Server freigibt, und entsperrt die App
+bei jedem Start mit **Face ID** (Passkey). Nach einigen Minuten im Hintergrund ist sie
+wieder gesperrt.
+
+**Neu:** **„Server verwalten“** für Geräte mit dem Recht dazu: Geräte freigeben und
+widerrufen, Agenten anlegen, Produktnummer und PIN für den Abruf hinterlegen. Was Zugang
+vergibt oder ein Geheimnis setzt, verlangt zusätzlich das Server-Passwort. PIN und
+Produktnummer gehen nur hinein, nie zurück, und stehen in keinem Export.
+
+**Neu:** **Bankabruf auf dem Server:** abrufen und einen Zugang prüfen laufen dort, die
+Rückfragen der Bank (Freigabe in der Banking-App oder TAN abtippen) beantwortest du am
+Gerät. Nur an Bankadressen der DK-Liste.
+
+**Neu:** **Täglicher Abruf:** je Bankzugang wählbar, beim Einrichten gefragt, ab Werk aus.
+Verlangt die Bank dafür eine Freigabe, steht in der Übersicht **„Freigabe nötig“** mit
+„Jetzt abrufen“. Uhrzeit und Schalter in „Server verwalten“.
+
+**Neu:** **Exporte im Server-Betrieb** über die Verwaltung, nur mit Verwaltungsrecht und
+Server-Passwort; auf dem Handy als Download.
+
+**Neu:** Ein **Agent** kann den Bestand über einen eigenen Eingang lesen (MCP), nur auf dem
+Server-Rechner selbst erreichbar und nur lesend.
+
+**Geändert:** Fürs **Handy** zugeschnitten: Verträge, Budget-Vorschläge und das
+Verlaufsdiagramm (antippbar, Monat wählbar); beim Öffnen eines Dialogs springt keine
+Tastatur mehr auf, Buchungszeile und Kategorie-Pille sind gross genug für den Finger.
+
 ## [0.31.0-pre.7] — 2026-12-05
 
 Erstattungen in den Budgets, und die Vorschau kennt, was die Bank vorgemerkt hat. Eine
