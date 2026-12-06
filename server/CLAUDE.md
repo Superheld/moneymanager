@@ -658,6 +658,7 @@ docker run --rm --read-only --init -p 127.0.0.1:3000:3000 \
 | `MM_PROBEBANK_NACHTS=frei` | nur mit Probebank: sie fragt dem täglichen Abruf nichts, sein Lauf geht ohne Freigabe durch (sonst endet er mit „Freigabe nötig“) | aus |
 | `MM_PROBEBANK=1` | die Probebank statt echter Banken; **nur auf einem Bestand mit Spielstand-Merker**, sonst bricht der Start ab; nie in `compose.beispiel.yaml` | aus |
 | `MM_BANKENLISTE` | die DK-Bankenliste (JSON); ohne Angabe `<MM_OBERFLAECHE>/bankenliste.json` (das Image legt sie dorthin, `Dockerfile.server`); ohne Liste ruft der Server bei keiner Bank ab | — |
+| `MM_MESSEN=alle` | jede Anfrage mit Methode, Pfad, Status und Dauer ins Protokoll, jeden Aufruf mit Zeit und Grösse (nie Werte); zum Suchen, wo ein Gerät wartet, mit `docker compose logs -t` | aus |
 | `MM_HERKUNFT` | weitere Herkünfte für CORS, durch Komma getrennt; nur zum Entwickeln (`http://localhost:1420`) | leer |
 
 Die Befehle `geraete …` lesen dieselben Variablen (`MM_SCHLUESSELDATEI`, `MM_DATEI`); im Image

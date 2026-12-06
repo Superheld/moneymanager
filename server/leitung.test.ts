@@ -154,6 +154,24 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     expect(protokoll.join("\n")).not.toMatch(/Kesselmann|person-messprobe/);
   });
 
+  it("MM_MESSEN=alle: jede Anfrage mit Pfad, Status und Dauer, jeder Aufruf mit Grösse; nie Werte", async () => {
+    const { konfigurationLesen } = await import("./start");
+    const basis = { MM_SCHLUESSELDATEI: "/x" };
+    expect(konfigurationLesen({ ...basis, MM_MESSEN: "alle" }).messen).toBe(true);
+    expect(konfigurationLesen({ ...basis, MM_MESSEN: "1" }).messen).toBe(false);
+    expect(konfigurationLesen(basis).messen).toBe(false);
+
+    await laufend.herunterfahren();
+    aktuelleKonfig = { ...konfig(), messen: true };
+    laufend = await starten(aktuelleKonfig);
+    const token = await angemeldetesGeraet();
+    protokoll.length = 0;
+    expect((await aufruf(token, "personAnlegen", [{ name: "Vibora Zeitprobe" }, "person-zeitprobe"])).status).toBe(200);
+    expect(protokoll.some((z) => /^Aufruf personAnlegen: \d+ ms gerechnet, \d+ ms kodiert, \d+ kB$/.test(z))).toBe(true);
+    expect(protokoll.some((z) => /^Anfrage POST \/api\/aufruf\/personAnlegen: 200, \d+ ms$/.test(z))).toBe(true);
+    expect(protokoll.join("\n")).not.toMatch(/Vibora|person-zeitprobe|Bearer|mm_geraet/);
+  });
+
   it("Argumente mit Set, Map und undefined kommen an (buchungenLoeschen mit gesperrten Ids)", async () => {
     const token = await angemeldetesGeraet();
     // Ohne Buchungen ist das Löschen ein No-op — es geht um die Kodierung des Sets im Argument.
