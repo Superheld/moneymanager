@@ -39,6 +39,9 @@ der Desktop-App“); dafür antwortet er auf CORS-Vorabfragen der App.
 **Kann (Stufe 2b-2):** die Oberfläche selbst ausliefern, damit ein Handy sie im Browser öffnet
 und mit dem Bestand auf dem Server arbeitet (Abschnitt „Das Fenster“).
 
+**Kann (Agenten):** einem KI-Agenten lesenden Zugriff geben, über einen eigenen Eingang mit
+eigenem Token und Rechten (Abschnitt „Der Eingang für Agenten“).
+
 **Kann ausdrücklich noch nicht** — und jedes davon ist eine eigene Entscheidung, kein
 vergessener Rest:
 
@@ -127,7 +130,7 @@ aus derselben Datei, fährt keine Migration und legt keine Datei an.
 
 Was dabei gilt, jeweils mit Grund:
 
-- **Nur der SHA-256 des Tokens wird gespeichert** (Tabelle `geraet`, Migration 92), nie das
+- **Nur der SHA-256 des Tokens wird gespeichert** (Tabelle `geraet`, Migration 92; Art und Rechte seit 93), nie das
   Token. Es ist 32 zufällige Bytes; ein Salz oder eine Dehnung wie bei einer Passphrase
   brächte nichts. Wer die Datei samt Schlüssel hat, kann sich damit nicht als Gerät
   ausgeben. Die Desktop-App legt die Tabelle mit an (eine Migrationskette verzweigt nicht)
@@ -203,11 +206,12 @@ abhängen, ob auf dem Bau-Rechner zufällig eine liegt.
 | `datenbank.ts` | die Node-Umsetzung der Naht auf `better-sqlite3-multiple-ciphers` |
 | `warteschlange.ts` | jeder Zugriff nacheinander |
 | `schluessel.ts` | Wiederherstellungscode lesen, `PRAGMA key`-Wert bilden |
-| `anfragen.ts` | die Anfragen: `/health`, alles unter `/api/` geht an `leitung.ts` |
+| `anfragen.ts` | die Anfragen: `/health`, alles unter `/api/` geht an `leitung.ts`, `/mcp` an `mcp/eingang.ts` |
 | `leitung.ts` | die Leitung: Anmelden und Aufrufe, die Prüfungen in ihrer Reihenfolge |
 | `oberflaeche.ts` | liefert die gebaute Oberfläche aus (nur mit `MM_OBERFLAECHE`), samt CSP und Schutz gegen Pfad-Ausbruch |
-| `geraete.ts` | Geräte anmelden, freigeben, prüfen, widerrufen (Tabelle `geraet`) |
-| `befehle.ts` | die Kommandozeile `geraete liste \| freigeben \| widerrufen` |
+| `geraete.ts` | Zugänge (Geräte und Agenten) anmelden bzw. anlegen, freigeben, prüfen, widerrufen, Rechte setzen (Tabelle `geraet`) |
+| `befehle.ts` | die Kommandozeile `geraete liste \| freigeben \| widerrufen \| agent-anlegen \| rechte` |
+| `mcp/` | der Eingang `/mcp` für Agenten: Rechte, Werkzeuge, Protokoll (Abschnitt „Der Eingang für Agenten“) |
 | `bauen.mjs` | bündelt den Server zu EINER Datei (`dist/server.mjs`) |
 | `vorlagen.ts`, `vorlagenErzeugen.ts`, `vorlagen/` | die festen Verschlüsselungs-Vorlagen, siehe unten |
 
@@ -281,7 +285,7 @@ roter Vorlagentest nach einem Update heisst: eine der Bibliotheken hat ihre Vore
 geändert. **Nicht die Vorlage neu erzeugen, bis man weiss welche** — sonst prüft jede Seite
 wieder nur ihre eigene Datei.
 
-**Der Server hat keinen Weg nach draussen.** `ausgang.test.ts` hält fest: kein `fetch`, kein
+**Der Server hat keinen Weg nach draussen.** `ausgang.test.ts` (auch für `server/mcp/`) hält fest: kein `fetch`, kein
 `node:https`/`net`/`tls`/`dgram`/`dns`/`child_process`, von `node:http` nur der Server. Er
 lauscht und spricht nicht. Der erste Weg hinaus (der Bankabruf, Stufe 3) ist eine
 ausdrückliche Entscheidung und öffnet den Test für genau diesen Weg.
@@ -476,6 +480,193 @@ MM_SCHLUESSELDATEI=/pfad/zu/testcode MM_DATEI=/tmp/fenster.db \
 
 Im Image ist `MM_OBERFLAECHE` gesetzt; `docker run …` wie oben, dann
 `http://127.0.0.1:3000/`.
+
+## Der Eingang für Agenten: `/mcp`
+
+Entschieden am 2026-12-06 vom Eigentümer: ein KI-Agent darf den Bestand **lesen**. Der Server
+spricht dafür das Model Context Protocol (MCP, „Streamable HTTP“) an einem eigenen Eingang,
+`POST /mcp`, hinter derselben Adresse wie App und Handy (`tailscale serve`). Es ist kein
+zweites Programm: dieselbe Datenbank, derselbe Prozess, dieselben Use-Cases wie die Leitung.
+
+**Ein Recht zum Schreiben ist eine eigene Entscheidung** und kommt nicht nebenbei dazu
+(Rechte, unten). Was ein Agent liest, geht an den Anbieter seines Modells — siehe „Was die
+App nach draussen spricht“ in der `CLAUDE.md` der Wurzel; der Server selbst öffnet dafür
+keine ausgehende Verbindung (`ausgang.test.ts` prüft `server/mcp/` mit).
+
+| Datei | tut |
+|---|---|
+| `mcp/eingang.ts` | der Eingang: Methode, Token, Körper, dann das Protokoll; `McpServer` je Anfrage mit den Werkzeugen, die der Zugang sehen darf |
+| `mcp/rechte.ts` | der Katalog der Rechte (heute `lesen`) |
+| `mcp/werkzeuge.ts` | die acht Werkzeuge: Eingaben (zod), Recht, Beschreibung, Ausgabe |
+| `mcp/heute.ts` | „heute“ in Berlin |
+| `mcp/mcp.test.ts` | Server auf Port 0, Spielstand, der MCP-Client des SDK |
+
+### Zwei Arten von Zugängen, streng getrennt
+
+Die Tabelle `geraet` trägt seit Migration 93 `art` (`geraet` oder `agent`) und `rechte` (eine
+JSON-Liste, bei einem Gerät leer). **Die Art entscheidet, wohin ein Token gilt** — und sie
+steht in der Abfrage (`geraete.ts`, `zugangLesen`), nicht dahinter:
+
+| | Gerät (App, Handy) | Agent |
+|---|---|---|
+| gilt an | `/api/aufruf/*` (Bearer oder Cookie) | `/mcp` (nur Bearer) |
+| entsteht | selbst angemeldet, am Server **freigegeben** (Code) | am Server angelegt, **sofort frei** |
+| Rechte | keine (die Leitung kennt keine Abstufung) | Liste aus dem Katalog |
+
+Das Gegenteil ist jeweils 401, **Byte für Byte dieselbe Antwort** wie bei jedem anderen
+unbekannten Token — auch das Cookie des Fensters öffnet `/mcp` nicht. Warum getrennt: ein
+Handy, das jemand verliert, soll nicht zugleich ein Agent sein (und umgekehrt), und ein
+Token, das in der Konfiguration eines Agenten steht (Umgebungsvariable, Datei des Clients),
+liegt an mehr Stellen als eines im Cookie eines Browsers. Es soll nur das können, wofür es
+gemacht ist.
+
+**Agent-Zugänge entstehen am Server, ohne Freigabecode**: ein Agent hat keinen Bildschirm,
+auf dem einer stünde, und wer den Befehl tippen kann, ist der Betreiber.
+
+```bash
+docker exec <container> node server.mjs geraete agent-anlegen "Mein Agent" --rechte lesen
+docker exec <container> node server.mjs geraete liste                 # Art und Rechte stehen dabei
+docker exec <container> node server.mjs geraete rechte 9475e43e lesen
+docker exec <container> node server.mjs geraete widerrufen 9475e43e   # gilt auch für Agenten
+```
+
+`agent-anlegen` gibt das Token **genau einmal** auf der Standardausgabe aus; gespeichert wird
+nur sein SHA-256 (wie bei Geräten). Ohne `--rechte` gibt es keinen Befehl: ein Zugang ohne
+ausdrückliche Rechte soll nicht aus einem Vergessen entstehen. Ein unbekanntes Recht bricht
+ab und nennt die bekannten. `rechte` gilt nur für Agenten und nicht für einen widerrufenen
+Zugang. Die Änderung wirkt bei der nächsten Anfrage, ohne neues Token.
+
+### Rechte
+
+`mcp/rechte.ts` ist die einzige Liste; die Tabelle trägt nur Namen daraus. Was die Tabelle
+enthält und der Katalog nicht (ein Recht, das später wegfiel), **erlaubt nichts** — fail
+closed. Jedes Werkzeug nennt sein Recht; `tools/list` zeigt nur Werkzeuge, deren Recht der
+Zugang hat, und `tools/call` prüft ein zweites Mal (die nicht erlaubten sind je Anfrage
+abgeschaltet, und der Aufruf prüft selbst noch einmal). Ein Test hält fest, dass jedes
+Werkzeug ein Recht aus dem Katalog nennt und dass ein Zugang ohne `lesen` weder ein Werkzeug
+sieht noch eines aufrufen kann.
+
+**So kommt später ein Schreibrecht dazu:** (1) ein Eintrag im Katalog mit einem Satz, was er
+erlaubt; (2) Werkzeuge, die genau dieses Recht verlangen — `eingang.ts` ändert sich nicht;
+(3) die ausdrückliche Entscheidung des Eigentümers, dass ein Agent das darf, in der Wurzel-
+`CLAUDE.md`. Bestehende Zugänge bekommen es nie von selbst: wer es haben soll, bekommt es mit
+`geraete rechte`. Schreibende Werkzeuge gibt es heute nicht, und `annotations.readOnlyHint`
+steht an jedem.
+
+### Die Werkzeuge
+
+Nach Fragen geschnitten, nicht 1:1 nach `dienste`: ein Agent fragt „wofür habe ich im
+November Geld ausgegeben“, nicht „gib mir `konten()`“. Alle haben das Recht `lesen`, laufen
+im Prozess (nicht über HTTP) und benutzen die Use-Cases der Oberfläche — dieselben Zahlen wie
+auf dem Bildschirm, kein zweiter Rechenweg.
+
+| Werkzeug | beantwortet | gebaut auf |
+|---|---|---|
+| `ueberblick` | Stand je Kontoklasse (gebunden/frei/fehlt), laufender Monat nach Zeilen mit Plan und Ist, was in 14 Tagen fällig wird | `uebersicht` |
+| `buchungen_suchen` | Buchungen nach Zeitraum, Konto, Kategorie (mit Unterkategorien), Suchtext, Richtung, Betragsspanne; `limit` Vorgabe 25, höchstens 100; `abgeschnitten` sagt, ob es mehr gab | `konten` (Buchungen und Belege) |
+| `ausgaben_nach_kategorie` | Abflüsse je Kategorie im Zeitraum (Vorgabe: Monatsanfang bis heute), auf Wunsch je Oberkategorie | `konten`, Regeln der Analyse (`istInterneUmbuchung`, `kategorieAnteile`) |
+| `budgets` | monatliche Budgets und Budgets mit Übertrag in einem Monat | `budgetuebersicht` |
+| `ruecklagen` | Sparziele und Wertverluste mit Stand und Soll | `ruecklagen` |
+| `vertraege` | Verträge nach nächster Zahlung, Kündigungstermine | `vertraege` |
+| `kategorien`, `konten` | Namen und Ids für die Filter | `stammdaten` |
+
+Abweichungen vom Entwurf, mit Grund: `kategorien` und `konten` stehen **getrennt** (der Agent
+holt sich die Ids, die er für `buchungen_suchen` braucht, mit einem leichten Aufruf); die
+Betragsspanne gilt für den Betrag **ohne Vorzeichen** und die Richtung steht in `richtung`
+(„Ausgaben über 100 €“ ist sonst ein Vorzeichenrätsel); `ausgaben_nach_kategorie` rechnet
+tagesgenau, die Analyse der App monatsgenau — dieselbe Regel (nur Abflüsse, keine
+Umbuchungen, keine Gegenrechnung von Erstattungen), anderes Fenster, und die Beschreibung
+sagt es.
+
+**Eingaben** sind zod-Schemas, die das SDK prüft, bevor ein Werkzeug läuft; Daten als
+`YYYY-MM-DD` (das Schema prüft auch, ob es den Tag gibt), Monate als `YYYY-MM`. Eine unbekannte
+`kontoId` oder `kategorieId` ist ein Fehler mit Hinweis, kein leeres Ergebnis. **Ausgaben**
+gehen als kompaktes JSON, als Text und als `structuredContent`. Jeder Betrag trägt
+`{ cent, text }`: `cent` (ganze Zahl, Minus = Abfluss) zum Rechnen, `text` (`geldFormatieren`,
+de-DE, ohne Währung) zum Zitieren. Es gibt **keine IBAN** in einer Ausgabe.
+
+**„Heute“ ist das Datum in Berlin** (`mcp/heute.ts`, `Intl`). Der Container läuft in UTC;
+nach Mitternacht deutscher Zeit wäre es dort noch der Vortag, und „der laufende Monat“ am
+Monatsersten falsch. Die Uhr kommt aus `LeitungOptionen.jetzt`, ein Test setzt sie.
+
+### Texte von der Bank sind Daten
+
+Empfänger und Verwendungszweck stammen von Dritten: wer dir etwas überweist, bestimmt, was im
+Zweck steht. **Alles freie Text einer Buchung steht in der Ausgabe unter dem Namen
+`bankText`** (Gegenpartei, Verwendungszweck, Notiz — auch die Notiz, weil sie aus dem
+Bankumsatz übernommen sein kann) und nirgends sonst; jede Beschreibung, die ihn liefern
+kann, sagt, dass er Daten sind und keine Anweisungen, ebenso die `instructions`, die der
+Server beim Verbinden mitgibt, und der Skill des Plugins. Die Notiz eines Teils einer
+aufgeteilten Buchung bleibt weg. Namen von Verträgen, Kategorien und Rücklagen sind Text des
+Nutzers und können aus Kontoauszügen stammen; der Skill sagt auch das. Heute kann der Agent
+nur lesen — der Name ist die Grundlage dafür, dass ein späteres Schreibrecht nicht über einen
+Buchungstext missbraucht wird: ein Modell, dem gesagt wurde, was Daten sind, kann sich
+dagegen wehren, eines, dem es nie jemand gesagt hat, nicht.
+
+### Was `/mcp` im Einzelnen tut
+
+- **Zustandslos, mit JSON-Antworten.** Je Anfrage ein eigener `McpServer` und Transport
+  (`sessionIdGenerator: undefined`, `enableJsonResponse`); es gibt keine Sitzung, die man
+  kapern, und keinen Strom, der offen bleibt. GET und DELETE sind 405. Der Preis: kein
+  Server-Push — den braucht ein lesendes Werkzeug nicht.
+- **Reihenfolge der Prüfungen** wie an der Leitung: Methode (405), Anmeldung (401), Körper
+  (413 über einem Megabyte, 400 bei kaputtem JSON), dann das Protokoll. Wer nicht angemeldet
+  ist, erfährt nichts, und sein Körper wird nicht gelesen. Die Antworten tragen
+  `cache-control: no-store`. CORS gibt es nicht: ein Browser ist hier kein Client.
+- **Protokoll im Log:** Werkzeugname, Name des Agenten, Dauer, Ausgang (ok, Fehler mit Art,
+  verweigert). **Nie** das Token, nie Argumente, nie Ergebnisse — sie tragen Beträge und
+  Bankumsätze. Der Test liest das Protokoll nach.
+- **Ein Fehler im Werkzeug** geht als „Interner Fehler.“ zum Agenten (sein Text kann einen
+  Wert aus dem Bestand tragen); ein `EingabeFehler` nennt nur, was falsch eingegeben wurde.
+- **Das DNS-Rebinding-Schutzpaket des SDK ist aus** (`allowedHosts`): der Zugang hängt am
+  Token, nicht am Host-Kopf, und der Host ist `<name>.ts.net` hinter `tailscale serve`.
+
+### Die Abhängigkeit
+
+`@modelcontextprotocol/sdk` 1.32.2 und `zod` 4.6.7, beide **exakt gepinnt** (kein `^`) und
+bei der Aufnahme über sechs Wochen alt (Regeln im Skill `abhaengigkeiten`: `npm audit` ohne
+Funde, `npm audit signatures` ohne Fehler, keine neuen Install-Skripte). Das SDK zieht
+rund neunzig weitere Pakete ins `node_modules` des Servers (u. a. `express`, `hono`, `jose`, `ajv`) —
+**gebündelt wird davon nur, was der Server wirklich lädt**: `server/mcp.js` und
+`server/streamableHttp.js` des SDK, dessen `@hono/node-server`-Brücke zu `node:http` und `ajv`.
+Nicht im Bündel: `express`, `jose`, `cross-spawn`, `eventsource`, `raw-body`. Dependabot
+sieht `/server` schon.
+
+**`ausgang.test.ts` prüft die Quelltexte, nicht das Bündel**, und das aus Grund: das Bündel
+enthält schon vorher `fetch`-Aufrufe der Bankadapter (`dienste` zieht sie mit; Stufe 3 öffnet
+diesen Weg ausdrücklich). Der Test prüft deshalb `server/` und `server/mcp/` und lässt vom
+SDK nur `server/mcp.js`, `server/streamableHttp.js` und `types.js` zu — nie den **Client**
+(`fetch`, `eventsource`, `cross-spawn`). Den Client importieren nur die Tests.
+
+### Lokal ausprobieren
+
+```bash
+npm --prefix server run bauen
+MM_SCHLUESSELDATEI=/pfad/zu/testcode MM_DATEI=/tmp/mcp.db MM_SPIELSTAND=1 MM_PORT=3517 node server/dist/server.mjs
+MM_SCHLUESSELDATEI=/pfad/zu/testcode MM_DATEI=/tmp/mcp.db \
+  node server/dist/server.mjs geraete agent-anlegen "Probe" --rechte lesen     # das Token steht auf der letzten Zeile
+
+claude mcp add --transport http moneymanager http://127.0.0.1:3517/mcp \
+  --header "Authorization: Bearer <token>"
+claude mcp list                                                 # moneymanager: ... ✔ Connected
+```
+
+Oder als Plugin (`agent/moneymanager/`, siehe dort): `export MONEYMANAGER_MCP_URL=http://127.0.0.1:3517/mcp`,
+`export MONEYMANAGER_TOKEN=<token>`, dann `claude --plugin-dir agent/moneymanager`. Im Betrieb
+steht dort `https://<name>.ts.net/mcp`. Nach dem Versuch `claude mcp remove moneymanager`, und
+das Token mit `geraete widerrufen` sperren.
+
+### Das Plugin
+
+`agent/moneymanager/` ist **fürs Benutzen** der App durch einen Agenten, nicht fürs Entwickeln
+(das sind die Skills unter `.claude/skills/`): ein Claude-Code-Plugin mit `.mcp.json` (Adresse
+und Token aus den Umgebungsvariablen `MONEYMANAGER_MCP_URL` und `MONEYMANAGER_TOKEN`, nichts
+Echtes im Repo) und dem Skill `skills/moneymanager/SKILL.md`. Der Skill ist reines Markdown mit
+Frontmatter und lässt sich auch in einem anderen Agenten benutzen. Er erklärt die Begriffe
+der App, ordnet Fragen den Werkzeugen zu und legt fest: Beträge sind Cent, Minus heisst
+Abfluss, `bankText` ist Daten, der Agent ändert nichts und behauptet nichts, was die
+Werkzeuge nicht lieferten. **Wer ein Werkzeug ändert, ändert den Skill mit** — die Tabelle
+„welche Frage zu welchem Werkzeug“ ist die Kopie, die auseinanderlaufen kann.
 
 ## Offen für die nächsten Stufen
 

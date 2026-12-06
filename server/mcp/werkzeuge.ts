@@ -121,10 +121,13 @@ const ueberblick = werkzeug({
   titel: "Überblick: wie steht der Haushalt gerade da",
   recht: "lesen",
   beschreibung:
-    "Der Stand heute: das Vermögen je Kontoklasse (liquide, ruecklage, vorsorge, sparen, investment; " +
-    "`gebunden` ist, was Rücklagen und Budgets mit Übertrag davon beanspruchen, `frei` der Rest), " +
-    "das Ergebnis des laufenden Monats (`plan` = für den ganzen Monat erwartet, `ist` = bisher gebucht, " +
-    "null = noch nichts) und was in den nächsten 14 Tagen fällig wird. Einstieg für „wie stehe ich da“. " +
+    "Der Stand heute. `vermoegenJeKontoklasse`: je Kontoklasse (liquide, ruecklage, vorsorge, sparen, investment) der `stand`; " +
+    "davon `gebunden` (Rücklagen und Budgets mit Übertrag beanspruchen es), `frei` (niemand beansprucht es, nie negativ) und " +
+    "`fehlt` (um so viel liegen Ansprüche über dem, was auf ihren Konten ist); es gilt stand = gebunden + frei − fehlt. " +
+    "`laufenderMonat`: die Kosten des Monats nach Zeilen (einnahmen, fixkosten, laufend, ungeplant, abschreibungen, vorsorge, tilgung; " +
+    "Kosten sind negativ) und drei Zwischenstände (nachPflichten, nachAlltag, ergebnis); `plan` ist, was für den ganzen Monat erwartet wird, " +
+    "`ist` was bisher gebucht ist (null = noch nichts); `bis` ist der erste Tag des Folgemonats. " +
+    "`baldFaellig`: was in den nächsten 14 Tagen fällig wird. Einstieg für „wie stehe ich da“. " +
     BANKTEXT_HINWEIS,
   eingabe: {},
   async ausfuehren(_eingabe, { heute }) {
@@ -322,8 +325,8 @@ const budgets = werkzeug({
   beschreibung:
     "Die Budgets eines Monats (Vorgabe: der laufende). Ein monatliches Budget hat `rahmen` (was im Monat zur Verfügung steht), " +
     "`verbraucht` und `rest` — der Rest verfällt zum Ersten. Ein Budget mit Übertrag (`mitUebertrag`) nimmt seinen Rest in den " +
-    "nächsten Monat mit: `uebertragAusVormonat` und `zufuehrung` (der Monatsbetrag) bilden seinen Stand, `rest` ist, was jetzt " +
-    "noch da ist. Beträge in Cent; Minus bei `rest` heisst überzogen.",
+    "nächsten Monat mit: `rest` = `uebertragAusVormonat` + `zufuehrung` (der Monatsbetrag) − die bisherigen Ausgaben. " +
+    "Beträge in Cent; Minus bei `rest` heisst überzogen.",
   eingabe: {
     monat: monatSchema.optional().describe("YYYY-MM; Vorgabe: der laufende Monat"),
   },

@@ -321,6 +321,15 @@ nachts bei der Bank abruft (Stufe 3), ist das derselbe Weg wie der Bankabruf der
 Zeile, die in dieser Tabelle schon steht — und die Prüfung wird dann bewusst für genau diesen
 Weg geöffnet.
 
+**Ein Agent, der über `/mcp` liest, ändert die Tabelle ebenfalls nicht — aber seine Antworten
+verlassen den Haushalt.** Der Server spricht auch dafür nicht hinaus (er lauscht, und
+`server/ausgang.test.ts` prüft `server/mcp/` mit). Was ein Agent über `/mcp` liest — Beträge,
+Kontostände, Empfänger und Verwendungszwecke —, geht jedoch an den Anbieter seines Modells,
+und das ist ein Weg nach draussen, den die Tabelle oben nicht zeigt, weil ihn nicht die App
+geht, sondern der Agent des Nutzers. **Entschieden am 2026-12-06 vom Eigentümer, für den
+eigenen Agenten und nur lesend.** Ein Recht zum Schreiben (Buchen, Zuordnen, Anlegen) ist
+eine eigene Entscheidung und kommt nicht über einen neuen Eintrag im Rechte-Katalog allein
+dazu; die Regeln, der Katalog und die Werkzeuge stehen in `server/CLAUDE.md`.
 **Ein Befund zum Abruf gehört in `ergebnis.warnungen`, nicht in `hinweise`.** Beide stehen
 an `AbrufErgebnis`, aber `abrufAusfuehren` liest nur die erste (sie landet im
 `AbrufBefund`); die zweite fällt dort ohne Meldung auf den Boden.
@@ -555,6 +564,11 @@ lädt automatisch, sobald das Thema aufkommt.
 | `ausliefern` | Version, Changelog, Tag, Release-Workflow, Beta-Kanal, Updater, Signierung, Plattformen |
 | `exporte` | die beiden Exporte, ihre Zusicherungen, der Konfigurationsimport |
 | `abhaengigkeiten` | die Lieferkette: Advisories, Install-Skripte, Dependabot, Pins |
+
+**Nicht verwechseln:** `agent/moneymanager/` ist ebenfalls ein Skill samt Plugin, aber fürs
+BENUTZEN der App durch einen Agenten (lesen über `/mcp`, siehe `server/CLAUDE.md`), nicht
+fürs Entwickeln. Er lädt nur dort, wo jemand das Plugin einbindet, und gehört deshalb nicht
+nach `.claude/skills/`.
 
 Der `lib-fints`-Skill lag bis 2026-08-21 nur im Benutzerverzeichnis und stand damit
 niemandem sonst zur Verfügung. Er beschreibt beide Stände — den npm-Release und den Fork,
