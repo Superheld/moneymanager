@@ -21,6 +21,7 @@
 
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
+import { istRecht, RECHTE_NAMEN, type Recht } from "./mcp/rechte";
 
 /** Höchstens so viele Geräte warten gleichzeitig. Wer den Port erreicht, kann sonst die Tabelle füllen. */
 export const MAX_WARTENDE = 5;
@@ -51,9 +52,14 @@ export interface Angemeldet {
   readonly freigabecode: string;
 }
 
+/** Ein Zugang ist ein Gerät (App, Handy: die Leitung) oder ein Agent (`/mcp`) — nie beides. */
+export type Zugangsart = "geraet" | "agent";
+
 export interface GeraeteZeile {
   readonly id: string;
   readonly name: string;
+  readonly art: Zugangsart;
+  readonly rechte: readonly Recht[];
   readonly zustand: "wartend" | "freigegeben" | "widerrufen" | "verfallen";
   readonly angelegtAm: string;
   readonly freigegebenAm: string | null;
@@ -122,21 +128,105 @@ export async function anmelden(db: Datenbankzugang, geraetename: unknown, jetzt:
   throw new Error("Kein freier Freigabecode gefunden.");
 }
 
+export interface Zugang {
+  readonly id: string;
+  readonly name: string;
+  readonly rechte: readonly Recht[];
+}
+
 /**
- * Die Id des Geräts, wenn das Token zu einem freigegebenen, nicht widerrufenen gehört —
- * sonst `null`, ohne zu sagen, welcher der Fälle vorlag.
+ * Die Rechte aus der Spalte. Was nicht (mehr) im Katalog steht, fällt weg: ein Recht, das
+ * der Code nicht kennt, darf nichts erlauben — fail closed.
  */
-export async function pruefen(db: Datenbankzugang, token: string, jetzt: Date): Promise<string | null> {
-  const zeilen = await db.select<{ id: string; zuletzt_am: string | null }[]>(
-    "SELECT id, zuletzt_am FROM geraet WHERE token_hash = $1 AND freigegeben_am IS NOT NULL AND widerrufen_am IS NULL",
-    [tokenHash(token)],
+function rechteLesen(roh: string): Recht[] {
+  try {
+    const liste: unknown = JSON.parse(roh);
+    return Array.isArray(liste) ? liste.filter((r): r is Recht => typeof r === "string" && istRecht(r)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Der Zugang der ART `art`, wenn das Token zu einem freigegebenen, nicht widerrufenen
+ * gehört — sonst `null`, ohne zu sagen, welcher der Fälle vorlag.
+ *
+ * **Die Art gehört in die Abfrage, nicht dahinter.** Ein Agent-Token gilt nur für `/mcp`,
+ * ein Gerätetoken nur für die Leitung; wer es am falschen Eingang zeigt, bekommt dieselbe
+ * Antwort wie bei jedem unbekannten Token (siehe `leitung.ts`, `mcp/eingang.ts`).
+ */
+async function zugangLesen(db: Datenbankzugang, token: string, art: Zugangsart, jetzt: Date): Promise<Zugang | null> {
+  const zeilen = await db.select<{ id: string; name: string; rechte: string; zuletzt_am: string | null }[]>(
+    `SELECT id, name, rechte, zuletzt_am FROM geraet
+      WHERE token_hash = $1 AND art = $2 AND freigegeben_am IS NOT NULL AND widerrufen_am IS NULL`,
+    [tokenHash(token), art],
   );
   const zeile = zeilen[0];
   if (!zeile) return null;
   if (zeile.zuletzt_am === null || Date.parse(zeile.zuletzt_am) <= jetzt.getTime() - ZULETZT_MINDESTABSTAND_MS) {
     await db.execute("UPDATE geraet SET zuletzt_am = $1 WHERE id = $2", [jetzt.toISOString(), zeile.id]);
   }
-  return zeile.id;
+  return { id: zeile.id, name: zeile.name, rechte: rechteLesen(zeile.rechte) };
+}
+
+/** Die Id des Geräts (App, Handy) zu diesem Token, sonst `null`. Ein Agent-Token trifft hier nie. */
+export async function pruefen(db: Datenbankzugang, token: string, jetzt: Date): Promise<string | null> {
+  return (await zugangLesen(db, token, "geraet", jetzt))?.id ?? null;
+}
+
+/** Der Agent-Zugang zu diesem Token, sonst `null`. Ein Gerätetoken trifft hier nie. */
+export async function agentPruefen(db: Datenbankzugang, token: string, jetzt: Date): Promise<Zugang | null> {
+  return zugangLesen(db, token, "agent", jetzt);
+}
+
+/** Prüft eine Liste von Rechten gegen den Katalog und wirft mit der Liste der bekannten. */
+export function rechteGepruefft(roh: readonly string[]): Recht[] {
+  const unbekannt = roh.filter((r) => !istRecht(r));
+  if (unbekannt.length > 0) {
+    throw new GeraeteFehler(
+      `Unbekanntes Recht: ${unbekannt.join(", ")}. Bekannt: ${RECHTE_NAMEN.join(", ")}.`,
+      "ungueltig",
+    );
+  }
+  if (roh.length === 0) throw new GeraeteFehler(`Mindestens ein Recht angeben. Bekannt: ${RECHTE_NAMEN.join(", ")}.`, "ungueltig");
+  return roh as Recht[];
+}
+
+/**
+ * Legt einen Agent-Zugang an — sofort freigegeben, ohne Freigabecode. Der Weg ist die
+ * Kommandozeile des Servers (wie die Freigabe eines Geräts): wer sie bedienen kann, ist der
+ * Betreiber, und ein Agent hat keinen Bildschirm, auf dem ein Code stünde. Das Token wird
+ * hier einmal zurückgegeben und nie gespeichert (nur sein Hash).
+ */
+export async function agentAnlegen(
+  db: Datenbankzugang,
+  agentname: unknown,
+  rechte: readonly string[],
+  jetzt: Date,
+): Promise<{ id: string; name: string; token: string; rechte: Recht[] }> {
+  const name = nameGepruefft(agentname);
+  const gepruefte = rechteGepruefft(rechte);
+  const token = randomBytes(32).toString("base64url");
+  const id = randomUUID();
+  await db.execute(
+    `INSERT INTO geraet (id, name, token_hash, angelegt_am, freigegeben_am, art, rechte)
+     VALUES ($1, $2, $3, $4, $4, 'agent', $5)`,
+    [id, name, tokenHash(token), jetzt.toISOString(), JSON.stringify(gepruefte)],
+  );
+  return { id, name, token, rechte: gepruefte };
+}
+
+/** Ändert die Rechte eines Agent-Zugangs. Ein Gerät hat keine; ein widerrufener Zugang bleibt widerrufen. */
+export async function rechteSetzen(
+  db: Datenbankzugang,
+  kennung: string,
+  rechte: readonly string[],
+): Promise<{ id: string; name: string; rechte: Recht[] }> {
+  const gepruefte = rechteGepruefft(rechte);
+  const gefunden = await zugangZurKennung(db, kennung);
+  if (gefunden.art !== "agent") throw new GeraeteFehler("Rechte gibt es nur für Agent-Zugänge, nicht für Geräte.", "ungueltig");
+  await db.execute("UPDATE geraet SET rechte = $1 WHERE id = $2", [JSON.stringify(gepruefte), gefunden.id]);
+  return { id: gefunden.id, name: gefunden.name, rechte: gepruefte };
 }
 
 /** Gibt das wartende Gerät mit diesem Code frei und liefert seinen Namen. */
@@ -157,23 +247,28 @@ export async function freigeben(db: Datenbankzugang, code: string, jetzt: Date):
 }
 
 /**
- * Widerruft ein Gerät (freigegeben oder wartend). `kennung` ist die Id oder ein eindeutiger
- * Anfang davon, wie ihn die Liste zeigt.
+ * Der nicht widerrufene Zugang zu einer Kennung: die Id oder ein eindeutiger Anfang davon,
+ * wie ihn die Liste zeigt.
  */
-export async function widerrufen(db: Datenbankzugang, kennung: string, jetzt: Date): Promise<{ id: string; name: string }> {
+async function zugangZurKennung(db: Datenbankzugang, kennung: string): Promise<{ id: string; name: string; art: Zugangsart }> {
   const anfang = kennung.trim().toLowerCase();
   if (anfang.length < 4 || !/^[0-9a-f-]+$/.test(anfang)) {
     throw new GeraeteFehler("Die Kennung ist zu kurz oder keine Gerätekennung (mindestens 4 Zeichen aus der Liste).", "ungueltig");
   }
-  const treffer = await db.select<{ id: string; name: string }[]>(
-    "SELECT id, name FROM geraet WHERE widerrufen_am IS NULL AND substr(id, 1, $1) = $2",
+  const treffer = await db.select<{ id: string; name: string; art: Zugangsart }[]>(
+    "SELECT id, name, art FROM geraet WHERE widerrufen_am IS NULL AND substr(id, 1, $1) = $2",
     [anfang.length, anfang],
   );
   if (treffer.length === 0) throw new GeraeteFehler("Kein Gerät mit dieser Kennung (oder schon widerrufen).", "unbekannt");
   if (treffer.length > 1) throw new GeraeteFehler("Die Kennung ist nicht eindeutig; mehr Zeichen angeben.", "ungueltig");
-  const gefunden = treffer[0]!;
+  return treffer[0]!;
+}
+
+/** Widerruft einen Zugang (Gerät oder Agent; freigegeben oder wartend). */
+export async function widerrufen(db: Datenbankzugang, kennung: string, jetzt: Date): Promise<{ id: string; name: string }> {
+  const gefunden = await zugangZurKennung(db, kennung);
   await db.execute("UPDATE geraet SET widerrufen_am = $1, freigabecode = NULL WHERE id = $2", [jetzt.toISOString(), gefunden.id]);
-  return gefunden;
+  return { id: gefunden.id, name: gefunden.name };
 }
 
 /** Alle Geräte, neueste zuerst. Der Freigabecode steht nicht darin — er gehört dem Gerät. */
@@ -182,16 +277,20 @@ export async function auflisten(db: Datenbankzugang, jetzt: Date): Promise<Gerae
     {
       id: string;
       name: string;
+      art: Zugangsart;
+      rechte: string;
       angelegt_am: string;
       freigegeben_am: string | null;
       zuletzt_am: string | null;
       widerrufen_am: string | null;
     }[]
-  >("SELECT id, name, angelegt_am, freigegeben_am, zuletzt_am, widerrufen_am FROM geraet ORDER BY angelegt_am DESC, id");
+  >("SELECT id, name, art, rechte, angelegt_am, freigegeben_am, zuletzt_am, widerrufen_am FROM geraet ORDER BY angelegt_am DESC, id");
   const grenze = vor(jetzt, WARTEZEIT_MS);
   return zeilen.map((z) => ({
     id: z.id,
     name: z.name,
+    art: z.art,
+    rechte: rechteLesen(z.rechte),
     zustand: z.widerrufen_am
       ? "widerrufen"
       : z.freigegeben_am
