@@ -14,14 +14,35 @@ import { describe, expect, it } from "vitest";
 
 const MODULE_NACH_DRAUSSEN = ["node:https", "node:net", "node:tls", "node:dgram", "node:dns", "node:child_process", "node:worker_threads"];
 
-const produktiv = readdirSync(import.meta.dirname)
-  .filter((n) => /\.(ts|mjs)$/.test(n) && !/\.test\.ts$/.test(n))
-  // Das Bündelskript läuft beim Bauen, nicht im Server.
-  .filter((n) => n !== "bauen.mjs" && n !== "vorlagenErzeugen.ts");
+// Auch `mcp/`: der Eingang für Agenten gehört zum Server und hat dieselbe Regel.
+const produktiv = ["", "mcp"]
+  .flatMap((unter) =>
+    readdirSync(join(import.meta.dirname, unter))
+      .filter((n) => /\.(ts|mjs)$/.test(n) && !/\.test\.ts$/.test(n))
+      // Das Bündelskript läuft beim Bauen, nicht im Server.
+      .filter((n) => n !== "bauen.mjs" && n !== "vorlagenErzeugen.ts")
+      .map((n) => join(unter, n)),
+  );
 
 describe("Der Server hat keinen Weg nach draussen", () => {
   it("sieht überhaupt etwas", () => {
     expect(produktiv).toContain("start.ts");
+    expect(produktiv).toContain(join("mcp", "eingang.ts"));
+  });
+
+  it("nimmt vom MCP-SDK nur den Server, nie den Client", () => {
+    // Der Client des SDK ruft fremde Server (`fetch`, `eventsource`) und startet Prozesse
+    // (`cross-spawn`): er gehört in die Tests, nicht in den Server. Das Bündel lässt sich
+    // nicht absuchen — `dienste` zieht die Bankadapter mit, und die rufen `fetch` auf, das
+    // war schon vorher so (Stufe 3 öffnet diesen Weg ausdrücklich).
+    const erlaubt = ["@modelcontextprotocol/sdk/server/mcp.js", "@modelcontextprotocol/sdk/server/streamableHttp.js", "@modelcontextprotocol/sdk/types.js"];
+    const funde = produktiv.flatMap((datei) =>
+      [...readFileSync(join(import.meta.dirname, datei), "utf8").matchAll(/from\s*"(@modelcontextprotocol\/[^"]+)"/g)]
+        .map(([, modul]) => modul!)
+        .filter((modul) => !erlaubt.includes(modul))
+        .map((modul) => `${datei}: ${modul}`),
+    );
+    expect(funde).toEqual([]);
   });
 
   it("importiert kein Modul, über das er selbst Verbindungen aufbauen könnte", () => {
