@@ -19,10 +19,19 @@
 
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
+import { adresseTesten } from "./application/serveranschluss";
 import { join } from "node:path";
 
 const WURZEL = join(import.meta.dirname, "..");
 const KONFIG = JSON.parse(readFileSync(join(WURZEL, "src-tauri", "tauri.conf.json"), "utf8"));
+
+/**
+ * Die Quellen, die `connect-src` ausser der App selbst haben darf: der Server (Karte
+ * „Server" in den Einstellungen). Mehr nicht — jede weitere wäre ein Weg, auf dem sich
+ * aus dem Webview Daten hinaustragen lassen.
+ */
+const SERVER_QUELLEN = ["https://*.ts.net", "http://127.0.0.1:*", "http://localhost:*"];
+const EIGENE_QUELLEN = ["'self'", "ipc:", "http://ipc.localhost"];
 
 const csp: string | null = KONFIG.app?.security?.csp ?? null;
 const devCsp: string | null = KONFIG.app?.security?.devCsp ?? null;
@@ -69,17 +78,26 @@ describe("Content Security Policy", () => {
     expect(csp).not.toContain("unsafe-eval");
   });
 
-  it("lässt keinen Weg nach draussen offen", () => {
+  it("lässt keinen Weg nach draussen offen, ausser zum Server", () => {
     // Der Kern der Sache: was im Webview läuft, darf lesen, aber nichts fortschaffen.
-    // Erlaubt sind nur die eigene Herkunft und der Tauri-IPC — beides bleibt auf der
-    // Maschine. Ein `https:` oder ein fremder Host an dieser Stelle wäre die offene Tür.
+    // Erlaubt sind die eigene Herkunft, der Tauri-IPC und der Server — Tailscale-Adressen
+    // mit Zertifikat und lokale Adressen zum Ausprobieren. Ein `https:` oder ein fremder
+    // Host an dieser Stelle wäre die offene Tür.
     const connect = direktive(csp!, "connect-src");
     for (const quelle of connect.split(/\s+/).filter(Boolean)) {
-      expect(
-        ["'self'", "ipc:", "http://ipc.localhost"].includes(quelle),
-        `connect-src erlaubt ${quelle}`,
-      ).toBe(true);
+      expect([...EIGENE_QUELLEN, ...SERVER_QUELLEN].includes(quelle), `connect-src erlaubt ${quelle}`).toBe(true);
     }
+    for (const quelle of SERVER_QUELLEN) expect(connect.split(/\s+/), quelle).toContain(quelle);
+  });
+
+  it("die Eingabe der Karte „Server“ lässt genau zu, was die CSP durchlässt", () => {
+    // Zwei Listen für dieselbe Sache: erlaubte die Eingabe mehr als die CSP, scheiterte ein
+    // Anmelden mit einer Meldung des Browsers statt eines Satzes; erlaubte die CSP mehr,
+    // hätte sie ein Loch, das keine Eingabe je benutzt, und ein anderer Weg schon.
+    const ok = ["https://pi.beispiel.ts.net", "https://pi.beispiel.ts.net:8443", "http://127.0.0.1:3000", "http://localhost:1420"];
+    const nein = ["https://example.org", "http://pi.beispiel.ts.net", "http://192.168.0.2:3000", "https://127.0.0.1:3000"];
+    for (const a of ok) expect(adresseTesten(a).ok, a).toBe(true);
+    for (const a of nein) expect(adresseTesten(a).ok, a).toBe(false);
   });
 
   it("holt Schriften ausschliesslich aus der App selbst", () => {
@@ -100,10 +118,18 @@ describe("Content Security Policy", () => {
     const connect = direktive(devCsp!, "connect-src");
     for (const quelle of connect.split(/\s+/).filter(Boolean)) {
       const oertlich =
-        ["'self'", "ipc:", "http://ipc.localhost"].includes(quelle) ||
+        [...EIGENE_QUELLEN, ...SERVER_QUELLEN].includes(quelle) ||
         /^(ws|http):\/\/localhost:1420$/.test(quelle);
       expect(oertlich, `devCsp connect-src erlaubt ${quelle}`).toBe(true);
     }
+  });
+});
+
+describe("Die Tabelle „Was die App nach draussen spricht“", () => {
+  it("führt den Server mit seiner Bedingung, und die Zeile „sonst“ bleibt leer", () => {
+    const text = readFileSync(join(WURZEL, "CLAUDE.md"), "utf8");
+    expect(text).toContain("| Server | nur wenn eingetragen und eingeschaltet | ja (Karte Server) |");
+    expect(text).toContain("| sonst | — | — |");
   });
 });
 

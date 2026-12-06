@@ -282,7 +282,9 @@ Regeln je Schicht*.
 1. Diese Datei — vor allem *Invarianten, die beißen*.
 2. `src/application/index.ts` — was die UI überhaupt sehen darf.
 3. `src/adapters/dienste.ts` — wo Use-Cases und SQLite zusammenkommen; von dort führt
-   jeder Faden weiter.
+   jeder Faden weiter. **Die Oberfläche ruft nicht dort, sondern über die Tür
+   `src/adapters/dienstzugang.ts`**: dieselben Namen, aber je Aufruf entscheidet sie, ob er
+   lokal läuft oder über die Leitung zum Server geht (`server/CLAUDE.md`).
 4. `src/architektur.test.ts` — Schicht- und Modulgrenzen als ausführbare Regel.
 
 Jede Schicht trägt ihre eigene `CLAUDE.md` — sie lädt, sobald man dort arbeitet. Die
@@ -297,10 +299,15 @@ Es gibt deshalb genau **drei** Wege nach draussen, und zwei davon setzen ein Zut
 |---|---|---|
 | Bankabruf | nur wenn jemand ihn auslöst | entfällt (er IST die Handlung) |
 | Update-Prüfung | beim Start, still | ja (`aktualisierungPruefen`) |
+| Server | nur wenn eingetragen und eingeschaltet | ja (Karte Server) |
 | sonst | — | — |
 
-Die dritte Zeile ist leer, und das wird von `src/absicherung.test.ts` durchgesetzt. Die CSP,
-die das absichert, steht in `src-tauri/CLAUDE.md`.
+Die letzte Zeile ist leer, und das wird von `src/absicherung.test.ts` durchgesetzt. Die CSP,
+die das absichert, steht in `src-tauri/CLAUDE.md`. **Zum Server geht nur, was der Nutzer in
+der Karte „Server“ eingetragen und freigegeben hat**, und nur an eine Adresse im eigenen
+Tailnet (`https://*.ts.net`) oder lokal; die Eingabe lehnt andere ab, die CSP sperrt sie.
+Mit dem Schalter aus spricht die App nicht mit ihm, auch nicht „zur Probe": es gibt keine
+Nachfrage im Hintergrund.
 
 **Der Server ändert die Tabelle nicht, weil er nicht hinausspricht, sondern lauscht.** Er
 öffnet in Stufe 1 keine einzige ausgehende Verbindung, und `server/ausgang.test.ts` hält das

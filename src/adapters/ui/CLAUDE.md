@@ -6,7 +6,13 @@
 Richtungen:
 
 - `../../application` — Vokabular (Domänentypen, wertfreie Helfer) und Use-Case-Typen
-- `../dienste` — die gebundenen Aufrufe
+- `../dienstzugang` — die gebundenen Aufrufe, **die Tür**. Sie führt jeden Export von
+  `dienste.ts` unter demselben Namen; ob ein Aufruf lokal läuft oder über die Leitung zum
+  Server geht (Einstellungen, Karte „Server“), entscheidet sie, nicht der Screen. `dienste.ts`
+  selbst importiert die Oberfläche nicht (`architektur.test.ts`): ein Screen, der daran
+  vorbeiginge, läse im Server-Betrieb still den Bestand dieses Rechners. Was die Tür sonst
+  noch anbietet: `serverBetrieb()` (arbeitet die App gerade mit dem Server?), damit ein
+  Screen Bankabruf und Export ausblenden kann, statt einen Fehler zu werfen.
 
 Was AUSWÄHLT oder RECHNET, liegt hinter einem Use-Case, auch beim reinen Lesen: ein Screen
 bekommt fertige Sichten, keine Rohteile. Eine Domänenregel, die die UI umgehen KANN, umgeht
@@ -58,7 +64,7 @@ ein Baustein; was einer benutzt, gehört in dessen Ordner** — auch wenn es all
 | `bausteine/` | alles, was zwei oder mehr Bereiche benutzen |
 
 Die Navigation steht in `bausteine/AppShell.tsx`, die Zuordnung zur Komponente in
-`App.tsx`, die gebundenen Aufrufe in `../dienste.ts`.
+`App.tsx`, die gebundenen Aufrufe in `../dienste.ts`, erreichbar nur über `../dienstzugang.ts`.
 
 Der Ordner heißt `training/`, weil die Navigation den Bereich so nennt; fachlich ist es
 `klassifikator/` wie in Kern und Anwendung. Die bereichsübergreifenden Tests (`screens`,

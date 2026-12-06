@@ -4,12 +4,22 @@ Gilt für die Rust-Shell und ihre Konfiguration. Was überall gilt, steht in der
 
 ## Die CSP ist die Sperre, nicht die Absicht
 
-`app.security.csp` in `tauri.conf.json` erlaubt nur `'self'` und den Tauri-IPC. Das
-schützt nicht gegen einen Angreifer am Schreibtisch, sondern gegen den realistischen Fall:
+`app.security.csp` in `tauri.conf.json` erlaubt `'self'`, den Tauri-IPC und — seit dem
+Server (Stufe 2b) — in `connect-src` genau drei Muster dazu: `https://*.ts.net` (ein Gerät im
+Tailnet, mit Zertifikat über `tailscale serve`), `http://127.0.0.1:*` und
+`http://localhost:*` (lokal ausprobieren). **Das ist ein Weg nach draussen und kein
+kleiner:** was im Webview läuft, kann dorthin senden. Er ist erlaubt, weil der Nutzer ihn
+in der Karte „Server“ ausdrücklich einrichtet; die Eingabe lässt dieselben Adressen zu
+und keine anderen (`adresseTesten`), und `absicherung.test.ts` hält beide Listen
+zusammen. `*.ts.net` ist weiter als „mein Server": jeder Tailnet trägt diese Endung, und
+die CSP kann den eigenen nicht von einem fremden unterscheiden. Das Token liegt
+im lokalen Bestand (`einstellung`), nicht im Webview-Speicher.
+
+Die CSP schützt nicht gegen einen Angreifer am Schreibtisch, sondern gegen den realistischen Fall:
 eine **Abhängigkeit**, die eines Tages etwas mitbringt, das niemand bestellt hat. Der
 Webview hat über `db_select` und `db_execute` Vollzugriff auf den Bestand — lesen kann
 fremder Code also alles. Was die CSP nimmt, ist der Rückweg: **fortschaffen kann er
-nichts** — solange auch die Capabilities keinen offen lassen (nächster Abschnitt).
+nichts**, ausser an die drei Muster oben — solange auch die Capabilities keinen offen lassen (nächster Abschnitt).
 
 Drei Dinge, die man dabei wissen muss:
 
