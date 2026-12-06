@@ -37,7 +37,7 @@ import {
   grundausstattungZurueck,
   wortFreigeben,
   wortSperren,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { Card } from "../bausteine";
 import { Bereich } from "../bausteine/Bereich";
 import { useGeld, fehlerNachricht } from "../bausteine/einstellungenKontext";

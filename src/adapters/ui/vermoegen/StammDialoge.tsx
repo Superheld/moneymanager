@@ -26,7 +26,7 @@ import {
   vermoegenswertAendern,
   vermoegenswertAnlegen,
   vermoegenswertFuehren,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { Kaestchen } from "../bausteine/Kaestchen";

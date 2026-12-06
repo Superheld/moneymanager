@@ -14,7 +14,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Importplan } from "../../../application";
 import { Button, Card, Pill } from "../bausteine";
-import { konfigurationImport, konfigurationPlan } from "../../dienste";
+import { konfigurationImport, konfigurationPlan } from "../../dienstzugang";
 import { fehlerNachricht } from "../bausteine/einstellungenKontext";
 import { Stapel, Zeile } from "../bausteine/Anordnung";
 

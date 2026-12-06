@@ -6,7 +6,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KONTOTYPEN, type Kategorie, type Kontotyp, type Zahlungskonto } from "../../../application";
-import { importUebernehmen, stammdaten } from "../../dienste";
+import { importUebernehmen, stammdaten } from "../../dienstzugang";
 import {
   fremdkategorienInDatei,
   kontoMatchVorschlag,

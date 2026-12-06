@@ -1,0 +1,123 @@
+// Die Weiche gegen einen gefälschten `fetch`: lokal heisst lokal, Server heisst Server,
+// und es gibt nie einen stillen Rückfall.
+
+import { describe, expect, it, vi } from "vitest";
+import { FachlicherFehler } from "../../application";
+import { aufrufen, LeitungFehler } from "./client";
+import { fehlerKodieren, kodieren } from "./kodierung";
+import { NichtImServerbetrieb } from "./serverbetrieb";
+import { weicheBauen, type Betrieb } from "./weiche";
+import { KOPF_LEITUNG, LEITUNG_VERSION } from "./version";
+
+const TOKEN = "T".repeat(43);
+const SERVER: Betrieb = { art: "server", adresse: "http://127.0.0.1:9", token: TOKEN };
+
+function antwort(status: number, text: string): Response {
+  return new Response(text, { status });
+}
+
+function bauen(betrieb: Betrieb, fetchen: typeof fetch) {
+  const lokal = {
+    budgetuebersicht: vi.fn(async (am: string) => `lokal:${am}`),
+    zugangsstand: vi.fn(async () => "lokal-zugang"),
+    bankzugaenge: vi.fn(async () => ["lokal-bank"]),
+  };
+  const stoerungen: LeitungFehler[] = [];
+  const weiche = weicheBauen(() => lokal, { betrieb: () => betrieb, fetch: fetchen, beiStoerung: (f) => stoerungen.push(f) });
+  return { lokal, weiche, stoerungen };
+}
+
+describe("Weiche", () => {
+  it("lokal: ruft die Funktion, berührt das Netz nicht", async () => {
+    const netz = vi.fn();
+    const { weiche, lokal } = bauen({ art: "lokal" }, netz as unknown as typeof fetch);
+    expect(await weiche("budgetuebersicht")("2026-12")).toBe("lokal:2026-12");
+    expect(await weiche("bankzugaenge")()).toEqual(["lokal-bank"]);
+    expect(lokal.budgetuebersicht).toHaveBeenCalledWith("2026-12");
+    expect(netz).not.toHaveBeenCalled();
+  });
+
+  it("Server: schickt Name, Token, Version und kodierte Argumente und gibt das dekodierte Ergebnis zurück", async () => {
+    const fetchen = vi.fn(async () => antwort(200, kodieren({ summe: 5, monate: new Map([["2026-12", 1n]]) })));
+    const { weiche, lokal } = bauen(SERVER, fetchen as unknown as typeof fetch);
+    const ergebnis = await weiche("budgetuebersicht")("2026-12");
+    expect(ergebnis).toEqual({ summe: 5, monate: new Map([["2026-12", 1n]]) });
+    expect(lokal.budgetuebersicht).not.toHaveBeenCalled();
+    const [url, init] = fetchen.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://127.0.0.1:9/api/aufruf/budgetuebersicht");
+    const kopf = init.headers as Record<string, string>;
+    expect(kopf.authorization).toBe(`Bearer ${TOKEN}`);
+    expect(kopf[KOPF_LEITUNG]).toBe(String(LEITUNG_VERSION));
+    expect(init.body).toBe(kodieren(["2026-12"]));
+    expect(init.credentials).toBe("omit");
+  });
+
+  it("Server: was der App gehört (Passphrase) bleibt lokal", async () => {
+    const netz = vi.fn();
+    const { weiche } = bauen(SERVER, netz as unknown as typeof fetch);
+    expect(await weiche("zugangsstand")()).toBe("lokal-zugang");
+    expect(netz).not.toHaveBeenCalled();
+  });
+
+  it("Server: Bankzugänge gibt es nicht — kein lokaler Rückfall", async () => {
+    const netz = vi.fn();
+    const { weiche, lokal } = bauen(SERVER, netz as unknown as typeof fetch);
+    await expect(weiche("bankzugaenge")()).rejects.toBeInstanceOf(NichtImServerbetrieb);
+    expect(lokal.bankzugaenge).not.toHaveBeenCalled();
+    expect(netz).not.toHaveBeenCalled();
+  });
+
+  it("422 kommt als FachlicherFehler mit Code und Werten an und löst keine Störung aus", async () => {
+    const fehler = new FachlicherFehler("betrag.groesserNull", { max: 3 });
+    const { weiche, stoerungen } = bauen(SERVER, (async () => antwort(422, `{"fehler":${fehlerKodieren(fehler)}}`)) as unknown as typeof fetch);
+    const geworfen = await weiche("budgetuebersicht")("x").catch((e: unknown) => e);
+    expect(geworfen).toBeInstanceOf(FachlicherFehler);
+    expect(geworfen).toMatchObject({ code: "betrag.groesserNull", werte: { max: 3 } });
+    expect(stoerungen).toEqual([]);
+  });
+
+  it("Netz weg: eigener Fehler, gemeldet, nie lokal", async () => {
+    const { weiche, stoerungen, lokal } = bauen(SERVER, (async () => {
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch);
+    const geworfen = await weiche("budgetuebersicht")("x").catch((e: unknown) => e);
+    expect(geworfen).toBeInstanceOf(LeitungFehler);
+    expect(geworfen).toMatchObject({ art: "netz" });
+    expect(stoerungen.map((s) => s.art)).toEqual(["netz"]);
+    expect(lokal.budgetuebersicht).not.toHaveBeenCalled();
+  });
+
+  it("401 ist nichtAngemeldet; 426 sagt, wer zu alt ist", async () => {
+    const mit = (status: number, text: string) => bauen(SERVER, (async () => antwort(status, text)) as unknown as typeof fetch).weiche;
+    expect(await mit(401, '{"fehler":"nicht angemeldet"}')("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({
+      art: "nichtAngemeldet",
+    });
+    const zuAlt = JSON.stringify({ leitung: LEITUNG_VERSION + 2, angenommen: [LEITUNG_VERSION + 2, LEITUNG_VERSION + 1], erhalten: LEITUNG_VERSION });
+    expect(await mit(426, zuAlt)("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "appZuAlt" });
+    const serverAlt = JSON.stringify({ leitung: LEITUNG_VERSION - 1, angenommen: [LEITUNG_VERSION - 1], erhalten: LEITUNG_VERSION });
+    expect(await mit(426, serverAlt)("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "serverZuAlt" });
+  });
+
+  it("500 und unlesbare Antworten tragen nichts aus der Antwort in den Fehler", async () => {
+    const geheim = "Zeile mit Wert 12345";
+    const mit = (status: number) => bauen(SERVER, (async () => antwort(status, geheim)) as unknown as typeof fetch).weiche;
+    const e500 = (await mit(500)("budgetuebersicht")("x").catch((e: unknown) => e)) as Error;
+    expect(e500).toMatchObject({ art: "server" });
+    expect(e500.message).not.toContain("12345");
+    expect(await mit(200)("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
+  });
+
+  it("ein Zeitlimit zählt als Netz", async () => {
+    const haengt = ((_u: string, init: RequestInit) =>
+      new Promise((_ok, nein) => init.signal?.addEventListener("abort", () => nein(new Error("abgebrochen"))))) as unknown as typeof fetch;
+    const e = await aufrufen({ adresse: "http://127.0.0.1:9", token: TOKEN, fetch: haengt, zeitlimitMs: 10 }, "x", []).catch((x: unknown) => x);
+    expect(e).toMatchObject({ art: "netz" });
+  });
+
+  it("ohne Token wird nichts gesendet", async () => {
+    const netz = vi.fn();
+    const e = await aufrufen({ adresse: "http://127.0.0.1:9", fetch: netz as unknown as typeof fetch }, "x", []).catch((x: unknown) => x);
+    expect(e).toMatchObject({ art: "nichtAngemeldet" });
+    expect(netz).not.toHaveBeenCalled();
+  });
+});

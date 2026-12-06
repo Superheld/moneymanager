@@ -15,7 +15,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WartendeZuordnung } from "../../../application";
-import { ruecklageZuordnen } from "../../dienste";
+import { ruecklageZuordnen } from "../../dienstzugang";
 import { Card, DataTable } from "../bausteine";
 import type { DataColumn } from "../bausteine/DataTable";
 import { Zeilenauswahl } from "../bausteine/Zeilenauswahl";

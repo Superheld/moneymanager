@@ -429,6 +429,13 @@ export {
   type Experimente,
 } from "./experimente";
 
+export {
+  adresseTesten,
+  SERVERSCHLUESSEL,
+  type Adressbefund,
+  type Serveranschluss,
+} from "./serveranschluss";
+
 export { exportDateiname, type ExportZiel, type Exportart } from "./export";
 export {
   konfigurationExportieren,

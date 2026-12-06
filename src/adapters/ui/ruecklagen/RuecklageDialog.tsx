@@ -51,7 +51,7 @@ import {
   type Ruecklagengruppe,
   type Zahlungskonto,
 } from "../../../application";
-import { ruecklageAktualisieren, ruecklageAnlegen, ruecklageRateLoeschen } from "../../dienste";
+import { ruecklageAktualisieren, ruecklageAnlegen, ruecklageRateLoeschen } from "../../dienstzugang";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { Kaestchen } from "../bausteine/Kaestchen";

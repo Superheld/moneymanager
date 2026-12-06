@@ -27,7 +27,7 @@ import {
 } from "../../../application";
 import {
   budgetbereich, budgetLoeschen, budgetvorschlagVerwerfen, uebertragvorschlaege, uebertragvorschlagVerwerfen,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { UebertragVorschlaege } from "./UebertragVorschlaege";
 import { Button, Card, DataTable, KPIStat, Pill } from "../bausteine";
 import { BuchungDetail } from "../bausteine/BuchungDetail";

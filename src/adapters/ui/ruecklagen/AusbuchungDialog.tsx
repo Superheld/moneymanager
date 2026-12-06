@@ -7,7 +7,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { hatZiel, minorZuMajor, type Buchungsvorschlag, type Ruecklage } from "../../../application";
-import { ruecklageAusbuchen } from "../../dienste";
+import { ruecklageAusbuchen } from "../../dienstzugang";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { Datumsfeld } from "../bausteine/Datumsfeld";

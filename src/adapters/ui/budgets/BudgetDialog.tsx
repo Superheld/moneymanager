@@ -12,7 +12,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { minorZuMajor, waehlbareKonten, type Kategorie, type Zahlungskonto } from "../../../application";
-import { budgetAnlegen as budgetSpeichern, budgetBetragLoeschen } from "../../dienste";
+import { budgetAnlegen as budgetSpeichern, budgetBetragLoeschen } from "../../dienstzugang";
 import type { Listenbudget } from "./KategorienListe";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";

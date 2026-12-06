@@ -36,7 +36,7 @@ import {
   umsaetzeSammelKategorisieren,
   umsaetzeSammelVerwerfen,
   umsatzSpeichern,
-} from "../../dienste";
+} from "../../dienstzugang";
 import {
   kategorisieren,
   verwerfen,

@@ -29,7 +29,7 @@ import {
   bankzugangSpeichern,
   kontozuordnungSpeichern,
   kontozuordnungen,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { kannVorfall } from "../../../application";
 import { beiEnter } from "../bausteine/beiEnter";
 import { Zeilenauswahl } from "../bausteine/Zeilenauswahl";

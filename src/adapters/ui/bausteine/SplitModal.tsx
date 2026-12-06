@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { minorZuMajor, type IstBuchung, type Kategorie } from "../../../application";
 import { offenerRest } from "../../../application/buchung/buchungSplitten";
-import { buchungSplitten } from "../../dienste";
+import { buchungSplitten } from "../../dienstzugang";
 import { Button } from ".";
 import { CategoryPicker } from "./CategoryPicker";
 import { Modal } from "./Modal";

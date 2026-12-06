@@ -26,7 +26,7 @@ import {
   letztesKontoMerken,
   pruefmarkerSetzen,
   vertragsliste,
-} from "../../dienste";
+} from "../../dienstzugang";
 import type { ScreenId } from "../bausteine/AppShell";
 import { Button, Card, DataTable, Pill } from "../bausteine";
 import { EinordnungsPillen, einordnungsText } from "./EinordnungsPillen";

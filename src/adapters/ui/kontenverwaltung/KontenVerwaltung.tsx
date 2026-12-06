@@ -28,7 +28,7 @@ import {
   kontoloeschung,
   kontoStilllegen,
   kontoWiederaufnehmen,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { Button, Card, DataTable, FormField, Pill } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { HerkunftBereich } from "../bausteine/HerkunftBereich";

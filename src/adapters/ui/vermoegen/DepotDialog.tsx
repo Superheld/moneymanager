@@ -12,7 +12,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Depotzeile, Verrechnungskontozeile } from "../../../application";
-import { depotAendern } from "../../dienste";
+import { depotAendern } from "../../dienstzugang";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { Kaestchen } from "../bausteine/Kaestchen";

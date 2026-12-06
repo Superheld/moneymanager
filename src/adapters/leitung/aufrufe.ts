@@ -94,6 +94,9 @@ export const ERLAUBT: readonly string[] = [
   "vertragserkennungSpeichern",
   "vertragszuordnungen",
   "spuren",
+  // Die Quellen der Kategorisierungskette sind Daten (Karten, Regeln, Modell), keine Funktionen;
+  // die Review-Inbox braucht sie, um die Herkunft eines Vorschlags zu zeigen.
+  "kategorisierung",
   "importUebernehmen",
   "offeneUmsaetze",
   "umsatzSpeichern",
@@ -185,8 +188,6 @@ export const AUSGESCHLOSSEN: Readonly<Record<string, string>> = {
     "Gehört zum Bankzugang; siehe `kontozuordnungen`.",
   kontozuordnungLoeschen:
     "Gehört zum Bankzugang; siehe `kontozuordnungen`.",
-  kategorisierung:
-    "Liefert Quellen mit Funktionen (die Kette der Kategorisierung), keinen Datenwert; nicht kodierbar.",
   zugangsstand:
     "Passphrase und Datenschlüssel der Desktop-App (Tauri-Port); der Server hat keinen Nutzer, der entsperrt, sein Schlüssel liegt in einer Datei.",
   zugangEinrichten:

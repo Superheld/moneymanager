@@ -36,7 +36,7 @@ import {
   vertragserkennungSpeichern,
   vertragskategorieUebertragen,
   vertragszuordnungenAbgleichen,
-} from "../../dienste";
+} from "../../dienstzugang";
 import {
   ErkennungsBereich,
   erkennungAusRegel,

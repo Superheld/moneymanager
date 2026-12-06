@@ -22,7 +22,7 @@ import {
   aktualisierungJetztSuchen,
   aktualisierungspruefung,
   aktualisierungspruefungSetzen,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { APP_IST_VORAB, APP_VERSION } from "../../../version";
 import { Button, Card, FormField, Pill } from "../bausteine";
 import { Stapel, Zeile } from "../bausteine/Anordnung";

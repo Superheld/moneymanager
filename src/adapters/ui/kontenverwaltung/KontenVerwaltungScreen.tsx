@@ -16,7 +16,7 @@ import {
   kontozuordnungen,
   kontozuordnungLoeschen,
   stammdaten,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { Bereich } from "../bausteine/Bereich";
 import { AbgleichBereich } from "./AbgleichBereich";
 import { BankzugaengeScreen } from "../fints/BankzugaengeScreen";

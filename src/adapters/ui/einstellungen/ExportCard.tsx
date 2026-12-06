@@ -14,7 +14,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Card } from "../bausteine";
 import { Stapel } from "../bausteine/Anordnung";
-import { konfigurationExport } from "../../dienste";
+import { konfigurationExport } from "../../dienstzugang";
 
 export function ExportCard() {
   const { t } = useTranslation();

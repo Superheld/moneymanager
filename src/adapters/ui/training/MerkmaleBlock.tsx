@@ -24,7 +24,7 @@ import {
 } from "../../../application";
 import type { Merkmalsansicht } from "../../../application/klassifikator/merkmalskonfiguration";
 import type { Umsatz } from "../../../application/import";
-import { merkmaleZuBuchung, wortFreigeben, wortSperren } from "../../dienste";
+import { merkmaleZuBuchung, wortFreigeben, wortSperren } from "../../dienstzugang";
 import { Pill, Button } from "../bausteine";
 import { ErklaerungsTafel } from "./ErklaerungsTafel";
 import { Klappblock } from "../bausteine/Klappblock";

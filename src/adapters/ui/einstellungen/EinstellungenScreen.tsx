@@ -14,7 +14,7 @@ import {
 } from "../../../application";
 import {
   stammdaten,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { Bereich } from "../bausteine/Bereich";
 import { VerschluesselungCard } from "../zugang/VerschluesselungCard";
 import { ExportCard } from "./ExportCard";

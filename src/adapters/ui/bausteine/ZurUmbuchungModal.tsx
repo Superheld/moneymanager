@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { istAktiv, type IstBuchung, type Zahlungskonto } from "../../../application";
 import type { Umsatz } from "../../../application/import";
 import { paarungsKandidaten, MAX_VORSCHLAG_TAGE } from "../../../application/buchung/umbuchungAusBuchung";
-import { buchungenPaaren, gegenbeinErzeugen } from "../../dienste";
+import { buchungenPaaren, gegenbeinErzeugen } from "../../dienstzugang";
 import { Auswahl } from "./Auswahl";
 import { Button } from ".";
 import { Modal } from "./Modal";

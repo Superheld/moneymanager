@@ -10,7 +10,7 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { restschuldEintragen, wertEintragen } from "../../dienste";
+import { restschuldEintragen, wertEintragen } from "../../dienstzugang";
 import { Button, FormField } from "../bausteine";
 import { Datumsfeld } from "../bausteine/Datumsfeld";
 import { Modal } from "../bausteine/Modal";

@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { waehlbareKonten, type Zahlungskonto } from "../../../application";
-import { umbuchungErfassen } from "../../dienste";
+import { umbuchungErfassen } from "../../dienstzugang";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { Datumsfeld } from "../bausteine/Datumsfeld";

@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Button, Card } from "../bausteine";
 import { Stapel } from "../bausteine/Anordnung";
 import { Exportpfad } from "./ExportCard";
-import { bestandExport } from "../../dienste";
+import { bestandExport } from "../../dienstzugang";
 
 export function BestandsexportCard() {
   const { t } = useTranslation();

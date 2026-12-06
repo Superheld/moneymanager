@@ -16,7 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Kontoherkunft, Laufbefund } from "../../../application";
 import { zurueckholen, type Umsatz } from "../../../application/import";
-import { herkunft as herkunftLaden, umsatzSpeichern } from "../../dienste";
+import { herkunft as herkunftLaden, umsatzSpeichern } from "../../dienstzugang";
 import { Card, Pill, Button } from ".";
 import { Zeilenauswahl } from "./Zeilenauswahl";
 import { DataTable } from "./DataTable";

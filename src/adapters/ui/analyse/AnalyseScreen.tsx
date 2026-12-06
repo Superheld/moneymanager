@@ -39,7 +39,7 @@ import {
   type IstBuchung,
   type Zeitraum,
 } from "../../../application";
-import { analyse, depots } from "../../dienste";
+import { analyse, depots } from "../../dienstzugang";
 import { Button, Card } from "../bausteine";
 import type { ScreenId } from "../bausteine/AppShell";
 import { LeererZustand } from "../bausteine/LeererZustand";

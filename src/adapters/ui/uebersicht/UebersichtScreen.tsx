@@ -55,7 +55,7 @@ import {
   type IstBuchung,
   type Uebersichtsdaten,
 } from "../../../application";
-import { abrufstand, depots, uebersicht } from "../../dienste";
+import { abrufstand, depots, uebersicht } from "../../dienstzugang";
 import { Button, Card, CoverageTrack, Pill } from "../bausteine";
 import { AbrufDialog } from "../bausteine/AbrufDialog";
 import { BuchungDetail } from "../bausteine/BuchungDetail";

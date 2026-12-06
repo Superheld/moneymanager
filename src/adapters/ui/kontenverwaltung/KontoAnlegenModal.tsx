@@ -28,7 +28,7 @@ import {
   kontoAnlegen,
   kontozuordnungSpeichern,
   umsaetze,
-} from "../../dienste";
+} from "../../dienstzugang";
 import { BankSuche } from "./BankSuche";
 import { TanDialog, useTanFrage } from "../bausteine/TanDialog";
 import { Button, FormField, Pill } from "../bausteine";

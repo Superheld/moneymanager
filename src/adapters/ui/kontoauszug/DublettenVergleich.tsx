@@ -26,7 +26,7 @@ import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ABRUF_QUELLEN, type Dublettenverdacht, type IstBuchung } from "../../../application";
 import type { ImportLauf, Umsatz } from "../../../application/import";
-import { bankzeileVerwerfen, buchungLoeschen, dublettenFreigeben } from "../../dienste";
+import { bankzeileVerwerfen, buchungLoeschen, dublettenFreigeben } from "../../dienstzugang";
 import { Button, Pill } from "../bausteine";
 import { Modal } from "../bausteine/Modal";
 import { useGeld, fehlerNachricht } from "../bausteine/einstellungenKontext";

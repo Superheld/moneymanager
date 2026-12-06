@@ -24,7 +24,7 @@ import {
   zugangMitCode,
   zugangsstand,
   zugangSperren,
-} from "./adapters/dienste";
+} from "./adapters/dienstzugang";
 import "./adapters/ui/zugang/zugang.css";
 
 /**
