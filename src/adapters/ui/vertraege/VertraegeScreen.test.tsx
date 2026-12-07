@@ -23,9 +23,10 @@ import { sqliteVertragRepository } from "../../persistence/sqliteVertragReposito
 import {
   sqliteVertragserkennungRepository,
   sqliteVertragszuordnungRepository,
-  vertragsAbgleichDeps,
+  vertragspflegeDeps,
 } from "../../persistence/sqliteVertragZuordnungRepositories";
-import { zuordnungenAbgleichen } from "../../../application/vertraege/vertragszuordnung";
+import { vertraegePflegen, zuordnungenAbgleichen } from "../../../application/vertraege/vertragszuordnung";
+import { appStarten } from "../../dienste";
 import { addMonate, parseIso, standardErkennung, toIso } from "../../../core";
 import i18n from "../../../i18n/i18n";
 import { sqliteZahlungsregelRepository } from "../../persistence/sqliteZahlungsregelRepository";
@@ -544,13 +545,15 @@ describe("VertraegeScreen — Vorschläge", () => {
       startdatum: "2025-01-01", charakter: "Aufwand", kontoId: "k1", vertragId: "alt",
     });
 
+    // Das Öffnen allein zieht nichts mehr nach (seit 2026-12-07 schreibt kein Lesen):
+    // geheilt wird ein solcher Bestand beim Start der App.
     rendere(<VertraegeScreen />);
     await screen.findByText("Vibora GmbH");
+    expect(await sqliteVertragserkennungRepository.alle()).toHaveLength(0);
 
-    await waitFor(async () => {
-      expect(await sqliteVertragserkennungRepository.alle()).toHaveLength(1);
-      expect(await sqliteVertragszuordnungRepository.alle()).toHaveLength(12);
-    });
+    await appStarten();
+    expect(await sqliteVertragserkennungRepository.alle()).toHaveLength(1);
+    expect(await sqliteVertragszuordnungRepository.alle()).toHaveLength(12);
   });
 
   /**
@@ -638,7 +641,7 @@ describe("VertraegeScreen — Vorschläge", () => {
       startdatum: "2025-01-01", charakter: "Aufwand", kontoId: "k1", vertragId: "v1",
     });
     await sqliteVertragserkennungRepository.speichern(standardErkennung("v1", "Vibora GmbH", 1650));
-    await zuordnungenAbgleichen(vertragsAbgleichDeps);
+    await zuordnungenAbgleichen(vertragspflegeDeps);
     expect(await sqliteVertragszuordnungRepository.alle()).toHaveLength(12);
 
     const nutzer = userEvent.setup();
@@ -744,7 +747,7 @@ describe("VertraegeScreen — Vorschläge", () => {
       ...standardErkennung("v1", "Petrossen Bonn", 5000),
       merkmale: [{ art: "empfaenger", muster: "petrossen bonn" }],
     });
-    await zuordnungenAbgleichen(vertragsAbgleichDeps);
+    await zuordnungenAbgleichen(vertragspflegeDeps);
     // Nur die exakt geschriebenen vier — die drei mit Zusatz fallen durch.
     expect(await sqliteVertragszuordnungRepository.alle()).toHaveLength(4);
 
@@ -1048,9 +1051,9 @@ describe("VertraegeScreen — die Zahlungen hinter einem Vertrag", () => {
       id: "b1", datum: "2026-08-11", betrag: -4720, kontoId: "k1",
       charakter: "Aufwand", quelle: "import",
     });
-    // VON HAND zugeordnet: `vertraegeLaden` gleicht die Zuordnungen beim Laden ab, und
-    // eine automatische ohne passende Erkennungsregel raeumt es dabei weg. Handarbeit
-    // bleibt — genau dafuer gibt es die Herkunft.
+    // VON HAND zugeordnet: die naechste Pflege (nach jedem Schreiben) raeumt eine
+    // automatische ohne passende Erkennungsregel weg. Handarbeit bleibt — genau dafuer gibt
+    // es die Herkunft.
     await sqliteVertragszuordnungRepository.speichern({
       istbuchungId: "b1", vertragId: "v1", herkunft: "manuell",
     });
@@ -1079,6 +1082,32 @@ describe("VertraegeScreen — die Zahlungen hinter einem Vertrag", () => {
 
     await userEvent.click(link);
     await waitFor(() => expect(document.body.textContent ?? "").not.toMatch(/47,20/));
+  });
+
+  /**
+   * Die Zahlungen kommen seitenweise (seit 2026-12-07): die Sicht trägt sie nur als Zahl,
+   * die Liste fragt der Bildschirm beim Aufklappen nach, und „Weitere laden" hängt an.
+   */
+  it("holt weitere Zahlungen nach, wenn es mehr als eine Seite sind", async () => {
+    await vertragMitZahlung();
+    for (let i = 2; i <= 30; i++) {
+      const id = `b${i}`;
+      await sqliteLedgerRepository.speichern({
+        id, datum: `2024-${String(((i - 1) % 12) + 1).padStart(2, "0")}-11`, betrag: -4720, kontoId: "k1",
+        charakter: "Aufwand", quelle: "import",
+      });
+      await sqliteVertragszuordnungRepository.speichern({ istbuchungId: id, vertragId: "v1", herkunft: "manuell" });
+    }
+    rendere(<VertraegeScreen />);
+
+    await userEvent.click(await klickbareZeile("Talmberg Energie"));
+    const stand = await screen.findByText(i18n.t("weitereLaden.stand", { geladen: 25, gesamt: 30 }));
+    await userEvent.click(within(stand.parentElement as HTMLElement).getByRole("button", { name: i18n.t("weitereLaden.knopf") }));
+
+    await waitFor(() => expect(screen.queryByText(i18n.t("weitereLaden.stand", { geladen: 25, gesamt: 30 }))).toBeNull());
+    // Der Betrag steht sonst nirgends (der Vertrag hat keine Zahlung als Regel): jede
+    // Fundstelle ist eine Zeile der Liste.
+    expect(screen.getAllByText(/47,20/)).toHaveLength(30);
   });
 
   /**
@@ -1430,6 +1459,9 @@ describe("VertraegeScreen — Kategorie auf die Zahlungen übertragen", () => {
       startdatum: "2025-01-01", charakter: "Aufwand", kontoId: "k1",
       vertragId: "v-terhoven", kategorieId: "kat-neu",
     });
+    // Direkt in die Repositories geschrieben, also ohne die Pflege, die ein Schreibweg der
+    // App danach laufen liesse — sie kommt hier von Hand.
+    await vertraegePflegen(vertragspflegeDeps);
   }
 
   it("schreibt die Vertragskategorie auf die Zahlungen, wenn der Haken steht", async () => {
@@ -1461,9 +1493,9 @@ describe("VertraegeScreen — Kategorie auf die Zahlungen übertragen", () => {
   });
 
   it("lässt die Zahlungen OHNE Haken unberührt", async () => {
-    // Die Gegenprobe, und sie ist die wichtigere: der Abgleich läuft bei jedem Öffnen des
-    // Bereichs. Griffe er dabei in die Kategorien, wäre jede Handkorrektur beim nächsten
-    // Hinsehen weg.
+    // Die Gegenprobe, und sie ist die wichtigere: die Pflege läuft nach jedem Speichern
+    // eines Vertrags. Griffe sie dabei in die Kategorien, wäre jede Handkorrektur beim
+    // nächsten Speichern weg.
     await vertragMitZahlungen();
     const nutzer = userEvent.setup();
     rendere(<VertraegeScreen />);
@@ -1501,6 +1533,8 @@ describe("VertraegeScreen — Kündigen", () => {
       id: "r1", bezeichnung: "Vibora GmbH", betrag: -1650, rhythmus: "monatlich",
       startdatum: "2025-01-01", charakter: "Aufwand", kontoId: "k1", vertragId: "v1",
     });
+    // Direkt geschrieben, also ohne die Pflege eines Schreibwegs der App.
+    await vertraegePflegen(vertragspflegeDeps);
 
     rendere(<VertraegeScreen />);
     // Er steht unter „Beendet", mit dem Tag seines Endes.

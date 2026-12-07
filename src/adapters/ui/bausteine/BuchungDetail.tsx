@@ -80,7 +80,6 @@ import {
   umbuchungsBeinBearbeiten,
   umsaetzeBuchen,
   umsatzSpeichern,
-  vertragszuordnungenAbgleichen,
   vertragZuordnenVonHand,
   vertragZuordnungZuruecksetzen,
 } from "../../dienstzugang";
@@ -1180,10 +1179,9 @@ export function BuchungDetail(props: {
                 await nachAenderung();
               },
               zuruecksetzen: async () => {
+                // Jetzt entscheidet wieder die Regel; das Zurücksetzen pflegt danach
+                // selbst, die Buchung steht also gleich wieder an ihrem Vertrag.
                 await vertragZuordnungZuruecksetzen(aktuelle.id);
-                // Jetzt entscheidet wieder die Regel — also einmal rechnen lassen, sonst
-                // bliebe die Buchung bis zum nächsten Anlass unzugeordnet stehen.
-                await vertragszuordnungenAbgleichen();
                 await nachAenderung();
               },
               neuAnlegen: () => setVertragAus(aktuelle),

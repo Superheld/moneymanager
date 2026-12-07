@@ -22,10 +22,11 @@ import type {
   VertragserkennungRepository,
   VertragszuordnungRepository,
 } from "../../application/ports";
-import type { AbgleichDeps } from "../../application/vertraege/vertragszuordnung";
+import type { PflegeDeps } from "../../application/vertraege/vertragszuordnung";
 import { getDb } from "./db";
 import { sqliteLedgerRepository } from "./sqliteLedgerRepository";
 import { sqliteZahlungsregelRepository } from "./sqliteZahlungsregelRepository";
+import { sqliteVertragRepository } from "./sqliteVertragRepository";
 import { sqliteUmsatzRepository } from "./sqliteImportRepositories";
 
 interface ErkennungZeile {
@@ -214,20 +215,22 @@ export const sqliteVertragszuordnungRepository: VertragszuordnungRepository = {
 };
 
 /**
- * Die Repositories, die der Zuordnungs-Abgleich braucht, einmal verdrahtet.
+ * Die Repositories, die die Pflege der Verträge braucht (Regeln nachziehen, Zuordnungen
+ * abgleichen), einmal verdrahtet.
  *
- * Der Abgleich wird von mehreren Stellen ausgelöst (Vertrag gespeichert, Vertrag
- * gelöscht, Import verbucht, Handentscheidung zurückgenommen) — jede von ihnen dieselbe
- * Gruppe zusammenstellen zu lassen, wäre ebenso viele Gelegenheiten, eine zu vertauschen.
+ * Die Pflege wird von vielen Schreibwegen ausgelöst (`adapters/dienste.ts`) — jeden
+ * dieselbe Gruppe zusammenstellen zu lassen, wäre ebenso viele Gelegenheiten, eine zu
+ * vertauschen.
  *
  * Die Zahlungsregeln kamen 2026-08-31 dazu: ein Umbuchungsvertrag hängt an keinem
  * Empfänger und kann deshalb keine Erkennungsregel haben — er wird am WEG erkannt, und
  * der steht an seiner Zahlung (gelesen als Zahlungsregel).
  */
-export const vertragsAbgleichDeps: AbgleichDeps = {
+export const vertragspflegeDeps: PflegeDeps = {
   ledger: sqliteLedgerRepository,
   umsatzRepo: sqliteUmsatzRepository,
   erkennungRepo: sqliteVertragserkennungRepository,
   zuordnungRepo: sqliteVertragszuordnungRepository,
   regelRepo: sqliteZahlungsregelRepository,
+  vertragRepo: sqliteVertragRepository,
 };

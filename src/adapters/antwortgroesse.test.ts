@@ -26,7 +26,8 @@ import * as dienste from "./dienste";
 import { kodieren } from "./leitung/kodierung";
 import { ERLAUBT } from "./leitung/aufrufe";
 import { GROESSE_ALTLAST } from "../architektur.altlast";
-import type { IstBuchung, Merkmalskonfiguration } from "../application";
+import { SCHREIBEND } from "../testwerkzeug/schreibwege";
+import type { IstBuchung, Merkmalskonfiguration, Vertragserkennung } from "../application";
 import type { Umsatz } from "../application/import";
 
 const halter = vi.hoisted(() => {
@@ -59,12 +60,22 @@ interface Kontext {
   konfiguration: Merkmalskonfiguration;
   /** Die Kategorie mit dem meisten Ungeplanten — die Befunde klappen sie bis zu den Buchungen auf. */
   ungeplant: string | null;
+  /** Die gespeicherte Regel eines monatlichen Vertrags — der Dialog probiert sie. */
+  erkennung: Vertragserkennung;
 }
 
 /** Der Filter des Kontoauszugs ohne Eingabe, wie die Oberfläche ihn schickt. */
 const AUSZUG_FILTER = { suche: "", art: "alle", kategorie: "alle", nurDubletten: false, waehrung: { code: "EUR", skala: 2 }, locale: "de-DE" } as const;
 /** Eine Seite, wie die Oberfläche sie holt. */
 const SEITE = { ab: 0, anzahl: 100 };
+/**
+ * Eine Seite unter einer Vertragszeile — kleiner als die Zahlungen eines monatlichen
+ * Vertrags schon im kurzen Bestand, sonst mässe der Vergleich die Länge der Liste und
+ * nicht die Grenze der Seite.
+ */
+const VERTRAGSSEITE = { ab: 0, anzahl: 10 };
+/** Ein monatlicher Vertrag des Spielstands, in beiden Beständen mit Zahlungen jeden Monat. */
+const VERTRAG = "vertrag-miete";
 
 /**
  * Jeder lesende Aufruf mit seinen Argumenten. Die Ids stammen aus dem Spielstand und gibt
@@ -127,8 +138,10 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   vertraege: () => [HEUTE],
   vertragsliste: () => [],
   vertragserkennungen: () => [],
-  vertragszuordnungen: () => [],
-  spuren: () => [],
+  vertragszahlungen: () => [VERTRAG, VERTRAGSSEITE],
+  zuordnungsvorschlaege: () => [VERTRAG, VERTRAGSSEITE],
+  erkennungsprobe: (k) => [k.erkennung],
+  merkmalsvorschlag: () => [VERTRAG],
   kategorisierung: () => [],
   offeneUmsaetze: () => [],
   importLaeufe: () => [],
@@ -160,97 +173,6 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   letztesKonto: () => [],
 };
 
-/** Was schreibt — oder, wie `appStarten`, beim Lesen anlegt, was fehlt. Gemessen wird es nicht. */
-const SCHREIBEND: readonly string[] = [
-  "budgetLoeschen",
-  "budgetBetragLoeschen",
-  "budgetAnlegen",
-  "budgetvorschlagVerwerfen",
-  "regionSetzen",
-  "experimentSetzen",
-  "konfigurationImport",
-  "personAnlegen",
-  "kontoAnlegen",
-  "bereichskontenSetzen",
-  "kategorieAnlegen",
-  "standardkategorienAnlegen",
-  "bankzugangSpeichern",
-  "bankzugangLoeschen",
-  "kontozuordnungSpeichern",
-  "kontozuordnungLoeschen",
-  "personLoeschen",
-  "kategorieLoeschen",
-  "kontoLoeschen",
-  "kontoStilllegen",
-  "kontoWiederaufnehmen",
-  "kontoVollstaendigLoeschen",
-  "vorsorgezielFestlegen",
-  "vorsorgezielLoeschen",
-  "depotAendern",
-  "vermoegenswertAnlegen",
-  "vermoegenswertAendern",
-  "vermoegenswertFuehren",
-  "vermoegenswertLoeschen",
-  "wertEintragen",
-  "wertEntfernen",
-  "schuldAnlegen",
-  "schuldAendern",
-  "schuldFuehren",
-  "schuldLoeschen",
-  "restschuldEintragen",
-  "restschuldEntfernen",
-  "uebertragvorschlagVerwerfen",
-  "ruecklageAnlegen",
-  "ruecklageAktualisieren",
-  "ruecklageRateLoeschen",
-  "ruecklageZuordnen",
-  "ruecklageAbschliessen",
-  "ruecklageAusbuchen",
-  "ruecklageLoeschen",
-  "vertragAnlegen",
-  "vertragAktualisieren",
-  "vertragLoeschen",
-  "vertragsvorschlagIgnorieren",
-  "vertragszuordnungenAbgleichen",
-  "vertragskategorieUebertragen",
-  "vertragserkennungSpeichern",
-  "importUebernehmen",
-  "umsatzSpeichern",
-  "umsaetzeSammelKategorisieren",
-  "umsaetzeSammelVerwerfen",
-  "umsaetzeBuchen",
-  "modellTrainieren",
-  "herkunftUmschalten",
-  "wortSperren",
-  "wortFreigeben",
-  "grundausstattungZurueck",
-  "kategorieAbgleichAnwenden",
-  "kontostandFesthalten",
-  "anfangsbestandAbgleichen",
-  "dublettenFreigeben",
-  "dublettenFreigabeAufheben",
-  "umbuchungErfassen",
-  "buchungenSammelbearbeiten",
-  "buchungenLoeschen",
-  "buchungErfassen",
-  "buchungBearbeiten",
-  "buchungLoeschen",
-  "pruefmarkerSetzen",
-  "umbuchungLoeschen",
-  "bankzeileVerwerfen",
-  "buchungSplitten",
-  "splitAufheben",
-  "buchungenPaaren",
-  "gegenbeinErzeugen",
-  "umbuchungsBeinBearbeiten",
-  "vertragZuordnenVonHand",
-  "vertraegeSammelZuordnen",
-  "vertragZuordnungZuruecksetzen",
-  "paarungLoesen",
-  "buchungZuruecksetzen",
-  "appStarten",
-  "letztesKontoMerken",
-];
 
 let SQL: Awaited<ReturnType<typeof initSqlJs>>;
 
@@ -269,6 +191,7 @@ async function messen(monate: number): Promise<Map<string, number>> {
     entwurf: await entwurfMitZwilling(),
     konfiguration: (await dienste.merkmalskonfiguration()).konfiguration,
     ungeplant: await meisteUngeplant(),
+    erkennung: await erkennungVon(VERTRAG),
   };
   const raus = new Map<string, number>();
   for (const [name, argumente] of Object.entries(LESEND)) {
@@ -290,6 +213,13 @@ async function meisteUngeplant(): Promise<string | null> {
   const { ungeplant } = await dienste.analysebefunde("12", HEUTE);
   if (ungeplant.length === 0) throw new Error("Der Spielstand trägt nichts Ungeplantes mehr.");
   return [...ungeplant].sort((a, b) => b.anzahl - a.anzahl)[0].kategorieId ?? null;
+}
+
+/** Die gespeicherte Erkennungsregel eines Vertrags. */
+async function erkennungVon(vertragId: string): Promise<Vertragserkennung> {
+  const gefunden = (await dienste.vertragserkennungen()).find((e) => e.vertragId === vertragId);
+  if (!gefunden) throw new Error(`Der Spielstand trägt keine Erkennungsregel für ${vertragId} mehr.`);
+  return gefunden;
 }
 
 /** Der offene Entwurf des Spielstands, dessen Zwilling schon verbucht ist (Paar A). */

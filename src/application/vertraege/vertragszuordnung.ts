@@ -2,15 +2,23 @@
 //
 // Der Kern (`core/vertragZuordnung`) rechnet; hier wird geladen, geschrieben und
 // entschieden, WANN gerechnet wird. Der Abgleich ist bewusst EIN Lauf über den ganzen
-// Bestand statt eines Hakens an jeder Stelle, an der Buchungen entstehen:
+// Bestand statt einer Rechnung je geänderter Buchung:
 //
-//   • Buchungen entstehen an mehreren Stellen (Bankabruf, Dateiimport, manuelle
-//     Erfassung, beide Beine einer Umbuchung) — je ein Haken dort wären ebenso viele
-//     Gelegenheiten, einen zu vergessen. Das Argument haengt nicht an ihrer Zahl: es
-//     gilt, solange es mehr als eine ist, und eine kommt eher dazu als weg.
+//   • Was eine Zuordnung entscheidet, ändert sich an vielen Stellen (Bankabruf,
+//     Dateiimport, manuelle Erfassung, beide Beine einer Umbuchung, der Vertrag selbst,
+//     seine Regel) — eine Rechnung je Stelle, die nur die eigene Zeile ansieht, wäre an
+//     jeder dieser Stellen eine eigene Fassung derselben Regel.
 //   • Ein neu erfasster Vertrag muss RÜCKWIRKEND greifen. Sonst trüge nur das, was nach
 //     dem Anlegen gebucht wurde, seine Zuordnung, und der Bestand bliebe für immer blind.
 //   • Er ist idempotent und schreibt nur Deltas, kostet also nichts, wenn nichts zu tun ist.
+//
+// **Wann er läuft: nach jedem Schreiben, das ihn betrifft, nicht beim Lesen** (seit
+// 2026-12-07, `vertraegePflegen`). Bis dahin lief er am Anfang von `vertraegeLaden` — jedes
+// Öffnen des Bereichs schrieb, und alle anderen Bereiche sahen eine neue Buchung erst dann
+// an ihrem Vertrag, wenn jemand die Verträge geöffnet hatte. Im Server-Betrieb war es
+// schlimmer: ein Schreiben leert den Lesespeicher, ein Lesen, das schreibt, leerte ihn bei
+// jedem Blick. Welche Schreibwege pflegen, steht in `adapters/dienste.ts` und ist in
+// `adapters/vertragspflege.test.ts` je Weg geprüft.
 
 import {
   istUmbuchungsregel,
@@ -73,6 +81,31 @@ export async function zuordnungenAbgleichen(deps: AbgleichDeps): Promise<Abgleic
   for (const z of setzen) await deps.zuordnungRepo.speichern(z);
   for (const id of entfernen) await deps.zuordnungRepo.loeschen(id);
   return { gesetzt: setzen.length, entfernt: entfernen.length };
+}
+
+/** Was eine Pflege braucht: der Abgleich und dazu die Verträge, denen eine Regel fehlen kann. */
+export interface PflegeDeps extends AbgleichDeps {
+  readonly vertragRepo: VertragRepository;
+  readonly regelRepo: ZahlungsregelRepository;
+}
+
+export interface Pflegeergebnis extends AbgleichErgebnis {
+  /** Erkennungsregeln, die neu angelegt wurden (`erkennungenNachziehen`). */
+  readonly nachgezogen: number;
+}
+
+/**
+ * Bringt Erkennungen und Zuordnungen auf den Stand des Bestands: erst fehlende Regeln
+ * nachziehen, dann die automatischen Zuordnungen abgleichen.
+ *
+ * Die Reihenfolge zählt: eine nachgezogene Regel soll im selben Lauf schon greifen. Ein
+ * zweiter Lauf direkt danach geht leer aus — das prüft `adapters/vertragspflege.test.ts`,
+ * und darauf verlässt sich jeder Leser, seit `vertraegeLaden` nicht mehr selbst pflegt.
+ */
+export async function vertraegePflegen(deps: PflegeDeps): Promise<Pflegeergebnis> {
+  const nachgezogen = await erkennungenNachziehen(deps.vertragRepo, deps.regelRepo, deps.erkennungRepo, deps);
+  const abgleich = await zuordnungenAbgleichen(deps);
+  return { nachgezogen, ...abgleich };
 }
 
 /**
@@ -171,8 +204,9 @@ export type Sammelziel =
  * eine Entscheidung, und die gehört hinter einen Use-Case. In der Oberfläche stünde sie
  * beim nächsten Aufrufer neu erfunden da.
  *
- * Kein Abgleich hinterher: eine Handzuordnung rührt `zuordnungenAbgleichen` ohnehin nicht
- * an, und `automatik` wirkt erst beim nächsten Lauf — genau das ist ihre Bedeutung.
+ * Kein Abgleich hier drin: eine Handzuordnung rührt `zuordnungenAbgleichen` ohnehin nicht
+ * an. `automatik` gibt die Buchung an die Regel zurück — die Pflege danach übernimmt der
+ * Schreibweg (`adapters/dienste.ts`), wie bei jedem anderen Schreiben, das sie betrifft.
  */
 export async function zuordnungenVonHand(
   repo: VertragszuordnungRepository,
@@ -191,8 +225,8 @@ export async function zuordnungenVonHand(
 }
 
 /**
- * Die Handentscheidung zurücknehmen: der Eintrag verschwindet, und beim nächsten
- * Abgleich entscheidet wieder die Regel. Der Rückweg, ohne den „manuell" eine
+ * Die Handentscheidung zurücknehmen: der Eintrag verschwindet, und mit der Pflege danach
+ * entscheidet wieder die Regel. Der Rückweg, ohne den „manuell" eine
  * Einbahnstraße wäre.
  */
 export async function zuordnungZuruecksetzen(
@@ -287,27 +321,29 @@ export async function erkennungenNachziehen(
   erkennungRepo: VertragserkennungRepository,
   belege?: BelegQuelle,
 ): Promise<number> {
-  const [vertraege, regeln, erkennungen, glaeubigerIds] = await Promise.all([
+  const [vertraege, regeln, erkennungen] = await Promise.all([
     vertragRepo.alle(),
     regelRepo.alle(),
     erkennungRepo.alle(),
-    glaeubigerIdJeVertrag(belege),
   ]);
   const hat = new Set(erkennungen.map((e) => e.vertragId));
+  // Ein UMBUCHUNGSVERTRAG bekommt keine. Er wird am WEG erkannt (Konto → Gegenkonto an
+  // seiner Zahlungsregel, siehe `umbuchungErkennung`), nicht am Empfaenger: bei einer
+  // Zahlung zwischen zwei eigenen Konten steht dort je nach Bank die eigene IBAN, der
+  // eigene Name oder gar nichts. Die Standardregel aus dem Anbieternamen kann dort also
+  // nie treffen — sie waere eine Regel, die per Konstruktion nichts tut, und seit die
+  // Maske je Merkmal „trifft nie" meldet, sieht man sie auch noch: eine Warnung an
+  // einer Einstellung, die voellig richtig ist.
+  const fehlend = vertraege.filter((v) => !hat.has(v.id) && v.art !== "umbuchung");
+  // Die Belege nur, wenn es etwas nachzuziehen gibt: sie sind der ganze Bestand, und die
+  // Pflege läuft nach jedem Schreiben, das sie betrifft — meist mit nichts zu tun.
+  if (fehlend.length === 0) return 0;
+  const glaeubigerIds = await glaeubigerIdJeVertrag(belege);
   const betragVon = new Map<string, Cent>();
   for (const r of regeln) if (r.vertragId) betragVon.set(r.vertragId, r.betrag);
 
   let angelegt = 0;
-  for (const v of vertraege) {
-    if (hat.has(v.id)) continue;
-    // Ein UMBUCHUNGSVERTRAG bekommt keine. Er wird am WEG erkannt (Konto → Gegenkonto an
-    // seiner Zahlungsregel, siehe `umbuchungErkennung`), nicht am Empfaenger: bei einer
-    // Zahlung zwischen zwei eigenen Konten steht dort je nach Bank die eigene IBAN, der
-    // eigene Name oder gar nichts. Die Standardregel aus dem Anbieternamen kann dort also
-    // nie treffen — sie waere eine Regel, die per Konstruktion nichts tut, und seit die
-    // Maske je Merkmal „trifft nie" meldet, sieht man sie auch noch: eine Warnung an
-    // einer Einstellung, die voellig richtig ist.
-    if (v.art === "umbuchung") continue;
+  for (const v of fehlend) {
     // Ohne Zahlungsregel gibt es keinen Betrag — dann eben eine Regel ohne Spanne.
     await erkennungRepo.speichern(
       standardErkennung(v.id, v.anbieter, betragVon.get(v.id) ?? 0, glaeubigerIds.get(v.id)),

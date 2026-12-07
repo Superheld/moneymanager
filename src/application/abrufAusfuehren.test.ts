@@ -4,7 +4,7 @@
 // Konto, das Fortschreiben des Stands und der Umgang mit einem Konto, das ausfällt.
 
 import { describe, expect, it } from "vitest";
-import type { Zahlungskonto } from "../core";
+import type { Vertragserkennung, Vertragszuordnung, Zahlungskonto } from "../core";
 import type {
   Abrufadapter,
   Abrufsitzung,
@@ -640,6 +640,41 @@ describe("Herkunft am Lauf", () => {
       zahlungskontoId: "k1",
       format: "MT940",
     });
+  });
+
+  it("pflegt am Ende die Verträge: zieht die fehlende Regel nach und ordnet die neue Zeile zu", async () => {
+    // Seit 2026-12-07 pflegt kein Lesen mehr; der Abruf ist ein Schreibweg und pflegt
+    // selbst — mit den Verträgen, nicht nur dem Abgleich, damit auch ein Vertrag ohne
+    // Regel und ein Umbuchungsvertrag (über die Zahlungsregeln) dabei sind.
+    const { adapter } = fakeAdapter({ konten: [bankkonto()] });
+    const f = fakes([zuordnung]);
+    const erkennungen: Vertragserkennung[] = [];
+    const zuordnungen = new Map<string, Vertragszuordnung>();
+    const vertragspflege = {
+      vertragRepo: {
+        alle: async () => [{ id: "v-laden", anbieter: "Laden", beginn: "2026-01-01", verlaengerung: "keine" as const }],
+        speichern: async () => {},
+        loeschen: async () => {},
+      },
+      regelRepo: { alle: async () => [] },
+      erkennungRepo: {
+        alle: async () => [...erkennungen],
+        speichern: async (e: Vertragserkennung) => void erkennungen.push(e),
+        loeschen: async () => {},
+      },
+      zuordnungRepo: {
+        alle: async () => [...zuordnungen.values()],
+        speichern: async (z: Vertragszuordnung) => void zuordnungen.set(z.istbuchungId, z),
+        loeschen: async (id: string) => void zuordnungen.delete(id),
+      },
+    } as unknown as NonNullable<Parameters<typeof abrufAusfuehren>[3]["vertragspflege"]>;
+
+    await abrufAusfuehren(zugang, "1234", async () => undefined, { adapter, ...f.deps, vertragspflege });
+
+    expect(erkennungen.map((e) => e.vertragId)).toEqual(["v-laden"]);
+    expect([...zuordnungen.values()]).toEqual([
+      { istbuchungId: f.buchungen[0].id, vertragId: "v-laden", herkunft: "automatisch" },
+    ]);
   });
 });
 

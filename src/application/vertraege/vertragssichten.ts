@@ -5,10 +5,22 @@
 // Tabellenspalte harmlos. Zusammen sind sie das, was die Oberfläche wissen müsste, um
 // die Fachlogik nachzubauen — also gehören sie hierher.
 //
-// Der Ladevorgang bringt den Bestand zuerst auf Stand: Erkennungen nachziehen, dann
-// zuordnen. Beides ist billig, wenn nichts zu tun ist (Nachziehen fasst Vorhandenes
-// nicht an, der Abgleich schreibt nur Deltas) — und die Alternative wäre, dass der
-// Bestand blind bleibt, bis jemand einen Vertrag anfasst.
+// **Die Sicht trägt, was die Liste zeigt** (seit 2026-12-07). Bis dahin kam jede
+// zugeordnete Zahlung und jeder Zuordnungskandidat jedes Vertrags mit, und für die
+// Erkennungsregel holte der Dialog alle Zahlungsspuren und alle Zuordnungen des Bestands,
+// um Probe und Merkmalsvorschlag selbst zu rechnen. Jetzt trägt eine Zeile nur Zahlen;
+// was erst auf eine Handlung aufgeht, fragt der Bildschirm nach: die Zahlungen und die
+// Kandidaten EINES Vertrags seitenweise (`vertragszahlungenLaden`,
+// `zuordnungsvorschlaegeLaden`), die Probe einer Regel (`erkennungsprobeLaden`, begrenzt
+// auf die jüngsten Treffer) und den Merkmalsvorschlag eines Vertrags
+// (`merkmalsvorschlagLaden`). Gerechnet wird mit denselben reinen Funktionen wie vorher;
+// verglichen mit der Rechnung von vorher in `adapters/vertraegeNachfragen.test.ts`.
+//
+// **Laden liest nur** (seit 2026-12-07). Bis dahin zog `vertraegeLaden` zuerst Erkennungen
+// nach und glich die Zuordnungen ab — ein Lesen, das schrieb. Das tut jetzt jeder
+// Schreibweg, der etwas daran ändert (`vertraegePflegen` in `vertragszuordnung.ts`), und
+// was hier ankommt, ist schon auf Stand. Geprüft in `adapters/vertragspflege.test.ts`:
+// nach `vertraegeLaden` hat sich in keiner Tabelle etwas geändert.
 
 import {
   beleglageFuer,
@@ -47,9 +59,9 @@ import {
   type Regelvorlage,
   type Vertragsstatus,
 } from "../../core";
-import { erkennungenNachziehen, zuordnungenAbgleichen, type AbgleichDeps } from "./vertragszuordnung";
 import { ignorierteSchluessel, vertragsvorschlaege } from "./vertragsvorschlaege";
 import { spurenAus } from "../buchung/zahlungsspuren";
+import { seitePruefen, type Seitenwahl } from "../seitenwahl";
 import type {
   EinstellungenRepository,
   KategorieRepository,
@@ -72,8 +84,6 @@ export interface VertragsichtDeps {
   readonly ledger: LedgerPort;
   readonly umsatzRepo: UmsatzRepository;
   readonly einstellungenRepo: EinstellungenRepository;
-  /** Für den Abgleich, der vor dem Anzeigen läuft. */
-  readonly abgleich: AbgleichDeps;
 }
 
 /**
@@ -112,15 +122,6 @@ export interface Vertragszeile {
    * erst, wenn irgendwo eine Auswertung nicht stimmt.
    */
   readonly zahlungen: number;
-  /**
-   * Die zugeordneten Zahlungen selbst — für die Liste, die sich unter der Vertragszeile
-   * aufklappt.
-   *
-   * Die Zahl darüber sagt „die Regel greift", diese Liste sagt WAS sie greift. Erst daran
-   * sieht man einen Fehlgriff: eine fremde Zahlung an denselben Empfänger zählt genauso
-   * mit und macht aus einer falschen Zuordnung eine gute Kennzahl.
-   */
-  readonly zahlungsliste: readonly IstBuchung[];
   /** Was ein nicht-monatlicher Abfluss im Monat kostet, obwohl er nicht abgeht. */
   readonly ruecklage: Cent;
   /**
@@ -133,14 +134,16 @@ export interface Vertragszeile {
    */
   readonly jeMonat: Cent;
   /**
-   * Noch unentschiedene Buchungen, die nach Kategorie, Richtung, Höhe und Termin zu
-   * diesem Vertrag gehören könnten (`zuordnungskandidaten`) — jüngste zuerst.
+   * Wie viele noch unentschiedene Buchungen nach Kategorie, Richtung, Höhe und Termin zu
+   * diesem Vertrag gehören könnten (`zuordnungskandidaten`) — die Zahl an der Pille der
+   * Zeile. Die Buchungen selbst fragt der Bildschirm erst, wenn er sie zeigt
+   * (`zuordnungsvorschlaegeLaden`).
    *
-   * Ein VORSCHLAG und keine Zuordnung: die Sicht schreibt davon nichts. Zugeordnet wird
-   * erst auf einen Klick, von Hand. Der Abgleich ist an dieser Stelle schon gelaufen —
-   * was hier steht, hat die Erkennungsregel also nicht gegriffen.
+   * Ein VORSCHLAG und keine Zuordnung: die Sicht schreibt davon nichts. Gepflegt ist der
+   * Bestand schon (nach jedem Schreiben, `vertraegePflegen`) — was hier zählt, hat die
+   * Erkennungsregel also nicht gegriffen.
    */
-  readonly kandidaten: readonly Zuordnungsvorschlag[];
+  readonly kandidaten: number;
 }
 
 /**
@@ -189,10 +192,7 @@ export async function vertraegeLaden(
   deps: VertragsichtDeps,
   heute: string,
 ): Promise<Vertragssicht> {
-  await erkennungenNachziehen(deps.vertragRepo, deps.regelRepo, deps.erkennungRepo, deps.abgleich);
-  await zuordnungenAbgleichen(deps.abgleich);
-
-  const [vertraege, regeln, personen, kategorien, zuordnungen, buchungen, ignoriert, umsaetze] =
+  const [vertraege, regeln, personen, kategorien, zuordnungen, buchungen, ignoriert] =
     await Promise.all([
       deps.vertragRepo.alle(),
       deps.regelRepo.alle(),
@@ -201,39 +201,13 @@ export async function vertraegeLaden(
       deps.zuordnungRepo.alle(),
       deps.ledger.alle(),
       ignorierteSchluessel(deps.einstellungenRepo),
-      deps.umsatzRepo.alle(),
     ]);
 
-  const regelZuVertrag = new Map<string, Zahlungsregel>();
-  for (const r of regeln) if (r.vertragId) regelZuVertrag.set(r.vertragId, r);
-
-  // Die Zahlungen je Vertrag, neueste zuerst — dieselbe Ordnung wie überall sonst, wo
-  // Buchungen stehen.
-  const buchungJeId = new Map(buchungen.map((b) => [b.id, b]));
-  const zahlungenJeVertrag = new Map<string, IstBuchung[]>();
-  for (const z of zuordnungen) {
-    if (!z.vertragId) continue;
-    const b = buchungJeId.get(z.istbuchungId);
-    if (!b) continue;
-    const liste = zahlungenJeVertrag.get(z.vertragId) ?? [];
-    liste.push(b);
-    zahlungenJeVertrag.set(z.vertragId, liste);
-  }
-  for (const liste of zahlungenJeVertrag.values()) liste.sort((a, b) => b.datum.localeCompare(a.datum));
-
-  // Über `spurenAus` und nicht über einen eigenen Join: dort steht, welcher Beleg für eine
-  // Buchung spricht, wenn sie mehrere hat. Eine zweite Auswahl hier zeigte am Kandidaten
-  // einen anderen Empfänger als die Erkennungsvorschau desselben Vertrags.
-  const spurJeBuchung = new Map(spurenAus(buchungen, umsaetze).map((s) => [s.id, s]));
+  const regelZuVertrag = regelnJeVertrag(regeln);
+  const zahlungenJeVertrag = zahlungenJeVertragAus(zuordnungen, buchungen);
 
   const zeilen = vertraege.map((vertrag): Vertragszeile => {
     const regel = regelZuVertrag.get(vertrag.id);
-    // Die Kategorie der Regel, ersatzweise die des Vertrags: sie steht an beiden, und bei
-    // älteren Verträgen nur an einem. Auch ein beendeter Vertrag bekommt Vorschläge: seine
-    // Zahlungen aus der Zeit, in der er lief, können genauso unzugeordnet sein.
-    const kandidaten = regel
-      ? zuordnungskandidaten(regel, buchungen, zuordnungen, regel.kategorieId ?? vertrag.kategorieId)
-      : [];
     return {
       vertrag,
       status: vertragsstatus(vertrag, heute),
@@ -242,14 +216,9 @@ export async function vertraegeLaden(
       kuendigungstermin: naechsterKuendigungstermin(vertrag, heute),
       kuendigungNaht: kuendigungsterminNaht(vertrag, heute),
       zahlungen: zahlungenJeVertrag.get(vertrag.id)?.length ?? 0,
-      zahlungsliste: zahlungenJeVertrag.get(vertrag.id) ?? [],
       ruecklage: regel ? ruecklageProMonat(regel) : 0,
       jeMonat: regel && vertragLaeuft(vertrag, heute) ? kostenJeMonat(regel) : 0,
-      kandidaten: kandidaten.map((k) => ({
-        ...k,
-        gegenpartei: spurJeBuchung.get(k.buchung.id)?.gegenpartei ?? "",
-        verwendungszweck: spurJeBuchung.get(k.buchung.id)?.verwendungszweck ?? "",
-      })),
+      kandidaten: kandidatenFuer(vertrag, regel, buchungen, zuordnungen).length,
     };
   });
 
@@ -266,6 +235,51 @@ export async function vertraegeLaden(
       deps.ledger, deps.umsatzRepo, deps.vertragRepo, heute, { ignoriert },
     ),
   };
+}
+
+/** Die Regel jedes Vertrags. Trüge einer zwei, gilt die zuletzt gelesene — wie schon immer. */
+function regelnJeVertrag(regeln: readonly Zahlungsregel[]): Map<string, Zahlungsregel> {
+  const raus = new Map<string, Zahlungsregel>();
+  for (const r of regeln) if (r.vertragId) raus.set(r.vertragId, r);
+  return raus;
+}
+
+/**
+ * Die zugeordneten Zahlungen je Vertrag, neueste zuerst — dieselbe Ordnung wie überall
+ * sonst, wo Buchungen stehen. Eine Zuordnung auf eine Buchung, die es nicht mehr gibt,
+ * zählt nicht.
+ */
+function zahlungenJeVertragAus(
+  zuordnungen: readonly Vertragszuordnung[],
+  buchungen: readonly IstBuchung[],
+): Map<string, IstBuchung[]> {
+  const buchungJeId = new Map(buchungen.map((b) => [b.id, b]));
+  const raus = new Map<string, IstBuchung[]>();
+  for (const z of zuordnungen) {
+    if (!z.vertragId) continue;
+    const b = buchungJeId.get(z.istbuchungId);
+    if (!b) continue;
+    const liste = raus.get(z.vertragId) ?? [];
+    liste.push(b);
+    raus.set(z.vertragId, liste);
+  }
+  for (const liste of raus.values()) liste.sort((a, b) => b.datum.localeCompare(a.datum));
+  return raus;
+}
+
+/**
+ * Die Kandidaten eines Vertrags. Die Kategorie der Regel, ersatzweise die des Vertrags:
+ * sie steht an beiden, und bei älteren Verträgen nur an einem. Auch ein beendeter Vertrag
+ * bekommt Vorschläge: seine Zahlungen aus der Zeit, in der er lief, können genauso
+ * unzugeordnet sein.
+ */
+function kandidatenFuer(
+  vertrag: Vertrag,
+  regel: Zahlungsregel | undefined,
+  buchungen: readonly IstBuchung[],
+  zuordnungen: readonly Vertragszuordnung[],
+): Zuordnungskandidat[] {
+  return regel ? zuordnungskandidaten(regel, buchungen, zuordnungen, regel.kategorieId ?? vertrag.kategorieId) : [];
 }
 
 function kennzahlenAus(zeilen: readonly Vertragszeile[], heute: string): Vertragskennzahlen {
@@ -302,8 +316,13 @@ function kennzahlenAus(zeilen: readonly Vertragszeile[], heute: string): Vertrag
  * Sie tun es — nur ein Filter dahinter räumte auf.
  */
 export interface Erkennungsprobe {
-  /** Treffer, jüngste zuerst: beim Nachsteuern interessiert der aktuelle Stand. */
+  /**
+   * Treffer, jüngste zuerst: beim Nachsteuern interessiert der aktuelle Stand. Aus
+   * `erkennungsprobeLaden` höchstens `ERKENNUNGSPROBE_HOECHSTENS`.
+   */
   readonly treffer: readonly Zahlungsspur[];
+  /** Wie viele Zahlungen die Regel trifft — alle, nicht nur die in `treffer`. */
+  readonly anzahl: number;
   readonly diagnose: Erkennungsdiagnose | null;
   /**
    * Je Merkmal, was es FUER SICH trifft — in der Reihenfolge, in der die Merkmale stehen.
@@ -360,17 +379,19 @@ export function erkennungProbieren(
   regel: Vertragserkennung | null,
   spuren: readonly Zahlungsspur[],
 ): Erkennungsprobe {
-  if (!regel || regel.merkmale.length === 0) return { treffer: [], diagnose: null, proMerkmal: [] };
+  if (!regel || regel.merkmale.length === 0) return { treffer: [], anzahl: 0, diagnose: null, proMerkmal: [] };
   const diagnose = erkennungsDiagnose(regel, spuren);
   // Nur vorschlagen, wenn die Betragsstufe wirklich etwas wegnimmt. Bei einer Regel, die
   // ohnehin alles durchlässt, wäre der Vorschlag eine Antwort auf eine ungestellte Frage.
   const spanne = diagnose.nachBetrag < diagnose.nachMerkmalen
     ? spannenVorschlag(regel, spuren)
     : undefined;
+  const treffer = spuren
+    .filter((s) => passtZu(regel, s))
+    .sort((a, b) => (a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : 0));
   return {
-    treffer: spuren
-      .filter((s) => passtZu(regel, s))
-      .sort((a, b) => (a.datum < b.datum ? 1 : a.datum > b.datum ? -1 : 0)),
+    treffer,
+    anzahl: treffer.length,
     diagnose,
     spanne,
     proMerkmal: merkmalsTreffer(regel.merkmale, spuren),
@@ -386,9 +407,9 @@ export function erkennungProbieren(
  * derselben Messung — sonst stuende neben einem Vorschlag eine Trefferzahl, die nach dem
  * Uebernehmen eine andere waere.
  *
- * Rein und ohne IO: die Spuren hat der Aufrufer ohnehin schon (die Vorschau braucht sie),
- * und die Zuordnungen sind eine Liste, kein Join. Ein eigener Ladeweg hier hiesse, den
- * Vorschlag gegen einen anderen Stand zu rechnen als die Vorschau daneben.
+ * Rein und ohne IO; geladen wird in `merkmalsvorschlagLaden`. Probe und Vorschlag sind
+ * seit 2026-12-07 zwei Nachfragen und lesen den Bestand je für sich, über dieselbe
+ * Spurbildung (`spurenAus`). Solange im Dialog niemand speichert, ist es derselbe Stand.
  */
 export interface Merkmalsvorschlag {
   /**
@@ -401,6 +422,15 @@ export interface Merkmalsvorschlag {
    */
   readonly belege: number;
   readonly kandidaten: readonly Merkmalskandidat[];
+  /**
+   * Wie viele Zahlungen dem Vertrag zugeordnet sind, gleich welcher Herkunft — die Zahl an
+   * der Zeile „Kategorie übertragen" im Dialog.
+   *
+   * Nicht die Trefferzahl der Probe: die sagt, was die Regel TRIFFT, der Abgleich
+   * entscheidet mit `besser`, WEM eine Zahlung am Ende gehört. Eine Zahl, die knapp
+   * danebenliegt, ist bei einer Massenänderung schlechter als keine.
+   */
+  readonly zugeordnet: number;
 }
 
 export function merkmaleVorschlagen(
@@ -416,5 +446,126 @@ export function merkmaleVorschlagen(
     // erreicht.
     belege: belegspuren(spuren, beleglage).length,
     kandidaten: merkmaleAbleiten(spuren, beleglage),
+    zugeordnet: zuordnungen.filter((z) => z.vertragId === vertragId).length,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Die Nachfragen des Bildschirms (seit 2026-12-07)
+//
+// Was die Liste erst auf eine Handlung zeigt — die Zahlungen unter einer Zeile, die
+// Kandidaten daneben, die Probe einer Regel im Dialog, der Merkmalsvorschlag —, rechnet je
+// ein eigener Use-Case am Ort der Daten. Über die Tür geht nur das Ergebnis, im
+// Server-Betrieb also nicht mehr jede Zahlungsspur des Bestands, sobald jemand einen
+// Vertrag öffnet.
+// ---------------------------------------------------------------------------
+
+/** Eine Seite der Zahlungen eines Vertrags, neueste zuerst, mit der Zahl aller. */
+export interface Vertragszahlungen {
+  readonly zeilen: readonly IstBuchung[];
+  readonly treffer: number;
+}
+
+/**
+ * Die zugeordneten Zahlungen EINES Vertrags, seitenweise — für die Liste unter der
+ * Vertragszeile.
+ *
+ * Die Zahl an der Zeile sagt „die Regel greift", diese Liste sagt WAS sie greift. Erst
+ * daran sieht man einen Fehlgriff: eine fremde Zahlung an denselben Empfänger zählt genauso
+ * mit und macht aus einer falschen Zuordnung eine gute Kennzahl.
+ */
+export async function vertragszahlungenLaden(
+  deps: Pick<VertragsichtDeps, "ledger" | "zuordnungRepo">,
+  vertragId: string,
+  seite: Seitenwahl,
+): Promise<Vertragszahlungen> {
+  seitePruefen(seite);
+  const [zuordnungen, buchungen] = await Promise.all([deps.zuordnungRepo.alle(), deps.ledger.alle()]);
+  const alle = zahlungenJeVertragAus(zuordnungen, buchungen).get(vertragId) ?? [];
+  return { zeilen: alle.slice(seite.ab, seite.ab + seite.anzahl), treffer: alle.length };
+}
+
+/** Eine Seite der Zuordnungskandidaten eines Vertrags, jüngste zuerst, mit der Zahl aller. */
+export interface Zuordnungsvorschlaege {
+  readonly zeilen: readonly Zuordnungsvorschlag[];
+  readonly treffer: number;
+}
+
+/**
+ * Was zu EINEM Vertrag gehören könnte und noch nicht entschieden ist, seitenweise — die
+ * Liste „Könnte dazugehören" unter seinen Zahlungen. Wie viele es sind, trägt schon die
+ * Vertragszeile (`kandidaten`); gezählt wird hier dieselbe Menge.
+ */
+export async function zuordnungsvorschlaegeLaden(
+  deps: Pick<VertragsichtDeps, "vertragRepo" | "regelRepo" | "zuordnungRepo" | "ledger" | "umsatzRepo">,
+  vertragId: string,
+  seite: Seitenwahl,
+): Promise<Zuordnungsvorschlaege> {
+  seitePruefen(seite);
+  const [vertraege, regeln, zuordnungen, buchungen, umsaetze] = await Promise.all([
+    deps.vertragRepo.alle(),
+    deps.regelRepo.alle(),
+    deps.zuordnungRepo.alle(),
+    deps.ledger.alle(),
+    deps.umsatzRepo.alle(),
+  ]);
+  const vertrag = vertraege.find((v) => v.id === vertragId);
+  if (!vertrag) return { zeilen: [], treffer: 0 };
+  const alle = kandidatenFuer(vertrag, regelnJeVertrag(regeln).get(vertragId), buchungen, zuordnungen);
+  const seiteDavon = alle.slice(seite.ab, seite.ab + seite.anzahl);
+  // Über `spurenAus` und nicht über einen eigenen Join: dort steht, welcher Beleg für eine
+  // Buchung spricht, wenn sie mehrere hat. Eine zweite Auswahl hier zeigte am Kandidaten
+  // einen anderen Empfänger als die Erkennungsprobe desselben Vertrags.
+  const spurJeBuchung = new Map(spurenAus(seiteDavon.map((k) => k.buchung), umsaetze).map((s) => [s.id, s]));
+  return {
+    zeilen: seiteDavon.map((k) => ({
+      ...k,
+      gegenpartei: spurJeBuchung.get(k.buchung.id)?.gegenpartei ?? "",
+      verwendungszweck: spurJeBuchung.get(k.buchung.id)?.verwendungszweck ?? "",
+    })),
+    treffer: alle.length,
+  };
+}
+
+/**
+ * Wie viele Treffer die Probe einer Regel zeigt. Der Dialog nannte schon immer nur die
+ * jüngsten und darunter, wie viele es mehr sind; die übrigen kommen nicht mehr mit.
+ */
+export const ERKENNUNGSPROBE_HOECHSTENS = 8;
+
+/**
+ * Die Probe einer Regel, die gerade im Dialog steht — gegen alle Zahlungsspuren des
+ * Bestands. Zurück kommen die jüngsten Treffer (`ERKENNUNGSPROBE_HOECHSTENS`), ihre Zahl,
+ * die Diagnose, die Treffer je Merkmal und die Spanne.
+ *
+ * Die Regel kommt im Server-Betrieb von aussen und wird deshalb auf ihre Form geprüft;
+ * ihre Vertrags-Id spielt keine Rolle (beim Anlegen ist es `ENTWURF_VERTRAG_ID`).
+ */
+export async function erkennungsprobeLaden(
+  deps: Pick<VertragsichtDeps, "ledger" | "umsatzRepo">,
+  regel: Vertragserkennung | null,
+): Promise<Erkennungsprobe> {
+  if (regel !== null && (typeof regel !== "object" || !Array.isArray(regel.merkmale))) {
+    throw new Error("Ungültige Erkennungsregel für die Probe");
+  }
+  const [buchungen, umsaetze] = await Promise.all([deps.ledger.alle(), deps.umsatzRepo.alle()]);
+  const probe = erkennungProbieren(regel, spurenAus(buchungen, umsaetze));
+  return { ...probe, treffer: probe.treffer.slice(0, ERKENNUNGSPROBE_HOECHSTENS) };
+}
+
+/**
+ * Der Merkmalsvorschlag EINES Vertrags aus seinen Handzuordnungen, samt der Zahl seiner
+ * zugeordneten Zahlungen — gerechnet über dieselben Spuren wie die Probe, damit neben
+ * einem Vorschlag keine Trefferzahl steht, die nach dem Übernehmen eine andere wäre.
+ */
+export async function merkmalsvorschlagLaden(
+  deps: Pick<VertragsichtDeps, "ledger" | "umsatzRepo" | "zuordnungRepo">,
+  vertragId: string,
+): Promise<Merkmalsvorschlag> {
+  const [buchungen, umsaetze, zuordnungen] = await Promise.all([
+    deps.ledger.alle(),
+    deps.umsatzRepo.alle(),
+    deps.zuordnungRepo.alle(),
+  ]);
+  return merkmaleVorschlagen(vertragId, spurenAus(buchungen, umsaetze), zuordnungen);
 }

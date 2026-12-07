@@ -12,30 +12,27 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   waehlbareKonten,
-  erkennungProbieren,
   erkennungsentwurf,
   ENTWURF_VERTRAG_ID,
-  merkmaleVorschlagen,
   type Charakter,
+  type Erkennungsprobe,
   type Kategorie,
   type Person,
   type Rhythmus,
   type Verlaengerungsart,
   type Vertragsart,
+  type Vertragserkennung,
   type Zahlungskonto,
-  type Vertragszuordnung,
-  type Zahlungsspur,
 } from "../../../application";
 import {
-  spuren as spurenLaden,
-  vertragszuordnungen,
+  erkennungsprobe,
+  merkmalsvorschlag,
   stammdaten,
   vertragAktualisieren,
   vertragAnlegen,
   vertragserkennungen,
   vertragserkennungSpeichern,
   vertragskategorieUebertragen,
-  vertragszuordnungenAbgleichen,
 } from "../../dienstzugang";
 import {
   ErkennungsBereich,
@@ -50,12 +47,24 @@ import { CategoryPicker } from "../bausteine/CategoryPicker";
 import { Datumsfeld } from "../bausteine/Datumsfeld";
 import { useDatum, useGeld, fehlerNachricht } from "../bausteine/einstellungenKontext";
 import { Kaestchen } from "../bausteine/Kaestchen";
+import { useNachladen } from "../bausteine/useNachladen";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { type VertragFormular } from "./vertragFormular";
 
 const RHYTHMEN: Rhythmus[] = ["monatlich", "quartalsweise", "halbjaehrlich", "jaehrlich"];
 
 const CHARAKTERE: Charakter[] = ["Aufwand", "Ertrag", "Umschichtung"];
+
+/** Solange die erste Probe aussteht: nichts getroffen, nichts zu diagnostizieren. */
+const LEERE_PROBE: Erkennungsprobe = { treffer: [], anzahl: 0, diagnose: null, proMerkmal: [] };
+
+/**
+ * Wie lange nach der letzten Änderung an der Regel die Probe gefragt wird. Jede Frage geht
+ * im Server-Betrieb über die Leitung und läuft über alle Zahlungsspuren; bei jedem
+ * Tastendruck einmal hiesse, Antworten zu holen, die beim nächsten schon veraltet sind.
+ * Derselbe Wert wie bei der Suche im Kontoauszug.
+ */
+const PROBE_WARTEN_MS = 250;
 
 
 function Abschnitt({ titel, hinweis, einklappbar, children }: {
@@ -141,8 +150,6 @@ export function VertragModal({ editId, start, onClose, onSaved, hinweis }: {
    * übersieht.
    */
   const [kategorieUebertragen, setKategorieUebertragen] = useState(false);
-  const [spuren, setSpuren] = useState<Zahlungsspur[]>([]);
-  const [zuordnungen, setZuordnungen] = useState<Vertragszuordnung[]>([]);
 
   useEffect(() => {
     // Zusammen laden und zusammen setzen — gestaffelte setState lassen die Auswahllisten
@@ -153,28 +160,6 @@ export function VertragModal({ editId, start, onClose, onSaved, hinweis }: {
       setPersonen(p);
       setKategorien(k);
       setKonten(ko);
-    })();
-  }, []);
-
-  /**
-   * Die Zahlungsspuren — IMMER, auch beim Anlegen.
-   *
-   * Bis 2026-09-13 kamen sie nur beim Bearbeiten, und der Erkennungsabschnitt mit ihnen:
-   * wer einen Vertrag von Hand erfasste, bekam eine Regel zugeschrieben, ohne sie je zu
-   * sehen, und konnte sie erst nach Speichern und erneutem Öffnen anfassen. Die
-   * Begründung dafür war, ein Vertrag ohne Id habe keinen Ort für eine Regel — das
-   * stimmt für das SPEICHERN und nicht fürs Anzeigen: die Vorschau fragt nur, welche
-   * Zahlungen die Merkmale treffen, und dafür braucht es keine Vertrags-Id.
-   *
-   * Die Spuren kommen hierher und nicht in den Abschnitt, weil die zugeklappte Zeile die
-   * Trefferzahl mitnennt: sonst muesste man aufklappen, um zu sehen, ob es etwas zu
-   * sehen gibt — derselbe Grund, aus dem die Konditionen ihre Zusammenfassung tragen.
-   */
-  useEffect(() => {
-    (async () => {
-      const [sp, zu] = await Promise.all([spurenLaden(), vertragszuordnungen()]);
-      setSpuren(sp);
-      setZuordnungen(zu);
     })();
   }, []);
 
@@ -215,31 +200,58 @@ export function VertragModal({ editId, start, onClose, onSaved, hinweis }: {
       erkennungJetzt ? regelAusErkennung(editId ?? ENTWURF_VERTRAG_ID, erkennungJetzt, geld.parse) : null,
     [editId, erkennungJetzt, geld],
   );
-  const probe = useMemo(() => erkennungProbieren(regel, spuren), [regel, spuren]);
 
   /**
-   * Der Vorschlag aus den Handzuordnungen — dieselben Spuren wie die Vorschau daneben,
-   * damit neben einem Vorschlag keine Trefferzahl steht, die nach dem Uebernehmen eine
-   * andere waere.
+   * Die Regel, wie sie gefragt wird: erst, wenn eine kurze Weile nichts geändert wurde
+   * (`PROBE_WARTEN_MS`). Verglichen über ihre Form, nicht über das Objekt — die Maske baut
+   * bei jedem Rendern ein neues.
    */
-  const vorschlag = useMemo(
-    () => (editId ? merkmaleVorschlagen(editId, spuren, zuordnungen) : null),
-    [editId, spuren, zuordnungen],
+  const regelSchluessel = JSON.stringify(regel);
+  const [regelGefragt, setRegelGefragt] = useState<{ regel: Vertragserkennung | null; schluessel: string } | null>(null);
+  useEffect(() => {
+    const zeit = setTimeout(() => setRegelGefragt({ regel, schluessel: regelSchluessel }), PROBE_WARTEN_MS);
+    return () => clearTimeout(zeit);
+  }, [regelSchluessel]);
+
+  /**
+   * Was die Regel im Bestand trifft — IMMER, auch beim Anlegen.
+   *
+   * Bis 2026-09-13 kam die Probe nur beim Bearbeiten, und der Erkennungsabschnitt mit ihr:
+   * wer einen Vertrag von Hand erfasste, bekam eine Regel zugeschrieben, ohne sie je zu
+   * sehen, und konnte sie erst nach Speichern und erneutem Öffnen anfassen. Die
+   * Begründung dafür war, ein Vertrag ohne Id habe keinen Ort für eine Regel — das
+   * stimmt für das SPEICHERN und nicht fürs Anzeigen: die Probe fragt nur, welche
+   * Zahlungen die Merkmale treffen, und dafür braucht es keine Vertrags-Id.
+   *
+   * Sie wird hier gefragt und nicht im Abschnitt, weil die zugeklappte Zeile die
+   * Trefferzahl mitnennt: sonst muesste man aufklappen, um zu sehen, ob es etwas zu
+   * sehen gibt — derselbe Grund, aus dem die Konditionen ihre Zusammenfassung tragen.
+   *
+   * Gerechnet wird am Ort der Daten (`erkennungsprobe`, seit 2026-12-07); bis dahin holte
+   * der Dialog jede Zahlungsspur des Bestands und rechnete selbst. Bis die nächste Antwort
+   * da ist, bleibt die vorige stehen — sonst sprängen Trefferzahl und Liste bei jeder
+   * Änderung auf null.
+   */
+  const probeGeladen = useNachladen(
+    regelGefragt ? () => erkennungsprobe(regelGefragt.regel) : null,
+    [regelGefragt?.schluessel],
+    { behalten: true },
   );
+  const probe = probeGeladen.wert ?? LEERE_PROBE;
+
+  /**
+   * Der Vorschlag aus den Handzuordnungen und die Zahl der zugeordneten Zahlungen — nur
+   * beim Bearbeiten, beim Anlegen gibt es noch keinen Vertrag, dem etwas zugeordnet wäre.
+   * Gerechnet über dieselbe Spurbildung wie die Probe (`merkmalsvorschlag`).
+   */
+  const vorschlag = useNachladen(editId ? () => merkmalsvorschlag(editId) : null, [editId]).wert;
 
   /**
    * Wie viele Zahlungen dem Vertrag zugeordnet sind — die Zahl an der Übertragen-Zeile.
-   *
-   * Beim Anlegen ist sie 0, weil es die Zuordnungen noch nicht gibt; dann nennt die Zeile
-   * keine Zahl. `probe.treffer.length` stattdessen zu nehmen wäre verlockend und falsch:
-   * die Vorschau sagt, was die Regel TRIFFT, der Abgleich entscheidet mit `besser`, WEM
-   * eine Zahlung am Ende gehört. Eine Zahl, die knapp danebenliegt, ist bei einer
-   * Massenänderung schlechter als keine.
+   * Beim Anlegen ist sie 0; dann nennt die Zeile keine Zahl. Warum nicht die Trefferzahl
+   * der Probe, steht an `Merkmalsvorschlag.zugeordnet`.
    */
-  const zugeordneteZahlungen = useMemo(
-    () => (editId ? zuordnungen.filter((z) => z.vertragId === editId).length : 0),
-    [editId, zuordnungen],
-  );
+  const zugeordneteZahlungen = vorschlag?.zugeordnet ?? 0;
 
   /**
    * Was in den Konditionen steht, in einer Zeile — die Beschriftung des zugeklappten
@@ -317,12 +329,10 @@ export function VertragModal({ editId, start, onClose, onSaved, hinweis }: {
       // Wege gleich rechnen, und die erste Abweichung faende niemand.
       const zuSpeichern = editId ? regel : erkennung && regelAusErkennung(vertragId, erkennung, geld.parse);
       if (zuSpeichern && f.art !== "umbuchung") await vertragserkennungSpeichern(zuSpeichern);
-      // Der frisch erfasste Vertrag muss RÜCKWIRKEND greifen: seine Zahlungen liegen
-      // längst im Bestand. Ohne diesen Lauf trüge nur, was danach gebucht wird, seine
-      // Zuordnung — und der Vertrag stünde in der Liste, ohne je eine Buchung zu kennen.
-      await vertragszuordnungenAbgleichen();
-      // NACH dem Abgleich: vorher gibt es die Zuordnungen nicht, über die der Use-Case
-      // läuft — bei einem frisch angelegten Vertrag wäre es sonst immer ein Leerlauf.
+      // Der frisch erfasste Vertrag greift RÜCKWIRKEND: Anlegen, Ändern und Speichern der
+      // Regel pflegen danach selbst die Zuordnungen (`danachPflegen` in `dienste.ts`).
+      // Die Kategorie deshalb erst jetzt — vorher gäbe es die Zuordnungen nicht, über die
+      // der Use-Case läuft, und bei einem frisch angelegten Vertrag wäre es ein Leerlauf.
       if (kategorieUebertragen && f.kategorieId) await vertragskategorieUebertragen(vertragId);
       await onSaved();
     } catch (e) {
@@ -470,7 +480,7 @@ export function VertragModal({ editId, start, onClose, onSaved, hinweis }: {
           titel={t("vertraege.regel.abschnitt")}
           hinweis={t("vertraege.regel.zusammen", {
             merkmale: regel?.merkmale.length ?? 0,
-            count: probe.treffer.length,
+            count: probe.anzahl,
           })}
           einklappbar
         >
