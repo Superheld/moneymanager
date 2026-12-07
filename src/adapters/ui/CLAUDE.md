@@ -46,9 +46,9 @@ Zwei Hälften:
    diesen Arten in `src/architektur.test.ts` („Die Oberfläche zeigt nur an"); ein neuer
    Name macht den Test rot, bis entschieden ist, welche Art er ist — oder bis er ein
    Use-Case geworden ist. Was heute noch über Bewegungsdaten rechnet, steht als
-   `RECHNUNG_ALTLAST` in `src/architektur.altlast.ts`, je Thema mit dem Abbau: Dubletten im
-   Review, Review, Training. Die Analyse und die Vertragserkennung standen bis 2026-12-07
-   darin (unten, „Laden").
+   `RECHNUNG_ALTLAST` in `src/architektur.altlast.ts`, je Thema mit dem Abbau: heute nur
+   noch das Training. Die Analyse, die Vertragserkennung und die Review-Inbox standen bis
+   2026-12-07 darin (unten, „Laden").
 2. **Eine Antwort wächst nicht mit dem Bestand.** Was eine Liste zeigt, die mit der Zeit
    länger wird (Kontoauszug, Buchungen einer Auswertung), kommt seitenweise oder für einen
    Zeitraum. Geprüft in `src/adapters/antwortgroesse.test.ts`: jeder Aufruf der Leitung ist
@@ -1440,6 +1440,27 @@ die vorige stehen), den Merkmalsvorschlag beim Öffnen (`merkmalsvorschlag`, sam
 zugeordneter Zahlungen). Und die Sicht liest nur: gepflegt wird nach jedem Schreiben
 (`src/core/vertraege/CLAUDE.md`, „Wann gepflegt wird"). Geprüft gegen die Rechnung von
 vorher in `src/adapters/vertraegeNachfragen.test.ts`.
+
+**Die Review-Inbox fragt nach, was sie zeigt** (seit 2026-12-07). Bis dahin holte sie mit
+`umsaetze` jeden Beleg des Bestands und mit `kategorisierung` die Quellen der
+Kategorisierungskette samt Modell, und rechnete Stapel, Dublettenverdacht (`stapelVerdacht`)
+und die Begründung eines Vorschlags (`vorschlagsbefundFuer`) selbst. Jetzt liefert `inbox`
+eine Seite (Konto, Status und Suche filtern über die ganze Inbox) mit Verdacht samt Stand des
+Zwillings und Begründung je Zeile, dazu die Zähler über die ganze Inbox; `weggelegte` holt
+den Rückweg seitenweise, erst wenn er aufgeklappt wird. Vier Dinge daran sind Entscheidung:
+
+- **Der Verdacht rechnet über den ganzen Stapel**, nicht über die Seite: er vergibt jede
+  Bestandszeile nur einmal, und über eine Seite gerechnet hinge der Zwilling an der
+  Seitengrenze.
+- **„Weitere laden" statt eigener Seiten der Tabelle**, wie im Kontoauszug. Die
+  Sammelauswahl wirkt auf das Geladene; gibt es mehr, sagt die Leiste das
+  (`review.sammel.nurGeladene`).
+- **Verbuchen und „Rest weglegen" meinen die ganze Inbox** und wählen deshalb am Ort der
+  Daten (`inboxVerbuchen`, `inboxRestVerwerfen` mit dem Filter) — vorher schickte der
+  Bildschirm die Liste mit, die er ohnehin ganz hatte.
+- **Die Suche fragt erst nach einer kurzen Pause**, wie im Kontoauszug.
+
+Geprüft gegen die Rechnung von vorher in `src/adapters/reviewNachfragen.test.ts`.
 
 Was über „alles" fragt, wächst mit dem Zeitraum und damit mit dem Bestand — das ist die
 gestellte Frage, nicht eine mitgeschickte Basis; gemessen wird deshalb über einen festen

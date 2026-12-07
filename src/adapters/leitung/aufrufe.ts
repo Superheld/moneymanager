@@ -69,7 +69,7 @@ export const ERLAUBT: readonly string[] = [
   "kontoWiederaufnehmen",
   "kontoloeschung",
   "kontoVollstaendigLoeschen",
-  "umsaetze",
+  "letzterBelegtag",
   "depots",
   "vermoegen",
   "vorsorge",
@@ -135,15 +135,17 @@ export const ERLAUBT: readonly string[] = [
   "zuordnungsvorschlaege",
   "erkennungsprobe",
   "merkmalsvorschlag",
-  // Die Quellen der Kategorisierungskette sind Daten (Karten, Regeln, Modell), keine Funktionen;
-  // die Review-Inbox braucht sie, um die Herkunft eines Vorschlags zu zeigen.
-  "kategorisierung",
   "importUebernehmen",
-  "offeneUmsaetze",
+  // Was die Review-Inbox nachfragt (seit Leitung 7 nicht mehr jeden Beleg des Bestands und
+  // die Quellen der Kategorisierungskette): eine Seite mit Verdacht und Begründung je Zeile,
+  // der Rückweg seitenweise, und die beiden Schreibwege über die ganze Inbox.
+  "inbox",
+  "weggelegte",
+  "inboxVerbuchen",
+  "inboxRestVerwerfen",
   "umsatzSpeichern",
   "umsaetzeSammelKategorisieren",
   "umsaetzeSammelVerwerfen",
-  "importLaeufe",
   "umsaetzeBuchen",
   "merkmalskonfiguration",
   "trainingsdaten",

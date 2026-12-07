@@ -107,7 +107,6 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     ["vertraege", [heute]],
     ["vermoegen", [heute]],
     ["kontobelegung", [heute]],
-    ["offeneUmsaetze", []],
     // Seit Leitung 4 fragt der Buchungsdialog für EINE Zeile, und die Gegenseiten einer
     // Umbuchung, wenn er sie zeigt. Die Ids vergibt der Spielstand fortlaufend.
     ["buchungsdetail", [{ istId: "buchung-0001" }]],
@@ -152,6 +151,12 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     ["zuordnungsvorschlaege", ["vertrag-miete", { ab: 0, anzahl: 10 }]],
     ["erkennungsprobe", [{ vertragId: "entwurf", merkmale: [{ art: "empfaenger", muster: "*" }] }]],
     ["merkmalsvorschlag", ["vertrag-miete"]],
+    // Und seit Leitung 7 die Review-Inbox: eine Seite mit Verdacht und Begründung je Zeile,
+    // der Rückweg, der jüngste Belegtag eines Kontos.
+    ["inbox", [{ kontoId: "alle", status: "alle", suche: "" }, { ab: 0, anzahl: 100 }]],
+    ["inbox", [{ kontoId: "konto-giro", status: "fertig", suche: "e" }, { ab: 1, anzahl: 1 }]],
+    ["weggelegte", [{ ab: 0, anzahl: 100 }]],
+    ["letzterBelegtag", ["konto-giro"]],
   ];
 
   it.each(LESEND)("%s liefert über die Leitung dasselbe wie direkt", async (name, argumente) => {
@@ -162,7 +167,7 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     const direkt = await Reflect.apply(Reflect.get(dienste, name), undefined, argumente);
     expect(ueberNetz).toEqual(direkt);
     // Nicht leer: der Vergleich zweier leerer Ergebnisse bewiese nichts.
-    if (["konten", "stammdaten", "kontoauszug", "herkunftszeilen", "buchungsdetail", "analyseverlauf", "analysebefunde", "analyseausblick", "vertragszahlungen", "erkennungsprobe"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
+    if (["konten", "stammdaten", "kontoauszug", "herkunftszeilen", "buchungsdetail", "analyseverlauf", "analysebefunde", "analyseausblick", "vertragszahlungen", "erkennungsprobe", "inbox"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
   });
 
   it("buchungLaden liefert die Buchung hinter einer Zeile der Monatskarten — dieselbe wie direkt", async () => {
@@ -316,14 +321,14 @@ describe("Ablehnungen", () => {
     expect(b.status).toBe(426);
   });
 
-  it("Version 5 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
-    expect(LEITUNG_VERSION).toBe(6);
+  it("Version 6 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
+    expect(LEITUNG_VERSION).toBe(7);
     const token = await angemeldetesGeraet();
-    for (const alt of ["1", "2", "3", "4", "5"]) {
+    for (const alt of ["1", "2", "3", "4", "5", "6"]) {
       const a = await senden("/api/aufruf/konten", { token, version: alt, koerper: kodieren([]) });
       expect(a.status, alt).toBe(426);
       const koerper = await a.text();
-      expect(JSON.parse(koerper)).toMatchObject({ leitung: 6, angenommen: [6], erhalten: Number(alt) });
+      expect(JSON.parse(koerper)).toMatchObject({ leitung: 7, angenommen: [7], erhalten: Number(alt) });
       expect(versionsfehler(koerper).art).toBe("appZuAlt");
     }
   });

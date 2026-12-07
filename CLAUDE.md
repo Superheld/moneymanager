@@ -124,7 +124,8 @@ Monats, die Budget und Rücklage beide schreiben, und `buchungsdetail.ts` mit
 `importUebernehmen.ts`, das einen Dateiimport übernimmt und ihm dafür die
 Kategorisierungskette hereinreicht, `core/liquiditaet.ts`, das Kontostand gegen die Last
 der Budgets vorausrechnet, und die Sichten des Kontoauszugs, `kontensichten.ts`,
-`herkunftsicht.ts` und `kontobelegung.ts` der Anwendung) —
+`herkunftsicht.ts` und `kontobelegung.ts` der Anwendung, und `inboxsicht.ts`, die
+Review-Inbox mit Dublettenverdacht und der Begründung eines Vorschlags) —
 sie rechnen über mehrere Bereiche hinweg, und das ist ihre Aufgabe, kein Fehler. In `ui/` liegen aus demselben Grund
 die bereichsübergreifenden Tests oben (`screens`, `interaktion`, `formulare`).
 

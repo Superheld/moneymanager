@@ -70,7 +70,9 @@ ein Bereich seine höheren, gegen die Rangfolge. Ebenso die Sichten des Kontoaus
 Rücklagen), `herkunftsicht.ts` (Konto, Belege und ob ihre Buchung noch steht — auch die
 Bankzugänge zeigen sie, die unter der Buchung liegen) und `kontobelegung.ts` (Kontostand
 gegen die Ansprüche der Rücklagen, mit Budgets und Verträgen). Im Bereich `konten/`
-kannte das Konto, was über ihm liegt. Der Abgleich und der Kontostands-Anker
+kannte das Konto, was über ihm liegt. Ebenso `inboxsicht.ts`, die Review-Inbox: sie zieht
+Belege und Läufe (`import`), den Dublettenverdacht (`dubletten`) und die
+Kategorisierungskette (`klassifikator`) zusammen. Der Abgleich und der Kontostands-Anker
 (`buchung/abgleichsicht.ts`, `buchung/kontostandAnker.ts`) rechnen dagegen nur über die
 Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bereich (`kontoAnlegen` in
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
@@ -82,6 +84,14 @@ aller Treffer. Die Seitenwahl (`seitenwahl.ts`) zählt Positionen, keine Schlüs
 beim Nachladen heisst, steht dort. `kontenLaden` trägt nur noch die Kontoliste. Den ganzen
 Buchungsbestand gibt es als `buchungsbestandLaden` — für die Werkzeuge unter `/mcp` im
 Prozess des Servers, nicht für die Oberfläche und nicht über die Leitung.
+
+**Die Review-Inbox liefert seit 2026-12-07 Seiten** (`inboxLaden`, `weggelegteLaden`):
+Stapel und Dublettenverdacht werden über die ganze Inbox gerechnet, die Begründung eines
+Vorschlags des Modells nur für die Zeilen der Seite (die Quellen der Kette samt Modell
+werden nur geladen, wenn die Seite einen solchen Vorschlag trägt). Was die ganze Inbox meint,
+schreibt über sie selbst: `inboxzeilen` für das Verbuchen, `inboxRestVerwerfen` mit dem
+Filter. `letzterBelegtagLaden` (`import/`) liefert den jüngsten Belegtag eines Kontos für das
+Anlegen eines Online-Kontos — vorher holte die Oberfläche dafür jeden Beleg.
 
 **Die Analyse fragt seit 2026-12-07 je Register nach** (`analysesichten.ts`, Abschnitt
 „Die Nachfragen der Register"): `analyseverlaufLaden`, `analysebefundeLaden`,

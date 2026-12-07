@@ -239,3 +239,60 @@ describe("Zeilen weglegen und eingrenzen", () => {
     expect(suche.style.fontSize).toBe("");
   });
 });
+
+describe("Ein langer Stapel kommt seitenweise", () => {
+  /**
+   * Mehr Zeilen, als eine Seite trägt — wie nach dem Import einer Ausfuhr über Jahre. Bis
+   * 2026-12-07 kam alles auf einmal und wurde hier in Seiten geteilt; jetzt holt
+   * „Weitere laden" den nächsten Ausschnitt (`inbox`).
+   */
+  async function lang(n: number) {
+    await grunddaten();
+    for (let i = 0; i < n; i++) {
+      await umsatzRepo.anlegen({
+        ...GEMEINSAM, id: `u-${i}`, laufId: "l-datei", rohHash: `h-${i}`, status: "neu",
+        gegenpartei: `Quessel ${String(i).padStart(3, "0")}`, buchungstag: `2026-0${1 + (i % 8)}-1${i % 10}`,
+      });
+    }
+  }
+
+  it("zeigt die erste Seite, die Zahl aller Treffer und holt den Rest nach", async () => {
+    await lang(130);
+    const nutzer = userEvent.setup();
+    rendere(<ReviewScreen />);
+
+    expect(await screen.findByText(i18n.t("weitereLaden.stand", { geladen: 100, gesamt: 130 }))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t("review.treffer", { n: 130 }))).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: i18n.t("review.zeileVerwerfen") })).toHaveLength(100);
+
+    await nutzer.click(screen.getByRole("button", { name: i18n.t("weitereLaden.knopf") }));
+
+    await waitFor(() => expect(screen.getAllByRole("button", { name: i18n.t("review.zeileVerwerfen") })).toHaveLength(130));
+    expect(screen.queryByRole("button", { name: i18n.t("weitereLaden.knopf") })).not.toBeInTheDocument();
+  });
+
+  it("markiert nur das Geladene und sagt das — Rest weglegen trifft dagegen alles", async () => {
+    await lang(130);
+    const nutzer = userEvent.setup();
+    rendere(<ReviewScreen />);
+    await screen.findByText(i18n.t("weitereLaden.stand", { geladen: 100, gesamt: 130 }));
+
+    await nutzer.click(await screen.findByRole("checkbox", { name: i18n.t("review.sammel.modus") }));
+    await nutzer.click(await screen.findByRole("checkbox", { name: i18n.t("review.sammel.alleWaehlen") }));
+    expect(await screen.findByText(i18n.t("review.sammel.gewaehlt", { n: 100 }))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t("review.sammel.nurGeladene", { geladen: 100, gesamt: 130 }))).toBeInTheDocument();
+    await nutzer.click(screen.getByRole("button", { name: i18n.t("review.sammel.aufheben") }));
+
+    // „Der Rest" meint alles, was zum Filter passt, nicht nur die geladene Seite.
+    await nutzer.click(screen.getByRole("button", { name: new RegExp(i18n.t("review.restVerwerfen")) }));
+    expect(await screen.findByText(i18n.t("review.verwerfenFrage", { n: 130 }))).toBeInTheDocument();
+    await nutzer.click(screen.getByRole("button", { name: i18n.t("review.verwerfenJa") }));
+
+    await waitFor(async () => expect((await umsatzRepo.alle()).filter((u) => u.status === "verworfen")).toHaveLength(130));
+    // Danach steht der Rückweg mit allen da, geholt erst beim Aufklappen.
+    const rueckweg = await screen.findByRole("button", { name: i18n.t("review.weggelegt.titel", { n: 130 }) });
+    await nutzer.click(rueckweg);
+    expect(await screen.findByText(i18n.t("weitereLaden.stand", { geladen: 100, gesamt: 130 }))).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: i18n.t("review.weggelegt.zurueckholen") })).toHaveLength(100);
+  });
+});

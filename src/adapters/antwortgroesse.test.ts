@@ -66,6 +66,8 @@ interface Kontext {
 
 /** Der Filter des Kontoauszugs ohne Eingabe, wie die Oberfläche ihn schickt. */
 const AUSZUG_FILTER = { suche: "", art: "alle", kategorie: "alle", nurDubletten: false, waehrung: { code: "EUR", skala: 2 }, locale: "de-DE" } as const;
+/** Der Filter der Inbox ohne Eingabe, wie die Oberfläche ihn schickt. */
+const INBOX_FILTER = { kontoId: "alle", status: "alle", suche: "" } as const;
 /** Eine Seite, wie die Oberfläche sie holt. */
 const SEITE = { ab: 0, anzahl: 100 };
 /**
@@ -100,7 +102,8 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   kontozuordnungen: () => [],
   kontozuordnungenNachZugang: () => ["zugang-1"],
   kontoloeschung: () => ["konto-giro"],
-  umsaetze: () => [],
+  // Der jüngste Belegtag eines Kontos: ein Datum, egal wie lange es schon gebucht ist.
+  letzterBelegtag: () => ["konto-giro"],
   depots: () => [],
   vermoegen: () => [HEUTE],
   vorsorge: () => [HEUTE],
@@ -142,9 +145,10 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   zuordnungsvorschlaege: () => [VERTRAG, VERTRAGSSEITE],
   erkennungsprobe: (k) => [k.erkennung],
   merkmalsvorschlag: () => [VERTRAG],
-  kategorisierung: () => [],
-  offeneUmsaetze: () => [],
-  importLaeufe: () => [],
+  // Die Inbox hängt an dem, was ein Dateiimport brachte und noch offen ist, nicht an der
+  // Länge des Bestands; der Verdacht darin rechnet trotzdem über den ganzen Bestand.
+  inbox: () => [INBOX_FILTER, SEITE],
+  weggelegte: () => [SEITE],
   merkmalskonfiguration: () => [],
   trainingsdaten: (k) => [k.konfiguration],
   modellStand: (k) => [k.konfiguration],
@@ -224,8 +228,8 @@ async function erkennungVon(vertragId: string): Promise<Vertragserkennung> {
 
 /** Der offene Entwurf des Spielstands, dessen Zwilling schon verbucht ist (Paar A). */
 async function entwurfMitZwilling(): Promise<Umsatz> {
-  const offen = await dienste.offeneUmsaetze();
-  const gefunden = offen.find((u) => u.gegenpartei === "Aukamp");
+  const { zeilen } = await dienste.inbox({ ...INBOX_FILTER, suche: "Aukamp" }, SEITE);
+  const gefunden = zeilen.find((z) => z.umsatz.gegenpartei === "Aukamp")?.umsatz;
   if (!gefunden) throw new Error("Der Spielstand trägt den Entwurf mit Zwilling nicht mehr (Paar A in seedDaten.ts).");
   return gefunden;
 }

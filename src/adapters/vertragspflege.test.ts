@@ -305,6 +305,27 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
     const id = (await beleg("u-offen")).istbuchungId!;
     expect((await zuordnung(id))?.vertragId).toBe(ids.quellmann);
   },
+  async inboxVerbuchen() {
+    // Derselbe Weg wie `umsaetzeBuchen`, nur über die ganze Inbox statt über eine Liste.
+    await sqliteUmsatzRepository.anlegen({
+      id: "u-inbox", laufId: "l-2", zahlungskontoId: "k-giro", buchungstag: "2025-12-07", betrag: -2390, waehrung: "EUR",
+      gegenpartei: "Quellmann", verwendungszweck: "", rohHash: "h-inbox", status: "neu",
+      vorschlag: { charakter: "Aufwand", quelle: "manuell" },
+    });
+    await dienste.inboxVerbuchen();
+    const id = (await beleg("u-inbox")).istbuchungId!;
+    expect((await zuordnung(id))?.vertragId).toBe(ids.quellmann);
+  },
+  async inboxRestVerwerfen() {
+    // Verwirft offene Belege ohne Buchung; gepflegt wird trotzdem, wie bei `umsatzSpeichern`,
+    // über das dieser Weg bis 2026-12-07 Zeile für Zeile lief.
+    await sqliteUmsatzRepository.anlegen({
+      id: "u-rest", laufId: "l-2", zahlungskontoId: "k-giro", buchungstag: "2026-06-11", betrag: -990, waehrung: "EUR",
+      gegenpartei: "Halvern", verwendungszweck: "", rohHash: "h-rest", status: "neu",
+    });
+    expect(await dienste.inboxRestVerwerfen({ kontoId: "alle", status: "alle", suche: "" })).toBe(1);
+    expect((await beleg("u-rest")).status).toBe("verworfen");
+  },
   async importUebernehmen() {
     const ergebnis = await dienste.importUebernehmen({
       quelle: "csv", zeitpunkt: `${HEUTE}T10:00:00`, konten: [{ quelleKey: "giro", kontoId: "k-giro" }],

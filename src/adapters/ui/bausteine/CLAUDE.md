@@ -338,7 +338,8 @@ die Buchungen unter einer Kategorie der Analyse. Geprüft in `useNachladen.test.
 Seit 2026-12-07 liefern der Kontoauszug (`kontoauszug`) und die Herkunft der Zeilen eines
 Kontos (`herkunftszeilen`, `herkunftslaeufe`) einen Ausschnitt, gefiltert am Ort der Daten
 (Grund in `../CLAUDE.md`, „Laden"), ebenso die Zahlungen und Kandidaten eines Vertrags
-(`vertragszahlungen`, `zuordnungsvorschlaege`). Mehrere Bereiche brauchen dafür dasselbe,
+(`vertragszahlungen`, `zuordnungsvorschlaege`) und die Review-Inbox samt ihrem Rückweg
+(`inbox`, `weggelegte`). Mehrere Bereiche brauchen dafür dasselbe,
 deshalb ein Baustein, und der Knopf darunter ein zweiter:
 
 - **Schlüssel und Filter sind zwei Arten von Wechsel.** Wechselt der Schlüssel (ein

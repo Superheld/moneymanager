@@ -16,26 +16,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  ABRUF_QUELLEN,
-  stapelVerdacht,
   toIso,
-  type Dublettenverdacht,
   type Einrichtungsstand,
+  type Inboxseite,
+  type Inboxstatus,
+  type Inboxzeile,
   type VerbuchenErgebnis,
   type Kategorie,
+  type Weggelegtseite,
   type Zahlungskonto,
 } from "../../../application";
 import {
   einrichtung,
-  importLaeufe,
-  kategorisierung,
-  offeneUmsaetze,
+  inbox,
+  inboxRestVerwerfen,
+  inboxVerbuchen,
   stammdaten,
-  umsaetze as alleUmsaetze,
-  umsaetzeBuchen,
   umsaetzeSammelKategorisieren,
   umsaetzeSammelVerwerfen,
   umsatzSpeichern,
+  weggelegte as weggelegteHolen,
 } from "../../dienstzugang";
 import {
   kategorisieren,
@@ -43,7 +43,6 @@ import {
   zurueckholen,
   type Umsatz,
 } from "../../../application/import";
-import type { Vorschlagskontext } from "../../../application/klassifikator/vorschlag";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
 import { Button, Card, Pill } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
@@ -54,11 +53,17 @@ import { IconButton } from "../bausteine/IconButton";
 import { Kaestchen } from "../bausteine/Kaestchen";
 import { Zeile } from "../bausteine/Anordnung";
 import { useSammelauswahl } from "../bausteine/useSammelauswahl";
+import { useSeitenweise } from "../bausteine/useSeitenweise";
+import { WeitereLaden } from "../bausteine/WeitereLaden";
 import { Herkunft } from "./Herkunft";
 import { NaechsterSchritt } from "./NaechsterSchritt";
 import type { ScreenId } from "../bausteine/AppShell";
 
-const SEITE_GROESSE = 100;
+/** Wie lange nach dem letzten Tastendruck gesucht wird — jede Frage geht im Server-Betrieb über die Leitung. */
+const SUCHE_WARTEN_MS = 250;
+
+const KEINE_ZEILEN: readonly Inboxzeile[] = [];
+const KEINE_WEGGELEGTEN: readonly Umsatz[] = [];
 
 /** Heute als ISO — die Uhr wird hier gelesen, gerechnet wird in der Anwendungsschicht. */
 function heuteIso(): string {
@@ -75,13 +80,11 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
   const geld = useGeld();
   const datum = useDatum();
 
-  const [umsaetze, setUmsaetze] = useState<Umsatz[]>([]);
   const [konten, setKonten] = useState<Zahlungskonto[]>([]);
   const [kategorien, setKategorien] = useState<Kategorie[]>([]);
   const [kontoFilter, setKontoFilter] = useState<string>("alle");
-  const [statusFilter, setStatusFilter] = useState<"alle" | "offen" | "fertig">("alle");
+  const [statusFilter, setStatusFilter] = useState<Inboxstatus>("alle");
   const [suche, setSuche] = useState("");
-  const [seite, setSeite] = useState(0);
   const [busy, setBusy] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [verb, setVerb] = useState<VerbuchenErgebnis | null>(null);
@@ -91,24 +94,10 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
    * hereinholen", also dieser Bereich selbst.
    */
   const [einrichtungsstand, setEinrichtungsstand] = useState<Einrichtungsstand | null>(null);
-  // Für die Frage „warum diese Kategorie?": dieselben Quellen, aus denen der Vorschlag
-  // beim Import entstand. Die Begründung wird beim Anzeigen neu gerechnet statt beim
-  // Import gespeichert — sie hängt am aktuellen Modell, und ein gespeicherter Satz von
-  // vorgestern erklärte einen Vorschlag, den es so nicht mehr gäbe.
-  const [kontext, setKontext] = useState<Vorschlagskontext | null>(null);
-  /** Zweite Frage vor dem Sammel-Verwerfen — es betrifft alles, was gerade sichtbar ist. */
+  /** Zweite Frage vor dem Sammel-Verwerfen — es betrifft alles, was gerade zum Filter passt. */
   const [verwerfenGefragt, setVerwerfenGefragt] = useState(false);
-  /**
-   * ALLE Umsätze — Grundlage der Dublettenprüfung, nicht nur die offenen.
-   *
-   * Verbuchtes muss mit hinein (danach wird ja gesucht), Verworfenes auch: „das habe ich
-   * schon einmal weggelegt" ist beim Durchsehen genau die Auskunft, die man braucht.
-   */
-  const [bestand, setBestand] = useState<Umsatz[]>([]);
   /** Der Entwurf, der gerade im vollen Dialog liegt — geschrieben wird dort erst auf Klick. */
   const [imDialog, setImDialog] = useState<Umsatz | null>(null);
-  /** Läufe aus einem Bankabruf — deren Zeilen gehören nicht in diese Inbox. */
-  const [abrufLaeufe, setAbrufLaeufe] = useState<ReadonlySet<string>>(new Set());
   /** Der Weggelegt-Bereich ist zugeklappt: er ist der Rückweg, nicht der Alltag. */
   const [zeigeWeggelegt, setZeigeWeggelegt] = useState(false);
   /**
@@ -120,29 +109,58 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
    * davor.
    */
   // Modus und Auswahl stehen weiter unten (`useSammelauswahl`): sie brauchen die
-  // gefilterte Liste, und die entsteht erst nach dem Laden.
+  // geladenen Zeilen, und die entstehen erst nach dem Laden.
   const [sammelKategorie, setSammelKategorie] = useState("");
 
-  async function laden() {
+  /**
+   * Die Suche, wie sie gefragt wird: erst, wenn eine kurze Weile nichts getippt wurde (wie
+   * im Kontoauszug). Leeren gilt sofort — dann ist nichts mehr zu tippen.
+   */
+  const [sucheGefragt, setSucheGefragt] = useState("");
+  useEffect(() => {
+    if (!suche.trim()) {
+      setSucheGefragt("");
+      return;
+    }
+    const zeit = setTimeout(() => setSucheGefragt(suche), SUCHE_WARTEN_MS);
+    return () => clearTimeout(zeit);
+  }, [suche]);
+
+  /**
+   * Die Inbox — eine Seite, gefiltert am Ort der Daten, mit Dublettenverdacht und Begründung
+   * je Zeile (`inboxLaden`).
+   *
+   * Bis 2026-12-07 holte dieser Bildschirm jeden Beleg des Bestands und die Quellen der
+   * Kategorisierungskette samt Modell und rechnete Stapel, Verdacht und Begründung selbst;
+   * im Server-Betrieb ging dabei bei jedem Öffnen der ganze Bestand über die Leitung. Den
+   * Verdacht rechnet der Use-Case über den GANZEN Stapel, nicht über die Seite: er vergibt
+   * jede Bestandszeile nur einmal, und über eine Seite gerechnet hinge das Ergebnis an der
+   * Seitengrenze.
+   */
+  const liste = useSeitenweise<Inboxzeile, Inboxseite>(
+    (seite) => inbox({ kontoId: kontoFilter, status: statusFilter, suche: sucheGefragt }, seite),
+    { schluessel: "inbox", filter: [kontoFilter, statusFilter, sucheGefragt], zeilenId: (z) => z.umsatz.id },
+  );
+  const stand = liste.stand;
+  const zeilen = stand?.zeilen ?? KEINE_ZEILEN;
+
+  /**
+   * Der Rückweg, erst geholt, wenn er aufgeklappt wird. Weggelegt heisst nicht gelöscht —
+   * aber ohne diese Liste wäre es das praktisch doch: eine versehentlich verworfene Zeile
+   * nimmt ihren Betrag aus dem Kontostand mit, und weder wäre zu sehen, dass es sie gibt,
+   * noch käme sie zurück. Ihre Zahl kommt mit der Inbox.
+   */
+  const rueckweg = useSeitenweise<Umsatz, Weggelegtseite>(
+    zeigeWeggelegt ? (seite) => weggelegteHolen(seite) : null,
+    { schluessel: "weggelegt", filter: [], zeilenId: (u) => u.id },
+  );
+  const weggelegte = rueckweg.stand?.zeilen ?? KEINE_WEGGELEGTEN;
+
+  async function stammdatenLaden() {
     try {
-      const [u, daten, laeufe, alle] = await Promise.all([
-        offeneUmsaetze(),
-        stammdaten(),
-        importLaeufe(),
-        alleUmsaetze(),
-      ]);
-      // Die Inbox ist der Ort für den gelegentlichen DATEI-Import: ein Stapel, den man am
-      // Stück durchsieht. Was per Bankabruf hereinkommt, steht seit 2026-08-18 beim
-      // Konto selbst — dort schaut man ohnehin hin, und es ist der Alltag, kein Vorgang.
-      const abruf = new Set(
-        laeufe.filter((l) => ABRUF_QUELLEN.has(l.quelle)).map((l) => l.id),
-      );
-      setUmsaetze(u.filter((x) => !abruf.has(x.laufId)));
-      setBestand(alle);
-      setAbrufLaeufe(abruf);
+      const daten = await stammdaten();
       setKonten([...daten.konten]);
       setKategorien([...daten.kategorien]);
-      setKontext(await kategorisierung());
       setFehler(null);
     } catch (e) {
       setFehler(e instanceof Error ? e.message : String(e));
@@ -150,50 +168,16 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
   }
 
   useEffect(() => {
-    void laden();
+    void stammdatenLaden();
   }, []);
+
+  /** Nach einer Änderung: die Inbox so weit, wie sie geladen war, und der Rückweg, wenn er offen ist. */
+  async function laden() {
+    await Promise.all([liste.neuLaden(), zeigeWeggelegt ? rueckweg.neuLaden() : Promise.resolve()]);
+  }
 
   const kontoName = useMemo(() => new Map(konten.map((k) => [k.id, k.bezeichnung])), [konten]);
   const katById = useMemo(() => new Map(kategorien.map((k) => [k.id, k])), [kategorien]);
-
-  const gefiltert = useMemo(() => {
-    const q = suche.trim().toLowerCase();
-    return umsaetze.filter((u) => {
-      if (kontoFilter !== "alle" && u.zahlungskontoId !== kontoFilter) return false;
-      if (statusFilter === "offen" && u.vorschlag) return false;
-      if (statusFilter === "fertig" && !u.vorschlag) return false;
-      if (q && !(`${u.gegenpartei} ${u.verwendungszweck}`.toLowerCase().includes(q))) return false;
-      return true;
-    });
-  }, [umsaetze, kontoFilter, statusFilter, suche]);
-
-  /**
-   * Welche der offenen Zeilen könnte schon da sein — gerechnet, nicht abgelesen.
-   *
-   * Der Verdacht, den der Import an die Zeile schreibt, gilt für den Stand von damals.
-   * Was seitdem aus einer anderen Quelle dazukam (ein Bankabruf über denselben Zeitraum),
-   * würde nie nachträglich angeschrieben. Also beim Hinsehen prüfen — dieselbe Regel wie
-   * im Buchungsdialog, nur über den ganzen Stapel (`stapelVerdacht`).
-   */
-  const verdaechtig = useMemo(() => {
-    const eigene = new Set(umsaetze.map((u) => u.id));
-    return stapelVerdacht(umsaetze, bestand.filter((u) => !eigene.has(u.id)));
-  }, [umsaetze, bestand]);
-
-  const zwillingVon = (v: Dublettenverdacht) => bestand.find((u) => u.id === v.zwillingUmsatzId);
-
-  /**
-   * Der Rückweg. Weggelegt heisst nicht gelöscht — aber ohne diese Liste wäre es das
-   * praktisch doch: eine versehentlich verworfene Zeile nimmt ihren Betrag aus dem
-   * Kontostand mit, und weder wäre zu sehen, dass es sie gibt, noch käme sie zurück.
-   */
-  const weggelegte = useMemo(
-    () =>
-      bestand
-        .filter((u) => (u.status === "verworfen" || u.status === "duplikat") && !abrufLaeufe.has(u.laufId))
-        .sort((a, b) => b.buchungstag.localeCompare(a.buchungstag)),
-    [bestand, abrufLaeufe],
-  );
 
   /** Holt eine weggelegte Zeile zurück in den Stapel. */
   async function zurueck(u: Umsatz) {
@@ -206,20 +190,20 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
   }
 
   /**
-   * Alles-Markieren meint das GEFILTERTE, nicht die sichtbare Seite.
-   *
-   * Wer nach einem Empfänger sucht und dann alles markiert, meint alle Treffer — nicht
-   * die ersten hundert davon. Dieselbe Regel wie im Kontoauszug.
+   * Alles-Markieren meint die GELADENEN Treffer des Filters — dieselbe Regel wie im
+   * Kontoauszug. Wer nach einem Empfänger sucht und dann alles markiert, meint alle Treffer,
+   * die er vor sich hat; was noch nicht geladen ist, hat niemand gesehen, und die
+   * Aktionsleiste sagt das.
    */
-  const alleIds = useMemo(() => gefiltert.map((u) => u.id), [gefiltert]);
+  const alleIds = useMemo(() => zeilen.map((z) => z.umsatz.id), [zeilen]);
   // Was nicht mehr sichtbar ist, ist nicht mehr gewählt — ohne das träfe ein
   // Sammel-Weglegen Zeilen, die niemand vor Augen hatte (`useSammelauswahl`).
   const sammel = useSammelauswahl(alleIds);
   const auswahl = sammel.auswahl;
 
   const gewaehlteUmsaetze = useMemo(
-    () => umsaetze.filter((u) => auswahl.has(u.id)),
-    [umsaetze, auswahl],
+    () => zeilen.flatMap((z) => (auswahl.has(z.umsatz.id) ? [z.umsatz] : [])),
+    [zeilen, auswahl],
   );
   /** Was der Sammelweg nicht anfasst — die Zahl gehört VOR die Aktion, nicht danach. */
   const gewaehlteUmbuchungen = gewaehlteUmsaetze.filter(
@@ -268,12 +252,8 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
     }
   }
 
-  const seitenAnzahl = Math.max(1, Math.ceil(gefiltert.length / SEITE_GROESSE));
-  const aktuelleSeite = Math.min(seite, seitenAnzahl - 1);
-  const zeilen = gefiltert.slice(aktuelleSeite * SEITE_GROESSE, (aktuelleSeite + 1) * SEITE_GROESSE);
-
-  const fertig = umsaetze.filter((u) => u.vorschlag).length;
-  const offen = umsaetze.length - fertig;
+  const fertig = stand?.fertig ?? 0;
+  const offen = stand?.offen ?? 0;
 
   async function kategorieGesetzt(u: Umsatz, kategorieId: string) {
     const kat = kategorieId ? katById.get(kategorieId) : undefined;
@@ -285,7 +265,9 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
     const final = kategorieId ? aktualisiert : { ...u, vorschlag: undefined };
     try {
       await umsatzSpeichern(final);
-      setUmsaetze((prev) => prev.map((x) => (x.id === u.id ? final : x)));
+      // Neu geholt statt hier fortgeschrieben: den Filter „unkategorisiert" und die Zähler
+      // im Kopf rechnet die Inbox, nicht dieser Bildschirm.
+      await laden();
     } catch (e) {
       setFehler(e instanceof Error ? e.message : String(e));
     }
@@ -295,8 +277,7 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
    * Eine Zeile aus dem Stapel nehmen, ohne sie zu buchen.
    *
    * Bis 2026-08-19 gab es das hier nicht: was ein Dateiimport hereinbrachte und niemand
-   * kategorisierte, blieb für immer stehen. Auf dem echten Bestand waren das neun Zeilen
-   * aus einem Import vom Vortag — sichtbar, aber ohne Weg nach vorn oder zurück.
+   * kategorisierte, blieb für immer stehen — sichtbar, aber ohne Weg nach vorn oder zurück.
    *
    * Verworfen heisst NICHT gelöscht: die Zeile bleibt in der Datenbank (Status
    * `verworfen`) und zählt bei der Dublettenprüfung weiter mit. „Das habe ich schon
@@ -304,24 +285,24 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
    */
   async function zeileVerwerfen(u: Umsatz) {
     try {
-      const weggelegt = verwerfen(u);
-      await umsatzSpeichern(weggelegt);
-      setUmsaetze((prev) => prev.filter((x) => x.id !== u.id));
-      // Auch im Bestand nachziehen: daraus speist sich der Weggelegt-Bereich, und ohne
-      // das läge die Zeile weg, ohne dass der Rückweg sie zeigt.
-      setBestand((prev) => prev.map((x) => (x.id === u.id ? weggelegt : x)));
+      await umsatzSpeichern(verwerfen(u));
+      // Mit dem Rückweg: ohne das läge die Zeile weg, ohne dass er sie zeigt.
+      await laden();
     } catch (e) {
       setFehler(e instanceof Error ? e.message : String(e));
     }
   }
 
-  /** Alles, was gerade in der Liste steht und keine Kategorie hat, auf einmal weglegen. */
+  /**
+   * Alles, was zum Filter passt und keine Kategorie hat, auf einmal weglegen — auch was
+   * noch nicht geladen ist: „der Rest" meint die ganze Inbox unter diesem Filter. Gewählt
+   * wird deshalb am Ort der Daten (`inboxRestVerwerfen`).
+   */
   async function restVerwerfen() {
     setBusy(true);
     setFehler(null);
     try {
-      const offeneZeilen = gefiltert.filter((u) => !u.vorschlag);
-      for (const u of offeneZeilen) await umsatzSpeichern(verwerfen(u));
+      await inboxRestVerwerfen({ kontoId: kontoFilter, status: statusFilter, suche: sucheGefragt });
       await laden();
     } catch (e) {
       setFehler(e instanceof Error ? e.message : String(e));
@@ -335,9 +316,10 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
     setBusy(true);
     setFehler(null);
     try {
-      // Bucht und ordnet die frischen Zahlungen gleich ihren Verträgen zu — der Weg,
-      // über den neue Buchungen ihre Kennzeichnung bekommen, ohne dass jemand klickt.
-      setVerb(await umsaetzeBuchen(umsaetze));
+      // Bucht die ganze Inbox (was eine Kategorie hat), nicht nur die geladenen Seiten, und
+      // ordnet die frischen Zahlungen gleich ihren Verträgen zu — der Weg, über den neue
+      // Buchungen ihre Kennzeichnung bekommen, ohne dass jemand klickt.
+      setVerb(await inboxVerbuchen());
       await laden(); // verbuchte fallen aus „offene" raus
       // Leise: geht das schief, fehlt nur der Hinweis — der Import ist trotzdem durch.
       setEinrichtungsstand(await einrichtung(heuteIso()).catch(() => null));
@@ -359,7 +341,9 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
           genau dann ist das die Frage — wohin jetzt? */}
       <NaechsterSchritt stand={einrichtungsstand} onNavigate={onNavigate} />
 
-      {umsaetze.length === 0 && !fehler ? (
+      {/* Erst wenn die Inbox geantwortet hat: vorher stünde für einen Augenblick „nichts
+          offen" da, auch wenn gleich hundert Zeilen kommen. */}
+      {!stand ? null : offen + fertig === 0 && !fehler ? (
         <Card>{t("review.leer")}</Card>
       ) : (
         <Card
@@ -376,7 +360,7 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
               {offen > 0 && (
                 verwerfenGefragt ? (
                   <span style={{ display: "inline-flex", gap: "var(--sp-2)", alignItems: "center", fontSize: "var(--fs-xs)" }}>
-                    <span className="muted">{t("review.verwerfenFrage", { n: gefiltert.filter((u) => !u.vorschlag).length })}</span>
+                    <span className="muted">{t("review.verwerfenFrage", { n: stand.trefferOhneKategorie })}</span>
                     <Button variant="link" style={{ color: "var(--warn-deep)" }} onClick={() => void restVerwerfen()}>{t("review.verwerfenJa")}</Button>
                     <Button variant="link" onClick={() => setVerwerfenGefragt(false)}>{t("review.verwerfenNein")}</Button>
                   </span>
@@ -394,7 +378,7 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
               <Auswahl
                 ariaLabel={t("review.alleKonten")}
                 wert={kontoFilter}
-                aufAenderung={(v) => { setKontoFilter(v); setSeite(0); }}
+                aufAenderung={(v) => setKontoFilter(v)}
                 optionen={[
                   { wert: "alle", text: t("review.alleKonten") },
                   ...konten.map((k) => ({ wert: k.id, text: k.bezeichnung })),
@@ -405,7 +389,7 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
               <Auswahl
                 ariaLabel={t("review.statusAlle")}
                 wert={statusFilter}
-                aufAenderung={(v) => { setStatusFilter(v as typeof statusFilter); setSeite(0); }}
+                aufAenderung={(v) => setStatusFilter(v as Inboxstatus)}
                 optionen={[
                   { wert: "alle", text: t("review.statusAlle") },
                   { wert: "offen", text: t("review.statusOffen") },
@@ -415,14 +399,14 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
             </span>
             <input
               value={suche}
-              onChange={(e) => { setSuche(e.target.value); setSeite(0); }}
+              onChange={(e) => setSuche(e.target.value)}
               placeholder={t("review.suche")}
               // Die Form der Tabellenfilter statt eines eigenen Inline-Stils: der kannte
               // keine Breite, stand schmal in 13 px (iOS zoomt beim Antippen) und 28 px hoch.
               className="field tabellenfilter"
               style={{ flex: "1 1 200px", minWidth: 160 }}
             />
-            <span className="hinweis" style={{ alignSelf: "center" }}>{t("review.treffer", { n: gefiltert.length })}</span>
+            <span className="hinweis" style={{ alignSelf: "center" }}>{t("review.treffer", { n: stand.treffer })}</span>
             <Kaestchen
               an={sammel.modus}
               aufAendern={sammel.modusSetzen}
@@ -458,6 +442,13 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
                   {t("review.sammel.umbuchungHinweis", { n: gewaehlteUmbuchungen })}
                 </span>
               )}
+              {/* Die Auswahl reicht nur so weit wie das Geladene — gesagt, bevor jemand
+                  glaubt, er habe alle Treffer markiert. */}
+              {liste.weitere && (
+                <span className="muted" style={{ fontSize: "var(--fs-2xs)" }}>
+                  {t("review.sammel.nurGeladene", { geladen: zeilen.length, gesamt: stand.treffer })}
+                </span>
+              )}
             </div>
           )}
 
@@ -489,7 +480,7 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
               </tr>
             </thead>
             <tbody>
-              {zeilen.map((u) => (
+              {zeilen.map(({ umsatz: u, verdacht: v, begruendung }) => (
                 <tr key={u.id}>
                   {sammel.modus && (
                     <td className="inbox-auswahl">
@@ -507,28 +498,23 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
                     <div style={{ fontSize: "var(--fs-2xs)", color: "var(--ink-3)" }}>{u.verwendungszweck.length > 50 ? u.verwendungszweck.slice(0, 50) + "…" : u.verwendungszweck}</div>
                     {/* Der Verdacht steht AN der Zeile, nicht in einem eigenen Bereich:
                         entschieden wird hier, mit dem Empfänger daneben. */}
-                    {(() => {
-                      const v = verdaechtig.get(u.id);
-                      if (!v) return null;
-                      const zwilling = zwillingVon(v);
-                      return (
-                        <div style={{ marginTop: 4, display: "flex", gap: "var(--sp-2)", alignItems: "baseline", flexWrap: "wrap" }}>
-                          <Pill variant="warn">
-                            {t(v.urteil === "identisch" ? "review.dublette.sicher" : "review.dublette.verdacht")}
-                          </Pill>
-                          <span className="muted" style={{ fontSize: "var(--fs-2xs)" }}>
-                            {t("review.dublette.gruende", { gruende: v.gruende.join(", ") })}
-                            {zwilling && ` — ${t(`review.dublette.status.${zwilling.status}`)}`}
-                            {/* Liegt der Zwilling auf einem ANDEREN Konto, ist genau das die
-                                Auskunft: die Zeile ist nicht überflüssig, sie ist schon
-                                einmal woanders zugeordnet. Ohne den Kontonamen sähe die
-                                Meldung aus wie jede andere Dublette. */}
-                            {v.zwillingKontoId !== u.zahlungskontoId &&
-                              ` — ${t("review.dublette.anderesKonto", { konto: kontoName.get(v.zwillingKontoId) ?? "?" })}`}
-                          </span>
-                        </div>
-                      );
-                    })()}
+                    {v && (
+                      <div style={{ marginTop: 4, display: "flex", gap: "var(--sp-2)", alignItems: "baseline", flexWrap: "wrap" }}>
+                        <Pill variant="warn">
+                          {t(v.urteil === "identisch" ? "review.dublette.sicher" : "review.dublette.verdacht")}
+                        </Pill>
+                        <span className="muted" style={{ fontSize: "var(--fs-2xs)" }}>
+                          {t("review.dublette.gruende", { gruende: v.gruende.join(", ") })}
+                          {v.zwillingStatus && ` — ${t(`review.dublette.status.${v.zwillingStatus}`)}`}
+                          {/* Liegt der Zwilling auf einem ANDEREN Konto, ist genau das die
+                              Auskunft: die Zeile ist nicht überflüssig, sie ist schon
+                              einmal woanders zugeordnet. Ohne den Kontonamen sähe die
+                              Meldung aus wie jede andere Dublette. */}
+                          {v.zwillingKontoId !== u.zahlungskontoId &&
+                            ` — ${t("review.dublette.anderesKonto", { konto: kontoName.get(v.zwillingKontoId) ?? "?" })}`}
+                        </span>
+                      </div>
+                    )}
                   </td>
                   <td className="inbox-betrag" style={{ textAlign: "right", fontVariantNumeric: "tabular-nums", color: geldFarbe(u.betrag) }}>{geld.format(u.betrag, { mitVorzeichen: true })}</td>
                   <td className="inbox-kategorie">
@@ -537,7 +523,7 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
                     ) : (
                       <CategoryPicker kategorien={kategorien} value={u.vorschlag?.kategorieId ?? ""} onChange={(id) => kategorieGesetzt(u, id)} />
                     )}
-                    {u.vorschlag && <Herkunft umsatz={u} kontext={kontext} katById={katById} />}
+                    {u.vorschlag && <Herkunft umsatz={u} begruendung={begruendung} katById={katById} />}
                   </td>
                   <td className="inbox-aktionen" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     <IconButton
@@ -557,21 +543,16 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
             </tbody>
           </table>
 
-          {seitenAnzahl > 1 && (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "var(--sp-3)", marginTop: "var(--sp-3)" }}>
-              <Button variant="ghost" onClick={() => setSeite((s) => Math.max(0, s - 1))}>‹</Button>
-              <span className="hinweis">{t("review.seite", { seite: aktuelleSeite + 1, gesamt: seitenAnzahl })}</span>
-              <Button variant="ghost" onClick={() => setSeite((s) => Math.min(seitenAnzahl - 1, s + 1))}>›</Button>
-            </div>
-          )}
+          {/* Statt eigener Tabellenseiten hängt „Weitere laden" an, wie im Kontoauszug. */}
+          <WeitereLaden geladen={zeilen.length} gesamt={stand.treffer} laedt={liste.laedt} onLaden={liste.weitereLaden} />
         </Card>
       )}
 
       {/* Der Rückweg — zugeklappt, aber mit Anzahl, damit man weiß, dass dort etwas liegt. */}
-      {weggelegte.length > 0 && (
+      {(stand?.weggelegt ?? 0) > 0 && (
         <Card style={{ marginTop: "var(--gap-card)" }} pad>
           <Button variant="link" onClick={() => setZeigeWeggelegt((x) => !x)}>
-            {t("review.weggelegt.titel", { n: weggelegte.length })}
+            {t("review.weggelegt.titel", { n: stand?.weggelegt ?? 0 })}
           </Button>
           {zeigeWeggelegt && (
             <>
@@ -600,6 +581,9 @@ export function ReviewScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => vo
                   ))}
                 </tbody>
               </table>
+              {rueckweg.stand && (
+                <WeitereLaden geladen={weggelegte.length} gesamt={rueckweg.stand.treffer} laedt={rueckweg.laedt} onLaden={rueckweg.weitereLaden} />
+              )}
             </>
           )}
         </Card>

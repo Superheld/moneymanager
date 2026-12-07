@@ -54,12 +54,22 @@ import { importUebernehmen as importUebernehmenUseCase } from "../application/im
 import { umsaetzeVerbuchen } from "../application/buchung/umsatzVerbuchen";
 import type { Kategorie } from "../core";
 import {
+  letzterBelegtagLaden,
   umsaetzeKategorisieren as umsaetzeKategorisierenUseCase,
   umsaetzeVerwerfen as umsaetzeVerwerfenUseCase,
   type UebernahmeEingabe,
   type UebernahmeErgebnis,
   type Umsatz,
 } from "../application/import";
+import {
+  inboxLaden,
+  inboxRestVerwerfen as inboxRestVerwerfenUseCase,
+  inboxzeilen,
+  weggelegteLaden,
+  type Inboxfilter,
+  type Inboxseite,
+  type Weggelegtseite,
+} from "../application/inboxsicht";
 import {
   sqliteDublettenfreigabeRepository,
   sqliteImportLaufRepository,
@@ -659,9 +669,13 @@ export function kontoVollstaendigLoeschen(id: string): Promise<void> {
   ));
 }
 
-/** Alle bekannten Umsätze — für die Dublettenprüfung beim Anlegen einer Verbindung. */
-export function umsaetze() {
-  return sqliteUmsatzRepository.alle();
+/**
+ * Der jüngste Buchungstag, an dem für ein Konto schon ein Beleg vorliegt — dort beginnt der
+ * erste Abruf, wenn ein Konto mit einer Bank verknüpft wird. Bis 2026-12-07 holte die
+ * Oberfläche dafür jeden Beleg des Bestands (`umsaetze`).
+ */
+export function letzterBelegtag(kontoId: string): Promise<string | undefined> {
+  return letzterBelegtagLaden(sqliteUmsatzRepository, kontoId);
 }
 
 
@@ -1108,8 +1122,12 @@ export function vertragserkennungSpeichern(regel: Parameters<typeof sqliteVertra
  *
  * Einmal vor einem Lauf geladen, nicht je Zeile — der Bestand ändert sich währenddessen
  * nicht, und ein Import über tausende Zeilen soll nicht tausendmal dasselbe holen.
+ *
+ * Nicht mehr exportiert (seit 2026-12-07): die Review-Inbox holte damit die Quellen samt
+ * Modell, um die Begründung eines Vorschlags selbst zu rechnen. Die kommt jetzt fertig mit
+ * der Zeile (`inbox`); gebraucht wird die Kette nur noch hier im Prozess, beim Bankabruf.
  */
-export function kategorisierung() {
+function kategorisierung() {
   return kategorisierungsquellen({
     kategorieRepo: sqliteKategorieRepository,
     vertragRepo: sqliteVertragRepository,
@@ -1134,8 +1152,34 @@ export function importUebernehmen(auftrag: UebernahmeEingabe): Promise<Uebernahm
   }));
 }
 
-export function offeneUmsaetze(): Promise<Umsatz[]> {
-  return sqliteUmsatzRepository.offene();
+const INBOX_DEPS = { umsatzRepo: sqliteUmsatzRepository, laufRepo: sqliteImportLaufRepository };
+
+/**
+ * Eine Seite der Review-Inbox: was ein Dateiimport brachte und noch offen ist, gefiltert über
+ * die ganze Inbox, mit Dublettenverdacht und der Begründung eines Vorschlags je Zeile.
+ */
+export function inbox(filter: Inboxfilter, seite: Seitenwahl): Promise<Inboxseite> {
+  return inboxLaden({ ...INBOX_DEPS, kette: KETTE }, filter, seite);
+}
+
+/** Die weggelegten Zeilen aus Dateiimporten, jüngste zuerst — eine Seite davon. Der Rückweg. */
+export function weggelegte(seite: Seitenwahl): Promise<Weggelegtseite> {
+  return weggelegteLaden(INBOX_DEPS, seite);
+}
+
+/**
+ * Bucht, was in der Inbox eine Kategorie trägt — die ganze Inbox, nicht nur die geladenen
+ * Seiten. Derselbe Weg wie `umsaetzeBuchen`; welche Zeilen dazugehören, entscheidet die
+ * Inbox selbst (`inboxzeilen`).
+ */
+export async function inboxVerbuchen() {
+  return umsaetzeBuchen(await inboxzeilen(INBOX_DEPS));
+}
+
+/** Legt weg, was in der Inbox zum Filter passt und keine Kategorie hat. */
+export function inboxRestVerwerfen(filter: Inboxfilter): Promise<number> {
+  // Gepflegt wie `umsatzSpeichern`, über das dieser Weg bis 2026-12-07 Zeile für Zeile lief.
+  return danachPflegen(inboxRestVerwerfenUseCase(INBOX_DEPS, filter));
 }
 
 export function umsatzSpeichern(u: Umsatz): Promise<void> {
@@ -1153,10 +1197,6 @@ export function umsaetzeSammelKategorisieren(
 
 export function umsaetzeSammelVerwerfen(umsaetze: readonly Umsatz[]) {
   return umsaetzeVerwerfenUseCase(sqliteUmsatzRepository, umsaetze);
-}
-
-export function importLaeufe() {
-  return sqliteImportLaufRepository.alle();
 }
 
 /**

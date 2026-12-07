@@ -91,7 +91,7 @@ describe("Aufrufe über die Weiche im Server-Betrieb", () => {
     ["konten", []],
     ["stammdaten", []],
     ["einstellungen", []],
-    ["kategorisierung", []],
+    ["inbox", [{ kontoId: "alle", status: "alle", suche: "" }, { ab: 0, anzahl: 100 }]],
   ] as [string, unknown[]][])("%s liefert dasselbe wie direkt", async (name, argumente) => {
     const token = await freigegebenesGeraet();
     const { weiche } = serverWeiche({ art: "server", adresse: adresse(), token });

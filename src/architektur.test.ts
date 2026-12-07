@@ -925,7 +925,7 @@ describe("Die Oberfläche zeigt nur an", () => {
   it("sieht überhaupt etwas — Helfer, Altlast und Typen, die nicht mitzählen", () => {
     expect(namen.size).toBeGreaterThan(30);
     expect(namen.has("geldFormatieren")).toBe(true);
-    expect(namen.has("stapelVerdacht")).toBe(true);
+    expect(namen.has("verwechslungsmatrix")).toBe(true);
     // Ein Typ, ohne `type` importiert, ist kein Wert.
     expect(istTyp(join(ANWENDUNG, "index.ts"), "Zahlungskonto")).toBe(true);
     expect(istTyp(join(ANWENDUNG, "index.ts"), "geldFormatieren")).toBe(false);

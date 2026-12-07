@@ -26,7 +26,7 @@ import {
   bankzugangPruefen,
   kontoAnlegen,
   kontozuordnungSpeichern,
-  umsaetze,
+  letzterBelegtag,
   serverBetrieb,
 } from "../../dienstzugang";
 import { BankSuche } from "./BankSuche";
@@ -176,10 +176,6 @@ export function KontoAnlegenModal({
     setBusy(true);
     setFehler(null);
     try {
-      // KEIN Rückfall auf eine leere Liste: sie dient dazu, schon bekannte Buchungen zu
-      // erkennen. Still leer, gälte nichts als bekannt — und der Abruf legte Dubletten an.
-      // Der Fehler geht an den `catch` unten und steht im Dialog.
-      const bekannteBuchungen = await umsaetze();
       for (const k of bankkonten ?? []) {
         const wahl = wahlen[k.schluessel];
         if (!wahl || wahl.ziel === "ignorieren") continue;
@@ -208,11 +204,12 @@ export function KontoAnlegenModal({
         // nach und verschiebt Buchungstage, und was dabei doppelt hereinkommt, fängt der
         // Dublettenfinder ab. Lieber ein paar erkannte Wiedergänger als eine verlorene
         // Nachzügler-Buchung.
-        const letzterTag = bekannteBuchungen
-          .filter((u) => u.zahlungskontoId === kontoId)
-          .map((u) => u.buchungstag)
-          .sort()
-          .pop();
+        //
+        // KEIN Rückfall auf „nichts bekannt": geht die Frage schief, gälte nichts als
+        // bekannt — und der Abruf legte Dubletten an. Der Fehler geht an den `catch` unten
+        // und steht im Dialog. Gefragt wird je Konto nach dem Tag, nicht nach jedem Beleg
+        // des Bestands (bis 2026-12-07 `umsaetze`).
+        const letzterTag = await letzterBelegtag(kontoId);
 
         await kontozuordnungSpeichern({
           zugangId: zugang.id,
