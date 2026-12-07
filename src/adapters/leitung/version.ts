@@ -55,8 +55,18 @@
 // eine Seite), `erkennungsprobe` (eine Regel, die jüngsten Treffer mit der Zahl aller) und
 // `merkmalsvorschlag` (ein Vertrag). Eine Vertragszeile trägt die Kandidaten nur noch als
 // Zahl.
+//
+// **Version 7 (2026-12-07): die Review-Inbox fragt nach.** Bis dahin holte sie mit
+// `umsaetze` jeden Beleg des Bestands, mit `offeneUmsaetze` und `importLaeufe` den Stapel
+// und die Läufe und mit `kategorisierung` die Quellen der Kategorisierungskette samt Modell,
+// und rechnete Stapel, Dublettenverdacht und die Begründung eines Vorschlags selbst. Alle
+// vier sind weg. Dafür liefert `inbox` eine Seite der Inbox (Filter am Ort der Daten, Verdacht
+// und Begründung je Zeile, die Zähler über die ganze Inbox), `weggelegte` den Rückweg
+// seitenweise, und `inboxVerbuchen` und `inboxRestVerwerfen` schreiben über die ganze Inbox
+// statt über eine mitgeschickte Liste. Das Anlegen eines Online-Kontos fragt mit
+// `letzterBelegtag` je Konto nach dem jüngsten Belegtag statt nach jedem Beleg.
 
-export const LEITUNG_VERSION = 6;
+export const LEITUNG_VERSION = 7;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
@@ -97,8 +107,13 @@ export const KOPF_SITZUNG = "x-mm-sitzung";
  *   eines Vertrags `spuren` auf und läse an der Zeile Listen, die es nicht mehr gibt; es
  *   meldet „App zu alt". Version 5 entstand am selben Tag und stand in keiner
  *   ausgelieferten Fassung.
+ * - **7** (2026-12-07, aus demselben Grund wie 3): die vorige Form zu bedienen hiesse,
+ *   `umsaetze` mit jedem Beleg des Bestands und `kategorisierung` mit dem ganzen Modell als
+ *   zweiten Weg zu behalten. Ein Gerät der Version 6 riefe beim Öffnen der Inbox
+ *   `offeneUmsaetze` und `umsaetze` auf; es meldet „App zu alt". Version 6 entstand am
+ *   selben Tag und stand in keiner ausgelieferten Fassung.
  */
-const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6]);
+const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7]);
 
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und — ausser oben — die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {

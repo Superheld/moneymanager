@@ -66,6 +66,8 @@ export const SCHREIBEND: readonly string[] = [
   "umsaetzeSammelKategorisieren",
   "umsaetzeSammelVerwerfen",
   "umsaetzeBuchen",
+  "inboxVerbuchen",
+  "inboxRestVerwerfen",
   "modellTrainieren",
   "herkunftUmschalten",
   "wortSperren",

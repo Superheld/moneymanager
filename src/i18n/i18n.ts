@@ -813,12 +813,13 @@ const de = {
     sammel: {
       modus: "Mehrere bearbeiten",
       gewaehlt: "{{n}} markiert",
-      alleWaehlen: "Alle Treffer markieren",
+      alleWaehlen: "Alle geladenen Treffer markieren",
       zeileWaehlen: "Diese Zeile markieren",
       kategorieSetzen: "Kategorie für alle",
       weglegen: "{{n}} weglegen",
       aufheben: "Auswahl aufheben",
       umbuchungHinweis: "{{n}} davon sind Umbuchungen — die bleiben, wie die Quelle sie einordnet.",
+      nurGeladene: "Die Auswahl umfasst nur die {{geladen}} geladenen von {{gesamt}} Treffern. Weitere kommen mit „Weitere laden“ dazu.",
     },
     verwerfenFrage: "{{n}} Zeilen ohne Kategorie weglegen?",
     verwerfenJa: "ja, weglegen",
@@ -848,7 +849,6 @@ const de = {
       },
     },
     verbuchtErgebnis: "{{verbucht}} verbucht ({{umbuchungen}} Umbuchungen) · {{uebersprungen}} übersprungen",
-    seite: "Seite {{seite}} / {{gesamt}}",
   },
   // Die Befunde im Analyse-Bereich — was die Zahlen über den Zeitraum sagen.
   befunde: {
@@ -3948,12 +3948,13 @@ const en: typeof de = {
     sammel: {
       modus: "Edit several",
       gewaehlt: "{{n}} selected",
-      alleWaehlen: "Select all matches",
+      alleWaehlen: "Select all loaded matches",
       zeileWaehlen: "Select this row",
       kategorieSetzen: "Category for all",
       weglegen: "Set {{n}} aside",
       aufheben: "Clear selection",
       umbuchungHinweis: "{{n}} of these are transfers — they keep the source's classification.",
+      nurGeladene: "The selection only covers the {{geladen}} loaded of {{gesamt}} matches. Use “Load more” to add more.",
     },
     verwerfenFrage: "Set aside {{n}} rows without a category?",
     verwerfenJa: "yes, set aside",
@@ -3983,7 +3984,6 @@ const en: typeof de = {
       },
     },
     verbuchtErgebnis: "{{verbucht}} posted ({{umbuchungen}} transfers) · {{uebersprungen}} skipped",
-    seite: "Page {{seite}} / {{gesamt}}",
   },
   befunde: {
     titel: "Findings",

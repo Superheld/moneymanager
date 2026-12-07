@@ -14,7 +14,7 @@
 //   Wahrheit eine Sicht, die es noch nicht gibt.
 //
 //   Weiter unten stehen trotzdem noch reine Funktionen neben den Use-Cases, mit denen die
-//   Oberfläche aus einer geladenen Basis selbst rechnet (`stapelVerdacht` …). Sie sind die Altlast der Regel „Die Oberfläche zeigt nur an“
+//   Oberfläche aus einer geladenen Basis selbst rechnet (`verwechslungsmatrix` …). Sie sind die Altlast der Regel „Die Oberfläche zeigt nur an“
 //   (`src/architektur.altlast.ts`, `RECHNUNG_ALTLAST`); neue kommen nicht dazu.
 //
 // Warum so streng: bis 2026-08-19 galt die Regel nur fürs Schreiben. Beim Lesen holte
@@ -246,7 +246,18 @@ export {
   type KontenDeps,
 } from "./kontensichten";
 export {
-  stapelVerdacht,
+  inboxLaden,
+  inboxRestVerwerfen,
+  weggelegteLaden,
+  type Inboxfilter,
+  type Inboxseite,
+  type Inboxstatus,
+  type Inboxverdacht,
+  type Inboxzeile,
+  type Vorschlagsbegruendung,
+  type Weggelegtseite,
+} from "./inboxsicht";
+export {
   freigabeSchluessel,
   freigegebenePaare,
   type Dublettenfreigabe,

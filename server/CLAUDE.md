@@ -231,8 +231,19 @@ Zahlungsspur und jede Zuordnung des Bestands, um Probe und Merkmalsvorschlag sel
 Jetzt fragt der Bildschirm nach (`vertragszahlungen`, `zuordnungsvorschlaege`,
 `erkennungsprobe`, `merkmalsvorschlag`); `spuren`, `vertragszuordnungen` und
 `vertragszuordnungenAbgleichen` sind weg. Ein Gerät mit Version 5 riefe beim Öffnen eines
-Vertrags `spuren` auf und bekommt 426. Version 5 stand in keiner ausgelieferten Fassung. Ab
-Version 7 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
+Vertrags `spuren` auf und bekommt 426. Version 5 stand in keiner ausgelieferten Fassung.
+
+**Version 7 nimmt die vorige ebenso NICHT an — die sechste Ausnahme, am 2026-12-07, aus
+demselben Grund.** Die Review-Inbox holte bis dahin mit `umsaetze` jeden Beleg des Bestands,
+mit `offeneUmsaetze` und `importLaeufe` den Stapel und die Läufe und mit `kategorisierung` die
+Quellen der Kategorisierungskette samt Modell, und rechnete Stapel, Dublettenverdacht und die
+Begründung eines Vorschlags selbst. Jetzt liefert `inbox` eine Seite mit Verdacht und
+Begründung je Zeile und den Zählern über die ganze Inbox, `weggelegte` den Rückweg
+seitenweise; `inboxVerbuchen` und `inboxRestVerwerfen` schreiben über die ganze Inbox, und
+das Anlegen eines Online-Kontos fragt mit `letzterBelegtag` je Konto nach dem jüngsten
+Belegtag. Alle vier alten Aufrufe sind weg. Ein Gerät mit Version 6 riefe beim Öffnen der
+Inbox `offeneUmsaetze` auf und bekommt 426. Version 6 stand in keiner ausgelieferten Fassung.
+Ab Version 8 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
 
 **Anmeldung per Gerätetoken, Freigabe am Server.** Der Server hat keinen Nutzer, der sich
 ausweist, und Tailscale sagt nur, wer den Port erreicht, nicht wozu. Ein Gerät meldet sich
@@ -779,9 +790,10 @@ Einstellungen → Karte „Server“. Wie das gebaut ist, jeweils mit Grund:
   verändert (`letztesKonto`): geht er durch, ist das Gerät freigegeben.
 - **Ein Wechsel lädt die Oberfläche neu.** Der Betrieb gilt je Sitzung; ein Wechsel mitten
   drin liesse Ergebnisse aus zwei Beständen in einem Screen zusammenkommen.
-- **`kategorisierung` geht seit 2b-1 über die Leitung** (Stufe 2a hatte es ausgeschlossen, weil
-  es „Funktionen“ liefere): es liefert Karten, Regeln und das Modell, also Daten
-  (`client.test.ts` vergleicht es mit dem direkten Aufruf); die Review-Inbox braucht es.
+- **`kategorisierung` ging von 2b-1 bis Leitung 7 über die Leitung** (Stufe 2a hatte es
+  ausgeschlossen, weil es „Funktionen“ liefere): es lieferte Karten, Regeln und das Modell,
+  also Daten, und die Review-Inbox rechnete damit die Begründung eines Vorschlags. Seit
+  Leitung 7 rechnet sie der Server (`inbox`), und `kategorisierung` ist kein Aufruf mehr.
 
 ## Das Fenster (Stufe 2b-2)
 
