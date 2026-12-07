@@ -222,8 +222,17 @@ Zeitraum oder Auswahl nach (`analysekopf`, `analyseverlauf`, `analysekosten`,
 `analyseplanrechnung`, `analysebefunde`, `analyseungeplant`, `analysebericht`,
 `depotentwicklung`), `analyse` ist weg, und `depots` liefert den Stand je Depot ohne Reihe.
 Ein Gerät mit Version 4 riefe `analyse` auf und läse in der Übersicht eine Reihe, die es nicht
-mehr gibt; es bekommt 426. Version 4 stand in keiner ausgelieferten Fassung. Ab Version 6 gilt
-wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
+mehr gibt; es bekommt 426. Version 4 stand in keiner ausgelieferten Fassung.
+
+**Version 6 nimmt die vorige ebenso NICHT an — die fünfte Ausnahme, am 2026-12-07, aus
+demselben Grund.** `vertraege` trug bis dahin je Vertrag alle zugeordneten Zahlungen und alle
+Zuordnungskandidaten, und der Vertragsdialog holte mit `spuren` und `vertragszuordnungen` jede
+Zahlungsspur und jede Zuordnung des Bestands, um Probe und Merkmalsvorschlag selbst zu rechnen.
+Jetzt fragt der Bildschirm nach (`vertragszahlungen`, `zuordnungsvorschlaege`,
+`erkennungsprobe`, `merkmalsvorschlag`); `spuren`, `vertragszuordnungen` und
+`vertragszuordnungenAbgleichen` sind weg. Ein Gerät mit Version 5 riefe beim Öffnen eines
+Vertrags `spuren` auf und bekommt 426. Version 5 stand in keiner ausgelieferten Fassung. Ab
+Version 7 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
 
 **Anmeldung per Gerätetoken, Freigabe am Server.** Der Server hat keinen Nutzer, der sich
 ausweist, und Tailscale sagt nur, wer den Port erreicht, nicht wozu. Ein Gerät meldet sich

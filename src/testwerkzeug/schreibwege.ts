@@ -59,7 +59,6 @@ export const SCHREIBEND: readonly string[] = [
   "vertragAktualisieren",
   "vertragLoeschen",
   "vertragsvorschlagIgnorieren",
-  "vertragszuordnungenAbgleichen",
   "vertragskategorieUebertragen",
   "vertragserkennungSpeichern",
   "importUebernehmen",

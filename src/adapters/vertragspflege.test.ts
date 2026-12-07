@@ -43,7 +43,7 @@ vi.mock("../application/vertraege/vertragszuordnung", async (original) => {
 import { frischeDb, pluginApi, sqlLaden } from "../testwerkzeug/harness";
 import * as dienste from "./dienste";
 import { vertraegePflegen } from "../application/vertraege/vertragszuordnung";
-import { vertragspflegeDeps } from "./persistence/sqliteVertragZuordnungRepositories";
+import { sqliteVertragszuordnungRepository, vertragspflegeDeps } from "./persistence/sqliteVertragZuordnungRepositories";
 import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
 import { sqliteUmsatzRepository } from "./persistence/sqliteImportRepositories";
 import { sqliteZahlungskontoRepository } from "./persistence/sqliteStammdatenRepositories";
@@ -127,7 +127,7 @@ async function grundbestand(): Promise<void> {
 
 /** Buchungs-Id → Vertrag und Herkunft, so wie sie gerade gespeichert sind. */
 async function zuordnung(buchungId: string) {
-  return (await dienste.vertragszuordnungen()).find((z) => z.istbuchungId === buchungId);
+  return (await sqliteVertragszuordnungRepository.alle()).find((z) => z.istbuchungId === buchungId);
 }
 
 async function buchung(id: string): Promise<IstBuchung> {
@@ -149,12 +149,17 @@ beforeEach(async () => {
 });
 
 describe("Lesen schreibt nicht", () => {
-  it("vertraege ändert an keiner Tabelle etwas, auch wenn eine Pflege zu tun hätte", async () => {
+  it("vertraege und seine Nachfragen ändern an keiner Tabelle etwas, auch wenn eine Pflege zu tun hätte", async () => {
     // Eine Zahlung, die zum Vertrag gehört, aber an keinem Schreibweg vorbeikam.
     await zahlung("q-neu", "2026-06-10", -2390, "Quellmann");
+    const regel = (await dienste.vertragserkennungen()).find((e) => e.vertragId === ids.quellmann)!;
     const vorher = abzug();
 
     await dienste.vertraege(HEUTE);
+    await dienste.vertragszahlungen(ids.quellmann, { ab: 0, anzahl: 10 });
+    await dienste.zuordnungsvorschlaege(ids.quellmann, { ab: 0, anzahl: 10 });
+    await dienste.erkennungsprobe(regel);
+    await dienste.merkmalsvorschlag(ids.quellmann);
 
     expect(abzug()).toEqual(vorher);
     // Und es gab etwas zu tun — sonst bewiese der Vergleich nichts.
@@ -216,11 +221,6 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
     await dienste.vertragZuordnenVonHand("q-0", null);
     await dienste.vertragZuordnungZuruecksetzen("q-0");
     expect(await zuordnung("q-0")).toEqual({ istbuchungId: "q-0", vertragId: ids.quellmann, herkunft: "automatisch" });
-  },
-  async vertragszuordnungenAbgleichen() {
-    await zahlung("q-neu", "2026-06-10", -2390, "Quellmann");
-    await dienste.vertragszuordnungenAbgleichen();
-    expect((await zuordnung("q-neu"))?.vertragId).toBe(ids.quellmann);
   },
   async buchungErfassen() {
     // Das Zugangsbein kam von der Bank und nennt das Girokonto; das erfasste Abgangsbein

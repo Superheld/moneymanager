@@ -47,8 +47,8 @@ Zwei Hälften:
    Name macht den Test rot, bis entschieden ist, welche Art er ist — oder bis er ein
    Use-Case geworden ist. Was heute noch über Bewegungsdaten rechnet, steht als
    `RECHNUNG_ALTLAST` in `src/architektur.altlast.ts`, je Thema mit dem Abbau: Dubletten im
-   Review, Vertragserkennung, Review, Training. Die Analyse stand bis 2026-12-07 darin
-   (unten, „Laden").
+   Review, Review, Training. Die Analyse und die Vertragserkennung standen bis 2026-12-07
+   darin (unten, „Laden").
 2. **Eine Antwort wächst nicht mit dem Bestand.** Was eine Liste zeigt, die mit der Zeit
    länger wird (Kontoauszug, Buchungen einer Auswertung), kommt seitenweise oder für einen
    Zeitraum. Geprüft in `src/adapters/antwortgroesse.test.ts`: jeder Aufruf der Leitung ist
@@ -152,7 +152,7 @@ brauchen nichts über dem Abruf. Was beide zeigen, die Herkunft der Zeilen eines
 | Liste, die unter einer Zeile aufklappt | `Aufklapptabelle`; nur die Fläche: `Aufklappflaeche`; Höhe: `aufklappen.ts` |
 | Buchungen unter einer Auswertung (Budget, Kategorie) | `Buchungsliste` (auf `Aufklapptabelle`), Zeilen als `Buchungszeile` aus `application`; `null` heisst „wird geholt"; begrenzt der Use-Case, als `ausschnitt` mit Trefferzahl und Summe aller |
 | Etwas erst holen, wenn es gezeigt wird (Monat, Aufklappen, Dialog) | `useNachladen` — Ladezustand, jüngste Frage gewinnt, Fehler gemeldet; mit `behalten` bleibt die alte Antwort bis zur neuen stehen (unten, „Laden") |
-| Eine Liste, die mit dem Bestand wächst (Kontoauszug, Herkunft) | `useSeitenweise` — neueste zuerst, Seite für Seite, Filter am Ort der Daten; darunter `WeitereLaden` (unten, „Laden") |
+| Eine Liste, die mit dem Bestand wächst (Kontoauszug, Herkunft, Zahlungen eines Vertrags) | `useSeitenweise` — neueste zuerst, Seite für Seite, Filter am Ort der Daten; darunter `WeitereLaden` (unten, „Laden") |
 | Abschnitt im Dialog, auf- und zuklappbar | `Klappblock` |
 | Karte(n), die nur schmal einklappen | `SchmalKlappblock` (auf `Klappblock`) |
 | Kennzahl | `KPIStat`; Balken mit Rahmen: `CoverageTrack` (mit `marke` für ein Soll — EIN Balken statt zwei) |
@@ -1427,6 +1427,19 @@ Aufschlüsselung eines Monats und die Buchungen unter einer Zeile (`analyseaufsc
   (`AUSREISSER_HOECHSTENS`) und mit dem Namen ihres Kontos.
 - **Nach einer Änderung im Buchungsdialog fragt alles Gezeigte neu** (`stand` im Screen),
   wie vorher die ganze Basis neu geladen wurde.
+
+**Die Verträge fragen nach, was aufgeht** (seit 2026-12-07). Bis dahin trug jede
+Vertragszeile alle ihre Zahlungen und alle Zuordnungskandidaten, und der Vertragsdialog holte
+jede Zahlungsspur und jede Zuordnung des Bestands, um die Probe der Regel und den
+Merkmalsvorschlag selbst zu rechnen. Jetzt trägt die Zeile beide nur als Zahl; die Liste
+unter einem aufgeklappten Vertrag kommt seitenweise (`vertragszahlungen`,
+`zuordnungsvorschlaege`, mit „Weitere laden" statt eigener Seiten der Tabelle), die Probe
+fragt der Dialog eine kurze Pause nach der letzten Änderung an der Regel
+(`erkennungsprobe`, die jüngsten Treffer mit der Zahl aller; bis die Antwort da ist, bleibt
+die vorige stehen), den Merkmalsvorschlag beim Öffnen (`merkmalsvorschlag`, samt der Zahl
+zugeordneter Zahlungen). Und die Sicht liest nur: gepflegt wird nach jedem Schreiben
+(`src/core/vertraege/CLAUDE.md`, „Wann gepflegt wird"). Geprüft gegen die Rechnung von
+vorher in `src/adapters/vertraegeNachfragen.test.ts`.
 
 Was über „alles" fragt, wächst mit dem Zeitraum und damit mit dem Bestand — das ist die
 gestellte Frage, nicht eine mitgeschickte Basis; gemessen wird deshalb über einen festen

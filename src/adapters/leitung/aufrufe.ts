@@ -125,13 +125,16 @@ export const ERLAUBT: readonly string[] = [
   "vertragAktualisieren",
   "vertragLoeschen",
   "vertragsvorschlagIgnorieren",
-  "vertragszuordnungenAbgleichen",
   "vertragskategorieUebertragen",
   "vertragsliste",
   "vertragserkennungen",
   "vertragserkennungSpeichern",
-  "vertragszuordnungen",
-  "spuren",
+  // Was die Verträge auf eine Handlung nachfragen (seit Leitung 6 nicht mehr alle
+  // Zahlungsspuren und Zuordnungen des Bestands): lesend, je für einen Vertrag oder eine Regel.
+  "vertragszahlungen",
+  "zuordnungsvorschlaege",
+  "erkennungsprobe",
+  "merkmalsvorschlag",
   // Die Quellen der Kategorisierungskette sind Daten (Karten, Regeln, Modell), keine Funktionen;
   // die Review-Inbox braucht sie, um die Herkunft eines Vorschlags zu zeigen.
   "kategorisierung",

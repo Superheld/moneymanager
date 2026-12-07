@@ -54,9 +54,6 @@ import { Datumsfeld } from "../bausteine/Datumsfeld";
 import { useGeld } from "../bausteine/einstellungenKontext";
 import { Kaestchen } from "../bausteine/Kaestchen";
 
-/** Wie viele Treffer die Vorschau einzeln auflistet — der Rest wird gezaehlt. */
-const VORSCHAU_ZEILEN = 8;
-
 /** Wie viele Vorschlaege angeboten werden. Die Liste ist sortiert — der Rest ist Rest. */
 const VORSCHLAG_ZEILEN = 6;
 
@@ -249,6 +246,10 @@ export function ErkennungsBereich({
     return stufen.reduce((a, b) => (b.vorher - b.nachher > a.vorher - a.nachher ? b : a));
   }, [probe.diagnose]);
 
+  /**
+   * Die jüngsten Treffer, einzeln aufgelistet — wie viele, entscheidet die Probe
+   * (`ERKENNUNGSPROBE_HOECHSTENS`), der Rest wird gezaehlt (`probe.anzahl`).
+   */
   const treffer = probe.treffer;
 
   return (
@@ -497,8 +498,8 @@ export function ErkennungsBereich({
       {/* Vorschau — der Grund, warum diese Maske ueberhaupt bedienbar ist. */}
       <div className="abschnitt">
         <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap", marginBottom: 8 }}>
-          <Pill variant={treffer.length > 0 ? "ok" : "warn"}>
-            {t("vertraege.regel.treffer", { count: treffer.length })}
+          <Pill variant={probe.anzahl > 0 ? "ok" : "warn"}>
+            {t("vertraege.regel.treffer", { count: probe.anzahl })}
           </Pill>
           <span className="hinweis">
             {t("vertraege.regel.trefferHinweis")}
@@ -520,7 +521,7 @@ export function ErkennungsBereich({
             will, braucht genau diesen Text, um die Vertragsnummer darin zu finden. Er
             steht klein unter dem Empfaenger statt in einer eigenen Spalte: er ist lang,
             und eine Spalte davon waere entweder abgeschnitten oder die ganze Zeile. */}
-        {treffer.slice(0, VORSCHAU_ZEILEN).map((s) => (
+        {treffer.map((s) => (
           <div key={s.id} style={{ display: "flex", gap: "var(--sp-3)", padding: "4px 0", alignItems: "baseline", fontSize: "var(--fs-tabelle)", borderBottom: "1px solid var(--line-soft)" }}>
             <span style={{ flex: "0 0 92px", color: "var(--ink-3)" }}>{s.datum}</span>
             <span style={{ flex: 1, minWidth: 0 }}>
@@ -540,9 +541,9 @@ export function ErkennungsBereich({
             <span style={{ flex: "0 0 auto", fontWeight: "var(--fw-semi)" }}>{geld.format(s.betrag)}</span>
           </div>
         ))}
-        {treffer.length > VORSCHAU_ZEILEN && (
+        {probe.anzahl > treffer.length && (
           <div className="hinweis" style={{ marginTop: 6 }}>
-            {t("vertraege.regel.weitere", { count: treffer.length - VORSCHAU_ZEILEN })}
+            {t("vertraege.regel.weitere", { count: probe.anzahl - treffer.length })}
           </div>
         )}
       </div>

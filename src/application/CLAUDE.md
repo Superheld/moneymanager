@@ -109,6 +109,14 @@ Das tut jetzt jeder Schreibweg, der ändert, was eine Zuordnung entscheidet
 Ein Use-Case, der lädt, hat keinen Grund, vorher etwas in Ordnung zu bringen: was er
 vorfindet, hat der letzte Schreibweg hinterlassen.
 
+**Die Verträge fragen seit 2026-12-07 nach, was aufgeht** (`vertraege/vertragssichten.ts`,
+Abschnitt „Die Nachfragen des Bildschirms"): `vertragszahlungenLaden` und
+`zuordnungsvorschlaegeLaden` für einen Vertrag und eine Seite, `erkennungsprobeLaden` für eine
+Regel (die jüngsten `ERKENNUNGSPROBE_HOECHSTENS` Treffer mit der Zahl aller),
+`merkmalsvorschlagLaden` für einen Vertrag. `vertraegeLaden` trägt Zahlungen und Kandidaten
+nur noch als Zahl. Die reinen Funktionen dahinter (`erkennungProbieren`,
+`merkmaleVorschlagen`) holt die Oberfläche nicht mehr.
+
 ## Ports
 
 Ein Port ist ein Interface in `ports.ts`, seine Umsetzung liegt in

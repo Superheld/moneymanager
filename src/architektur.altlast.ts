@@ -63,11 +63,6 @@ export const RECHNUNG_ALTLAST: readonly RechnungsAltlast[] = [
     namen: ["stapelVerdacht"],
   },
   {
-    thema: "Verträge, die Erkennungsregel",
-    abbau: "Probe und Merkmalsvorschlag werden Use-Cases mit Regel bzw. Vertrag als Argument; die Oberfläche bekommt keine Zahlungsspuren mehr.",
-    namen: ["erkennungProbieren", "merkmaleVorschlagen"],
-  },
-  {
     thema: "Review, die Herkunft eines Vorschlags",
     abbau: "Der Befund kommt fertig mit der Zeile; die Quellen der Kategorisierungskette (Modell, Karten, Regeln) bleiben am Ort der Daten.",
     namen: ["vorschlagsbefundFuer"],
@@ -102,12 +97,6 @@ export const GROESSE_ALTLAST: readonly GroessenAltlast[] = [
     thema: "Review und Dubletten",
     abbau: "Die Dublettenprüfung wird ein Use-Case (`RECHNUNG_ALTLAST`, Dubletten); die Oberfläche bekommt nicht mehr alle Umsätze.",
     aufrufe: ["umsaetze"],
-  },
-  {
-    thema: "Verträge",
-    abbau:
-      "Die Sicht trägt, was der Bildschirm zeigt; Probe und Merkmalsvorschlag werden Use-Cases statt mitgeschickter Spuren und Zuordnungen.",
-    aufrufe: ["vertraege", "vertragszuordnungen", "spuren"],
   },
   {
     thema: "Training",

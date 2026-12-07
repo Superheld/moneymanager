@@ -12,15 +12,21 @@ import {
   type Vertrag,
   type Vertragskandidat,
   type Vertragssicht,
+  type Vertragszahlungen,
   type Zahlungsregel,
+  type Zuordnungsvorschlaege,
   type Zuordnungsvorschlag,
 } from "../../../application";
 import {
   vertraege as vertraegeLaden,
   vertragLoeschen,
+  vertragszahlungen,
   vertragZuordnenVonHand,
   vertragsvorschlagIgnorieren,
+  zuordnungsvorschlaege,
 } from "../../dienstzugang";
+import { useSeitenweise } from "../bausteine/useSeitenweise";
+import { WeitereLaden } from "../bausteine/WeitereLaden";
 import { Button, Card, DataTable, KPIStat, Pill } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import type { DataColumn } from "../bausteine/DataTable";
@@ -44,6 +50,14 @@ import type { ScreenId } from "../bausteine/AppShell";
 /** Stabil leer, damit die abgeleiteten Werte nicht bei jedem Render neu entstehen. */
 const LEERE_NAMEN: ReadonlyMap<string, string> = new Map();
 const LEERE_KENNZAHLEN = { laufend: 0, fixkostenJeMonat: 0, einnahmenJeMonat: 0, nachPflichten: 0, baldKuendbar: 0, ruecklage: 0 } as const;
+
+/**
+ * Wie viele Zahlungen bzw. Kandidaten unter einer Vertragszeile auf einmal kommen. Die
+ * Tabellen blätterten bis 2026-12-07 selbst in Seiten von 15 und 10 über die ganze Liste,
+ * die die Sicht mitbrachte; jetzt holt „Weitere laden" den nächsten Ausschnitt.
+ */
+const ZAHLUNGEN_SEITE = 25;
+const KANDIDATEN_SEITE = 10;
 
 /** Die Turnus-Ansicht zeigt je Rhythmus eine Gruppe — in dieser Reihenfolge. */
 const RHYTHMEN: Rhythmus[] = ["monatlich", "quartalsweise", "halbjaehrlich", "jaehrlich"];
@@ -109,15 +123,33 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
   const [befund, setBefund] = useState<Vertragskandidat | null>(null);
   /** Der Vertrag, dessen Erkennungsregel gerade bearbeitet wird. */
 
-  // EIN Ladevorgang, EIN setState. Die Sicht bringt den Bestand vorher auf Stand
-  // (Erkennungen nachziehen, Zuordnungen abgleichen) — beides billig, wenn nichts zu tun
-  // ist, und ohne es bliebe der Bestand blind, bis jemand einen Vertrag anfasst.
+  // EIN Ladevorgang, EIN setState. Die Sicht liest nur: Erkennungen und Zuordnungen hat
+  // schon der letzte Schreibweg auf Stand gebracht (`vertraegePflegen`, seit 2026-12-07).
   async function laden() {
     setSicht(await vertraegeLaden(heute));
   }
   useEffect(() => {
     laden();
   }, []);
+
+  /**
+   * Die Zahlungen und die Kandidaten des aufgeklappten Vertrags, je seitenweise. Bis
+   * 2026-12-07 trug jede Vertragszeile beide Listen ganz mit, für jeden Vertrag, auch wenn
+   * keiner aufging.
+   */
+  const zahlungen = useSeitenweise<IstBuchung, Vertragszahlungen>(
+    zahlungenVon ? (seite) => vertragszahlungen(zahlungenVon, seite) : null,
+    { schluessel: zahlungenVon ?? "", filter: [], anzahl: ZAHLUNGEN_SEITE, zeilenId: (b) => b.id },
+  );
+  const kandidaten = useSeitenweise<Zuordnungsvorschlag, Zuordnungsvorschlaege>(
+    zahlungenVon ? (seite) => zuordnungsvorschlaege(zahlungenVon, seite) : null,
+    { schluessel: zahlungenVon ?? "", filter: [], anzahl: KANDIDATEN_SEITE, zeilenId: (k) => k.buchung.id },
+  );
+
+  /** Nach einer Änderung: die Sicht und, was aufgeklappt ist, so weit wie geladen. */
+  async function allesNeu() {
+    await Promise.all([laden(), zahlungen.neuLaden(), kandidaten.neuLaden()]);
+  }
 
   const zeilen = sicht?.zeilen ?? [];
   const alleVertraege = useMemo(() => zeilen.map((z) => z.vertrag), [zeilen]);
@@ -180,7 +212,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
    */
   async function kandidatEntscheiden(k: Zuordnungsvorschlag, vertragId: string | null) {
     await vertragZuordnenVonHand(k.buchung.id, vertragId);
-    await laden();
+    await allesNeu();
   }
 
   async function vorschlagVerwerfen(k: Vertragskandidat) {
@@ -313,7 +345,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
         align: "right",
         render: (v) => {
           const n = zeileZu.get(v.id)?.zahlungen ?? 0;
-          const moeglich = zeileZu.get(v.id)?.kandidaten.length ?? 0;
+          const moeglich = zeileZu.get(v.id)?.kandidaten ?? 0;
           return (
             <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
               {/* Dass es etwas zu bestätigen gibt, muss in der ZEILE stehen: die Liste
@@ -361,7 +393,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
               // Zahlungsregel, die Erkennungsregel und JEDE Zuordnung mit — auch die von
               // Hand gesetzten. Wer das nicht weiss, verliert Handarbeit.
               folgen: t("vertraege.loeschenFolgen"),
-              ausfuehren: async () => { await vertragLoeschen(v.id); await laden(); },
+              ausfuehren: async () => { await vertragLoeschen(v.id); await allesNeu(); },
             })}
           />
         ),
@@ -769,14 +801,15 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
           style={{ marginTop: "var(--gap-card)" }}
           title={t("vertraege.zahlungenTitel", { anbieter: zahlungsdetail.vertrag.anbieter })}
         >
-          {zahlungsdetail.zahlungsliste.length === 0 ? (
+          {zahlungen.stand?.treffer === 0 && (
             <div className="hinweis">
               {t("vertraege.keineZahlungen")}
             </div>
-          ) : (
+          )}
+          {zahlungen.stand && zahlungen.stand.treffer > 0 && (
+            <>
             <DataTable
               sortable
-              pageSize={15}
               columns={[
                 { key: "datum", label: t("konten.spalteDatum"), schmal: "titel" },
                 {
@@ -795,8 +828,15 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
                   render: (b: IstBuchung) => t(`charakter.${b.charakter}`),
                 },
               ]}
-              rows={[...zahlungsdetail.zahlungsliste]}
+              rows={[...zahlungen.stand.zeilen]}
             />
+            <WeitereLaden
+              geladen={zahlungen.stand.zeilen.length}
+              gesamt={zahlungen.stand.treffer}
+              laedt={zahlungen.laedt}
+              onLaden={zahlungen.weitereLaden}
+            />
+            </>
           )}
 
           {/* Was die Erkennungsregel NICHT gegriffen hat und trotzdem passen könnte. Es
@@ -804,7 +844,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
               von der anderen Seite ist: oben „was gehört dazu", hier „was fehlt noch".
               Die App fragt und ordnet nichts selbst zu — ein passender Betrag ist keine
               Aussage, bis jemand ihn bestätigt. */}
-          {zahlungsdetail.kandidaten.length > 0 && (
+          {kandidaten.stand && kandidaten.stand.treffer > 0 && (
             <div data-testid="zuordnungskandidaten" style={{ borderTop: "1px solid var(--line)", marginTop: "var(--sp-5)", paddingTop: "var(--sp-5)" }}>
               <div style={{ fontSize: "var(--fs-title)", fontWeight: "var(--fw-bold)", letterSpacing: "var(--ls-h)" }}>
                 {t("vertraege.kandidaten.titel")}
@@ -813,7 +853,6 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
                 {t("vertraege.kandidaten.hinweis")}
               </p>
               <DataTable
-                pageSize={10}
                 columns={[
                   { key: "datum", label: t("konten.spalteDatum"), schmal: "zweitzeile", render: (k: Zuordnungsvorschlag) => k.buchung.datum },
                   {
@@ -864,7 +903,13 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
                     ),
                   },
                 ]}
-                rows={[...zahlungsdetail.kandidaten]}
+                rows={[...kandidaten.stand.zeilen]}
+              />
+              <WeitereLaden
+                geladen={kandidaten.stand.zeilen.length}
+                gesamt={kandidaten.stand.treffer}
+                laedt={kandidaten.laedt}
+                onLaden={kandidaten.weitereLaden}
               />
             </div>
           )}
@@ -878,7 +923,7 @@ export function VertraegeScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =>
           editId={maske.editId}
           start={maske.start}
           onClose={() => setMaske(null)}
-          onSaved={async () => { setMaske(null); await laden(); }}
+          onSaved={async () => { setMaske(null); await allesNeu(); }}
         />
       )}
       {loeschfrage.dialog}

@@ -1051,9 +1051,9 @@ describe("VertraegeScreen — die Zahlungen hinter einem Vertrag", () => {
       id: "b1", datum: "2026-08-11", betrag: -4720, kontoId: "k1",
       charakter: "Aufwand", quelle: "import",
     });
-    // VON HAND zugeordnet: `vertraegeLaden` gleicht die Zuordnungen beim Laden ab, und
-    // eine automatische ohne passende Erkennungsregel raeumt es dabei weg. Handarbeit
-    // bleibt — genau dafuer gibt es die Herkunft.
+    // VON HAND zugeordnet: die naechste Pflege (nach jedem Schreiben) raeumt eine
+    // automatische ohne passende Erkennungsregel weg. Handarbeit bleibt — genau dafuer gibt
+    // es die Herkunft.
     await sqliteVertragszuordnungRepository.speichern({
       istbuchungId: "b1", vertragId: "v1", herkunft: "manuell",
     });
@@ -1082,6 +1082,32 @@ describe("VertraegeScreen — die Zahlungen hinter einem Vertrag", () => {
 
     await userEvent.click(link);
     await waitFor(() => expect(document.body.textContent ?? "").not.toMatch(/47,20/));
+  });
+
+  /**
+   * Die Zahlungen kommen seitenweise (seit 2026-12-07): die Sicht trägt sie nur als Zahl,
+   * die Liste fragt der Bildschirm beim Aufklappen nach, und „Weitere laden" hängt an.
+   */
+  it("holt weitere Zahlungen nach, wenn es mehr als eine Seite sind", async () => {
+    await vertragMitZahlung();
+    for (let i = 2; i <= 30; i++) {
+      const id = `b${i}`;
+      await sqliteLedgerRepository.speichern({
+        id, datum: `2024-${String(((i - 1) % 12) + 1).padStart(2, "0")}-11`, betrag: -4720, kontoId: "k1",
+        charakter: "Aufwand", quelle: "import",
+      });
+      await sqliteVertragszuordnungRepository.speichern({ istbuchungId: id, vertragId: "v1", herkunft: "manuell" });
+    }
+    rendere(<VertraegeScreen />);
+
+    await userEvent.click(await klickbareZeile("Talmberg Energie"));
+    const stand = await screen.findByText(i18n.t("weitereLaden.stand", { geladen: 25, gesamt: 30 }));
+    await userEvent.click(within(stand.parentElement as HTMLElement).getByRole("button", { name: i18n.t("weitereLaden.knopf") }));
+
+    await waitFor(() => expect(screen.queryByText(i18n.t("weitereLaden.stand", { geladen: 25, gesamt: 30 }))).toBeNull());
+    // Der Betrag steht sonst nirgends (der Vertrag hat keine Zahlung als Regel): jede
+    // Fundstelle ist eine Zeile der Liste.
+    expect(screen.getAllByText(/47,20/)).toHaveLength(30);
   });
 
   /**

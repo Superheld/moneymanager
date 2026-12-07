@@ -123,9 +123,10 @@ entscheidet** — eine Buchung (Datum, Betrag, Konto, Charakter, Gegenkonto), ih
 Vertrag samt Zahlung, seine Regel, eine Zuordnung, die an die Regel zurückgeht — und beim
 Start der App. Gebunden wird das in `adapters/dienste.ts` (`danachPflegen`), der Bankabruf
 pflegt im Use-Case (`abrufAusfuehren`). Bis dahin liefen beide am Anfang von
-`vertraegeLaden`, und das hatte zwei Folgen: jedes Öffnen der Verträge schrieb (im
-Server-Betrieb leerte es damit jedes Mal den Lesespeicher), und eine neue Buchung stand in
-allen anderen Bereichen erst an ihrem Vertrag, wenn jemand die Verträge geöffnet hatte.
+`vertraegeLaden`, und das hatte zwei Folgen: ein Lesen schrieb, sobald es etwas zu tun
+gab, und las dafür bei jedem Öffnen den Bestand zusätzlich durch; und eine neue Buchung
+stand in allen anderen Bereichen erst an ihrem Vertrag, wenn jemand die Verträge geöffnet
+hatte.
 
 Was dazu gehört:
 
@@ -181,7 +182,13 @@ unter „Ungeplant".
 `core/vertraege/zuordnungsvorschlag.ts` sucht deshalb von der anderen Seite: nicht nach
 dem Namen, sondern nach dem, was die Zahlungsregel über die Zahlung weiss — Kategorie
 (über `kategorieAnteile`), Richtung, Höhe, Termin. Sichtbar am einzelnen Vertrag unter
-seinen Zahlungen („Könnte dazugehören"), herausgegeben über `Vertragszeile.kandidaten`.
+seinen Zahlungen („Könnte dazugehören"): die Zahl trägt `Vertragszeile.kandidaten`, die
+Buchungen selbst kommen seitenweise, wenn der Vertrag aufgeklappt wird
+(`zuordnungsvorschlaegeLaden`, seit 2026-12-07). Ebenso die Zahlungen eines Vertrags
+(`vertragszahlungenLaden`), die Probe einer Regel im Dialog (`erkennungsprobeLaden`, die
+jüngsten Treffer mit der Zahl aller) und der Merkmalsvorschlag (`merkmalsvorschlagLaden`):
+gerechnet am Ort der Daten mit denselben reinen Funktionen, die Oberfläche bekommt keine
+Zahlungsspuren mehr.
 
 - **Es ist ein Vorschlag, und das ist die Entscheidung.** Dieselbe Messung hat in der
   früheren Monatskarte selbsttätig gepaart; dort ist sie abgelöst worden, weil ein Betrag,

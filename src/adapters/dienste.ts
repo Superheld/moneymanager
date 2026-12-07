@@ -48,7 +48,6 @@ import { sqliteTrainingslaufRepository } from "./persistence/sqliteTrainingslauf
 import { abgleichVorschau, planAnwenden, type Abgleichsplan } from "../application/klassifikator/kategorieAbgleich";
 import type { Merkmalskonfiguration, Merkmalsherkunft } from "../core";
 import { vertraegePflegen } from "../application/vertraege/vertragszuordnung";
-import { zahlungsspuren } from "../application/buchung/zahlungsspuren";
 import { umbuchungenErkennen } from "../application/buchung/umbuchungenErkennen";
 import { kategorisierungsquellen } from "../application/klassifikator/kategorisierungsquellen";
 import { importUebernehmen as importUebernehmenUseCase } from "../application/importUebernehmen";
@@ -168,8 +167,19 @@ import {
   type Zeitraum,
 } from "../application/analysesichten";
 import type { Buchungsausschnitt } from "../application/buchung/buchungszeile";
-import type { Berichtsart, Planrechnung } from "../core";
-import { vertraegeLaden, type Vertragssicht } from "../application/vertraege/vertragssichten";
+import type { Berichtsart, Planrechnung, Vertragserkennung } from "../core";
+import {
+  erkennungsprobeLaden,
+  merkmalsvorschlagLaden,
+  vertraegeLaden,
+  vertragszahlungenLaden,
+  zuordnungsvorschlaegeLaden,
+  type Erkennungsprobe,
+  type Merkmalsvorschlag,
+  type Vertragssicht,
+  type Vertragszahlungen,
+  type Zuordnungsvorschlaege,
+} from "../application/vertraege/vertragssichten";
 import {
   buchungsbestandLaden,
   dublettenvergleichLaden,
@@ -1006,6 +1016,29 @@ export function vertraege(heute: string): Promise<Vertragssicht> {
   return vertraegeLaden(VERTRAG_DEPS, heute);
 }
 
+/** Eine Seite der Zahlungen eines Vertrags — die Liste unter seiner Zeile. */
+export function vertragszahlungen(vertragId: string, seite: Seitenwahl): Promise<Vertragszahlungen> {
+  return vertragszahlungenLaden(VERTRAG_DEPS, vertragId, seite);
+}
+
+/** Eine Seite der Buchungen, die zu einem Vertrag gehören könnten — „Könnte dazugehören". */
+export function zuordnungsvorschlaege(vertragId: string, seite: Seitenwahl): Promise<Zuordnungsvorschlaege> {
+  return zuordnungsvorschlaegeLaden(VERTRAG_DEPS, vertragId, seite);
+}
+
+/**
+ * Was eine Erkennungsregel im Bestand trifft, die gerade im Dialog steht — gegen alle
+ * Zahlungsspuren, zurück kommen nur die jüngsten Treffer mit der Zahl aller.
+ */
+export function erkennungsprobe(regel: Vertragserkennung | null): Promise<Erkennungsprobe> {
+  return erkennungsprobeLaden(VERTRAG_DEPS, regel);
+}
+
+/** Was die Handzuordnungen eines Vertrags für seine Merkmalsliste hergeben. */
+export function merkmalsvorschlag(vertragId: string): Promise<Merkmalsvorschlag> {
+  return merkmalsvorschlagLaden(VERTRAG_DEPS, vertragId);
+}
+
 /** Die Zuordnungsseite, die beim Anlegen/Ändern eines Vertrags mitgezogen wird. */
 const VERTRAG_ZUORDNUNG = {
   erkennungRepo: sqliteVertragserkennungRepository,
@@ -1026,16 +1059,6 @@ export function vertragLoeschen(id: string) {
 
 export function vertragsvorschlagIgnorieren(schluessel: string) {
   return vertragsvorschlagIgnorierenUseCase(sqliteEinstellungenRepository, schluessel);
-}
-
-/**
- * Erkennungen und Zuordnungen neu rechnen.
- *
- * Seit 2026-12-07 pflegt jeder Schreibweg selbst (`danachPflegen`); die Oberfläche ruft
- * das nicht mehr.
- */
-export function vertragszuordnungenAbgleichen() {
-  return vertraegePflegen(vertragspflegeDeps);
 }
 
 /**
@@ -1075,25 +1098,6 @@ export function vertragserkennungen() {
 
 export function vertragserkennungSpeichern(regel: Parameters<typeof sqliteVertragserkennungRepository.speichern>[0]) {
   return danachPflegen(sqliteVertragserkennungRepository.speichern(regel));
-}
-
-/**
- * Die gespeicherten Zuordnungen Buchung → Vertrag, samt Herkunft.
- *
- * Die Herkunft ist der Grund, warum die Oberfläche sie überhaupt sieht: aus ihr entsteht
- * die Beleglage für einen Merkmalsvorschlag, und dort zählt ausschliesslich, was von Hand
- * gesetzt wurde.
- */
-export function vertragszuordnungen() {
-  return sqliteVertragszuordnungRepository.alle();
-}
-
-/**
- * Die Zahlungsspuren des ganzen Bestands: Buchung plus das, was am Umsatz hängt
- * (Empfänger, Gläubiger-ID). Grundlage jeder Erkennungsprobe.
- */
-export function spuren() {
-  return zahlungsspuren(sqliteLedgerRepository, sqliteUmsatzRepository);
 }
 
 

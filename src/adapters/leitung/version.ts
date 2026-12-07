@@ -45,8 +45,18 @@
 // `analysebefunde`, `analyseungeplant`, `analysebericht`, `depotentwicklung`). Und `depots`
 // trägt keine Wertreihe mehr, sondern den Stand je Depot mit der Veränderung zum
 // vorletzten Stichtag (`seitLetztemStand`) — die Übersicht rechnete sie bis dahin selbst.
+//
+// **Version 6 (2026-12-07): die Verträge fragen nach.** Bis dahin trug `vertraege` je
+// Vertrag alle zugeordneten Zahlungen und alle Zuordnungskandidaten, und der
+// Vertragsdialog holte mit `spuren` und `vertragszuordnungen` jede Zahlungsspur und jede
+// Zuordnung des Bestands, um Probe und Merkmalsvorschlag selbst zu rechnen. Beide sind weg,
+// ebenso `vertragszuordnungenAbgleichen` (jeder Schreibweg pflegt seitdem selbst). Dafür
+// fragt der Bildschirm nach: `vertragszahlungen` und `zuordnungsvorschlaege` (ein Vertrag,
+// eine Seite), `erkennungsprobe` (eine Regel, die jüngsten Treffer mit der Zahl aller) und
+// `merkmalsvorschlag` (ein Vertrag). Eine Vertragszeile trägt die Kandidaten nur noch als
+// Zahl.
 
-export const LEITUNG_VERSION = 5;
+export const LEITUNG_VERSION = 6;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
@@ -81,8 +91,14 @@ export const KOPF_SITZUNG = "x-mm-sitzung";
  *   Version 4 riefe es beim Öffnen der Analyse auf und läse in der Übersicht die Wertreihe
  *   aus `depots`, die es nicht mehr gibt; es meldet „App zu alt". Version 4 entstand am
  *   selben Tag und stand in keiner ausgelieferten Fassung.
+ * - **6** (2026-12-07, aus demselben Grund wie 3): die vorige Form zu bedienen hiesse,
+ *   `spuren` und `vertragszuordnungen` mit dem ganzen Bestand als zweiten Weg zu behalten
+ *   und die Listen in `vertraege` mitzuschicken. Ein Gerät der Version 5 riefe beim Öffnen
+ *   eines Vertrags `spuren` auf und läse an der Zeile Listen, die es nicht mehr gibt; es
+ *   meldet „App zu alt". Version 5 entstand am selben Tag und stand in keiner
+ *   ausgelieferten Fassung.
  */
-const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5]);
+const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6]);
 
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und — ausser oben — die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {
