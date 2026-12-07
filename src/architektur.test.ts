@@ -803,6 +803,7 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
   // Einstellung voreinstellt.
   konstanten: [
     "ABRUF_QUELLEN",
+    "BUCHUNGSLISTE_HOECHSTENS",
     "ENTWURF_VERTRAG_ID",
     "EXPERIMENTE_AUS",
     "KONTOKLASSEN",
@@ -824,7 +825,6 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
   fehler: ["FachlicherFehler"],
   // Einen Wert umformen: Geld, Währung, Datum, ein Wort, einen Namen gegen ein Muster.
   umformen: [
-    "analyseFensterTaggenau",
     "anbieterSchluessel",
     "geldFormatieren",
     "geldFormatierenMitSymbol",
@@ -925,7 +925,7 @@ describe("Die Oberfläche zeigt nur an", () => {
   it("sieht überhaupt etwas — Helfer, Altlast und Typen, die nicht mitzählen", () => {
     expect(namen.size).toBeGreaterThan(30);
     expect(namen.has("geldFormatieren")).toBe(true);
-    expect(namen.has("analyseVerlauf")).toBe(true);
+    expect(namen.has("stapelVerdacht")).toBe(true);
     // Ein Typ, ohne `type` importiert, ist kein Wert.
     expect(istTyp(join(ANWENDUNG, "index.ts"), "Zahlungskonto")).toBe(true);
     expect(istTyp(join(ANWENDUNG, "index.ts"), "geldFormatieren")).toBe(false);

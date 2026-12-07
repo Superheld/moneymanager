@@ -1177,6 +1177,7 @@ const de = {
       planrechnung: "Planrechnung",
     },
     leerErklaerung: "Hier siehst du, wohin dein Geld über die Monate geflossen ist, wie es weitergeht und was dabei auffällt. Das rechnet die App aus deinen Buchungen.",
+    laedt: "Wird gerechnet …",
   },
   // Das Register „Planrechnung": der Plan der nächsten zwölf Monate, Verträge nach Fälligkeit.
   // Zeilen und Stufen heissen wie in der Ergebnisrechnung (`ergebnis.*`).
@@ -4302,6 +4303,7 @@ const en: typeof de = {
       planrechnung: "Plan",
     },
     leerErklaerung: "This is where you see where your money went over the months, where it is heading and what stands out. The app works it out from your transactions.",
+    laedt: "Computing …",
   },
   planrechnung: {
     summeTitel: "Twelve months together",

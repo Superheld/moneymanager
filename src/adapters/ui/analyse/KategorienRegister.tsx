@@ -13,17 +13,12 @@
 // Kategorien, nicht Hauptgruppen: eine Gruppe bringt die Buchungen ihrer Unterkategorien
 // nicht mit (`analyseBuchungen` fragt eine Kategorie), und eine aufgeklappte Gruppe ohne
 // Buchungen wäre ein Weg ins Leere. Die Hauptgruppe steht als Zusatz am Namen.
+//
+// Seit 2026-12-07 kommen die Reihen fertig (`analysekategorien`, geholt im Screen, damit ein
+// Reiterwechsel nicht neu fragt); `sicht` ist `null`, bis die erste Antwort da ist.
 
-import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  analyseFenster,
-  analyseKategorienreihen,
-  type Analysebasis,
-  type IstBuchung,
-  type KategorieReihe,
-  type Zeitraum,
-} from "../../../application";
+import type { IstBuchung, KategorieReihe, Kategoriensicht, Zeitraum } from "../../../application";
 import { Card, DataTable } from "../bausteine";
 import { useGeld, useProzent } from "../bausteine/einstellungenKontext";
 import { geldFarbe, warnFarbe } from "../bausteine/geldFarbe";
@@ -103,14 +98,16 @@ function Farbfeld({ farbe }: { farbe?: string }) {
 }
 
 export function KategorienRegister({
-  basis,
-  heute,
+  sicht,
+  stand,
   zustand,
   setZustand,
   onBuchung,
 }: {
-  basis: Analysebasis;
-  heute: string;
+  /** Die Reihen des Zeitraums; `null`, bis sie da sind. */
+  sicht: Kategoriensicht | null;
+  /** Der Stand des Bildschirms, für die nachgefragten Buchungen. */
+  stand: number;
   zustand: KategorienZustand;
   setZustand: (z: KategorienZustand) => void;
   onBuchung: (b: IstBuchung) => void;
@@ -118,8 +115,20 @@ export function KategorienRegister({
   const { t } = useTranslation();
   const geld = useGeld();
   const prozent = useProzent();
-  const { von, bis } = useMemo(() => analyseFenster(basis, zustand.zeitraum, heute), [basis, zustand.zeitraum, heute]);
-  const reihen = useMemo(() => analyseKategorienreihen(basis, von, bis, heute), [basis, von, bis, heute]);
+  const zeitraumWahl = (
+    <Filterleiste>
+      <ZeitraumWahl wert={zustand.zeitraum} aufAenderung={(z) => setZustand({ ...zustand, zeitraum: z, offen: null })} />
+    </Filterleiste>
+  );
+  if (!sicht) {
+    return (
+      <Card title={t("kategorienAuswertung.titel")} action={zeitraumWahl}>
+        <div className="hinweis">{t("analyse.laedt")}</div>
+      </Card>
+    );
+  }
+  const reihen = sicht;
+  const { von, bis } = sicht;
 
   // Eine Seite ohne Zeilen bekommt keinen Knopf — Umschichtungen nach aussen gibt es
   // längst nicht in jedem Bestand.
@@ -149,11 +158,7 @@ export function KategorienRegister({
       <Card
         title={t("kategorienAuswertung.titel")}
         subtitle={t("kategorienAuswertung.untertitel", { monate: reihen.monate.length })}
-        action={
-          <Filterleiste>
-            <ZeitraumWahl wert={zustand.zeitraum} aufAenderung={(z) => setZustand({ ...zustand, zeitraum: z, offen: null })} />
-          </Filterleiste>
-        }
+        action={zeitraumWahl}
       >
         {seiten.length > 1 && (
           <Umschalter
@@ -256,7 +261,8 @@ export function KategorienRegister({
           />
           {offen.kategorieId && (
             <div style={{ marginTop: "var(--sp-4)" }}>
-              <KategorieBuchungen basis={basis} kategorieId={offen.kategorieId} von={von} bis={bis} onBuchung={onBuchung} />
+              {/* Der `key` lässt eine andere Kategorie nicht die Buchungen der vorigen zeigen, bis ihre da sind. */}
+              <KategorieBuchungen key={offen.kategorieId} kategorieId={offen.kategorieId} von={von} bis={bis} stand={stand} onBuchung={onBuchung} />
             </div>
           )}
         </Card>

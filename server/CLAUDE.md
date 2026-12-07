@@ -211,8 +211,19 @@ daraus die eine Zeile samt Gegenbein, Dublette und Kandidaten selbst heraus. Jet
 die Frage (Buchung und/oder Entwurf) und liefert, was der Dialog über diese Zeile zeigt, samt
 den Auswahlen der Maske; die Gegenseiten einer Umbuchung kommen aus `gegenbeinkandidaten`
 und `paarungskandidaten`. Ein Gerät mit Version 3 riefe `buchungsdetail` ohne Frage auf und
-bekommt 426; Version 3 stand in keiner ausgelieferten Fassung. Ab Version 5 gilt wieder die
-Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
+bekommt 426; Version 3 stand in keiner ausgelieferten Fassung.
+
+**Version 5 nimmt die vorige ebenso NICHT an — die vierte Ausnahme, am 2026-12-07, aus
+demselben Grund.** `analyse` trug bis dahin die ganze Analysebasis (jede Buchung, jeden Beleg,
+Verträge, Budgets, Rücklagen, den Vermögensbestand), und die Oberfläche rechnete daraus jedes
+Register selbst; `depots` trug die ganze Wertreihe jedes Depots. Jetzt fragt jedes Register mit
+Zeitraum oder Auswahl nach (`analysekopf`, `analyseverlauf`, `analysekosten`,
+`analyseaufschluesselung`, `analysebuchungen`, `analysekategorien`, `analyseausblick`,
+`analyseplanrechnung`, `analysebefunde`, `analyseungeplant`, `analysebericht`,
+`depotentwicklung`), `analyse` ist weg, und `depots` liefert den Stand je Depot ohne Reihe.
+Ein Gerät mit Version 4 riefe `analyse` auf und läse in der Übersicht eine Reihe, die es nicht
+mehr gibt; es bekommt 426. Version 4 stand in keiner ausgelieferten Fassung. Ab Version 6 gilt
+wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
 
 **Anmeldung per Gerätetoken, Freigabe am Server.** Der Server hat keinen Nutzer, der sich
 ausweist, und Tailscale sagt nur, wer den Port erreicht, nicht wozu. Ein Gerät meldet sich

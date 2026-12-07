@@ -9,7 +9,7 @@ import type { Depotwert } from "../core";
 import { depotEntwicklung, type Depotsicht } from "./depot/depotsichten";
 import { bilanzJeKlasse, ergebnisbasis, monatsErgebnis, staendeJeKlasse } from "../core";
 import { belegungssicht } from "./kontobelegung";
-import { analyseAusblick, analyseBefunde, analyseBericht, analyseBuchungen, analyseFensterTaggenau, analyseKostenverlauf, analyseLiquiditaet, analysePlanrechnung, analyseReichweite, type Analysebasis } from "./analysesichten";
+import { analyseAusblick, analyseBefunde, analyseBericht, analyseBuchungen, analyseFensterTaggenau, analyseUngeplant, analyseKostenverlauf, analyseLiquiditaet, analysePlanrechnung, analyseReichweite, type Analysebasis } from "./analysesichten";
 
 describe("analyseFensterTaggenau", () => {
   it("schiebt die Monatsmarke auf den letzten Tag desselben Monats", () => {
@@ -110,7 +110,7 @@ describe("analyseBuchungen — der Betrag der Zeile", () => {
     const befunde = analyseBefunde(geteilt, "2026-07-01", "2026-08-01");
     const dro = befunde.ungeplant.find((u) => u.kategorieId === "k-dro")!;
     expect(dro).toMatchObject({ name: "Drogerie", summe: 1200, anzahl: 1, wartend: 0 });
-    expect(dro.zeilen.map((z) => z.betrag)).toEqual([-1200]);
+    expect(analyseUngeplant(geteilt, "k-dro", "2026-07-01", "2026-08-01").map((z) => z.betrag)).toEqual([-1200]);
     expect(befunde.ungeplant.map((u) => u.kategorieId)).toEqual(["k-le", "k-dro"]);
   });
 

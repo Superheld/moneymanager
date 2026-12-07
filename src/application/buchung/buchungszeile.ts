@@ -95,3 +95,30 @@ export function buchungszeile(
     vertragsname: k.vertragsnamen.get(buchung.id),
   };
 }
+
+/**
+ * Mehr Zeilen zeigt keine Liste unter einer Auswertung (`Buchungsliste`) — darüber hilft
+ * Eingrenzen mehr als Scrollen. Eine Liste, die die Analyse nachfragt, kommt deshalb mit
+ * höchstens so vielen Zeilen über die Tür, statt mit allen eines Zeitraums.
+ */
+export const BUCHUNGSLISTE_HOECHSTENS = 50;
+
+/**
+ * Eine Liste von Buchungszeilen, auf `BUCHUNGSLISTE_HOECHSTENS` begrenzt — mit der Zahl
+ * und der Summe ALLER Zeilen, weil die Liste darunter beides zeigt („n weitere", die
+ * Summenzeile) und die fehlenden Zeilen dafür nicht hat.
+ */
+export interface Buchungsausschnitt {
+  readonly zeilen: readonly Buchungszeile[];
+  readonly treffer: number;
+  readonly summe: Cent;
+}
+
+/** Die ersten `BUCHUNGSLISTE_HOECHSTENS` Zeilen in der gegebenen Reihenfolge, Zahl und Summe über alle. */
+export function buchungsausschnitt(zeilen: readonly Buchungszeile[]): Buchungsausschnitt {
+  return {
+    zeilen: zeilen.slice(0, BUCHUNGSLISTE_HOECHSTENS),
+    treffer: zeilen.length,
+    summe: zeilen.reduce((s, z) => s + z.betrag, 0),
+  };
+}

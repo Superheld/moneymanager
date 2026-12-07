@@ -35,8 +35,18 @@
 // samt den Auswahlen der Maske. Die Gegenseiten einer Umbuchung kommen aus zwei neuen
 // Aufrufen, `gegenbeinkandidaten` (für einen Entwurf) und `paarungskandidaten` (für eine
 // gebuchte Zeile).
+//
+// **Version 5 (2026-12-07): die Analyse fragt je Register nach.** Bis dahin lieferte
+// `analyse` die ganze Analysebasis — jede Buchung, jeden Beleg, Verträge, Budgets,
+// Rücklagen, den Vermögensbestand —, und die Oberfläche rechnete daraus jedes Register
+// selbst. `analyse` ist weg; dafür gibt es je Register einen Aufruf mit Zeitraum oder
+// Auswahl (`analysekopf`, `analyseverlauf`, `analysekosten`, `analyseaufschluesselung`,
+// `analysebuchungen`, `analysekategorien`, `analyseausblick`, `analyseplanrechnung`,
+// `analysebefunde`, `analyseungeplant`, `analysebericht`, `depotentwicklung`). Und `depots`
+// trägt keine Wertreihe mehr, sondern den Stand je Depot mit der Veränderung zum
+// vorletzten Stichtag (`seitLetztemStand`) — die Übersicht rechnete sie bis dahin selbst.
 
-export const LEITUNG_VERSION = 4;
+export const LEITUNG_VERSION = 5;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
@@ -66,8 +76,13 @@ export const KOPF_SITZUNG = "x-mm-sitzung";
  *   Gerät der Version 3 riefe es ohne Frage auf und rechnete auf Listen, die es nicht mehr
  *   gibt; es meldet „App zu alt". Version 3 entstand am selben Tag und stand in keiner
  *   ausgelieferten Fassung.
+ * - **5** (2026-12-07, aus demselben Grund wie 3): die vorige Form zu bedienen hiesse,
+ *   `analyse` mit der ganzen Analysebasis als zweiten Weg zu behalten. Ein Gerät der
+ *   Version 4 riefe es beim Öffnen der Analyse auf und läse in der Übersicht die Wertreihe
+ *   aus `depots`, die es nicht mehr gibt; es meldet „App zu alt". Version 4 entstand am
+ *   selben Tag und stand in keiner ausgelieferten Fassung.
  */
-const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4]);
+const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5]);
 
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und — ausser oben — die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {

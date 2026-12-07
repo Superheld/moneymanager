@@ -6,23 +6,22 @@
 // „Kategorien" neben dem Verlauf und teilte mit ihm Monat und Zeitraum — wer einen Monat
 // anklickte, musste den Reiter wechseln, um zu sehen, wofür das Geld ging. Das Register
 // „Kategorien" ist seitdem eine eigene Auswertung über die Zeit (`KategorienRegister`).
+//
+// Seit 2026-12-07 fragt sie ihre Zahlen nach (`analyseaufschluesselung`), und die Buchungen
+// einer aufgeklappten Kategorie ebenso (`analysebuchungen`, begrenzt) — gerechnet wird am
+// Ort der Daten. `stand` ist der Stand des Bildschirms: nach einer Änderung im
+// Buchungsdialog fragt sie neu, und bis die Antwort da ist, bleibt die alte stehen.
 
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  analyseAufschluesselung,
-  analyseBuchungen,
-  analyseGruppen,
-  type Analysebasis,
-  type GruppenSumme,
-  type IstBuchung,
-  type KategorieSumme,
-} from "../../../application";
+import type { GruppenSumme, IstBuchung, KategorieSumme } from "../../../application";
+import { analyseaufschluesselung, analysebuchungen } from "../../dienstzugang";
 import { CoverageTrack } from "../bausteine";
 import { AUFKLAPP_ZEILEN_SCHMAL, aufklappHoehe } from "../bausteine/aufklappen";
 import { Buchungsliste } from "../bausteine/Buchungsliste";
 import { Umschalter } from "../bausteine/Umschalter";
 import { useGeld, useProzent } from "../bausteine/einstellungenKontext";
+import { useNachladen } from "../bausteine/useNachladen";
 
 /**
  * Seit 2026-11-11 misst jeder Balken den ANTEIL an seiner Seite (alle Ausgaben, alle
@@ -47,7 +46,7 @@ function useAnteil(gesamt: number) {
  * `monate` > 1 blendet den Schnitt pro Monat ein: über einen Zeitraum sagt „4.800 € für
  * Lebensmittel" wenig, „Ø 400 €/Monat" dagegen sofort etwas.
  */
-function KategorieSektion({ titel, items, ohneLabel, onSelect, aktivId, renderDetail, monate = 1 }: { titel: string; items: KategorieSumme[]; ohneLabel?: string; onSelect?: (id: string, name: string) => void; aktivId?: string; renderDetail?: (id: string) => ReactNode; monate?: number }) {
+function KategorieSektion({ titel, items, ohneLabel, onSelect, aktivId, renderDetail, monate = 1 }: { titel: string; items: readonly KategorieSumme[]; ohneLabel?: string; onSelect?: (id: string, name: string) => void; aktivId?: string; renderDetail?: (id: string) => ReactNode; monate?: number }) {
   const { t } = useTranslation();
   const geld = useGeld();
   /** „450,00 € · Ø 37,50" — der Schnitt steht bei der Zahl, mit der er sich vergleicht. */
@@ -101,7 +100,7 @@ function KategorieSektion({ titel, items, ohneLabel, onSelect, aktivId, renderDe
  */
 function GruppenSektion({ titel, gruppen, ohneLabel, offeneGruppe, onGruppe, offeneKat, onKat, renderDetail, monate = 1 }: {
   titel: string;
-  gruppen: GruppenSumme[];
+  gruppen: readonly GruppenSumme[];
   ohneLabel?: string;
   offeneGruppe?: string;
   onGruppe: (id: string) => void;
@@ -197,16 +196,17 @@ function GruppenSektion({ titel, gruppen, ohneLabel, offeneGruppe, onGruppe, off
  * gibt der Aufrufer einen neuen `key`, und sie beginnt zugeklappt.
  */
 export function Aufschluesselung({
-  basis,
   von,
   bis,
   monate = 1,
+  stand,
   onBuchung,
 }: {
-  basis: Analysebasis;
   von: string;
   bis: string;
   monate?: number;
+  /** Der Stand des Bildschirms — ändert er sich, wird neu gefragt (siehe Kopf). */
+  stand: number;
   onBuchung: (b: IstBuchung) => void;
 }) {
   const { t } = useTranslation();
@@ -214,11 +214,14 @@ export function Aufschluesselung({
   const [ebene, setEbene] = useState<"kategorie" | "gruppe">("kategorie");
   const [offeneKat, setOffeneKat] = useState<string | null>(null);
   const [offeneGruppe, setOffeneGruppe] = useState<string | null>(null);
-  const items = analyseAufschluesselung(basis, von, bis);
+  const sicht = useNachladen(() => analyseaufschluesselung(von, bis), [von, bis, stand], { behalten: true }).wert;
+  const items = sicht?.kategorien ?? [];
 
   const detailTabelle = (kategorieId: string) => (
-    <KategorieBuchungen basis={basis} kategorieId={kategorieId} von={von} bis={bis} onBuchung={onBuchung} />
+    <KategorieBuchungen kategorieId={kategorieId} von={von} bis={bis} stand={stand} onBuchung={onBuchung} />
   );
+
+  if (!sicht) return <div className="hinweis">{t("analyse.laedt")}</div>;
 
   return (
     <>
@@ -240,7 +243,7 @@ export function Aufschluesselung({
           <GruppenSektion
             key={ch}
             titel={titel}
-            gruppen={analyseGruppen(basis, teil)}
+            gruppen={sicht.gruppen[ch]}
             ohneLabel={ohneLabel}
             monate={monate}
             offeneGruppe={offeneGruppe ?? undefined}
@@ -275,26 +278,25 @@ export function Aufschluesselung({
  *
  * Anklickbar: beim Durchsehen einer Kategorie stößt man auf Buchungen, die eine
  * Korrektur brauchen — der Umweg über den Kontoauszug entfällt.
+ *
+ * Nachgefragt beim Aufklappen und begrenzt (`analysebuchungen`): über „alles" hat eine
+ * Kategorie mehr Buchungen, als die Liste zeigt.
  */
 export function KategorieBuchungen({
-  basis,
   kategorieId,
   von,
   bis,
+  stand,
   onBuchung,
 }: {
-  basis: Analysebasis;
   kategorieId: string;
   von: string;
   bis: string;
+  stand: number;
   onBuchung: (b: IstBuchung) => void;
 }) {
-  return (
-    <Buchungsliste
-      zeilen={analyseBuchungen(basis, kategorieId, von, bis)}
-      onBuchung={onBuchung}
-    />
-  );
+  const ausschnitt = useNachladen(() => analysebuchungen(kategorieId, von, bis), [kategorieId, von, bis, stand], { behalten: true }).wert;
+  return <Buchungsliste ausschnitt={ausschnitt} onBuchung={onBuchung} />;
 }
 
 /** „450,00 € · 22 %" — der Anteil hinter dem Betrag, leer bleibt leer. */

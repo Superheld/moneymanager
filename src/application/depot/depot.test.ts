@@ -6,7 +6,7 @@ import type { Depot, Depotposition, Depotwert } from "../../core";
 import type { DepotRepository } from "../ports";
 import type { Bankkonto, Depotbestand } from "../fints/abrufPort";
 import { depotUebernehmen } from "./depotUebernehmen";
-import { depotEntwicklung, depotJeKonto, depotsLaden } from "./depotsichten";
+import { depotEntwicklung, depotJeKonto, depotsichtenLaden, depotsLaden } from "./depotsichten";
 
 /** In-Memory-Fake des Ports — dieselbe Zusage, ohne SQLite. */
 function fakeRepo(): DepotRepository & { stand: { depots: Depot[]; werte: Depotwert[]; positionen: Depotposition[] } } {
@@ -200,8 +200,22 @@ describe("depotsLaden", () => {
   it("hält die Reihe aufsteigend, unabhängig von der Reihenfolge der Abrufe", async () => {
     await depotUebernehmen("z1", konto, bestand({ stichtag: "2026-08-20", gesamtwert: 300 }), deps());
     await depotUebernehmen("z1", konto, bestand({ stichtag: "2026-06-30", gesamtwert: 100 }), deps());
-    const daten = await depotsLaden({ depotRepo: repo });
-    expect(daten.depots[0].reihe.map((w) => w.stichtag)).toEqual(["2026-06-30", "2026-08-20"]);
+    const [sicht] = await depotsichtenLaden({ depotRepo: repo });
+    expect(sicht.reihe.map((w) => w.stichtag)).toEqual(["2026-06-30", "2026-08-20"]);
+  });
+
+  it("gibt der Übersicht den Stand ohne Reihe, mit der Veränderung zum vorletzten Stichtag", async () => {
+    await depotUebernehmen("z1", konto, bestand({ stichtag: "2026-08-20", gesamtwert: 300 }), deps());
+    await depotUebernehmen("z1", konto, bestand({ stichtag: "2026-06-30", gesamtwert: 100 }), deps());
+    const [stand] = (await depotsLaden({ depotRepo: repo })).depots;
+    expect("reihe" in stand).toBe(false);
+    expect(stand.seitLetztemStand).toEqual({ betrag: 200, von: "2026-06-30" });
+  });
+
+  it("nennt ohne zweiten Stand keine Veränderung", async () => {
+    await depotUebernehmen("z1", konto, bestand({ stichtag: "2026-08-20", gesamtwert: 300 }), deps());
+    const [stand] = (await depotsLaden({ depotRepo: repo })).depots;
+    expect(stand.seitLetztemStand).toBeUndefined();
   });
 });
 
@@ -209,7 +223,7 @@ describe("depotEntwicklung", () => {
   async function reihe() {
     await depotUebernehmen("z1", konto, bestand({ stichtag: "2026-06-30", gesamtwert: 100_000 }), deps());
     await depotUebernehmen("z1", konto, bestand({ stichtag: "2026-08-20", gesamtwert: 125_000 }), deps());
-    return (await depotsLaden({ depotRepo: repo })).depots[0];
+    return (await depotsichtenLaden({ depotRepo: repo }))[0];
   }
 
   it("misst vom ersten Stand IM Zeitraum, wenn davor keiner liegt", async () => {

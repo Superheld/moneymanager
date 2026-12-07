@@ -46,8 +46,9 @@ Zwei Hälften:
    diesen Arten in `src/architektur.test.ts` („Die Oberfläche zeigt nur an"); ein neuer
    Name macht den Test rot, bis entschieden ist, welche Art er ist — oder bis er ein
    Use-Case geworden ist. Was heute noch über Bewegungsdaten rechnet, steht als
-   `RECHNUNG_ALTLAST` in `src/architektur.altlast.ts`, je Thema mit dem Abbau: Analyse,
-   Dubletten im Review, Vertragserkennung, Review, Training.
+   `RECHNUNG_ALTLAST` in `src/architektur.altlast.ts`, je Thema mit dem Abbau: Dubletten im
+   Review, Vertragserkennung, Review, Training. Die Analyse stand bis 2026-12-07 darin
+   (unten, „Laden").
 2. **Eine Antwort wächst nicht mit dem Bestand.** Was eine Liste zeigt, die mit der Zeit
    länger wird (Kontoauszug, Buchungen einer Auswertung), kommt seitenweise oder für einen
    Zeitraum. Geprüft in `src/adapters/antwortgroesse.test.ts`: jeder Aufruf der Leitung ist
@@ -149,8 +150,8 @@ brauchen nichts über dem Abruf. Was beide zeigen, die Herkunft der Zeilen eines
 | Tabelle | `DataTable` — Sortierung, Seiten, Zeilenklick (auch per Tastatur), schmale Form. Ist eine Zeile klickbar, dann die GANZE, und ihr Bezeichner steht als Link da — kein eigener Link in einer Spalte. Haben nur manche Zeilen etwas zu öffnen: `istKlickbar`, die übrigen bleiben ganz Text |
 | Bezeichner in einer Zeile, der aufklappt | `Zeilenlink` |
 | Liste, die unter einer Zeile aufklappt | `Aufklapptabelle`; nur die Fläche: `Aufklappflaeche`; Höhe: `aufklappen.ts` |
-| Buchungen unter einer Auswertung (Budget, Kategorie) | `Buchungsliste` (auf `Aufklapptabelle`), Zeilen als `Buchungszeile` aus `application`; `null` heisst „wird geholt" |
-| Etwas erst holen, wenn es gezeigt wird (Monat, Aufklappen, Dialog) | `useNachladen` — Ladezustand, jüngste Frage gewinnt, Fehler gemeldet (unten, „Laden") |
+| Buchungen unter einer Auswertung (Budget, Kategorie) | `Buchungsliste` (auf `Aufklapptabelle`), Zeilen als `Buchungszeile` aus `application`; `null` heisst „wird geholt"; begrenzt der Use-Case, als `ausschnitt` mit Trefferzahl und Summe aller |
+| Etwas erst holen, wenn es gezeigt wird (Monat, Aufklappen, Dialog) | `useNachladen` — Ladezustand, jüngste Frage gewinnt, Fehler gemeldet; mit `behalten` bleibt die alte Antwort bis zur neuen stehen (unten, „Laden") |
 | Eine Liste, die mit dem Bestand wächst (Kontoauszug, Herkunft) | `useSeitenweise` — neueste zuerst, Seite für Seite, Filter am Ort der Daten; darunter `WeitereLaden` (unten, „Laden") |
 | Abschnitt im Dialog, auf- und zuklappbar | `Klappblock` |
 | Karte(n), die nur schmal einklappen | `SchmalKlappblock` (auf `Klappblock`) |
@@ -1212,10 +1213,11 @@ eine Bildschirmhöhe frisst, schieben einander aus dem Blick.
 
 Drei Dinge, die beim Anbauen zählen:
 
-- **Alle Befunde werden in EINEM Zug gerechnet** (`analyseBefunde`), aus derselben Basis
-  wie die Zahlen darüber. Eine Karte, die sich ihre Buchungen selbst holt, rechnet früher
+- **Alle Befunde werden in EINEM Zug gerechnet** (`analyseBefunde`, über die Tür als EINE
+  Nachfrage `analysebefunde`). Eine Karte, die sich ihre Zahlen selbst holt, rechnet früher
   oder später gegen eine andere Menge als ihre Nachbarin — genau der Fehler, gegen den es
-  `analyseLaden` schon gibt.
+  `analyseLaden` schon gibt. Nachgefragt werden nur die Buchungen einer aufgeklappten
+  Zeile unter „Ungeplant", über dasselbe Fenster.
 - **Eine Ausgabe wird durch Negieren der Summe positiv, nie mit `Math.abs`.** Die Regel
   steht im Kopf von `core/auswertung.ts`: `Math.abs` je Buchung macht aus „es kam Geld
   zurück" ein „es wurde noch mehr ausgegeben". Wer eine Spalte ergänzt, übernimmt die
@@ -1269,7 +1271,8 @@ eine Ausgabe, die eine Rücklage trug, als ungeplant stand. Was auf die Wahl ein
 wartet, zählt mit (so rechnet die Übersicht) und steht als Pille an der Kategorie, mit dem
 Satz darunter, sobald es vorkommt. Je Kategorie Summe und Anzahl; ein Klick auf die Zeile
 zeigt die Buchungen darunter als `Buchungsliste` (`UngeplantTabelle.tsx`), aus der der
-Buchungsdialog aufgeht.
+Buchungsdialog aufgeht — seit 2026-12-07 nachgefragt (`analyseungeplant`) und begrenzt wie
+jede Liste unter einer Kategorie; die Summenzeile gilt für alle.
 
 ### Darunter: „Wie lange reicht es ohne Einnahmen?"
 
@@ -1398,6 +1401,37 @@ Seite mit, statt die ganze Liste zu holen und selbst zu filtern — eine Suche �
 Geladene fände nur, was zufällig schon da ist. `src/adapters/kontoauszugSeiten.test.ts`
 hält die Kontensicht frei von Buchungslisten und vergleicht die Seiten mit der Rechnung von
 vorher.
+
+**Die Analyse fragt je Register nach** (seit 2026-12-07). Bis dahin holte sie mit `analyse`
+die ganze Analysebasis — jede Buchung, jeden Beleg, Verträge, Budgets, Rücklagen, den
+Vermögensbestand — und rechnete jedes Register selbst daraus; mit `depots` kam die ganze
+Wertreihe jedes Depots. Jetzt hat jedes Register seinen Aufruf mit Zeitraum oder Auswahl
+(`analyseverlauf`, `analysekosten`, `analysekategorien`, `analyseausblick`,
+`analyseplanrechnung`, `analysebefunde`, `analysebericht`, `depotentwicklung`), dazu
+`analysekopf` (gibt es etwas, welche Reiter) und, was erst auf eine Handlung aufgeht, die
+Aufschlüsselung eines Monats und die Buchungen unter einer Zeile (`analyseaufschluesselung`,
+`analysebuchungen`, `analyseungeplant`). Vier Dinge daran sind Entscheidung:
+
+- **Die Nachfragen stehen im Screen, nicht im Register.** Gefragt wird, sobald ein Register
+  einmal gezeigt wurde, und dann bei jedem Wechsel seines Zeitraums oder seiner Wahl — ein
+  Reiterwechsel fragt nicht neu, wie er vorher nichts neu rechnete.
+- **Bis die neue Antwort da ist, bleibt die alte stehen** (`useNachladen` mit `behalten`).
+  Vorher wechselte ein Diagramm ohne Zwischenstand; ein „lädt" an seiner Stelle wäre bei
+  jedem Zeitraumwechsel ein Flackern. Nur die allererste Antwort eines Registers hat einen
+  Satz dafür (`analyse.laedt`).
+- **Listen unter einer Auswertung kommen begrenzt, nicht seitenweise** (`Buchungsausschnitt`,
+  höchstens `BUCHUNGSLISTE_HOECHSTENS` Zeilen mit der Zahl und Summe aller). Die Liste
+  zeigte schon immer höchstens so viele mit „n mehr" darunter; das bleibt, nur kommen die
+  übrigen nicht mehr mit. Welche Spalten etwas unterscheiden, entscheiden dabei die
+  gezeigten Zeilen. Die Ausreisser der Befunde kommen ebenso begrenzt
+  (`AUSREISSER_HOECHSTENS`) und mit dem Namen ihres Kontos.
+- **Nach einer Änderung im Buchungsdialog fragt alles Gezeigte neu** (`stand` im Screen),
+  wie vorher die ganze Basis neu geladen wurde.
+
+Was über „alles" fragt, wächst mit dem Zeitraum und damit mit dem Bestand — das ist die
+gestellte Frage, nicht eine mitgeschickte Basis; gemessen wird deshalb über einen festen
+Zeitraum. `src/adapters/analyseNachfragen.test.ts` vergleicht jedes Register für mehrere
+Zeiträume und Auswahlen mit der Rechnung von vorher.
 
 ## Texte
 

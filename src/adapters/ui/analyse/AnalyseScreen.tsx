@@ -23,27 +23,32 @@
 // Karten untereinander (siehe `BefundeBereich.tsx`). Dort galt und gilt, dass niemand
 // sucht, was hinter einem Reiter liegt; ein Reiter „Befunde" sagt aber, was darunter ist,
 // sieben Reiter „Treue", „Ohne Plan", „Ausreißer" sagten es nicht mehr.
+//
+// **Seit 2026-12-07 fragt jedes Register nach seinem Ergebnis** (`analyseverlauf`,
+// `analysekategorien`, `analysebefunde` …), statt es aus der ganzen Analysebasis selbst zu
+// rechnen — im Server-Betrieb ging die Basis bei jedem Öffnen ganz über die Leitung. Der
+// Kopf (`analysekopf`) sagt, ob es etwas gibt und welche Reiter; das Register Depot fragt
+// mit Zeitraum (`depotentwicklung`), die ganze Wertreihe kommt nicht mehr.
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { Analysekopf, IstBuchung, Zeitraum } from "../../../application";
 import {
-  analyseAusblick,
-  analyseBefunde,
-  analyseFenster,
-  analyseFensterTaggenau,
-  analyseLiquiditaet,
-  analysePlanrechnung,
-  analyseReichweite,
-  type Analysebasis,
-  type Depotdaten,
-  type IstBuchung,
-  type Zeitraum,
-} from "../../../application";
-import { analyse, depots } from "../../dienstzugang";
+  analyseausblick,
+  analysebefunde,
+  analysebericht,
+  analysekategorien,
+  analysekopf,
+  analysekosten,
+  analyseplanrechnung,
+  analyseverlauf,
+  depotentwicklung,
+} from "../../dienstzugang";
 import { Button, Card } from "../bausteine";
 import type { ScreenId } from "../bausteine/AppShell";
 import { LeererZustand } from "../bausteine/LeererZustand";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
+import { useNachladen } from "../bausteine/useNachladen";
 import { AusblickKarte } from "./AusblickKarte";
 import { BefundeBereich } from "./BefundeBereich";
 import { DepotAnsicht } from "./DepotAnsicht";
@@ -56,7 +61,6 @@ import { BERICHT_ANFANG, BerichtRegister, type BerichtZustand } from "./BerichtR
 import { PlanrechnungRegister } from "./PlanrechnungRegister";
 import { PageHead } from "../bausteine/PageHead";
 import { Registerleiste } from "../bausteine/Registerleiste";
-import { fehlerMelden } from "../bausteine/Meldungen";
 
 /** Die Register in Anzeigereihenfolge — dieselbe, in der sie vorher untereinander standen. */
 type AnalyseRegister = "verlauf" | "kategorien" | "ausblick" | "planrechnung" | "befunde" | "depot" | "bericht";
@@ -70,16 +74,17 @@ function toIsoHeute(): string {
 /** `onNavigate` führt aus der leeren Analyse in den Import; ohne Shell (Tests) kein Knopf. */
 export function AnalyseScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => void } = {}) {
   const { t } = useTranslation();
-  const [basis, setBasis] = useState<Analysebasis | null>(null);
+  const [kopf, setKopf] = useState<Analysekopf | null>(null);
   const [detail, setDetail] = useState<IstBuchung | null>(null);
   const [register, setRegister] = useState<AnalyseRegister>("verlauf");
   const [fehler, setFehler] = useState<string | null>(null);
   const [geladen, setGeladen] = useState(false);
   /**
-   * Die Depots. Getrennt geladen, weil sie mit der übrigen Analyse nichts teilen: sie
-   * bestehen aus Beobachtungen, nicht aus Buchungen, und gehen in keine Kennzahl ein.
+   * Der Stand des Bildschirms: steigt nach jeder Änderung im Buchungsdialog. Jede
+   * Nachfrage hängt daran und fragt dann neu — eine geänderte Kategorie verschiebt Geld
+   * in jedem Register.
    */
-  const [depotdaten, setDepotdaten] = useState<Depotdaten | null>(null);
+  const [stand, setStand] = useState(0);
 
   // Je Register ein eigener Zustand — siehe Kopf.
   const [verlauf, setVerlauf] = useState<VerlaufZustand>(VERLAUF_ANFANG);
@@ -88,70 +93,80 @@ export function AnalyseScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
   const [depotZeitraum, setDepotZeitraum] = useState<Zeitraum>("12");
   const [bericht, setBericht] = useState<BerichtZustand>(BERICHT_ANFANG);
 
-  // Gemeinsam laden und in EINEM Schritt setzen — kein Render-Fenster, in dem die
-  // Aufschlüsselung gegen eine noch leere Kategorie-Liste rechnet (sonst „ohne Kategorie").
-  async function laden() {
-    try {
-      setBasis(await analyse());
-      setFehler(null);
-    } catch (e) {
-      setFehler(e instanceof Error ? e.message : String(e));
-    } finally {
-      setGeladen(true);
-    }
-  }
-  useEffect(() => {
-    laden();
-    depots()
-      .then(setDepotdaten)
-      .catch((e) => { fehlerMelden(e); setDepotdaten(null); });
-  }, []);
-
   const heute = useMemo(() => toIsoHeute(), []);
 
-  // Die Befunde werden in EINEM Zug gerechnet, damit zwei Zahlen auf einem Bildschirm
-  // nicht verschiedene Mengen meinen — über das Fenster IHRES Zeitraums.
-  const befunde = useMemo(() => {
-    if (!basis) return null;
-    const { von, bis } = analyseFenster(basis, befundeZeitraum, heute);
-    return analyseBefunde(basis, von, bis);
-  }, [basis, befundeZeitraum, heute]);
+  /**
+   * Der Kopf entscheidet, ob es überhaupt etwas zu zeigen gibt und welche Reiter. Ein
+   * Fehler hier ist der Fehler der ganzen Analyse und steht deshalb als Karte da, wie
+   * vor 2026-12-07 der Fehler beim Laden der Basis.
+   */
+  useEffect(() => {
+    let aktuell = true;
+    analysekopf(heute).then(
+      (k) => {
+        if (!aktuell) return;
+        setKopf(k);
+        setFehler(null);
+        setGeladen(true);
+      },
+      (e: unknown) => {
+        if (!aktuell) return;
+        setFehler(e instanceof Error ? e.message : String(e));
+        setGeladen(true);
+      },
+    );
+    return () => {
+      aktuell = false;
+    };
+  }, [heute, stand]);
 
-  const depotFenster = useMemo(() => {
-    if (!basis) return null;
-    const { von, bis } = analyseFenster(basis, depotZeitraum, heute);
-    // Depotstände hängen an TAGEN: das Ende des Monats, nicht sein Erster (siehe
-    // `analyseFensterTaggenau`).
-    return { von, bis: analyseFensterTaggenau(bis) };
-  }, [basis, depotZeitraum, heute]);
+  /**
+   * Was je Register nachgefragt wird (seit 2026-12-07; vorher rechnete dieser Bildschirm
+   * jedes Register aus der ganzen Analysebasis). Gefragt wird erst, wenn ein Register
+   * einmal gezeigt wurde, und danach bei jedem Wechsel seines Zeitraums oder seiner Wahl —
+   * nicht bei einem Reiterwechsel, deshalb stehen die Nachfragen hier und nicht im
+   * Register. Bis eine neue Antwort da ist, bleibt die vorige stehen (`behalten`).
+   */
+  const [besucht, setBesucht] = useState<ReadonlySet<AnalyseRegister>>(new Set(["verlauf"]));
+  useEffect(() => {
+    if (!besucht.has(register)) setBesucht(new Set([...besucht, register]));
+  }, [register, besucht]);
+  const bereit = !!kopf && !kopf.leer;
+  const frage = (r: AnalyseRegister) => bereit && besucht.has(r);
+  const behalten = { behalten: true };
+
+  const verlaufSicht = useNachladen(frage("verlauf") ? () => analyseverlauf(verlauf.zeitraum, heute) : null, [frage("verlauf"), verlauf.zeitraum, heute, stand], behalten).wert;
+  // Die Kostensicht nur, wenn gefragt: die Ergebnisrechnung ordnet den ganzen Bestand ein.
+  const kostenGefragt = frage("verlauf") && verlauf.frage === "kosten";
+  const kostenSicht = useNachladen(kostenGefragt ? () => analysekosten(verlauf.zeitraum, heute) : null, [kostenGefragt, verlauf.zeitraum, heute, stand], behalten).wert;
+  const kategorienSicht = useNachladen(frage("kategorien") ? () => analysekategorien(kategorien.zeitraum, heute) : null, [frage("kategorien"), kategorien.zeitraum, heute, stand], behalten).wert;
 
   /**
    * Der Blick nach vorn hängt NICHT an einem Zeitraum, sondern steht fest bei sechs
    * Monaten zurück und zwölf voraus (bis 2026-11-11 sechs voraus; gewünscht war ein
    * ganzes Jahr nach vorn). Die Projektion wird nicht besser, wenn man sie über zwei
    * Jahre zieht — ihre späten Monate wären Behauptung statt Vorschau.
+   *
+   * „Reicht das Geld?" und „Wie lange reicht es ohne Einnahmen?" stehen darunter und
+   * hängen ebenfalls an keinem Zeitraum (`LIQUIDITAET_TAGE`, `REICHWEITE_MONATE` im Kern).
+   * Alle drei kommen in EINER Nachfrage: drei Vorschauen auf einem Bildschirm müssen
+   * denselben Bestand meinen.
    */
-  const ausblick = useMemo(() => (basis ? analyseAusblick(basis, heute, 6, 12) : []), [basis, heute]);
+  const ausblick = useNachladen(frage("ausblick") ? () => analyseausblick(heute) : null, [frage("ausblick"), heute, stand], behalten).wert;
 
-  /**
-   * „Reicht das Geld?" steht unter dem Blick nach vorn und hängt wie er an keinem
-   * Zeitraum: das Fenster ist fest (`LIQUIDITAET_TAGE`). Aus derselben Basis gerechnet
-   * wie der Saldo darüber — zwei Vorschauen auf einem Bildschirm müssen denselben
-   * Bestand meinen.
-   */
-  const liquiditaet = useMemo(() => (basis ? analyseLiquiditaet(basis, heute) : null), [basis, heute]);
+  /** Der Plan der nächsten zwölf Monate, Verträge nach Fälligkeit — fest ab heute wie der Ausblick. */
+  const planrechnung = useNachladen(frage("planrechnung") ? () => analyseplanrechnung(heute) : null, [frage("planrechnung"), heute, stand], behalten).wert;
 
-  /**
-   * „Wie lange reicht es ohne Einnahmen?" steht darunter und hängt ebenfalls an keinem
-   * Zeitraum: gemittelt wird fest über die letzten abgeschlossenen Monate
-   * (`REICHWEITE_MONATE` im Kern). Dieselbe Basis wie die Karten darüber.
-   */
-  const reichweite = useMemo(() => (basis ? analyseReichweite(basis, heute) : null), [basis, heute]);
+  // Die Befunde kommen in EINER Nachfrage, damit zwei Zahlen auf einem Bildschirm nicht
+  // verschiedene Mengen meinen — über das Fenster IHRES Zeitraums.
+  const befunde = useNachladen(frage("befunde") ? () => analysebefunde(befundeZeitraum, heute) : null, [frage("befunde"), befundeZeitraum, heute, stand], behalten).wert;
 
-  /** Der Plan der nächsten zwölf Monate, Verträge anteilig — fest ab heute wie der Ausblick. */
-  const planrechnung = useMemo(() => (basis ? analysePlanrechnung(basis, heute) : null), [basis, heute]);
+  // Depotstände hängen an TAGEN: das Fenster endet am letzten Tag des Monats, nicht an
+  // seinem Ersten (`analyseFensterTaggenau`, gerechnet in `depotentwicklung`).
+  const depot = useNachladen(frage("depot") ? () => depotentwicklung(depotZeitraum, heute) : null, [frage("depot"), depotZeitraum, heute, stand], behalten).wert;
 
-  const ist = basis?.buchungen ?? [];
+  const berichtWahl = bericht.art === "jahr" ? bericht.jahr : bericht.monat;
+  const berichtSicht = useNachladen(frage("bericht") ? () => analysebericht(bericht.art, berichtWahl, heute) : null, [frage("bericht"), bericht.art, berichtWahl, heute, stand], behalten).wert;
 
   /**
    * Nur Register mit Inhalt. Ein Reiter „Depot" ohne abgerufenes Depot wäre ein Weg ins
@@ -160,12 +175,12 @@ export function AnalyseScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
   const registerListe = (
     [
       ["verlauf", true],
-      ["kategorien", !!basis && basis.kategorien.length > 0],
+      ["kategorien", !!kopf?.hatKategorien],
       ["ausblick", true],
       // Nach dem Ausblick: auch sie schaut nach vorn, aber auf den Plan statt aufs Konto.
-      ["planrechnung", !!planrechnung?.hatPlan],
-      ["befunde", !!befunde],
-      ["depot", !!depotdaten && depotdaten.depots.length > 0],
+      ["planrechnung", !!kopf?.hatPlan],
+      ["befunde", true],
+      ["depot", !!kopf?.hatDepots],
       // Zuletzt: der Bericht fasst zusammen, was die Register davor einzeln zeigen. Er
       // steht auch ohne abgeschlossenen Monat da und sagt dann, ab wann es ihn gibt.
       ["bericht", true],
@@ -176,13 +191,16 @@ export function AnalyseScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
   /** Verschwindet das gewählte Register (Depot entfernt), gilt wieder das erste. */
   const wirksamesRegister: AnalyseRegister = registerListe.some((r) => r.id === register) ? register : "verlauf";
 
+  /** Solange ein Register seine erste Antwort nicht hat, steht dieser Satz an seiner Stelle. */
+  const laedt = <Card><div className="hinweis">{t("analyse.laedt")}</div></Card>;
+
   return (
     <div className="screen">
       <PageHead title={t("analyse.titel")} subtitle={t("analyse.untertitel")} />
 
       {fehler && <Card style={{ borderColor: "var(--danger)" }}>{t("historie.fehlerDb")} ({fehler})</Card>}
 
-      {!geladen ? null : ist.length === 0 && !fehler ? (
+      {!geladen ? null : !!kopf?.leer && !fehler ? (
         <Card>
           <LeererZustand
             kopf={t("historie.leer")}
@@ -196,7 +214,7 @@ export function AnalyseScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
           </LeererZustand>
         </Card>
       ) : (
-        basis && (
+        kopf && (
           <Registerleiste
             register={registerListe}
             aktiv={wirksamesRegister}
@@ -204,57 +222,62 @@ export function AnalyseScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
             stapeln
           >
             {wirksamesRegister === "verlauf" && (
-              <VerlaufRegister basis={basis} heute={heute} zustand={verlauf} setZustand={setVerlauf} onBuchung={setDetail} />
+              <VerlaufRegister sicht={verlaufSicht} kosten={kostenSicht} stand={stand} zustand={verlauf} setZustand={setVerlauf} onBuchung={setDetail} />
             )}
 
             {wirksamesRegister === "kategorien" && (
-              <KategorienRegister basis={basis} heute={heute} zustand={kategorien} setZustand={setKategorien} onBuchung={setDetail} />
+              <KategorienRegister sicht={kategorienSicht} stand={stand} zustand={kategorien} setZustand={setKategorien} onBuchung={setDetail} />
             )}
 
             {/* Der Blick nach vorn ist derselbe Saldo wie im Verlauf, nur weitergedacht. */}
-            {wirksamesRegister === "ausblick" && <AusblickKarte punkte={ausblick} />}
+            {wirksamesRegister === "ausblick" && !ausblick && laedt}
+            {wirksamesRegister === "ausblick" && ausblick && <AusblickKarte punkte={ausblick.punkte} />}
             {/* Daneben, nicht darin — keine Karte in einer Karte. Der Ausblick darüber
                 rechnet monatsweise über alle liquiden Konten zusammen; das hier sagt je
                 Konto und taggenau, ob es reicht. */}
-            {wirksamesRegister === "ausblick" && liquiditaet && <LiquiditaetKarte sicht={liquiditaet} />}
+            {wirksamesRegister === "ausblick" && ausblick && <LiquiditaetKarte sicht={ausblick.liquiditaet} />}
             {/* Dieselbe Frage ohne die Einnahmen und über das Fenster hinaus: wie lange das
                 freie Geld die Kosten eines Monats trägt. */}
-            {wirksamesRegister === "ausblick" && reichweite && <ReichweiteKarte sicht={reichweite} />}
+            {wirksamesRegister === "ausblick" && ausblick?.reichweite && <ReichweiteKarte sicht={ausblick.reichweite} />}
 
-            {wirksamesRegister === "planrechnung" && planrechnung && <PlanrechnungRegister sicht={planrechnung} />}
+            {wirksamesRegister === "planrechnung" && (planrechnung ? <PlanrechnungRegister sicht={planrechnung} /> : laedt)}
 
             {/* Die Befunde beantworten die Frage nach „wie viel wohin" — ob das so
                 tragfähig ist. */}
-            {wirksamesRegister === "befunde" && befunde && (
+            {wirksamesRegister === "befunde" && (
               <>
                 <Filterzeile><ZeitraumWahl wert={befundeZeitraum} aufAenderung={setBefundeZeitraum} /></Filterzeile>
-                <BefundeBereich befunde={befunde} kontoNamen={basis.kontoNamen} onBuchung={(b) => setDetail(b)} />
+                {befunde ? <BefundeBereich befunde={befunde} stand={stand} onBuchung={(b) => setDetail(b)} /> : laedt}
               </>
             )}
 
             {/* Nebeneinander wie in der Übersicht — bei einem einzelnen Depot nimmt es die
                 volle Breite. */}
-            {wirksamesRegister === "depot" && depotdaten && depotFenster && depotdaten.depots.length > 0 && (
+            {wirksamesRegister === "depot" && (
               <>
                 <Filterzeile><ZeitraumWahl wert={depotZeitraum} aufAenderung={setDepotZeitraum} /></Filterzeile>
-                <div className="karten-paar" style={{ marginTop: 0 }}>
-                  {depotdaten.depots.map((d) => (
-                    <DepotAnsicht key={d.depot.id} sicht={d} von={depotFenster.von} bis={depotFenster.bis} />
-                  ))}
-                </div>
+                {depot ? (
+                  <div className="karten-paar" style={{ marginTop: 0 }}>
+                    {depot.depots.map((d) => (
+                      <DepotAnsicht key={d.depot.id} sicht={d} von={depot.von} bis={depot.bis} />
+                    ))}
+                  </div>
+                ) : (
+                  laedt
+                )}
               </>
             )}
 
             {/* Ein Zeitraum auf einem Blatt: Ergebnis, Weg zum Konto, Vermögen. */}
             {wirksamesRegister === "bericht" && (
-              <BerichtRegister basis={basis} heute={heute} zustand={bericht} setZustand={setBericht} />
+              <BerichtRegister sicht={berichtSicht} zustand={bericht} setZustand={setBericht} />
             )}
           </Registerleiste>
         )
       )}
 
       {detail && (
-        <BuchungDetail buchung={detail} onClose={() => setDetail(null)} onGeaendert={laden} />
+        <BuchungDetail buchung={detail} onClose={() => setDetail(null)} onGeaendert={() => setStand((n) => n + 1)} />
       )}
     </div>
   );

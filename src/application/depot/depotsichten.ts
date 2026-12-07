@@ -29,6 +29,13 @@ export interface Positionszeile extends Depotposition {
   readonly ergebnis: Positionsergebnis;
 }
 
+/**
+ * Ein Depot mit seiner ganzen Wertreihe — nur innerhalb der Anwendungsschicht.
+ *
+ * Die Reihe wächst mit jedem Abruf. Über die Tür geht sie seit 2026-12-07 nicht mehr: die
+ * Übersicht und der Kontoauszug zeigen den Stand (`Depotstand`), die Analyse fragt die
+ * Entwicklung je Zeitraum nach (`depotentwicklungLaden` in `analysesichten.ts`).
+ */
 export interface Depotsicht {
   readonly depot: Depot;
   /** Der jüngste bekannte Stand. Fehlt, solange nie abgerufen wurde. */
@@ -39,8 +46,24 @@ export interface Depotsicht {
   readonly positionen: readonly Positionszeile[];
 }
 
+/**
+ * Was Übersicht und Kontoauszug von einem Depot zeigen: den jüngsten Stand, seine
+ * Positionen und wie weit er sich seit dem Stand davor bewegt hat — ohne die Wertreihe.
+ */
+export interface Depotstand {
+  readonly depot: Depot;
+  readonly aktuell?: Depotwert;
+  readonly positionen: readonly Positionszeile[];
+  /**
+   * Die Veränderung zum vorletzten Stichtag — die kürzeste Aussage über eine Richtung.
+   * Fehlt, solange es weniger als zwei Stände gibt. Bis 2026-12-07 rechnete die Übersicht
+   * sie selbst aus der mitgeschickten Reihe.
+   */
+  readonly seitLetztemStand?: { readonly betrag: Cent; readonly von: string };
+}
+
 export interface Depotdaten {
-  readonly depots: readonly Depotsicht[];
+  readonly depots: readonly Depotstand[];
   /**
    * Die Summe der jüngsten Stände.
    *
@@ -53,7 +76,8 @@ export interface Depotdaten {
   readonly hatDepots: boolean;
 }
 
-export async function depotsLaden(deps: DepotDeps): Promise<Depotdaten> {
+/** Jedes Depot mit seiner ganzen Reihe, seinem jüngsten Stand und dessen Positionen. */
+export async function depotsichtenLaden(deps: DepotDeps): Promise<Depotsicht[]> {
   const [depots, alleWerte] = await Promise.all([deps.depotRepo.alle(), deps.depotRepo.werte()]);
 
   const sichten: Depotsicht[] = [];
@@ -75,9 +99,24 @@ export async function depotsLaden(deps: DepotDeps): Promise<Depotdaten> {
 
     sichten.push({ depot, aktuell, reihe, positionen });
   }
+  return sichten;
+}
 
+/** Der Stand eines Depots ohne seine Reihe (siehe `Depotstand`). */
+export function depotstand(sicht: Depotsicht): Depotstand {
+  const { reihe } = sicht;
+  const seitLetztemStand =
+    reihe.length < 2
+      ? undefined
+      : { betrag: reihe[reihe.length - 1].gesamtwert - reihe[reihe.length - 2].gesamtwert, von: reihe[reihe.length - 2].stichtag };
+  return { depot: sicht.depot, aktuell: sicht.aktuell, positionen: sicht.positionen, seitLetztemStand };
+}
+
+/** Was die Übersicht von den Depots zeigt — der Stand je Depot und die Summe, ohne Reihen. */
+export async function depotsLaden(deps: DepotDeps): Promise<Depotdaten> {
+  const sichten = await depotsichtenLaden(deps);
   return {
-    depots: sichten,
+    depots: sichten.map(depotstand),
     gesamtwert: sichten.reduce((summe, s) => summe + (s.aktuell?.gesamtwert ?? 0), 0),
     hatDepots: sichten.length > 0,
   };
@@ -94,11 +133,11 @@ export async function depotsLaden(deps: DepotDeps): Promise<Depotdaten> {
  * keine Buchungen, sein Stand steht in der Wertreihe. Ohne diese Zuordnung zeigte es eine
  * leere Liste und eine Null.
  */
-export function depotJeKonto(
-  depots: readonly Depotsicht[],
+export function depotJeKonto<D extends { readonly depot: Depot }>(
+  depots: readonly D[],
   zuordnungen: readonly { zugangId: string; schluessel: string; zahlungskontoId: string }[],
-): Map<string, Depotsicht> {
-  const raus = new Map<string, Depotsicht>();
+): Map<string, D> {
+  const raus = new Map<string, D>();
   for (const z of zuordnungen) {
     const treffer = depots.find(
       (d) => d.depot.zugangId === z.zugangId && d.depot.schluessel === z.schluessel,
@@ -112,8 +151,8 @@ export function depotJeKonto(
  * Die Entwicklung eines Depots über einen Zeitraum.
  *
  * Getrennt von `depotsLaden`, weil der Zeitraum von aussen kommt: die Übersicht hat
- * keinen, die Analyse hat einen, und beide sollen dieselbe Reihe benutzen, statt sie
- * zweimal zu holen.
+ * keinen, die Analyse hat einen (`depotentwicklungLaden`), und beide rechnen über
+ * dieselbe Reihe.
  *
  * Der Startpunkt weicht bewusst von `wertentwicklung` im Kern ab. Dort heisst „am
  * 01.06." der letzte Stand, der an diesem Tag galt — und den gibt es nicht, wenn die

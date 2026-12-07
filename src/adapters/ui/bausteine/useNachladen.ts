@@ -19,6 +19,13 @@
 // „lädt" noch ein Wert. Neu geholt wird, wenn sich etwas in `abhaengig` ändert — dort
 // steht, wovon die Frage abhängt, und der Stand des Bildschirms, der sich nach jedem
 // Neuladen ändert (sonst zeigte ein aufgeklappter Verlauf nach einer Änderung den alten).
+//
+// **`behalten`** (seit 2026-12-07, für die Analyse): beim Neuladen bleibt der alte Wert
+// stehen, bis der neue da ist, `laedt` ist dazwischen wahr. Ein Zeitraumwechsel ersetzt dann
+// ein Diagramm durch das nächste, statt es kurz durch „lädt" zu ersetzen — die Analyse
+// rechnete bis dahin in der Oberfläche und wechselte ohne Zwischenstand. Ohne die Option
+// gilt das Verhalten oben: eine andere Frage (ein anderes Budget) zeigt nie die Antwort
+// auf die vorige.
 
 import { useEffect, useState } from "react";
 import { fehlerMelden } from "./Meldungen";
@@ -28,15 +35,21 @@ export interface Nachgeladen<T> {
   readonly laedt: boolean;
 }
 
-export function useNachladen<T>(laden: (() => Promise<T>) | null, abhaengig: readonly unknown[]): Nachgeladen<T> {
+export interface Nachladeoptionen {
+  /** Den alten Wert stehen lassen, bis der neue da ist (siehe oben). */
+  readonly behalten?: boolean;
+}
+
+export function useNachladen<T>(laden: (() => Promise<T>) | null, abhaengig: readonly unknown[], optionen: Nachladeoptionen = {}): Nachgeladen<T> {
   const [stand, setStand] = useState<Nachgeladen<T>>({ wert: null, laedt: laden !== null });
+  const behalten = optionen.behalten === true;
   useEffect(() => {
     if (!laden) {
       setStand({ wert: null, laedt: false });
       return;
     }
     let aktuell = true;
-    setStand({ wert: null, laedt: true });
+    setStand((vorher) => ({ wert: behalten ? vorher.wert : null, laedt: true }));
     laden().then(
       (wert) => {
         if (aktuell) setStand({ wert, laedt: false });
@@ -44,7 +57,7 @@ export function useNachladen<T>(laden: (() => Promise<T>) | null, abhaengig: rea
       (e: unknown) => {
         if (!aktuell) return;
         fehlerMelden(e);
-        setStand({ wert: null, laedt: false });
+        setStand((vorher) => ({ wert: behalten ? vorher.wert : null, laedt: false }));
       },
     );
     return () => {

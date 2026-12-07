@@ -20,9 +20,16 @@
 // `zeilen` ist `null`, solange sie geholt werden (seit 2026-12-06 fragen Übersicht, Budgets
 // und Rücklagen die Buchungen eines Monats nach, statt sie aus einer mitgeschickten Sicht
 // zu rechnen). Dann steht dort, dass sie kommen — eine leere Liste läse sich als „keine".
+//
+// **Ein Ausschnitt statt aller Zeilen** (seit 2026-12-07, die Analyse): über einen langen
+// Zeitraum hat eine Kategorie mehr Buchungen, als die Liste je zeigt, und die Antwort soll
+// nicht mit dem Bestand wachsen. Der Use-Case schickt dann höchstens
+// `BUCHUNGSLISTE_HOECHSTENS` Zeilen und dazu die Zahl aller Treffer und ihre Summe
+// (`Buchungsausschnitt`); „n mehr" und die Summenzeile gelten für alle, nicht für die
+// gezeigten. Welche Spalten etwas unterscheiden, entscheiden dann die gezeigten Zeilen.
 
 import { useTranslation } from "react-i18next";
-import type { Buchungszeile, IstBuchung } from "../../../application";
+import { BUCHUNGSLISTE_HOECHSTENS, type Buchungsausschnitt, type Buchungszeile, type IstBuchung } from "../../../application";
 import { AUFKLAPP_ZEILEN_BREIT } from "./aufklappen";
 import { Aufklapptabelle, type Aufklappspalte } from "./Aufklapptabelle";
 import { useDatum, useGeld } from "./einstellungenKontext";
@@ -30,7 +37,7 @@ import { geldFarbe } from "./geldFarbe";
 import { Pill } from "./Pill";
 
 /** Mehr Zeilen zeigt keine Liste — darüber hilft Eingrenzen mehr als Scrollen. */
-const HOECHSTENS = 50;
+const HOECHSTENS = BUCHUNGSLISTE_HOECHSTENS;
 
 /** Ob eine Spalte etwas unterscheidet: mehr als ein Wert in der Liste. */
 function unterscheidet(zeilen: readonly Buchungszeile[], wert: (z: Buchungszeile) => string): boolean {
@@ -38,14 +45,17 @@ function unterscheidet(zeilen: readonly Buchungszeile[], wert: (z: Buchungszeile
 }
 
 export function Buchungsliste({
-  zeilen: geholt,
+  zeilen: alleGeholt,
+  ausschnitt,
   onBuchung,
   sichtbar = AUFKLAPP_ZEILEN_BREIT,
   leer,
   summe = false,
 }: {
-  /** `null`: sie werden gerade geholt. */
-  zeilen: readonly Buchungszeile[] | null;
+  /** `null`: sie werden gerade geholt. Statt ihrer `ausschnitt`, wenn der Use-Case begrenzt. */
+  zeilen?: readonly Buchungszeile[] | null;
+  /** Ein begrenzter Ausschnitt mit Trefferzahl und Summe aller (oben); `null`: wird geholt. */
+  ausschnitt?: Buchungsausschnitt | null;
   onBuchung?: (buchung: IstBuchung) => void;
   /** Wie viele Zeilen sichtbar bleiben, bevor gescrollt wird (siehe `aufklappen.ts`). */
   sichtbar?: number;
@@ -60,7 +70,9 @@ export function Buchungsliste({
   const { t } = useTranslation();
   const geld = useGeld();
   const datum = useDatum();
+  const geholt = ausschnitt !== undefined ? (ausschnitt?.zeilen ?? null) : (alleGeholt ?? null);
   const zeilen = geholt ?? [];
+  const treffer = ausschnitt ? ausschnitt.treffer : zeilen.length;
 
   const gezeigt = zeilen.slice(0, HOECHSTENS);
   const spalten: Aufklappspalte<Buchungszeile>[] = [
@@ -110,7 +122,7 @@ export function Buchungsliste({
     },
   ];
 
-  const gesamt = zeilen.reduce((s, z) => s + z.betrag, 0);
+  const gesamt = ausschnitt ? ausschnitt.summe : zeilen.reduce((s, z) => s + z.betrag, 0);
 
   return (
     <Aufklapptabelle
@@ -120,7 +132,7 @@ export function Buchungsliste({
       leer={geholt === null ? t("buchungsliste.laedt") : (leer ?? t("buchungsliste.leer"))}
       onZeile={onBuchung ? (z) => onBuchung(z.buchung) : undefined}
       zeilenTitel={t("buchungsliste.oeffnen")}
-      mehr={zeilen.length > HOECHSTENS ? t("buchungsliste.mehr", { n: zeilen.length - HOECHSTENS }) : undefined}
+      mehr={treffer > HOECHSTENS ? t("buchungsliste.mehr", { n: treffer - HOECHSTENS }) : undefined}
       spalten={spalten}
       fuss={
         summe && geholt !== null && (

@@ -152,6 +152,12 @@ weil die Namen mit den Karten zugleich dastehen sollen. Die Vorschau („Was noc
 wechselt ihr Fenster weiter ohne Nachladen: sie ist eine kurze Liste. Geprüft in
 `nachladen.test.tsx`, die Zahlen in `src/adapters/schlankeSichten.test.ts`.
 
+**Die Depots kommen als Stand, ohne Wertreihe** (seit 2026-12-07, `depots` liefert
+`Depotstand`). Die Karte zeigt Wert, Stichtag, Positionen und die Veränderung zum
+vorletzten Stichtag (`seitLetztemStand`, fertig gerechnet); für Letztere kam bis dahin die
+ganze Reihe jedes Depots mit. Die Entwicklung über einen Zeitraum steht in der Analyse
+(`depotentwicklung`).
+
 Darunter steht die Karte **„Was da ist"** — die realen Stände je Kontoklasse, über ALLE
 Konten. Die Klasse ist die Rechenregel und jedes Konto hat genau eine, die Summen addieren
 sich also zum Ganzen. Jede Bündelung, in der dasselbe Konto mehrfach vorkommen darf,
