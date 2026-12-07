@@ -72,7 +72,8 @@ describe("Verlauf — die Frage nach den Kosten", () => {
     // Zuerst die Sicht von vorher, mit ihren Kennzahlen und der Monatswahl.
     const frage = await screen.findByRole("group", { name: t("historie.frageWahl") });
     expect(within(frage).getByRole("button", { name: t("historie.frage.ausgaben") })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(t("historie.kpiSaldo"))).toBeInTheDocument();
+    // Die Wahl steht sofort da, die Kennzahlen erst mit der Antwort von `analyseverlauf`.
+    expect(await screen.findByText(t("historie.kpiSaldo"))).toBeInTheDocument();
 
     await nutzer.click(within(frage).getByRole("button", { name: t("historie.frage.kosten") }));
     await screen.findByText(t("historie.kosten.kpiKosten"));
