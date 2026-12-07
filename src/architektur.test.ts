@@ -19,8 +19,8 @@
 
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative, resolve, dirname } from "node:path";
-import { RANG_ALTLAST } from "./architektur.altlast";
+import { join, relative, resolve, dirname, sep } from "node:path";
+import { RANG_ALTLAST, RECHNUNG_ALTLAST } from "./architektur.altlast";
 
 /** Das Verzeichnis `src/`; alle Pfade dieser Prüfung sind relativ dazu. */
 const SRC = resolve(__dirname);
@@ -759,5 +759,175 @@ describe("Der Server", () => {
     // Der Schutz vor einer Erlaubnis, die zu weit gefasst wurde.
     const ui = serverDateien.flatMap(aufgeloesteImporte).filter((p) => p.startsWith(join(SRC, "adapters", "ui")));
     expect(ui).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Die Oberfläche zeigt nur an (seit 2026-12-07; die Regel in `adapters/ui/CLAUDE.md`).
+//
+// Die Schichtgrenzen oben sagen, WOHER die Oberfläche importiert; diese Prüfung sagt, WAS.
+// Jeder Name, den sie als Wert aus `application/` holt, ist eine Entscheidung: entweder ein
+// Helfer, der einen Wert oder einen einzelnen Datensatz nimmt (unten, nach Art), oder eine
+// Rechnung über Bewegungsdaten — und die steht nur noch als Altlast da
+// (`RECHNUNG_ALTLAST`). Ein neuer Name ist keines von beiden, bis jemand entschieden hat.
+//
+// **Was die Prüfung nicht sieht:** wie ein erlaubter Helfer benutzt wird. `istGeteilt` über
+// jede Buchung eines Kontoauszugs zu rufen, ist eine Rechnung über den Bestand, auch wenn
+// der Helfer nur eine Buchung nimmt. Dagegen hilft, dass die Oberfläche solche Listen gar
+// nicht erst bekommt — das ist die zweite Hälfte der Regel, die Grösse der Antworten.
+// ---------------------------------------------------------------------------
+
+/** Was die Oberfläche aus `application/` holen darf, nach der Art, die es erlaubt. */
+const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
+  // Konstanten und Aufzählungen: was eine Maske anbietet, ein Diagramm durchläuft, eine
+  // Einstellung voreinstellt.
+  konstanten: [
+    "ABRUF_QUELLEN",
+    "ENTWURF_VERTRAG_ID",
+    "EXPERIMENTE_AUS",
+    "KONTOKLASSEN",
+    "KONTOTYPEN",
+    "KOSTENZEILEN",
+    "MERKMALSARTEN",
+    "MERKMALSHERKUENFTE",
+    "REGIONEN",
+    "RHYTHMUS_MONATE",
+    "STANDARD_EINSTELLUNGEN",
+    "VERBINDLICHKEITSARTEN",
+    "VERMOEGENSARTEN",
+    "VORSCHAU_TAGE",
+    "MAX_VORSCHLAG_TAGE",
+    "MINDESTLAENGE",
+    "ZEITSPERRE_STUFEN",
+  ],
+  // Der Fehler mit fachlichem Schlüssel: die Oberfläche erkennt ihn und übersetzt ihn.
+  fehler: ["FachlicherFehler"],
+  // Einen Wert umformen: Geld, Währung, Datum, ein Wort, einen Namen gegen ein Muster.
+  umformen: [
+    "analyseFensterTaggenau",
+    "anbieterSchluessel",
+    "geldFormatieren",
+    "geldFormatierenMitSymbol",
+    "herkunftVon",
+    "minorZuMajor",
+    "musterTrifft",
+    "parseBetrag",
+    "quelleKeyFuer",
+    "toIso",
+    "typAusName",
+    "vorzeichenbehaftet",
+    "waehrungNachCode",
+    "waehrungssymbol",
+    "wortVon",
+  ],
+  // Einen Datensatz befragen oder fortschreiben, den der Bildschirm zeigt — oder zwei, die
+  // er nebeneinander hat. Die Belege EINER Buchung zählen dazu (`nachRang`).
+  datensatz: [
+    "alsDuplikat",
+    "hatZiel",
+    "istAktiv",
+    "istAltbestand",
+    "istGeteilt",
+    "istLoeschbar",
+    "kannVorfall",
+    "kategorisieren",
+    "klasseVorschlag",
+    "monatsRuecklage",
+    "nachRang",
+    "passtAlsGegenbein",
+    "speicherzeitraumTage",
+    "verwerfen",
+    "zurueckholen",
+    "zuruecksetzen",
+  ],
+  // In den Stammdaten nachschlagen oder aus ihnen anbieten. Konten und Kategorien wachsen
+  // nicht mit der Zeit; warum `waehlbareKonten` hier steht, sagt `application/index.ts`.
+  stammdaten: ["hauptkategorie", "waehlbareKonten"],
+  // Eine Vorschau auf das, was der Nutzer gerade eingibt oder als Datei hereinreicht — der
+  // Import liest seine Datei, bevor irgendetwas davon im Bestand steht.
+  vorschau: [
+    "erkennungsentwurf",
+    "fremdkategorienInDatei",
+    "kontoMatchVorschlag",
+    "offenerRest",
+    "vorbelegteZuordnung",
+    "waehleAdapter",
+    "wertverlustVorschau",
+  ],
+  // Was nur ansteht und nicht anwächst: die Vormerkungen sind, was die Bank noch nicht
+  // gebucht hat, keine Geschichte.
+  ansteht: ["vormerkungslast"],
+};
+
+const ANWENDUNG = join(SRC, "application");
+
+/** Ist `name` in der Datei, aus der er stammt, ein Typ? (`isolatedModules` erlaubt den Import ohne `type`.) */
+function istTyp(ziel: string, name: string): boolean {
+  const herkunft = exportHerkunft(ziel).get(name) ?? ziel;
+  return new RegExp(`\\bexport\\s+(?:declare\\s+)?(?:type|interface)\\s+${name}\\b`).test(readFileSync(herkunft, "utf8"));
+}
+
+/** Oberfläche und Einstieg: wer die Oberfläche baut. */
+const ANZEIGE = DATEIEN.filter((d) => schicht(d) === "adapters/ui" || dirname(d) === SRC);
+
+/**
+ * Was Oberfläche und Einstieg als WERT aus `application/` holen: je Name die Dateien. Dazu
+ * jeder Import aus `application/` ohne Namensliste (`import * as`) — der entzöge sich der
+ * Prüfung ganz.
+ */
+function wertimporte(): { namen: Map<string, string[]>; ohneListe: string[] } {
+  const namen = new Map<string, string[]>();
+  const ohneListe: string[] = [];
+  for (const d of ANZEIGE) {
+    const quelle = ohneKommentare(readFileSync(d, "utf8"));
+    for (const [, klausel, pfad] of quelle.matchAll(/\bimport\s+([^;]*?)\s*from\s*"([^"]+)"/g)) {
+      const ziel = pfad.startsWith(".") ? aufloesen(d, pfad) : undefined;
+      if (!ziel || !ziel.startsWith(ANWENDUNG + sep)) continue;
+      if (/^type\s/.test(klausel)) continue;
+      const liste = /\{([^}]*)\}/.exec(klausel);
+      if (!liste) {
+        ohneListe.push(pfadname(d));
+        continue;
+      }
+      for (const [dort] of namensliste(liste[1].split(",").filter((t) => !/^\s*type\s/.test(t)).join(","))) {
+        if (istTyp(ziel, dort)) continue;
+        namen.set(dort, [...(namen.get(dort) ?? []), pfadname(d)]);
+      }
+    }
+  }
+  return { namen, ohneListe };
+}
+
+describe("Die Oberfläche zeigt nur an", () => {
+  const { namen, ohneListe } = wertimporte();
+  const erlaubt = new Set(Object.values(OBERFLAECHE_DARF).flat());
+  const altlast = new Set(RECHNUNG_ALTLAST.flatMap((g) => g.namen));
+
+  it("sieht überhaupt etwas — Helfer, Altlast und Typen, die nicht mitzählen", () => {
+    expect(namen.size).toBeGreaterThan(30);
+    expect(namen.has("geldFormatieren")).toBe(true);
+    expect(namen.has("analyseVerlauf")).toBe(true);
+    // Ein Typ, ohne `type` importiert, ist kein Wert.
+    expect(istTyp(join(ANWENDUNG, "index.ts"), "Zahlungskonto")).toBe(true);
+    expect(istTyp(join(ANWENDUNG, "index.ts"), "geldFormatieren")).toBe(false);
+  });
+
+  it("holt jeden Namen aus application/ einzeln, nie über `import * as`", () => {
+    expect(ohneListe).toEqual([]);
+  });
+
+  it("holt nur Helfer, die einen Wert oder einen Datensatz nehmen — oder die Altlast", () => {
+    const neu = [...namen].filter(([n]) => !erlaubt.has(n) && !altlast.has(n)).map(([n, ds]) => `${n} ← ${ds.join(", ")}`);
+    expect(neu, "Ein neuer Name aus application/: ein Helfer gehört nach OBERFLAECHE_DARF, eine Rechnung über Bewegungsdaten hinter einen Use-Case").toEqual([]);
+  });
+
+  it("die Altlast enthält nur, was die Oberfläche noch holt", () => {
+    expect([...altlast].filter((n) => !namen.has(n))).toEqual([]);
+  });
+
+  it("die Erlaubnis enthält nur, was die Oberfläche holt, und nichts steht zweimal", () => {
+    expect([...erlaubt].filter((n) => !namen.has(n))).toEqual([]);
+    const alle = [...Object.values(OBERFLAECHE_DARF).flat(), ...RECHNUNG_ALTLAST.flatMap((g) => g.namen)];
+    expect(alle.filter((n, i) => alle.indexOf(n) !== i)).toEqual([]);
   });
 });

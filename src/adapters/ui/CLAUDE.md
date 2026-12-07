@@ -18,8 +18,51 @@ Richtungen:
 
 Was AUSWÄHLT oder RECHNET, liegt hinter einem Use-Case, auch beim reinen Lesen: ein Screen
 bekommt fertige Sichten, keine Rohteile. Eine Domänenregel, die die UI umgehen KANN, umgeht
-sie irgendwann. Geprüft in `src/architektur.test.ts`, die Ausnahmeliste ist leer und bleibt
-es.
+sie irgendwann. Geprüft in `src/architektur.test.ts` werden davon die Schichtgrenzen (die
+Ausnahmeliste dort ist leer) und, seit 2026-12-07, was die Oberfläche aus `application/`
+holt (unten).
+
+## Die Oberfläche zeigt nur an
+
+**Die Oberfläche rechnet nicht über Bewegungsdaten — sie fragt nach dem Ergebnis.**
+Bewegungsdaten sind alles, was mit der Zeit wächst: Buchungen, Belege, Zahlungsspuren,
+Wertreihen, die Vorhersagen eines Trainings. Gerechnet wird am Ort der Daten, im Use-Case,
+und über die Tür kommt nur das Ergebnis: in der Desktop-App im selben Prozess, im
+Server-Betrieb auf dem Server.
+
+Das Beispiel, an dem die Regel entstanden ist: Übersicht, Budgets und Rücklagen bekamen bis
+2026-12-06 eine Sicht über alle Buchungen und rechneten daraus selbst Monatswechsel, Verlauf
+und Auswahlen. In der Desktop-App fiel das nicht auf, alles lief in einem Prozess. Im
+Server-Betrieb ging bei jedem Öffnen der ganze Kontoauszug über die Leitung, der Server
+kodierte ihn, das Handy packte ihn aus — für Teile, die oft nie aufgingen. Seitdem fragen
+die drei je Handlung nach (unten, „Laden").
+
+Zwei Hälften:
+
+1. **Was die Oberfläche aus `application/` holt, nimmt einen Wert oder einen Datensatz.**
+   Erlaubt sind Konstanten, Umformen (Geld, Datum, ein Wort), einen Datensatz befragen, den
+   der Bildschirm zeigt, in Stammdaten nachschlagen (Konten und Kategorien wachsen nicht mit
+   der Zeit) und die Vorschau auf eine Eingabe oder eine Importdatei. Die Liste steht nach
+   diesen Arten in `src/architektur.test.ts` („Die Oberfläche zeigt nur an"); ein neuer
+   Name macht den Test rot, bis entschieden ist, welche Art er ist — oder bis er ein
+   Use-Case geworden ist. Was heute noch über Bewegungsdaten rechnet, steht als
+   `RECHNUNG_ALTLAST` in `src/architektur.altlast.ts`, je Thema mit dem Abbau: Analyse,
+   Kontoauszug, Dubletten, Gegenbein, Vertragserkennung, Review, Training.
+2. **Eine Antwort wächst nicht mit dem Bestand.** Was eine Liste zeigt, die mit der Zeit
+   länger wird (Kontoauszug, Buchungen einer Auswertung), kommt seitenweise oder für einen
+   Zeitraum. Ausführbar ist das bisher nur für Übersicht, Budgets und Rücklagen
+   (`src/adapters/schlankeSichten.test.ts`); für die übrigen lesenden Aufrufe fehlt der
+   Wächter noch.
+
+**Was die erste Hälfte nicht sieht:** wie ein erlaubter Helfer benutzt wird. `istGeteilt`
+über jede Buchung eines Kontoauszugs zu rufen, ist eine Rechnung über den Bestand, obwohl
+der Helfer nur eine Buchung nimmt. Dagegen steht die zweite Hälfte: eine Oberfläche, die die
+Liste nicht bekommt, kann nicht über sie rechnen.
+
+**Warum nicht einfach jede reine Funktion in der Oberfläche erlauben** — sie ist ja dieselbe
+Funktion wie im Use-Case, nichts wird neu erfunden. Weil die Frage nicht mehr nur ist, WER
+rechnet, sondern WO: eine Rechnung in der Oberfläche braucht ihre Eingabe in der Oberfläche,
+und im Server-Betrieb heisst das, den Bestand über die Leitung zu schicken.
 
 ## So wird hier gebaut
 
@@ -34,7 +77,8 @@ Bevor eine neue Komponente entsteht, in dieser Reihenfolge:
 3. **Neu gebaut wird im Bereichsordner.** Braucht es ein zweiter Bereich, wandert es nach
    `bausteine/` — gemessen, nicht geschätzt (siehe unten, „Gliederung").
 4. **Rechnen und Auswählen gehört nicht hierher** (oben): fehlt der Wert, fehlt ein Feld in
-   der Sicht des Use-Cases.
+   der Sicht des Use-Cases — oder ein kleiner Use-Case, den der Bildschirm auf eine Handlung
+   hin fragt („Die Oberfläche zeigt nur an").
 5. **Texte in `src/i18n/i18n.ts`**, de und en zugleich; Platzhalter mit `{{doppelt}}`.
 6. **Schmal ansehen.** Unter 700 px fällt `DataTable` zusammen, unter 1100 px die
    Seitenleiste; was dabei bricht, bricht beim Nutzer auf dem Telefon.
