@@ -113,3 +113,54 @@ export const RECHNUNG_ALTLAST: readonly RechnungsAltlast[] = [
     namen: ["bestandszahlen", "charakterWechsel", "merkmalsbestand", "uebergaenge", "verwechslungsmatrix"],
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Die Altlast des Grössenwächters (`adapters/antwortgroesse.test.ts`): lesende Aufrufe,
+// deren Antwort heute noch mit dem Bestand wächst. Die zweite Hälfte der Regel „Die
+// Oberfläche zeigt nur an“ (`adapters/ui/CLAUDE.md`).
+//
+// Gehalten wie die beiden oben: ein Aufruf, der nicht mehr wächst, macht den Test rot (wer
+// abbaut, streicht hier), und neue gehören nicht hinein.
+// ---------------------------------------------------------------------------
+
+export interface GroessenAltlast {
+  /** Welcher Bildschirm die Antwort braucht. */
+  readonly thema: string;
+  /** Was zu tun ist, damit die Gruppe verschwindet. */
+  readonly abbau: string;
+  readonly aufrufe: readonly string[];
+}
+
+export const GROESSE_ALTLAST: readonly GroessenAltlast[] = [
+  {
+    thema: "Kontoauszug",
+    abbau: "Das Register eines Kontos kommt seitenweise, die Herkunft je Konto und Zeitraum; keine Sicht trägt mehr alle Buchungen und Belege.",
+    aufrufe: ["konten", "herkunft"],
+  },
+  {
+    thema: "Buchungsdialog",
+    abbau: "Der Dialog fragt für EINE Buchung nach: Einordnung, Auswahlen und Kandidaten für das Gegenbein kommen fertig.",
+    aufrufe: ["buchungsdetail"],
+  },
+  {
+    thema: "Review und Dubletten",
+    abbau: "Die Dublettenprüfung wird ein Use-Case (`RECHNUNG_ALTLAST`, Dubletten); die Oberfläche bekommt nicht mehr alle Umsätze.",
+    aufrufe: ["umsaetze"],
+  },
+  {
+    thema: "Analyse",
+    abbau: "Je Register ein Use-Case mit Zeitraum (`RECHNUNG_ALTLAST`, Analyse); das Depot ohne ganze Wertreihe, seine Entwicklung je Zeitraum.",
+    aufrufe: ["analyse", "depots"],
+  },
+  {
+    thema: "Verträge",
+    abbau:
+      "Die Sicht trägt, was der Bildschirm zeigt; Probe und Merkmalsvorschlag werden Use-Cases statt mitgeschickter Spuren und Zuordnungen.",
+    aufrufe: ["vertraege", "vertragszuordnungen", "spuren"],
+  },
+  {
+    thema: "Training",
+    abbau: "Die Werkbank fragt je Karte nach (`RECHNUNG_ALTLAST`, Training); das Material bleibt am Ort der Daten.",
+    aufrufe: ["trainingsdaten"],
+  },
+];
