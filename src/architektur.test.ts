@@ -718,7 +718,27 @@ describe("Die Tür zu den Use-Cases", () => {
     const nutzer = DATEIEN.filter((d) => importe(d).some((i) => i.ziel === DIENSTZUGANG));
     expect(nutzer.length).toBeGreaterThan(20);
   });
+
+  /**
+   * `buchungsbestand` trägt jede Buchung samt Belegen, für die Werkzeuge unter `/mcp`, die
+   * im Prozess des Servers laufen. Über die Leitung geht er nicht (`leitung/aufrufe.ts`);
+   * lokal stünde er der Oberfläche trotzdem offen, weil die Tür jeden Export führt. Holte
+   * ein Bildschirm ihn, rechnete er wieder selbst über den Bestand — genau das, was der
+   * Kontoauszug seit 2026-12-07 abgelegt hat (`adapters/ui/CLAUDE.md`, „Die Oberfläche
+   * zeigt nur an“).
+   */
+  it("keine Oberfläche holt den ganzen Buchungsbestand", () => {
+    const verstoesse = ANZEIGE_TUER.filter((d) =>
+      [...ohneKommentare(readFileSync(d, "utf8")).matchAll(/\bimport\s+([^;]*?)\s*from\s*"([^"]+)"/g)].some(
+        ([, klausel, pfad]) => pfad.startsWith(".") && aufloesen(d, pfad) === DIENSTZUGANG && /\bbuchungsbestand\b/.test(klausel),
+      ),
+    ).map(kurz);
+    expect(verstoesse).toEqual([]);
+  });
 });
+
+/** Oberfläche und Einstieg — wer die Tür benutzt. */
+const ANZEIGE_TUER = DATEIEN.filter((d) => schicht(d) === "adapters/ui" || dirname(d) === SRC);
 
 describe("Der Server", () => {
   const serverDateien = alleDateien(SERVER);

@@ -24,22 +24,16 @@
 
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ABRUF_QUELLEN, type Dublettenverdacht, type IstBuchung } from "../../../application";
-import type { ImportLauf, Umsatz } from "../../../application/import";
+import { ABRUF_QUELLEN, type Dublettenverdacht, type Vergleichsseite } from "../../../application";
 import { bankzeileVerwerfen, buchungLoeschen, dublettenFreigeben } from "../../dienstzugang";
 import { Button, Pill } from "../bausteine";
 import { Modal } from "../bausteine/Modal";
 import { useGeld, fehlerNachricht } from "../bausteine/einstellungenKontext";
 import { geldFarbe } from "../bausteine/geldFarbe";
 
-/** Eine Seite des Vergleichs — alles, was zu einer Zeile gehört. */
-export interface Vergleichsseite {
-  readonly buchung: IstBuchung;
-  readonly umsatz?: Umsatz;
-  readonly lauf?: ImportLauf;
-  readonly kontoName: string;
-  readonly kategorieName: string;
-}
+// Eine Seite des Vergleichs kommt fertig aus `dublettenvergleichLaden` (`Vergleichsseite`):
+// der Zwilling kann auf einer nicht geladenen Seite des Auszugs stehen oder auf einem
+// anderen Konto, und die Oberfläche hat keinen Bestand mehr, in dem sie ihn suchen könnte.
 
 /** Ein Feld im Vergleich. `wert` liefert leer, wenn es die Angabe nicht gibt. */
 interface Feld {

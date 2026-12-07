@@ -92,6 +92,9 @@ async function aufruf(token: string, name: string, argumente: unknown[] = []): P
 
 const heute = "2026-12-06";
 
+/** Der Filter des Kontoauszugs, wie ihn die Oberfläche ohne Eingabe schickt. */
+const AUSZUG_FILTER: Parameters<typeof dienste.kontoauszug>[1] = { suche: "", art: "alle", kategorie: "alle", nurDubletten: false, waehrung: { code: "EUR", skala: 2 }, locale: "de-DE" };
+
 describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
   const LESEND: [string, unknown[]][] = [
     ["uebersicht", [heute]],
@@ -119,6 +122,14 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     ["abschlussvorschau", ["rue-fall-reise", heute]],
     ["buchungswahl", ["rue-fall-kueche"]],
     ["kaufsuche", ["0", undefined, undefined]],
+    // Und seit Leitung 3 der Kontoauszug und die Herkunft der Zeilen, je Konto und seitenweise.
+    ["kontoauszug", ["konto-giro", AUSZUG_FILTER, { ab: 0, anzahl: 100 }, heute]],
+    ["kontoauszug", ["konto-giro", { ...AUSZUG_FILTER, suche: "a", art: "ausgaben" }, { ab: 100, anzahl: 50 }, heute]],
+    ["herkunftszeilen", ["konto-giro", { status: "alle" }, { ab: 0, anzahl: 100 }]],
+    ["herkunftslaeufe", ["konto-giro", undefined, { ab: 0, anzahl: 50 }]],
+    // Der Spielstand hat keinen Verdacht zwischen zwei gebuchten Zeilen; geprüft wird hier
+    // nur der Weg. Was die Antwort trägt, prüft `application/kontensichten.test.ts`.
+    ["dublettenvergleich", ["konto-giro-unbekannt"]],
   ];
 
   it.each(LESEND)("%s liefert über die Leitung dasselbe wie direkt", async (name, argumente) => {
@@ -129,7 +140,7 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     const direkt = await Reflect.apply(Reflect.get(dienste, name), undefined, argumente);
     expect(ueberNetz).toEqual(direkt);
     // Nicht leer: der Vergleich zweier leerer Ergebnisse bewiese nichts.
-    if (name === "konten" || name === "stammdaten") expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
+    if (["konten", "stammdaten", "kontoauszug", "herkunftszeilen"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
   });
 
   it("buchungLaden liefert die Buchung hinter einer Zeile der Monatskarten — dieselbe wie direkt", async () => {
@@ -283,14 +294,16 @@ describe("Ablehnungen", () => {
     expect(b.status).toBe(426);
   });
 
-  it("Version 1 wird abgewiesen, und der Client liest daraus: die App ist zu alt (einmalig, siehe version.ts)", async () => {
-    expect(LEITUNG_VERSION).toBe(2);
+  it("Version 2 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
+    expect(LEITUNG_VERSION).toBe(3);
     const token = await angemeldetesGeraet();
-    const a = await senden("/api/aufruf/uebersicht", { token, version: "1", koerper: kodieren([heute]) });
-    expect(a.status).toBe(426);
-    const koerper = await a.text();
-    expect(JSON.parse(koerper)).toMatchObject({ leitung: 2, angenommen: [2], erhalten: 1 });
-    expect(versionsfehler(koerper).art).toBe("appZuAlt");
+    for (const alt of ["1", "2"]) {
+      const a = await senden("/api/aufruf/konten", { token, version: alt, koerper: kodieren([]) });
+      expect(a.status, alt).toBe(426);
+      const koerper = await a.text();
+      expect(JSON.parse(koerper)).toMatchObject({ leitung: 3, angenommen: [3], erhalten: Number(alt) });
+      expect(versionsfehler(koerper).art).toBe("appZuAlt");
+    }
   });
 
   it("zu grosser Körper: 413, mit Content-Length und ohne (gestückelt)", async () => {

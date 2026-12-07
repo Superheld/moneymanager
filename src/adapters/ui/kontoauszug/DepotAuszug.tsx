@@ -11,11 +11,11 @@
 
 import { useDatum, useProzent } from "../bausteine/einstellungenKontext";
 import { useTranslation } from "react-i18next";
-import type { Depotsicht, Positionszeile, Zahlungskonto } from "../../../application";
+import type { Depotstand, Positionszeile, Zahlungskonto } from "../../../application";
 import { Card, DataTable, Pill } from "../bausteine";
 import { useGeld } from "../bausteine/einstellungenKontext";
 
-export function DepotAuszug({ konto, sicht }: { konto: Zahlungskonto; sicht: Depotsicht }) {
+export function DepotAuszug({ konto, sicht }: { konto: Zahlungskonto; sicht: Depotstand }) {
   const { t } = useTranslation();
   const prozent = useProzent();
   const geld = useGeld();

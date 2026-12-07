@@ -705,10 +705,10 @@ describe("Massenbearbeitung im Register", () => {
     });
   }
 
-  /** Schaltet den Auswahlmodus ein und markiert alle gefilterten Zeilen. */
+  /** Schaltet den Auswahlmodus ein und markiert alle geladenen Treffer des Filters. */
   async function alleMarkieren(nutzer: ReturnType<typeof userEvent.setup>) {
     await nutzer.click(screen.getByRole("checkbox", { name: /mehrere bearbeiten/i }));
-    await nutzer.click(await screen.findByRole("checkbox", { name: /alle gefilterten/i }));
+    await nutzer.click(await screen.findByRole("checkbox", { name: i18n.t("konten.sammel.alleWaehlen") }));
   }
 
   it("zeigt die Kästchen erst, wenn man den Modus einschaltet", async () => {

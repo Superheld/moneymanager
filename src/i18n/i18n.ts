@@ -1664,6 +1664,11 @@ const de = {
     leer: "— wählen —",
     keine: "— keine —",
   },
+  weitereLaden: {
+    laedt: "Wird geholt …",
+    knopf: "Weitere laden",
+    stand: "{{geladen}} von {{gesamt}} geladen",
+  },
   verlaufChart: {
     tooltip: "verfügbar {{verfuegbar}} · verbraucht {{verbraucht}} · Rest {{rest}}",
     tooltipZurueck: "verfügbar {{verfuegbar}} · zurück {{verbraucht}} · Rest {{rest}}",
@@ -2033,8 +2038,9 @@ const de = {
     seiteVor: "nächste Seite",
     sammel: {
       modus: "Mehrere bearbeiten",
-      alleWaehlen: "Alle gefilterten Buchungen wählen",
+      alleWaehlen: "Alle geladenen Treffer wählen",
       zeileWaehlen: "Diese Buchung wählen",
+      nurGeladene: "Die Auswahl umfasst nur die {{geladen}} geladenen von {{gesamt}} Treffern. Weitere kommen mit „Weitere laden“ dazu.",
       gewaehlt: "{{n}} gewählt",
       bearbeiten: "Auswahl bearbeiten",
       aufheben: "Auswahl aufheben",
@@ -4767,6 +4773,11 @@ const en: typeof de = {
     leer: "— choose —",
     keine: "— none —",
   },
+  weitereLaden: {
+    laedt: "Fetching …",
+    knopf: "Load more",
+    stand: "{{geladen}} of {{gesamt}} loaded",
+  },
   verlaufChart: {
     tooltip: "available {{verfuegbar}} · spent {{verbraucht}} · left {{rest}}",
     tooltipZurueck: "available {{verfuegbar}} · refunded {{verbraucht}} · left {{rest}}",
@@ -5120,7 +5131,8 @@ const en: typeof de = {
     seiteVor: "next page",
     sammel: {
       modus: "Edit several",
-      alleWaehlen: "Select all filtered entries",
+      alleWaehlen: "Select all loaded matches",
+      nurGeladene: "The selection only covers the {{geladen}} loaded of {{gesamt}} matches. Use “Load more” to add more.",
       zeileWaehlen: "Select this entry",
       gewaehlt: "{{n}} selected",
       bearbeiten: "Edit selection",

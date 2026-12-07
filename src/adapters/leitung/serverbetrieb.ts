@@ -60,6 +60,8 @@ export const NICHT_DA_IM_SERVERBETRIEB: Readonly<Record<string, string>> = {
   abrufAdapterFuer: ADAPTER,
   bankAbrufenMit: ADAPTER,
   bankzugangPruefenMit: ADAPTER,
+  buchungsbestand:
+    "Der ganze Buchungsbestand für die Werkzeuge unter `/mcp`, die auf dem Server im Prozess laufen; keine Oberfläche ruft ihn, auch nicht lokal (`architektur.test.ts`).",
 };
 
 /**

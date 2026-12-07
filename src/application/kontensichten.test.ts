@@ -5,10 +5,17 @@
 // stellt den Buchungstext voran) — das Repo ist öffentlich.
 
 import { describe, expect, it } from "vitest";
-import { kontenLaden, registerSicht, type KontenDeps } from "./kontensichten";
+import {
+  dublettenvergleichLaden,
+  kontenLaden,
+  kontoauszugLaden,
+  type KontenDeps,
+  type Registerfilter,
+  type Registerzeile,
+} from "./kontensichten";
 import type { ImportLauf, Umsatz } from "./import";
 import type { IstBuchung, Vertrag, Vertragszuordnung, Zahlungskonto } from "../core";
-import { freigabeAus, type Dublettenfreigabe } from "./dubletten/dublettensicht";
+import { freigabeAus, type Dublettenfreigabe, type Dublettenverdacht } from "./dubletten/dublettensicht";
 
 const KONTO: Zahlungskonto = {
   id: "giro", bezeichnung: "Girokonto", typ: "Giro", klasse: "liquide", inhaberIds: [], saldo: 0,
@@ -75,6 +82,23 @@ function deps(
   };
 }
 
+/** Der Filter ohne Eingabe, wie die Oberfläche ihn beim Öffnen schickt. */
+const OHNE_FILTER: Registerfilter = {
+  suche: "", art: "alle", kategorie: "alle", nurDubletten: false,
+  waehrung: { code: "EUR", skala: 2 }, locale: "de-DE",
+};
+
+/** Das Gebuchte des Kontos „giro", eine grosse Seite — die Zeilen, neueste zuerst. */
+async function auszug(d: KontenDeps, filter: Partial<Registerfilter> = {}): Promise<readonly Registerzeile[]> {
+  const seite = await kontoauszugLaden(d, "giro", { ...OHNE_FILTER, ...filter }, { ab: 0, anzahl: 500 }, "2026-08-20");
+  return seite!.zeilen;
+}
+
+/** Der Dublettenverdacht je Buchung, wie er an den Zeilen des Auszugs steht. */
+async function verdacht(d: KontenDeps): Promise<Map<string, Dublettenverdacht>> {
+  return new Map((await auszug(d)).flatMap((r) => (r.dublette && r.zeile.istId ? [[r.zeile.istId, r.dublette] as const] : [])));
+}
+
 /** Dieselbe Zahlung, einmal aus der Datei und einmal von der Bank. */
 const AUS_DATEI = umsatz({ id: "u-datei", laufId: "l-datei", istbuchungId: "b-datei" });
 const AUS_BANK = umsatz({
@@ -84,11 +108,11 @@ const AUS_BANK = umsatz({
 
 describe("Dublettenmarkierung im Ledger", () => {
   it("markiert BEIDE Zeilen — es gibt kein Original", async () => {
-    const sicht = await kontenLaden(
+    const v = await verdacht(
       deps([buchung({ id: "b-datei" }), buchung({ id: "b-bank" })], [AUS_DATEI, AUS_BANK]),
     );
-    expect(sicht.dublettenverdacht.get("b-datei")?.zwillingIstId).toBe("b-bank");
-    expect(sicht.dublettenverdacht.get("b-bank")?.zwillingIstId).toBe("b-datei");
+    expect(v.get("b-datei")?.zwillingIstId).toBe("b-bank");
+    expect(v.get("b-bank")?.zwillingIstId).toBe("b-datei");
   });
 
   it("schweigt bei zwei gleichen Zahlungen AUS DEMSELBEN Lauf", async () => {
@@ -97,38 +121,38 @@ describe("Dublettenmarkierung im Ledger", () => {
     // Übertrag mehrmals an einem Tag, zweimal derselbe Anbieter.
     const a = umsatz({ id: "u-a", istbuchungId: "b-a" });
     const b = umsatz({ id: "u-b", istbuchungId: "b-b", rohHash: "h2" });
-    const sicht = await kontenLaden(
+    const v = await verdacht(
       deps([buchung({ id: "b-a" }), buchung({ id: "b-b" })], [a, b]),
     );
-    expect(sicht.dublettenverdacht.size).toBe(0);
+    expect(v.size).toBe(0);
   });
 
   it("prüft je Konto getrennt", async () => {
     const fremd = umsatz({ id: "u-fremd", laufId: "l-bank", zahlungskontoId: "bar", istbuchungId: "b-fremd" });
-    const sicht = await kontenLaden(
+    const v = await verdacht(
       deps([buchung({ id: "b-datei" }), buchung({ id: "b-fremd", kontoId: "bar" })], [AUS_DATEI, fremd]),
     );
-    expect(sicht.dublettenverdacht.size).toBe(0);
+    expect(v.size).toBe(0);
   });
 
   it("lässt noch offene Zeilen aus — sie stehen nicht im Saldo", async () => {
     const offen = umsatz({ id: "u-offen", laufId: "l-bank", status: "neu", istbuchungId: undefined });
-    const sicht = await kontenLaden(deps([buchung({ id: "b-datei" })], [AUS_DATEI, offen]));
-    expect(sicht.dublettenverdacht.size).toBe(0);
+    const v = await verdacht(deps([buchung({ id: "b-datei" })], [AUS_DATEI, offen]));
+    expect(v.size).toBe(0);
   });
 
   it("schweigt, wenn die zweite Buchung gelöscht wurde", async () => {
     // Der gemeldete Fall: das Duplikat war aus dem Ledger entfernt, der Umsatz stand aber
     // weiter auf „verbucht" und zeigte auf eine Buchung, die es nicht mehr gibt. Im
     // Ledger war nichts mehr doppelt — angemahnt wurde es trotzdem.
-    const sicht = await kontenLaden(
+    const v = await verdacht(
       deps([buchung({ id: "b-datei" })], [AUS_DATEI, AUS_BANK]), // „b-bank" fehlt im Ledger
     );
-    expect(sicht.dublettenverdacht.size).toBe(0);
+    expect(v.size).toBe(0);
   });
 
   it("schweigt bei einem Paar, das von Hand freigegeben wurde", async () => {
-    const sicht = await kontenLaden(
+    const v = await verdacht(
       deps(
         [buchung({ id: "b-datei" }), buchung({ id: "b-bank" })],
         [AUS_DATEI, AUS_BANK],
@@ -136,16 +160,15 @@ describe("Dublettenmarkierung im Ledger", () => {
       ),
     );
     // Auch in der anderen Richtung angelegt — der Schlüssel ist richtungslos.
-    expect(sicht.dublettenverdacht.size).toBe(0);
+    expect(v.size).toBe(0);
   });
 
   it("hängt den Befund an die Registerzeile", async () => {
-    const sicht = await kontenLaden(
+    const zeilen = await auszug(
       deps([buchung({ id: "b-datei" }), buchung({ id: "b-bank" })], [AUS_DATEI, AUS_BANK]),
     );
-    const register = registerSicht(sicht, KONTO, "2026-08-20");
-    expect(register.gebucht).toHaveLength(2);
-    for (const zeile of register.gebucht) {
+    expect(zeilen).toHaveLength(2);
+    for (const zeile of zeilen) {
       expect(zeile.dublette?.urteil).toBe("identisch");
       expect(zeile.dublette?.gruende.length).toBeGreaterThan(0);
     }
@@ -159,9 +182,7 @@ describe("Dublettenmarkierung im Ledger", () => {
  */
 describe("Bezeichnung der Registerzeile", () => {
   function ersteZeile(b: IstBuchung, u: Umsatz) {
-    return kontenLaden(deps([b], [u])).then((sicht) =>
-      registerSicht(sicht, KONTO, "2026-08-20").gebucht[0],
-    );
+    return auszug(deps([b], [u])).then((zeilen) => zeilen[0]);
   }
 
   it("nimmt den Verwendungszweck, wenn die Bank keinen Empfänger mitschickt", async () => {
@@ -213,14 +234,13 @@ describe("Vertragsmarkierung", () => {
     verlaengerung: "automatisch", status: "aktiv" } as Vertrag;
 
   it("hängt den Anbieternamen an die Registerzeile", async () => {
-    const sicht = await kontenLaden(
+    const zeilen = await auszug(
       deps([buchung], [], [], {
         zuordnungen: [{ istbuchungId: "b1", vertragId: "v1", herkunft: "automatisch" }],
         vertraege: [vertrag],
       }),
     );
-    const zeile = registerSicht(sicht, KONTO, "2026-08-20").gebucht[0];
-    expect(zeile.vertragsname).toBe("Ohlert");
+    expect(zeilen[0].vertragsname).toBe("Ohlert");
   });
 
   /**
@@ -229,22 +249,123 @@ describe("Vertragsmarkierung", () => {
    * das Gegenteil dessen, was jemand entschieden hat.
    */
   it("markiert nicht, wo ausdrücklich kein Vertrag gilt", async () => {
-    const sicht = await kontenLaden(
+    const zeilen = await auszug(
       deps([buchung], [], [], {
         zuordnungen: [{ istbuchungId: "b1", vertragId: null, herkunft: "manuell" }],
         vertraege: [vertrag],
       }),
     );
-    expect(registerSicht(sicht, KONTO, "2026-08-20").gebucht[0].vertragsname).toBeUndefined();
+    expect(zeilen[0].vertragsname).toBeUndefined();
   });
 
   it("markiert nicht bei einem Verweis auf einen Vertrag, den es nicht mehr gibt", async () => {
-    const sicht = await kontenLaden(
+    const zeilen = await auszug(
       deps([buchung], [], [], {
         zuordnungen: [{ istbuchungId: "b1", vertragId: "weg", herkunft: "automatisch" }],
         vertraege: [vertrag],
       }),
     );
-    expect(registerSicht(sicht, KONTO, "2026-08-20").gebucht[0].vertragsname).toBeUndefined();
+    expect(zeilen[0].vertragsname).toBeUndefined();
+  });
+});
+
+/**
+ * Der Auszug kommt seitenweise, und gefiltert wird über das GANZE Register — nicht über
+ * die geladene Seite (seit 2026-12-07). Sonst fände eine Suche nur, was zufällig schon
+ * geladen ist, und die Trefferzahl hiesse „auf dieser Seite".
+ */
+describe("Der Auszug in Seiten", () => {
+  /** Zehn Buchungen an zehn Tagen, die älteste zuerst; jede dritte geht an „Varnhorn". */
+  function zehn(): IstBuchung[] {
+    return Array.from({ length: 10 }, (_, i) => ({
+      id: `b${i}`, datum: `2026-08-${String(i + 1).padStart(2, "0")}`, betrag: i % 2 ? 1000 : -500,
+      kontoId: "giro", charakter: i % 2 ? "Ertrag" : "Aufwand", quelle: "manuell",
+      notiz: i % 3 === 0 ? "Varnhorn" : `Zeile ${i}`,
+    }) as IstBuchung);
+  }
+
+  it("liefert die neuesten zuerst, eine Seite und die Zahl aller Treffer", async () => {
+    const seite = await kontoauszugLaden(deps(zehn(), []), "giro", OHNE_FILTER, { ab: 0, anzahl: 4 }, "2026-08-20");
+    expect(seite!.zeilen.map((r) => r.zeile.istId)).toEqual(["b9", "b8", "b7", "b6"]);
+    expect(seite!.treffer).toBe(10);
+    expect(seite!.gebucht).toBe(10);
+  });
+
+  it("rechnet den laufenden Saldo über das ganze Register, auch auf einer Folgeseite", async () => {
+    const d = deps(zehn(), []);
+    const ganz = await auszug(d);
+    const folge = await kontoauszugLaden(d, "giro", OHNE_FILTER, { ab: 4, anzahl: 4 }, "2026-08-20");
+    expect(folge!.zeilen).toEqual(ganz.slice(4, 8));
+    // Die jüngste Zeile trägt den Stand von heute.
+    expect(ganz[0].zeile.saldo).toBe(folge!.standHeute);
+  });
+
+  it("sucht über alle Zeilen, nicht nur über die erste Seite", async () => {
+    const seite = await kontoauszugLaden(deps(zehn(), []), "giro", { ...OHNE_FILTER, suche: "varnhorn" }, { ab: 0, anzahl: 2 }, "2026-08-20");
+    expect(seite!.treffer).toBe(4);
+    expect(seite!.zeilen.map((r) => r.zeile.istId)).toEqual(["b9", "b6"]);
+    // Ohne Filter bleibt die Zahl des ganzen Registers: der leere Zustand hängt an ihr.
+    expect(seite!.gebucht).toBe(10);
+  });
+
+  it("filtert nach Art über alle Zeilen", async () => {
+    const seite = await kontoauszugLaden(deps(zehn(), []), "giro", { ...OHNE_FILTER, art: "einnahmen" }, { ab: 0, anzahl: 100 }, "2026-08-20");
+    expect(seite!.zeilen.every((r) => r.zeile.betrag > 0)).toBe(true);
+    expect(seite!.treffer).toBe(5);
+  });
+
+  it("weist eine unsinnige Seitenwahl ab", async () => {
+    await expect(kontoauszugLaden(deps(zehn(), []), "giro", OHNE_FILTER, { ab: -1, anzahl: 10 }, "2026-08-20")).rejects.toThrow();
+    await expect(kontoauszugLaden(deps(zehn(), []), "giro", OHNE_FILTER, { ab: 0, anzahl: 0 }, "2026-08-20")).rejects.toThrow();
+  });
+
+  it("kennt kein fremdes Konto", async () => {
+    expect(await kontoauszugLaden(deps(zehn(), []), "weg", OHNE_FILTER, { ab: 0, anzahl: 10 }, "2026-08-20")).toBeNull();
+  });
+
+  it("sagt an jeder Zeile, ob die Bank sie geliefert hat (Löschschutz)", async () => {
+    const zeilen = await auszug(
+      deps([buchung({ id: "b-datei" }), buchung({ id: "b-bank" })], [AUS_DATEI, AUS_BANK]),
+    );
+    const ausBank = new Map(zeilen.map((r) => [r.zeile.istId, r.ausBankabruf]));
+    expect(ausBank.get("b-bank")).toBe(true);
+    expect(ausBank.get("b-datei")).toBe(false);
+  });
+});
+
+/**
+ * Der Vergleich eines Verdachts holt beide Seiten am Ort der Daten: der Zwilling kann auf
+ * einer Seite stehen, die nicht geladen ist.
+ */
+describe("dublettenvergleichLaden", () => {
+  it("stellt die ältere Zeile links, egal welche man öffnet", async () => {
+    const d = deps(
+      [buchung({ id: "b-datei", datum: "2026-08-11" }), buchung({ id: "b-bank", datum: "2026-08-12" })],
+      [AUS_DATEI, { ...AUS_BANK, buchungstag: "2026-08-12" }],
+    );
+    for (const id of ["b-datei", "b-bank"]) {
+      const v = await dublettenvergleichLaden(d, id);
+      expect(v?.links.buchung.id).toBe("b-datei");
+      expect(v?.rechts.buchung.id).toBe("b-bank");
+      expect(v?.links.lauf?.id).toBe("l-datei");
+      expect(v?.rechts.kontoName).toBe("Girokonto");
+    }
+  });
+
+  it("liefert nichts ohne Verdacht", async () => {
+    expect(await dublettenvergleichLaden(deps([buchung({ id: "b-datei" })], [AUS_DATEI]), "b-datei")).toBeNull();
+  });
+});
+
+/**
+ * Die Kontoliste trägt, was der Kontoauszug beim Öffnen zeigt, und keine Buchung: das
+ * Gebuchte kommt seitenweise (oben). Ein Feld mit allen Buchungen, „damit die Oberfläche
+ * selbst rechnen kann", wäre der Weg zurück (`adapters/ui/CLAUDE.md`, „Laden").
+ */
+describe("kontenLaden", () => {
+  it("liefert Konten mit Stand, aber keine Buchungsliste", async () => {
+    const sicht = await kontenLaden(deps([buchung({ id: "b1", betrag: -700 })], []));
+    expect(Object.keys(sicht).sort()).toEqual(["kategorien", "kontoNamen", "vormerkungen", "zeilen"]);
+    expect(sicht.zeilen[0].realerStand).toBe(-700);
   });
 });

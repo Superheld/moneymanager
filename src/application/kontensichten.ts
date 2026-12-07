@@ -1,10 +1,17 @@
-// Konten-Sichten — die Kontoliste und das Register eines Kontos.
+// Konten-Sichten — die Kontoliste und der Auszug eines Kontos.
 //
-// Der Bereich ist interaktiv (welches Konto, wie viele Tage Vorschau, Suche, Filter),
-// deshalb dieselbe Zweiteilung wie bei der Analyse: `kontenLaden` holt EINMAL alles,
-// `registerSicht` rechnet daraus das Register des gewählten Kontos.
+// **Drei Fragen, drei Use-Cases** (seit 2026-12-07). `kontenLaden` liefert die Kontoliste
+// mit Stand, Abgleich, Depot und Vormerkungen — was der Bildschirm beim Öffnen zeigt.
+// `kontoauszugLaden` liefert das Gebuchte EINES Kontos, neueste zuerst und seitenweise,
+// mit Suche und Filtern über das GANZE Register und dem laufenden Saldo je Zeile.
+// `dublettenvergleichLaden` liefert die beiden Seiten eines Verdachts, wenn jemand ihn
+// öffnet. Bis dahin lieferte `kontenLaden` alle Buchungen, Belege, Läufe, Einordnungen und
+// Dublettenurteile des Bestands, und die Oberfläche rechnete daraus selbst das Register,
+// filterte und blätterte (`registerSicht`); im Server-Betrieb ging bei jedem Öffnen des
+// Kontoauszugs der ganze Bestand über die Leitung. Die Regel dazu steht in
+// `adapters/ui/CLAUDE.md`, „Die Oberfläche zeigt nur an".
 //
-// Was hier steht und nicht im Screen, ist vor allem die Frage „darf diese Zeile gelöscht
+// Was hier steht und nicht im Screen, ist ausserdem die Frage „darf diese Zeile gelöscht
 // werden?". Sie hing bis 2026-08-19 am KONTO — alles auf einem Konto mit Bankverbindung
 // war tabu, also auch das, was per Dateiimport dorthin kam. Die Bank kennt diese Zeilen
 // gar nicht und holt sie nicht zurück; ohne Löschweg blieb eine falsch importierte Zeile
@@ -28,15 +35,17 @@ import {
   abweichungsfenster,
   anfangsbestandAusAnker,
   ankerAbweichung,
+  geldFormatieren,
   istSummeKonto,
   juengsterAnker,
   kontoRegister,
+  parseBetrag,
   realerKontostand,
   type Cent,
   type IstBuchung,
   type Kategorie,
-  type KontoRegister,
   type RegisterZeile,
+  type Waehrung,
   type Zahlungskonto,
   type Abweichungsfenster,
   type Kontostandsanker,
@@ -68,6 +77,9 @@ import type {
   RuecklagenzuordnungRepository,
 } from "./ports";
 import { ruecklagenbestandLaden } from "./ruecklagen/ruecklagenbestand";
+import { seitePruefen, type Seitenwahl } from "./seitenwahl";
+
+export type { Seitenwahl };
 
 // Der Verdacht selbst steht in `dublettensicht` — die Regel gilt für alle Anzeigen
 // gemeinsam, nicht nur fürs Register.
@@ -115,6 +127,14 @@ export interface KontenDeps {
   readonly vormerkungRepo?: VormerkungRepository;
 }
 
+/**
+ * Was der Kontoauszug von einem Depot zeigt: den jüngsten Stand und seine Positionen.
+ *
+ * Ohne die Wertreihe (`Depotsicht.reihe`): sie wächst mit jedem Stichtag, und der Auszug
+ * zeigt sie nicht — der Verlauf steht in der Analyse.
+ */
+export type Depotstand = Omit<Depotsicht, "reihe">;
+
 /** Ein Konto in der oberen Liste. */
 export interface Kontozeile {
   readonly konto: Zahlungskonto;
@@ -129,7 +149,7 @@ export interface Kontozeile {
    * Wertreihe der Bank. Ohne diese Verbindung zeigte die Kontenansicht dort eine leere
    * Liste und eine Null, während der Wert eine Tabelle weiter danebenlag.
    */
-  readonly depot?: Depotsicht;
+  readonly depot?: Depotstand;
   /**
    * Der jüngste Kontostands-Anker — was zuletzt nachweislich auf dem Konto lag.
    *
@@ -160,64 +180,19 @@ export interface Kontozeile {
   readonly anfangsbestandVorschlag?: Cent;
 }
 
+/**
+ * Was der Kontoauszug beim Öffnen zeigt: die Konten, und was man zum Bearbeiten einer
+ * Zeile nachschlägt (Kategorien, Kontonamen).
+ *
+ * **Keine Buchungsliste, keine Belege, keine Läufe** — die trug sie bis 2026-12-07, damit
+ * die Oberfläche selbst das Register rechnete. Das Gebuchte kommt jetzt seitenweise von
+ * `kontoauszugLaden`; ein Feld, das „nur kurz" wieder alle Buchungen mitnimmt, baut den Weg
+ * zurück (`adapters/schlankeSichten.test.ts` hält sie frei davon).
+ */
 export interface Kontensicht {
   readonly zeilen: readonly Kontozeile[];
   readonly kategorien: readonly Kategorie[];
   readonly kontoNamen: ReadonlyMap<string, string>;
-  readonly buchungen: readonly IstBuchung[];
-  /**
-   * Die Import-Läufe — geladen werden sie hier ohnehin, um `ausBankabruf` zu bestimmen.
-   * Mitgegeben, weil der Dublettenvergleich zu jeder Zeile sagen können muss, WOHER sie
-   * kam: dieselbe Zahlung aus Datei und Abruf ist genau der Fall, um den es dort geht.
-   */
-  readonly laeufe: readonly ImportLauf[];
-  /**
-   * IDs der Buchungen, die aus einem Bankabruf stammen — nur die sind vor dem Löschen
-   * geschützt (siehe Kopf).
-   */
-  readonly ausBankabruf: ReadonlySet<string>;
-  /** Buchungs-ID → Umsatz: Empfänger und Zweck stehen dort, nicht an der Buchung. */
-  readonly umsatzZuBuchung: ReadonlyMap<string, Umsatz>;
-  /**
-   * Buchungs-ID → Dublettenverdacht. Steht in der Registerliste als Markierung.
-   *
-   * Der Abruf bucht DIREKT ins Ledger und hat seit 2026-08-20 gar keine Vorstufe mehr,
-   * in der man einen Zwilling abfangen könnte — auch die Verdachtsfälle nicht. Was
-   * doppelt hereinkommt (überlappendes Abruffenster, dieselbe Zahlung aus zwei Quellen),
-   * stünde sonst unbemerkt zweimal im Saldo. Deshalb wird beim LESEN geprüft, nicht
-   * einmalig beim Schreiben: ein Verdacht vom Importtag gälte für den Stand von damals.
-   *
-   * Der DATEI-Import behält seine Vorstufe (die Import-Inbox) und prüft dort vorher —
-   * eine Datei ist kein Kontoauszug, sie kann alt sein oder aus einer anderen App
-   * stammen. Diese Markierung hier ist der Fang danach, nicht statt dessen.
-   *
-   * Geprüft wird über die Umsätze, nicht über die Ist-Buchungen — Empfänger,
-   * Verwendungszweck und Quellen-ID stehen dort. Eine von Hand erfasste Buchung ohne
-   * Import-Kontext kann deshalb nicht geprüft werden und trägt nie eine Markierung.
-   * Umgekehrt zählt ein Umsatz nur, wenn seine Ist-Buchung im Ledger auch wirklich
-   * (noch) steht.
-   */
-  readonly dublettenverdacht: ReadonlyMap<string, Dublettenverdacht>;
-  /** Die „ist kein Duplikat"-Entscheidungen als Paarschlüssel — auch die Inbox achtet darauf. */
-  readonly freigegeben: ReadonlySet<string>;
-  /**
-   * Buchungs-ID → Anbieter des Vertrags, zu dem sie gehört.
-   *
-   * Im Auszug sah eine Vertragszahlung bis 2026-08-27 aus wie jede andere Ausgabe; die
-   * Zuordnung stand zwar an der Buchung, aber nur der Dialog zeigte sie. Wer wissen
-   * wollte, ob eine Zeile zu einem Vertrag gehört, musste sie öffnen — bei einer Liste
-   * genau die Frage, die man nebenbei beantwortet haben will.
-   */
-  readonly vertragsnamen: ReadonlyMap<string, string>;
-  /**
-   * Buchungs-ID → was die Buchung kaufmännisch IST (Einnahme, Fixkosten, aus einem
-   * Budget …), bei einer geteilten Buchung mehrere.
-   *
-   * Dieselbe Einordnung, aus der die Ergebnisrechnung der Übersicht rechnet
-   * (`core/einordnung.ts`) — der Auszug ist die Stelle, an der man nachsieht, warum eine
-   * Zahl dort so aussieht, und er darf darauf keine eigene Antwort haben.
-   */
-  readonly einordnungen: ReadonlyMap<string, readonly Buchungseinordnung[]>;
   /**
    * Konto-ID → was die Bank kennt und noch nicht gebucht hat.
    *
@@ -231,23 +206,15 @@ export interface Kontensicht {
 }
 
 export async function kontenLaden(deps: KontenDeps): Promise<Kontensicht> {
-  const [konten, buchungen, kategorien, umsaetze, zuordnungen, laeufe, freigaben, anker, depotdaten, vertragsnamen, alleVormerkungen, budgets, vertragszuordnungen, vertraege] =
-    await Promise.all([
-      deps.kontoRepo.alle(),
-      deps.ledger.alle(),
-      deps.kategorieRepo.alle(),
-      deps.umsatzRepo.alle(),
-      deps.kontozuordnungen(),
-      deps.laufRepo.alle(),
-      deps.freigabeRepo.alle(),
-      deps.ankerRepo.alle(),
-      deps.depotRepo ? depotsLaden({ depotRepo: deps.depotRepo }) : Promise.resolve(null),
-      vertragsnamenLaden(deps.zuordnungRepo, deps.vertragRepo),
-      deps.vormerkungRepo?.alle() ?? Promise.resolve<Vormerkung[]>([]),
-      deps.budgetRepo.alle(),
-      deps.zuordnungRepo.alle(),
-      deps.vertragRepo.alle(),
-    ]);
+  const [konten, buchungen, kategorien, zuordnungen, anker, depotdaten, alleVormerkungen] = await Promise.all([
+    deps.kontoRepo.alle(),
+    deps.ledger.alle(),
+    deps.kategorieRepo.alle(),
+    deps.kontozuordnungen(),
+    deps.ankerRepo.alle(),
+    deps.depotRepo ? depotsLaden({ depotRepo: deps.depotRepo }) : Promise.resolve(null),
+    deps.vormerkungRepo?.alle() ?? Promise.resolve<Vormerkung[]>([]),
+  ]);
 
   // Je Konto gebündelt — die Liste kommt flach aus der Datenbank, gelesen wird sie je
   // Auszug.
@@ -258,32 +225,23 @@ export async function kontenLaden(deps: KontenDeps): Promise<Kontensicht> {
     else vormerkungen.set(v.zahlungskontoId, [v]);
   }
 
-  const abrufLaeufe = new Set(laeufe.filter((l) => ABRUF_QUELLEN.has(l.quelle)).map((l) => l.id));
-
-  const umsatzZuBuchung = belegZuBuchung(umsaetze);
-  const ausBankabruf = new Set<string>();
-  for (const u of umsaetze) {
-    if (u.istbuchungId && abrufLaeufe.has(u.laufId)) ausBankabruf.add(u.istbuchungId);
-  }
-
   const zuordnungJeKonto = new Map(zuordnungen.map((z) => [z.zahlungskontoId, z]));
   // Die Verbindung Depot → Konto steht in derselben Zuordnung; eine eigene Spalte braucht
   // es dafür nicht.
-  const depots = depotdaten ? depotJeKonto(depotdaten.depots, zuordnungen) : new Map();
-  const freigegeben = freigegebenePaare(freigaben);
-  const dublettenverdacht = ledgerVerdacht(umsaetze, new Set(buchungen.map((b) => b.id)), freigegeben);
+  const depots = depotdaten ? depotJeKonto(depotdaten.depots, zuordnungen) : new Map<string, Depotsicht>();
 
   return {
     zeilen: konten.map((konto): Kontozeile => {
       const z = zuordnungJeKonto.get(konto.id);
       const juengster = juengsterAnker(anker, konto.id);
       const abweichung = juengster ? ankerAbweichung(konto, buchungen, juengster) : undefined;
+      const depot = depots.get(konto.id);
       return {
         konto,
         bewegungen: istSummeKonto(buchungen, konto.id),
         realerStand: realerKontostand(konto, buchungen),
         online: !!z,
-        depot: depots.get(konto.id),
+        depot: depot ? { depot: depot.depot, aktuell: depot.aktuell, positionen: depot.positionen } : undefined,
         anker: juengster,
         abweichung,
         luecken: abweichungsfenster(buchungen, anker, konto.id),
@@ -295,17 +253,6 @@ export async function kontenLaden(deps: KontenDeps): Promise<Kontensicht> {
     }),
     kategorien,
     kontoNamen: new Map(konten.map((k) => [k.id, k.bezeichnung])),
-    buchungen,
-    laeufe,
-    ausBankabruf,
-    umsatzZuBuchung,
-    dublettenverdacht,
-    freigegeben,
-    vertragsnamen,
-    einordnungen: einordnungJeBuchung({
-      buchungen, kategorien, budgets, konten, zuordnungen: vertragszuordnungen, vertraege,
-      ...(await ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo)),
-    }),
     vormerkungen,
   };
 }
@@ -324,62 +271,331 @@ export interface Registerzeile {
   readonly bezeichnung: string;
   readonly verwendungszweck: string;
   readonly kategorieName: string;
-  /** Gesetzt, wenn dieselbe Zahlung womöglich ein zweites Mal im Konto steht. */
+  /**
+   * Gesetzt, wenn dieselbe Zahlung womöglich ein zweites Mal im Konto steht.
+   *
+   * Der Abruf bucht DIREKT ins Ledger und hat seit 2026-08-20 gar keine Vorstufe mehr,
+   * in der man einen Zwilling abfangen könnte — auch die Verdachtsfälle nicht. Was
+   * doppelt hereinkommt (überlappendes Abruffenster, dieselbe Zahlung aus zwei Quellen),
+   * stünde sonst unbemerkt zweimal im Saldo. Deshalb wird beim LESEN geprüft, nicht
+   * einmalig beim Schreiben: ein Verdacht vom Importtag gälte für den Stand von damals.
+   *
+   * Der DATEI-Import behält seine Vorstufe (die Import-Inbox) und prüft dort vorher —
+   * eine Datei ist kein Kontoauszug, sie kann alt sein oder aus einer anderen App
+   * stammen. Diese Markierung hier ist der Fang danach, nicht statt dessen.
+   *
+   * Geprüft wird über die Umsätze, nicht über die Ist-Buchungen — Empfänger,
+   * Verwendungszweck und Quellen-ID stehen dort. Eine von Hand erfasste Buchung ohne
+   * Import-Kontext kann deshalb nicht geprüft werden und trägt nie eine Markierung.
+   * Umgekehrt zählt ein Umsatz nur, wenn seine Ist-Buchung im Ledger auch wirklich
+   * (noch) steht.
+   */
   readonly dublette?: Dublettenverdacht;
-  /** Der Vertrag, zu dem diese Zeile gehört — als Anbietername. Fehlt, wenn keiner. */
+  /**
+   * Der Vertrag, zu dem diese Zeile gehört — als Anbietername. Fehlt, wenn keiner.
+   *
+   * Im Auszug sah eine Vertragszahlung bis 2026-08-27 aus wie jede andere Ausgabe; die
+   * Zuordnung stand zwar an der Buchung, aber nur der Dialog zeigte sie.
+   */
   readonly vertragsname?: string;
   /**
    * Was die Zeile kaufmännisch ist — eine Einordnung, bei geteilten Buchungen die
    * verschiedenen ihrer Anteile. Leer bei einer Zeile ohne Buchung.
+   *
+   * Dieselbe Einordnung, aus der die Ergebnisrechnung der Übersicht rechnet
+   * (`core/einordnung.ts`) — der Auszug ist die Stelle, an der man nachsieht, warum eine
+   * Zahl dort so aussieht, und er darf darauf keine eigene Antwort haben.
    */
   readonly einordnung: readonly Buchungseinordnung[];
+  /**
+   * Stammt die Buchung aus einem Bankabruf? Nur die sind vor dem Löschen geschützt: was
+   * die Bank geliefert hat, wird verworfen statt gelöscht, sonst käme es beim nächsten
+   * Abruf zurück (siehe Kopf).
+   */
+  readonly ausBankabruf: boolean;
 }
 
-export interface Registersicht {
-  readonly gebucht: readonly Registerzeile[];
+/** Welche Art von Zeilen der Auszug zeigt. Eine Umbuchung ist weder Einnahme noch Ausgabe. */
+export type Artfilter = "alle" | "einnahmen" | "ausgaben" | "umbuchung";
+
+/**
+ * Was vom Register gerade zu sehen sein soll — die Filterleiste des Kontoauszugs.
+ *
+ * Gefiltert wird über das GANZE Register, nicht über die geladene Seite: wer nach einem
+ * Empfänger sucht, meint alle seine Zahlungen, auch die von vor zwei Jahren.
+ */
+export interface Registerfilter {
+  /** Freitext über Name, Verwendungszweck, Kategorie und Betrag; leer heisst: alles. */
+  readonly suche: string;
+  readonly art: Artfilter;
+  /** `"alle"`, `"__ohne"` (ohne Kategorie) oder eine Kategorie-ID. */
+  readonly kategorie: string;
+  /** Nur die Zeilen, die womöglich doppelt im Konto stehen. */
+  readonly nurDubletten: boolean;
+  /**
+   * Wie der Bildschirm Beträge schreibt. Die Suche trifft einen Betrag in DERSELBEN
+   * Schreibweise, in der er in der Liste steht („1.2" findet 1.234,56), und liest eine
+   * Eingabe wie „12" in der Währung des Nutzers — beides hängt an seiner Einstellung, die
+   * die Oberfläche kennt.
+   */
+  readonly waehrung: Waehrung;
+  readonly locale: string;
+}
+
+/** Eine Kategorie, die im Register vorkommt — für die Auswahl in der Filterleiste. */
+export interface Registerkategorie {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** Ein Ausschnitt des Kontoauszugs — und was die Filterleiste und der Kopf dazu brauchen. */
+export interface Kontoauszugsseite {
+  /** Die Zeilen der Seite, neueste zuerst, jede mit ihrem laufenden Saldo. */
+  readonly zeilen: readonly Registerzeile[];
+  /** Ab der wievielten Zeile der Treffer diese Seite beginnt. */
+  readonly ab: number;
+  /** Wie viele Zeilen des Registers zum Filter passen — über alle Seiten. */
+  readonly treffer: number;
+  /**
+   * Wie viele Zeilen das Register ohne Filter hat. Unterscheidet „das Konto hat gar keine
+   * Buchung" (dann sagt der Bildschirm, wie welche hereinkommen) von „keine passt".
+   */
+  readonly gebucht: number;
   /** Realer Stand jetzt = Anfangsbestand + Σ gebuchte Bewegungen. */
   readonly standHeute: Cent;
+  /** Wie viele Zeilen des Registers einen Dublettenverdacht tragen — über alle Seiten. */
+  readonly dublettenAnzahl: number;
+  /**
+   * Die Kategorien, die im Register vorkommen, nach Namen. Eine eigene kleine Liste: die
+   * Auswahl soll anbieten, was es in diesem Konto gibt, und das weiss nur, wer das ganze
+   * Register sieht.
+   */
+  readonly kategorien: readonly Registerkategorie[];
 }
 
 /**
- * Der Auszug EINES Kontos — nur noch das Gebuchte.
+ * Das Gebuchte EINES Kontos, neueste Zeile zuerst, ein Ausschnitt davon.
  *
- * Die geplanten Fälligkeiten standen bis 2026-08-27 mit hier drin und sind in die
- * Übersicht gewandert (`vorschauAlleKonten`). Damit ist auch der Tagesparameter weg: er
- * stellte allein ein, wie weit die Vorschau reicht, und ohne sie stellte er nichts mehr
- * ein. Ein Parameter, den niemand auswertet, ist eine Zusage, die keine ist. Seit
- * 2026-12-04 rechnet auch `kontoRegister` sie nicht mehr mit.
+ * Gerechnet wird über das ganze Register: der laufende Saldo je Zeile beginnt beim
+ * Anfangsbestand und läuft über jede Buchung des Kontos, und Suche und Filter sehen jede
+ * Zeile — geliefert wird nur die gewünschte Seite der Treffer. `null`, wenn es das Konto
+ * nicht gibt.
+ *
+ * Die geplanten Fälligkeiten standen bis 2026-08-27 mit im Register und sind in die
+ * Übersicht gewandert (`vorschauAlleKonten`); `heute` entscheidet nur noch, welche
+ * gebuchte Zeile ihren Tag noch vor sich hat.
  */
-export function registerSicht(
-  sicht: Kontensicht,
-  konto: Zahlungskonto,
+export async function kontoauszugLaden(
+  deps: KontenDeps,
+  kontoId: string,
+  filter: Registerfilter,
+  seite: Seitenwahl,
   heute: string,
-): Registersicht {
-  const register: KontoRegister = kontoRegister(konto, sicht.buchungen, heute);
-  const buchungJeId = new Map(sicht.buchungen.map((b) => [b.id, b]));
-  const kategorieNamen = new Map(sicht.kategorien.map((k) => [k.id, k.name]));
+): Promise<Kontoauszugsseite | null> {
+  seitePruefen(seite);
+  const [konten, buchungen, kategorien, umsaetze, laeufe, freigaben, vertragsnamen] = await Promise.all([
+    deps.kontoRepo.alle(),
+    deps.ledger.alle(),
+    deps.kategorieRepo.alle(),
+    deps.umsatzRepo.alle(),
+    deps.laufRepo.alle(),
+    deps.freigabeRepo.alle(),
+    vertragsnamenLaden(deps.zuordnungRepo, deps.vertragRepo),
+  ]);
+  const konto = konten.find((k) => k.id === kontoId);
+  if (!konto) return null;
+
+  const register = kontoRegister(konto, buchungen, heute);
+  const buchungJeId = new Map(buchungen.map((b) => [b.id, b]));
+  const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
+  const umsatzZuBuchung = belegZuBuchung(umsaetze);
+  const dublettenverdacht = ledgerVerdacht(umsaetze, new Set(buchungen.map((b) => b.id)), freigegebenePaare(freigaben));
+  const abrufLaeufe = new Set(laeufe.filter((l) => ABRUF_QUELLEN.has(l.quelle)).map((l) => l.id));
+  const ausBankabruf = new Set<string>();
+  for (const u of umsaetze) {
+    if (u.istbuchungId && abrufLaeufe.has(u.laufId)) ausBankabruf.add(u.istbuchungId);
+  }
+
+  // Erst jede Zeile ohne Einordnung: Suche und Filter brauchen sie nicht, und sie für die
+  // ganze Liste zu rechnen kostete, was nur die Seite braucht.
+  const alle = register.gebucht.map((zeile): Omit<Registerzeile, "einordnung"> => {
+    const buchung = zeile.istId ? buchungJeId.get(zeile.istId) : undefined;
+    const umsatz = zeile.istId ? umsatzZuBuchung.get(zeile.istId) : undefined;
+    return {
+      zeile,
+      buchung,
+      // Dieselbe Namensregel wie in jeder Buchungsliste (`buchungsname`: Notiz →
+      // Empfänger → Verwendungszweck). Nur hier gibt es danach noch eine Stufe: eine
+      // Zeile ohne Buchung trägt den Namen aus dem Register. „Buchung" ist Füllwort aus
+      // dem Register und zählt als leer.
+      bezeichnung:
+        buchungsname(buchung?.notiz, umsatz) ||
+        (zeile.bezeichnung && zeile.bezeichnung !== "Buchung" ? zeile.bezeichnung : ""),
+      verwendungszweck: umsatz?.verwendungszweck ?? "",
+      kategorieName: zeile.kategorieId ? kategorieNamen.get(zeile.kategorieId) ?? "" : "",
+      dublette: zeile.istId ? dublettenverdacht.get(zeile.istId) : undefined,
+      vertragsname: zeile.istId ? vertragsnamen.get(zeile.istId) : undefined,
+      ausBankabruf: !!zeile.istId && ausBankabruf.has(zeile.istId),
+    };
+  });
+
+  const passt = registerfilter(filter);
+  // Neueste zuerst: wer einen Auszug öffnet, sucht fast immer etwas Junges. Das Register
+  // selbst ist chronologisch, weil der laufende Saldo vom Anfangsbestand her läuft.
+  const treffer = alle.filter(passt).reverse();
+  const ausschnitt = treffer.slice(seite.ab, seite.ab + seite.anzahl);
+
+  // Die Einordnung nur für die Seite. Sie hängt an der einzelnen Buchung und am
+  // Stammbestand (Kategorien, Budgets, Verträge, Rücklagen), nie an anderen Buchungen —
+  // für die Seite gerechnet ist sie dieselbe wie für den ganzen Bestand.
+  const [budgets, vertragszuordnungen, vertraege, ruecklagenbestand] = await Promise.all([
+    deps.budgetRepo.alle(),
+    deps.zuordnungRepo.alle(),
+    deps.vertragRepo.alle(),
+    ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
+  ]);
+  const einordnungen = einordnungJeBuchung({
+    buchungen: ausschnitt.flatMap((r) => (r.buchung ? [r.buchung] : [])),
+    kategorien, budgets, konten, zuordnungen: vertragszuordnungen, vertraege,
+    ...ruecklagenbestand,
+  });
+
+  const imRegister = new Set<string>();
+  for (const r of alle) if (r.zeile.kategorieId) imRegister.add(r.zeile.kategorieId);
 
   return {
-    gebucht: register.gebucht.map((zeile): Registerzeile => {
-      const buchung = zeile.istId ? buchungJeId.get(zeile.istId) : undefined;
-      const umsatz = zeile.istId ? sicht.umsatzZuBuchung.get(zeile.istId) : undefined;
-      return {
-        zeile,
-        buchung,
-        // Dieselbe Namensregel wie in jeder Buchungsliste (`buchungsname`: Notiz →
-        // Empfänger → Verwendungszweck). Nur hier gibt es danach noch eine Stufe: eine
-        // projizierte Zeile ohne Buchung trägt den Namen ihrer Regel. „Buchung" ist
-        // Füllwort aus dem Register und zählt als leer.
-        bezeichnung:
-          buchungsname(buchung?.notiz, umsatz) ||
-          (zeile.bezeichnung && zeile.bezeichnung !== "Buchung" ? zeile.bezeichnung : ""),
-        verwendungszweck: umsatz?.verwendungszweck ?? "",
-        kategorieName: zeile.kategorieId ? kategorieNamen.get(zeile.kategorieId) ?? "" : "",
-        dublette: zeile.istId ? sicht.dublettenverdacht.get(zeile.istId) : undefined,
-        vertragsname: zeile.istId ? sicht.vertragsnamen.get(zeile.istId) : undefined,
-        einordnung: einordnungVon(sicht.einordnungen, zeile.istId),
-      };
-    }),
+    zeilen: ausschnitt.map((r) => ({ ...r, einordnung: einordnungVon(einordnungen, r.zeile.istId) })),
+    ab: seite.ab,
+    treffer: treffer.length,
+    gebucht: alle.length,
     standHeute: register.standHeute,
+    dublettenAnzahl: alle.filter((r) => r.dublette).length,
+    kategorien: [...imRegister]
+      .map((id) => ({ id, name: kategorieNamen.get(id) ?? "?" }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+/**
+ * Passt eine Zeile zum Filter? Dieselben vier Fragen, die bis 2026-12-07 die Oberfläche
+ * selbst stellte (`useRegisterfilter`), in derselben Reihenfolge.
+ */
+function registerfilter(f: Registerfilter): (r: Omit<Registerzeile, "einordnung">) => boolean {
+  const q = f.suche.trim().toLowerCase();
+  // „12,50" soll die Zeile über 12,50 € finden, egal ob sie ein Zu- oder Abfluss ist.
+  // Zwei Wege nebeneinander, weil beide gebraucht werden: der geparste Betrag trifft
+  // exakt (auch „12" → 12,00), der formatierte Text erlaubt das Suchen nach Anfängen
+  // („1.2" findet 1.234,56). Nur der Text allein hätte „12" nie auf 12,00 gebracht.
+  const qBetrag = f.suche.trim() ? parseBetrag(f.suche.trim(), f.waehrung) : null;
+  return (r) => {
+    const z = r.zeile;
+    if (f.nurDubletten && !r.dublette) return false;
+    if (f.kategorie === "__ohne" ? !!z.kategorieId : f.kategorie !== "alle" && z.kategorieId !== f.kategorie) return false;
+    if (f.art === "umbuchung" && !z.gegenkontoId) return false;
+    if (f.art === "einnahmen" && !(z.betrag > 0 && !z.gegenkontoId)) return false;
+    if (f.art === "ausgaben" && !(z.betrag < 0 && !z.gegenkontoId)) return false;
+    if (q) {
+      const betragText = geldFormatieren(Math.abs(z.betrag), { waehrung: f.waehrung, locale: f.locale });
+      const heu = `${r.bezeichnung} ${r.verwendungszweck} ${r.kategorieName} ${betragText}`.toLowerCase();
+      const trifftBetrag = qBetrag != null && Math.abs(z.betrag) === Math.abs(qBetrag);
+      if (!heu.includes(q) && !trifftBetrag) return false;
+    }
+    return true;
+  };
+}
+
+/** Eine Seite des Dublettenvergleichs — alles, was zu einer Zeile gehört. */
+export interface Vergleichsseite {
+  readonly buchung: IstBuchung;
+  readonly umsatz?: Umsatz;
+  /** Der Lauf, aus dem sie kam: dieselbe Zahlung aus Datei und Abruf ist genau der Fall. */
+  readonly lauf?: ImportLauf;
+  readonly kontoName: string;
+  readonly kategorieName: string;
+}
+
+/** Zwei verdächtige Zeilen nebeneinander, die ältere links, und warum sie verdächtig sind. */
+export interface Dublettenvergleich {
+  readonly links: Vergleichsseite;
+  readonly rechts: Vergleichsseite;
+  readonly verdacht: Dublettenverdacht;
+}
+
+/**
+ * Der Vergleich zu einer Zeile mit Dublettenverdacht — wenn jemand ihn öffnet.
+ *
+ * Der Zwilling kann auf einer Seite des Auszugs stehen, die nicht geladen ist, oder auf
+ * einem anderen Konto; deshalb sucht ihn der Use-Case und nicht die Oberfläche. `null`,
+ * wenn die Zeile keinen Verdacht (mehr) trägt oder ihr Zwilling nicht mehr im Ledger
+ * steht — dann hätte der Dialog nur eine Spalte.
+ */
+export async function dublettenvergleichLaden(
+  deps: Pick<KontenDeps, "kontoRepo" | "ledger" | "kategorieRepo" | "umsatzRepo" | "laufRepo" | "freigabeRepo">,
+  istId: string,
+): Promise<Dublettenvergleich | null> {
+  const [konten, buchungen, kategorien, umsaetze, laeufe, freigaben] = await Promise.all([
+    deps.kontoRepo.alle(),
+    deps.ledger.alle(),
+    deps.kategorieRepo.alle(),
+    deps.umsatzRepo.alle(),
+    deps.laufRepo.alle(),
+    deps.freigabeRepo.alle(),
+  ]);
+  const verdacht = ledgerVerdacht(umsaetze, new Set(buchungen.map((b) => b.id)), freigegebenePaare(freigaben)).get(istId);
+  const buchung = buchungen.find((b) => b.id === istId);
+  const zwilling = verdacht?.zwillingIstId ? buchungen.find((b) => b.id === verdacht.zwillingIstId) : undefined;
+  if (!verdacht || !buchung || !zwilling) return null;
+
+  const umsatzZuBuchung = belegZuBuchung(umsaetze);
+  const kontoNamen = new Map(konten.map((k) => [k.id, k.bezeichnung]));
+  const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
+  const seite = (b: IstBuchung): Vergleichsseite => {
+    const u = umsatzZuBuchung.get(b.id);
+    return {
+      buchung: b,
+      umsatz: u,
+      lauf: u ? laeufe.find((l) => l.id === u.laufId) : undefined,
+      kontoName: kontoNamen.get(b.kontoId) ?? "",
+      kategorieName: b.kategorieId ? kategorieNamen.get(b.kategorieId) ?? "" : "",
+    };
+  };
+  // Die ältere Zeile steht links: eine Leserichtung, die nicht davon abhängt, welche der
+  // beiden man angeklickt hat.
+  const [links, rechts] = buchung.datum <= zwilling.datum ? [buchung, zwilling] : [zwilling, buchung];
+  return { links: seite(links), rechts: seite(rechts), verdacht };
+}
+
+/**
+ * Der ganze Buchungsbestand mit seinen Belegen — für Leser im selben Prozess.
+ *
+ * Die Werkzeuge für Agenten (`server/mcp/`) suchen und summieren über alle Buchungen und
+ * laufen im Prozess des Servers, ohne Leitung dazwischen. Bis 2026-12-07 nahmen sie dafür
+ * die Kontensicht, die damals alles trug. **Keine Oberfläche bekommt das**: über die
+ * Leitung geht er nicht (`leitung/aufrufe.ts`), und eine Oberfläche, die ihn lokal holte,
+ * rechnete wieder selbst über den Bestand (`adapters/ui/CLAUDE.md`, „Die Oberfläche zeigt
+ * nur an"; geprüft in `architektur.test.ts`).
+ */
+export interface Buchungsbestand {
+  readonly buchungen: readonly IstBuchung[];
+  readonly kategorien: readonly Kategorie[];
+  readonly kontoNamen: ReadonlyMap<string, string>;
+  /** Buchungs-ID → Umsatz: Empfänger und Zweck stehen dort, nicht an der Buchung. */
+  readonly umsatzZuBuchung: ReadonlyMap<string, Umsatz>;
+}
+
+export async function buchungsbestandLaden(
+  deps: Pick<KontenDeps, "kontoRepo" | "ledger" | "kategorieRepo" | "umsatzRepo">,
+): Promise<Buchungsbestand> {
+  const [konten, buchungen, kategorien, umsaetze] = await Promise.all([
+    deps.kontoRepo.alle(),
+    deps.ledger.alle(),
+    deps.kategorieRepo.alle(),
+    deps.umsatzRepo.alle(),
+  ]);
+  return {
+    buchungen,
+    kategorien,
+    kontoNamen: new Map(konten.map((k) => [k.id, k.bezeichnung])),
+    umsatzZuBuchung: belegZuBuchung(umsaetze),
   };
 }

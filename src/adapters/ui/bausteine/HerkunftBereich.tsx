@@ -11,12 +11,18 @@
 // Mehrzahl aller Läufe bringt deshalb nichts Neues. Sie wegzulassen sähe aus, als wäre nie
 // abgerufen worden — und genau das ist die Frage, mit der man hierherkommt. Sie stehen
 // deshalb da und tragen einen Vermerk; sortieren kann man ohnehin nach jeder Spalte.
+//
+// **Seitenweise, neueste zuerst** (seit 2026-12-07). Zeilen und Importe wachsen mit jedem
+// Abruf; bis dahin kamen die Rohzeilen ALLER Konten auf einmal, und hier wurde gewählt und
+// gefiltert. Jetzt filtert `herkunftszeilenLaden` über alle Zeilen des Kontos und liefert
+// einen Ausschnitt, „Weitere laden" hängt den nächsten an (`useSeitenweise`). Sortiert
+// eine Spalte, dann das Geladene.
 
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Kontoherkunft, Laufbefund } from "../../../application";
+import type { Herkunftsseite, Herkunftsstatus, Herkunftszeile, Laufbefund } from "../../../application";
 import { zurueckholen, type Umsatz } from "../../../application/import";
-import { herkunft as herkunftLaden, umsatzSpeichern } from "../../dienstzugang";
+import { herkunftslaeufe, herkunftszeilen, umsatzSpeichern } from "../../dienstzugang";
 import { Card, Pill, Button } from ".";
 import { Zeilenauswahl } from "./Zeilenauswahl";
 import { DataTable } from "./DataTable";
@@ -25,8 +31,14 @@ import { geldFarbe } from "./geldFarbe";
 import { Umschalter } from "./Umschalter";
 import { fehlerMelden } from "./Meldungen";
 import { Stapel } from "./Anordnung";
+import { useSeitenweise } from "./useSeitenweise";
+import { WeitereLaden } from "./WeitereLaden";
 
-type Statusfilter = "alle" | "verbucht" | "weggelegt" | "offen";
+/** Die Importe als Ausschnitt in der Form, die `useSeitenweise` liest. */
+interface Laufausschnitt {
+  readonly zeilen: readonly Laufbefund[];
+  readonly treffer: number;
+}
 
 /**
  * Was für ein Konto hereinkam — in zwei Lesarten, und der Unterschied ist der Punkt.
@@ -62,12 +74,7 @@ export function HerkunftBereich({
   // Der Lauf trägt sein Datum voll aus (`mitJahr`), die Zeile darunter mit
   // zweistelligem Jahr — dort ist die Spalte schmal und der Lauf steht daneben.
   const datum = useDatum();
-  const [konten, setKonten] = useState<readonly Kontoherkunft[]>([]);
-  // Von aussen vorgewaehlt, wenn jemand aus der Kontenliste hierher gesprungen ist.
-  // Danach fuehrt der Bereich seine Auswahl selbst weiter — wer hier ankommt, will sich
-  // umsehen und nicht bei jedem Klick zurueckgesetzt werden.
-  const [gewaehlt] = useState<string>(kontoId);
-  const [filter, setFilter] = useState<Statusfilter>("alle");
+  const [filter, setFilter] = useState<Herkunftsstatus>("alle");
   /**
    * Nach QUELLE eingrenzen — auf der Kontenseite, wo die Importliste bewusst fehlt.
    *
@@ -77,49 +84,43 @@ export function HerkunftBereich({
    */
   const [quelle, setQuelle] = useState<string>("alle");
 
-  async function laden() {
-    setKonten(await herkunftLaden());
-  }
-  useEffect(() => {
-    // Schlägt das Laden fehl, bleibt die Liste leer — aber mit Meldung: eine stumme leere
-    // Liste sähe aus wie „du hast keine" (siehe `Meldungen`).
-    laden().catch(fehlerMelden);
-  }, []);
-
-  const aktiv = konten.find((k) => k.konto.id === gewaehlt);
-
-  const gefiltert = useMemo(() => {
-    let zeilen = aktiv?.zeilen ?? [];
-    // Unter einem Bankzugang zählt nur, was ÜBER IHN hereinkam. Eine Zeile aus einer
-    // Datei gehört zwar zum selben Konto, aber nicht zu diesem Abrufweg — sie hier
-    // mitzuzeigen beantwortete die gestellte Frage nicht, sondern eine andere.
-    if (zugangId) zeilen = zeilen.filter((z) => z.lauf?.zugangId === zugangId);
-    // Und wenn ein einzelner Import gewählt ist, nur dessen Zeilen.
-    if (laufId) zeilen = zeilen.filter((z) => z.lauf?.id === laufId);
-    if (quelle !== "alle") zeilen = zeilen.filter((z) => z.lauf?.quelle === quelle);
-    if (filter === "alle") return zeilen;
-    return zeilen.filter((z) => {
-      if (filter === "verbucht") return z.umsatz.status === "verbucht";
-      if (filter === "offen") return z.umsatz.status === "neu";
-      return z.umsatz.status === "verworfen" || z.umsatz.status === "duplikat";
-    });
-  }, [aktiv, filter, zugangId, laufId, quelle]);
-
-  /** Welche Quellen dieses Konto überhaupt gespeist haben — nur die stehen zur Wahl. */
-  const quellen = useMemo(
-    () => [...new Set((aktiv?.zeilen ?? []).map((z) => z.lauf?.quelle).filter(Boolean))] as string[],
-    [aktiv],
+  /**
+   * Die Importe — nur unter einem Zugang gezeigt (siehe Kopf), also nur dort geholt.
+   */
+  const laeufe = useSeitenweise<Laufbefund, Laufausschnitt>(
+    zugangId
+      ? (seite) => herkunftslaeufe(kontoId, zugangId, seite).then((l) => ({ zeilen: l.laeufe, treffer: l.treffer }))
+      : null,
+    { schluessel: `${kontoId}|${zugangId ?? ""}`, filter: [], zeilenId: (l) => l.lauf.id },
   );
 
-  /** Die Importe dieses Kontos — unter einem Zugang nur die über IHN gelaufenen. */
-  const alleLaeufe = useMemo(
-    () => (aktiv?.laeufe ?? []).filter((l) => !zugangId || l.lauf.zugangId === zugangId),
-    [aktiv, zugangId],
+  /**
+   * Die Rohzeilen. Unter einem Zugang erst, wenn ein Import gewählt ist — vorher steht
+   * nur der Satz, dass man einen wählen soll, und es gibt nichts zu holen.
+   */
+  const zeilen = useSeitenweise<Herkunftszeile, Herkunftsseite>(
+    zugangId && !laufId
+      ? null
+      : (seite) => herkunftszeilen(kontoId, { zugangId, laufId: laufId ?? undefined, quelle, status: filter }, seite),
+    { schluessel: kontoId, filter: [zugangId, laufId, quelle, filter], zeilenId: (z) => z.umsatz.id },
   );
+
+  const quellen = zeilen.stand?.quellen ?? [];
+  const alleLaeufe = laeufe.stand?.zeilen ?? [];
+  const gefiltert = zeilen.stand?.zeilen ?? [];
+  /**
+   * Gibt es das Konto? Ohne Zugang sagt es die Antwort der Zeilen (`null`: unbekannt).
+   * Unter einem Zugang kommt das Konto aus dessen Liste und steht fest.
+   */
+  const aktiv = zugangId ? true : zeilen.stand !== null;
 
   async function zurueck(umsatz: Umsatz) {
-    await umsatzSpeichern(zurueckholen(umsatz));
-    await laden();
+    try {
+      await umsatzSpeichern(zurueckholen(umsatz));
+      await Promise.all([zeilen.neuLaden(), laeufe.neuLaden()]);
+    } catch (e) {
+      fehlerMelden(e);
+    }
   }
 
   return (
@@ -171,9 +172,10 @@ export function HerkunftBereich({
                       ) : null,
                   },
                 ]}
-                rows={alleLaeufe}
+                rows={[...alleLaeufe]}
               />
             )}
+            <WeitereLaden geladen={alleLaeufe.length} gesamt={laeufe.stand?.treffer ?? 0} laedt={laeufe.laedt} onLaden={laeufe.weitereLaden} />
           </Card>
           )}
 
@@ -217,7 +219,9 @@ export function HerkunftBereich({
               )}
             </div>
 
-            {gefiltert.length === 0 ? (
+            {!zeilen.stand ? (
+              <div className="hinweis">{t("weitereLaden.laedt")}</div>
+            ) : gefiltert.length === 0 ? (
               <div className="hinweis">{t("konten.herkunft.keineZeilen")}</div>
             ) : (
               <DataTable
@@ -264,6 +268,9 @@ export function HerkunftBereich({
                 ]}
                 rows={[...gefiltert]}
               />
+            )}
+            {zeilen.stand && (
+              <WeitereLaden geladen={gefiltert.length} gesamt={zeilen.stand.treffer} laedt={zeilen.laedt} onLaden={zeilen.weitereLaden} />
             )}
           </Card>
           )}

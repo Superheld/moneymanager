@@ -9,11 +9,12 @@
 // Die Datei kennt `dienste.ts` nicht (nur seine Namen): der Client darf sie lesen, ohne den
 // Kern der App mitzuziehen.
 //
-// **Was ausgeschlossen ist, hat einen von vier Gründen:** es nimmt eine Funktion als
+// **Was ausgeschlossen ist, hat einen von fünf Gründen:** es nimmt eine Funktion als
 // Argument oder liefert eine (geht nicht als JSON), es hängt an Tauri, Dateien oder dem
 // Schlüssel der Desktop-App (der Server hat dafür keine Entsprechung), es ist der
-// Updater der App, oder es ist der Bankabruf selbst (Funktionen als Argument, die PIN des
-// Nutzers). Den Abruf und die Prüfung eines Zugangs führt seit 3c der Server als AUFTRAG
+// Updater der App, es ist der Bankabruf selbst (Funktionen als Argument, die PIN des
+// Nutzers), oder es liefert den ganzen Bestand für einen Leser im Prozess des Servers
+// (`buchungsbestand`, die Werkzeuge unter `/mcp`). Den Abruf und die Prüfung eines Zugangs führt seit 3c der Server als AUFTRAG
 // (`abrufform.ts`, `abrufclient.ts`): ein eigener Weg mit Zustand statt eines Aufrufs, der
 // antwortet. Die Bankzugänge und ihre Zuordnungen
 // gehen seit 3b über die Leitung — ohne Geheimnis, siehe unten.
@@ -142,6 +143,10 @@ export const ERLAUBT: readonly string[] = [
   "kategorieAbgleichAnwenden",
   "merkmaleZuBuchung",
   "konten",
+  // Was der Kontoauszug nachfragt, statt aus einer mitgeschickten Sicht selbst zu rechnen
+  // (seit Leitung 3): das Gebuchte eines Kontos seitenweise, der Vergleich eines Verdachts.
+  "kontoauszug",
+  "dublettenvergleich",
   "kontostandFesthalten",
   "anfangsbestandAbgleichen",
   "dublettenFreigeben",
@@ -150,7 +155,9 @@ export const ERLAUBT: readonly string[] = [
   "buchungenSammelbearbeiten",
   "buchungenLoeschen",
   "abgleich",
-  "herkunft",
+  // Die Herkunft der Zeilen eines Kontos, seitenweise (seit Leitung 3).
+  "herkunftszeilen",
+  "herkunftslaeufe",
   "buchungsdetail",
   "buchungErfassen",
   "buchungBearbeiten",
@@ -180,6 +187,8 @@ export const AUSGESCHLOSSEN: Readonly<Record<string, string>> = {
     "Schreibt eine Datei ins Exportverzeichnis der Desktop-App (Tauri); eine Datei gehört auf das Gerät, das sie anlegt, nicht auf den Server. Im Server-Betrieb geht der Export über die Verwaltung (`export-konfiguration`, Recht `verwalten` und Server-Passwort, `verwaltungsform.ts`), nicht über die Leitung.",
   bestandExport:
     "Wie `konfigurationExport`, und es trägt den ganzen Bestand: ein Aufruf, den jedes freigegebene Gerät ohne Weiteres ruft, wäre ein Weg, ihn auf ein Gerät zu ziehen. Im Server-Betrieb nur über die Verwaltung (`export-bestand`), mit Recht `verwalten`, Server-Passwort und der Sperre gegen Fehlversuche.",
+  buchungsbestand:
+    "Liefert jede Buchung des Bestands samt Belegen, für die Werkzeuge unter `/mcp`, die im Prozess des Servers laufen. Über die Leitung wäre es genau die Antwort, die mit dem Bestand wächst und die der Kontoauszug abgelegt hat (`adapters/ui/CLAUDE.md`, „Die Oberfläche zeigt nur an“) — und ein Weg, den ganzen Bestand ohne Verwaltung auf ein Gerät zu ziehen.",
   aktualisierungSuchen:
     "Der Updater der Desktop-App (Tauri); der Server aktualisiert sich über sein Image.",
   aktualisierungJetztSuchen:

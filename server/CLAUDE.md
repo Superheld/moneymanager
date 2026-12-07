@@ -181,7 +181,7 @@ eine Regel dahinter) **oder die Kodierung, hebt die Version.** Weil der Server d
 mitversteht, lassen sich Server und Geräte nacheinander aktualisieren; ein Handy
 aktualisiert sich nie zugleich mit dem Pi.
 
-**Version 2 nimmt die vorige NICHT an — die eine Ausnahme, am 2026-12-06 vom Eigentümer
+**Version 2 nimmt die vorige NICHT an — die erste Ausnahme, am 2026-12-06 vom Eigentümer
 entschieden** (`OHNE_VORGAENGER` in `version.ts`). Mit ihr liefern `uebersicht`,
 `budgetbereich` und `ruecklagen` nur noch, was der Bildschirm sofort zeigt; bis dahin trugen
 sie die Sicht über jede Buchung des Bestands mit (dazu Zeilenkontext und zwei Auswahllisten),
@@ -192,8 +192,18 @@ werden. Was die Oberfläche dazu nachfragt, sind eigene, kleine Aufrufe (`budget
 `abschlussvorschau`, `buchungswahl`, `kaufsuche`). Die vorige Form weiter zu bedienen hiesse,
 die dicken Sichten als zweiten Weg zu behalten, und genau sie sollten aus der Leitung
 verschwinden. Ein Gerät mit Version 1 bekommt deshalb 426 und meldet „App zu alt“; Version 1
-war nur auf Vorabständen unterwegs. Ab Version 3 gilt wieder die Regel oben — die Ausnahme
-gilt nur für sich (`aufrufe.test.ts`).
+war nur auf Vorabständen unterwegs.
+
+**Version 3 nimmt die vorige ebenso NICHT an — die zweite Ausnahme, am 2026-12-07, aus
+demselben Grund.** `konten` trug bis dahin jede Buchung, jeden Beleg, jeden Lauf, die
+Einordnungen und die Dublettenurteile des Bestands, und der Kontoauszug rechnete daraus
+Register, Filter und Seiten selbst; `herkunft` trug die Rohzeilen aller Konten. Jetzt
+liefert `konten` nur die Kontoliste mit Stand, Abgleich, Depotstand und Vormerkungen, und
+das Gebuchte kommt seitenweise und gefiltert am Ort der Daten (`kontoauszug`,
+`dublettenvergleich`, `herkunftszeilen`, `herkunftslaeufe`). Ein Gerät mit Version 2 rechnete
+auf Felder, die es nicht mehr gibt, und bekommt 426. Version 2 stand bis dahin in keiner
+ausgelieferten Fassung. Ab Version 4 gilt wieder die Regel oben — jede Ausnahme gilt nur
+für sich (`aufrufe.test.ts`).
 
 **Anmeldung per Gerätetoken, Freigabe am Server.** Der Server hat keinen Nutzer, der sich
 ausweist, und Tailscale sagt nur, wer den Port erreicht, nicht wozu. Ein Gerät meldet sich
@@ -1038,8 +1048,8 @@ auf dem Bildschirm, kein zweiter Rechenweg.
 | Werkzeug | beantwortet | gebaut auf |
 |---|---|---|
 | `ueberblick` | Stand je Kontoklasse (gebunden/frei/fehlt), laufender Monat nach Zeilen mit Plan und Ist, was in 14 Tagen fällig wird | `uebersicht` |
-| `buchungen_suchen` | Buchungen nach Zeitraum, Konto, Kategorie (mit Unterkategorien), Suchtext, Richtung, Betragsspanne; `limit` Vorgabe 25, höchstens 100; `abgeschnitten` sagt, ob es mehr gab | `konten` (Buchungen und Belege) |
-| `ausgaben_nach_kategorie` | Abflüsse je Kategorie im Zeitraum (Vorgabe: Monatsanfang bis heute), auf Wunsch je Oberkategorie | `konten`, Regeln der Analyse (`istInterneUmbuchung`, `kategorieAnteile`) |
+| `buchungen_suchen` | Buchungen nach Zeitraum, Konto, Kategorie (mit Unterkategorien), Suchtext, Richtung, Betragsspanne; `limit` Vorgabe 25, höchstens 100; `abgeschnitten` sagt, ob es mehr gab | `buchungsbestand` (Buchungen und Belege; nur im Prozess, nicht über die Leitung) |
+| `ausgaben_nach_kategorie` | Abflüsse je Kategorie im Zeitraum (Vorgabe: Monatsanfang bis heute), auf Wunsch je Oberkategorie | `buchungsbestand`, Regeln der Analyse (`istInterneUmbuchung`, `kategorieAnteile`) |
 | `budgets` | monatliche Budgets und Budgets mit Übertrag in einem Monat | `budgetuebersicht` |
 | `ruecklagen` | Sparziele und Wertverluste mit Stand und Soll | `ruecklagen` |
 | `vertraege` | Verträge nach nächster Zahlung, Kündigungstermine | `vertraege` |
@@ -1258,8 +1268,8 @@ Menschen.**
   unterbrechen — die nächste Rückfrage bekommt keine Antwort, und der Lauf endet meist dort (bei einem Abruf stehen die
   Rückfragen vor dem Holen).
 - **Die Leitung blieb dafür bei Version 1.** Neue Endpunkte ändern die Bedeutung keines bestehenden Aufrufs; eine
-  App mit Abruf gegen einen Server ohne ihn bekommt `aufrufUnbekannt`. (Version 2 kam später aus einem
-  anderen Grund, siehe „Die Version“.)
+  App mit Abruf gegen einen Server ohne ihn bekommt `aufrufUnbekannt`. (Versionen 2 und 3 kamen später
+  aus einem anderen Grund, siehe „Die Version“.)
 
 **Die Probebank** (`src/adapters/fints/probebank.ts`) ist ein erfundener Adapter für die Entwicklung: zwei
 Konten (IBANs der Bankleitzahlen `999999xx`), erfundene Umsätze mit sektorneutralen Namen, beim Anmelden einmal

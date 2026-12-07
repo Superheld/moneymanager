@@ -18,8 +18,16 @@
 // Verlauf, Buchungen eines Budgets oder einer Rücklage, Abschlussvorschau, Auswahlen).
 // Dafür gibt es jetzt eigene, kleine Aufrufe. Ein Client der Version 1 fände die Felder
 // nicht mehr, auf die er rechnet — die Bedeutung bestehender Aufrufe hat sich geändert.
+//
+// **Version 3 (2026-12-07): `konten` liefert nur noch die Kontoliste, das Gebuchte kommt
+// seitenweise.** Bis dahin trug `konten` jede Buchung, jeden Beleg, jeden Lauf, die
+// Einordnungen und die Dublettenurteile des Bestands, und der Kontoauszug rechnete daraus
+// selbst Register, Filter und Seiten. Dafür gibt es jetzt `kontoauszug` (eine Seite des
+// Gebuchten eines Kontos, gefiltert über das ganze Register, mit laufendem Saldo) und
+// `dublettenvergleich`. `herkunft` (die Rohzeilen aller Konten) ist ersetzt durch
+// `herkunftszeilen` und `herkunftslaeufe`, je Konto und seitenweise.
 
-export const LEITUNG_VERSION = 2;
+export const LEITUNG_VERSION = 3;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
@@ -39,8 +47,13 @@ export const KOPF_SITZUNG = "x-mm-sitzung";
  *   die Sichten über den ganzen Kontoauszug als zweiten Weg zu behalten, und genau sie
  *   sollten aus der Leitung verschwinden. Eine Version 1 war nur auf Vorabständen
  *   unterwegs.
+ * - **3** (2026-12-07, Entscheidung des Eigentümers, aus demselben Grund): die vorige Form
+ *   zu bedienen hiesse, `konten` mit allen Buchungen, Belegen und Läufen und `herkunft` mit
+ *   allen Rohzeilen als zweiten Weg zu behalten. Ein Gerät der Version 2 rechnete auf Felder,
+ *   die es nicht mehr gibt; es meldet „App zu alt". Version 2 stand bis dahin in keiner
+ *   ausgelieferten Fassung, auch in keiner Vorabversion.
  */
-const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2]);
+const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3]);
 
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und — ausser oben — die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {

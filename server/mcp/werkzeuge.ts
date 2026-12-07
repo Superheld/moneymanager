@@ -194,7 +194,7 @@ const buchungenSuchen = werkzeug({
     limit: z.number().int().min(1).max(HOECHSTZAHL).default(VORGABEZAHL),
   },
   async ausfuehren(e) {
-    const sicht = await dienste.konten();
+    const sicht = await dienste.buchungsbestand();
     const kategorieNamen = namensabfrage(sicht.kategorien);
     if (e.kontoId && !sicht.kontoNamen.has(e.kontoId)) throw new EingabeFehler("Unbekannte kontoId (siehe Werkzeug `konten`).");
     if (e.kategorieId && !sicht.kategorien.some((k) => k.id === e.kategorieId)) {
@@ -281,7 +281,7 @@ const ausgabenNachKategorie = werkzeug({
     const von = e.von ?? ersterTagDesMonats(heute);
     const bis = e.bis ?? heute;
     if (von > bis) throw new EingabeFehler("`von` liegt nach `bis`.");
-    const sicht = await dienste.konten();
+    const sicht = await dienste.buchungsbestand();
     const nachId = new Map(sicht.kategorien.map((k) => [k.id, k]));
     const summen = new Map<string | null, { summe: number; anzahl: number }>();
     for (const b of sicht.buchungen) {

@@ -145,7 +145,18 @@ import {
 } from "../application/vorsorge/vorsorge";
 import { analyseLaden, type Analysebasis } from "../application/analysesichten";
 import { vertraegeLaden, type Vertragssicht } from "../application/vertraege/vertragssichten";
-import { kontenLaden, type Kontensicht } from "../application/kontensichten";
+import {
+  buchungsbestandLaden,
+  dublettenvergleichLaden,
+  kontenLaden,
+  kontoauszugLaden,
+  type Buchungsbestand,
+  type Dublettenvergleich,
+  type Kontensicht,
+  type Kontoauszugsseite,
+  type Registerfilter,
+  type Seitenwahl,
+} from "../application/kontensichten";
 import { buchungsdetailLaden, type Buchungsdetaildaten } from "../application/buchungsdetail";
 import {
   dublettenFreigabeAufheben as dublettenFreigabeAufhebenUseCase,
@@ -164,7 +175,13 @@ import {
 import { umbuchungLoeschen as umbuchungLoeschenUseCase } from "../application/buchung/umbuchungErfassen";
 import { bankzeileVerwerfen as bankzeileVerwerfenUseCase } from "../application/import/bankzeileVerwerfen";
 import { abgleichLaden as abgleichLadenUseCase } from "../application/buchung/abgleichsicht";
-import { herkunftLaden as herkunftLadenUseCase } from "../application/herkunftsicht";
+import {
+  herkunftslaeufeLaden,
+  herkunftszeilenLaden,
+  type Herkunftsfilter,
+  type Herkunftsseite,
+  type Laufseite,
+} from "../application/herkunftsicht";
 import { pruefmarkerSetzen as pruefmarkerSetzenUseCase } from "../application/buchung/pruefmarker";
 import { buchungSplitten as buchungSplittenUseCase, splitAufheben as splitAufhebenUseCase } from "../application/buchung/buchungSplitten";
 import { paarungLoesen as paarungLoesenUseCase } from "../application/buchung/umbuchungAusBuchung";
@@ -1246,29 +1263,56 @@ export function merkmaleZuBuchung(
 
 // --- Konten ----------------------------------------------------------------
 
-/** Kontoliste und Registergrundlage — einmal geladen, danach rein gerechnet. */
+const KONTEN_DEPS = {
+  kontoRepo: sqliteZahlungskontoRepository,
+  ledger: sqliteLedgerRepository,
+  kategorieRepo: sqliteKategorieRepository,
+  umsatzRepo: sqliteUmsatzRepository,
+  laufRepo: sqliteImportLaufRepository,
+  freigabeRepo: sqliteDublettenfreigabeRepository,
+  ankerRepo: sqliteKontostandsankerRepository,
+  // Damit der Auszug zeigt, was die Bank schon kennt und noch nicht gebucht hat.
+  vormerkungRepo: sqliteVormerkungRepository,
+  kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
+  // Damit ein Depot-Konto seinen Bestand zeigt statt einer leeren Buchungsliste.
+  depotRepo: sqliteDepotRepository,
+  // Damit eine Vertragszahlung im Auszug als solche zu erkennen ist.
+  zuordnungRepo: sqliteVertragszuordnungRepository,
+  vertragRepo: sqliteVertragRepository,
+  // Damit jede Zeile sagt, was sie kaufmännisch ist — ohne Budgets hiesse alles „ungeplant".
+  budgetRepo: sqliteBudgetRepository,
+  ruecklagenRepo: sqliteRuecklagenRepository,
+  ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
+};
+
+/** Die Kontoliste mit Stand, Abgleich, Depot und Vormerkungen — was der Kontoauszug beim Öffnen zeigt. */
 export function konten(): Promise<Kontensicht> {
-  return kontenLaden({
-    kontoRepo: sqliteZahlungskontoRepository,
-    ledger: sqliteLedgerRepository,
-    kategorieRepo: sqliteKategorieRepository,
-    umsatzRepo: sqliteUmsatzRepository,
-    laufRepo: sqliteImportLaufRepository,
-    freigabeRepo: sqliteDublettenfreigabeRepository,
-    ankerRepo: sqliteKontostandsankerRepository,
-    // Damit der Auszug zeigt, was die Bank schon kennt und noch nicht gebucht hat.
-    vormerkungRepo: sqliteVormerkungRepository,
-    kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
-    // Damit ein Depot-Konto seinen Bestand zeigt statt einer leeren Buchungsliste.
-    depotRepo: sqliteDepotRepository,
-    // Damit eine Vertragszahlung im Auszug als solche zu erkennen ist.
-    zuordnungRepo: sqliteVertragszuordnungRepository,
-    vertragRepo: sqliteVertragRepository,
-    // Damit jede Zeile sagt, was sie kaufmännisch ist — ohne Budgets hiesse alles „ungeplant".
-    budgetRepo: sqliteBudgetRepository,
-    ruecklagenRepo: sqliteRuecklagenRepository,
-    ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
-  });
+  return kontenLaden(KONTEN_DEPS);
+}
+
+/** Das Gebuchte eines Kontos, neueste zuerst, gefiltert über das ganze Register — eine Seite davon. */
+export function kontoauszug(
+  kontoId: string,
+  filter: Registerfilter,
+  seite: Seitenwahl,
+  heute: string,
+): Promise<Kontoauszugsseite | null> {
+  return kontoauszugLaden(KONTEN_DEPS, kontoId, filter, seite, heute);
+}
+
+/** Die beiden Seiten eines Dublettenverdachts, wenn jemand ihn öffnet. */
+export function dublettenvergleich(istId: string): Promise<Dublettenvergleich | null> {
+  return dublettenvergleichLaden(KONTEN_DEPS, istId);
+}
+
+/**
+ * Alle Buchungen samt Belegen, für die Werkzeuge unter `/mcp`, die im Prozess des Servers
+ * laufen. Nicht über die Leitung (`leitung/aufrufe.ts`) und nicht für die Oberfläche
+ * (`architektur.test.ts`): eine Antwort über den ganzen Bestand ist genau das, was die
+ * Regel „Die Oberfläche zeigt nur an" abgebaut hat.
+ */
+export function buchungsbestand(): Promise<Buchungsbestand> {
+  return buchungsbestandLaden(KONTEN_DEPS);
 }
 
 const ANKER_DEPS = {
@@ -1326,9 +1370,9 @@ export function buchungenLoeschen(
 /**
  * Der Kontoabgleich — unsere Rechnung gegen die Meldungen von Bank und Kassensturz.
  *
- * Eigener Dienst statt eines Ausschnitts aus `konten()`: die Kontensicht lädt Umsätze,
- * Regeln, Kategorien und Dublettenurteile mit, weil ein Register das alles braucht. Der
- * Abgleich braucht davon nichts.
+ * Eigener Dienst statt eines Ausschnitts aus dem Kontoauszug: der lädt Umsätze, Läufe,
+ * Kategorien und Dublettenurteile, weil ein Register das alles braucht. Der Abgleich
+ * braucht davon nichts.
  */
 export function abgleich() {
   return abgleichLadenUseCase({
@@ -1339,14 +1383,21 @@ export function abgleich() {
   });
 }
 
-/** Woher die Zeilen eines Kontos kommen — Läufe und Rohdaten, auch die weggelegten. */
-export function herkunft() {
-  return herkunftLadenUseCase({
-    kontoRepo: sqliteZahlungskontoRepository,
-    umsatzRepo: sqliteUmsatzRepository,
-    laufRepo: sqliteImportLaufRepository,
-    ledger: sqliteLedgerRepository,
-  });
+const HERKUNFT_DEPS = {
+  kontoRepo: sqliteZahlungskontoRepository,
+  umsatzRepo: sqliteUmsatzRepository,
+  laufRepo: sqliteImportLaufRepository,
+  ledger: sqliteLedgerRepository,
+};
+
+/** Woher die Zeilen eines Kontos kommen — die Rohdaten, auch die weggelegten, eine Seite davon. */
+export function herkunftszeilen(kontoId: string, filter: Herkunftsfilter, seite: Seitenwahl): Promise<Herkunftsseite | null> {
+  return herkunftszeilenLaden(HERKUNFT_DEPS, kontoId, filter, seite);
+}
+
+/** Die Importe eines Kontos (unter einem Zugang nur seine), mit dem, was jeder brachte — eine Seite davon. */
+export function herkunftslaeufe(kontoId: string, zugangId: string | undefined, seite: Seitenwahl): Promise<Laufseite> {
+  return herkunftslaeufeLaden(HERKUNFT_DEPS, kontoId, zugangId, seite);
 }
 
 export function buchungsdetail(): Promise<Buchungsdetaildaten> {

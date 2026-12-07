@@ -3,6 +3,10 @@
 // Saldo) → „heute" → geplante Buchungen der kommenden X Tage (abhakbar). Plus manuelle
 // Buchung erfassen (ADR-0002 rev.: Bar dauerhaft, Bankkonten vorläufig bis Import).
 //
+// Das Register kommt seit 2026-12-07 seitenweise und neueste zuerst (`kontoauszug`),
+// gefiltert am Ort der Daten; die Kontoliste (`konten`) trägt keine Buchung mehr. Warum,
+// steht in `../CLAUDE.md` unter „Der Kontoauszug steht in zwei Karten".
+//
 // i18n + Mehrwährung (ADR-0004): alle sichtbaren Strings über t()/<Trans>, alles Geld über
 // useGeld() (Parse bei Eingabe, Format + Symbol bei Anzeige).
 
@@ -10,18 +14,20 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   istGeteilt,
-  registerSicht,
-  type Dublettenverdacht,
+  type Dublettenvergleich,
   type IstBuchung,
   type Belegungssicht,
   type Kontensicht,
+  type Kontoauszugsseite,
   type Registerzeile,
   type Vertrag,
 } from "../../../application";
 import {
   buchungenSammelbearbeiten,
+  dublettenvergleich,
   kontobelegung,
   konten as kontenLaden,
+  kontoauszug,
   letztesKonto,
   letztesKontoMerken,
   pruefmarkerSetzen,
@@ -35,7 +41,7 @@ import { UmbuchungModal } from "./UmbuchungModal";
 import { useRegisterfilter } from "./useRegisterfilter";
 import { useSammelauswahl } from "../bausteine/useSammelauswahl";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
-import { DublettenVergleich, type Vergleichsseite } from "./DublettenVergleich";
+import { DublettenVergleich } from "./DublettenVergleich";
 import { SammelDialog } from "./SammelDialog";
 import { AbrufDialog } from "../bausteine/AbrufDialog";
 import { DepotAuszug } from "./DepotAuszug";
@@ -55,10 +61,12 @@ import { Button as BaseButton } from "@base-ui/react/button";
 import { fehlerMelden } from "../bausteine/Meldungen";
 import { useSchmal } from "../bausteine/useSchmal";
 import { SchmalKlappblock } from "../bausteine/SchmalKlappblock";
+import { useSeitenweise } from "../bausteine/useSeitenweise";
+import { WeitereLaden } from "../bausteine/WeitereLaden";
 
 /** Stabil leer, damit die abgeleiteten Werte nicht bei jedem Render neu entstehen. */
 const LEERE_NAMEN: ReadonlyMap<string, string> = new Map();
-const LEERE_IDS: ReadonlySet<string> = new Set();
+const KEINE_ZEILEN: readonly Registerzeile[] = [];
 
 const ART_OPTS = [
   { v: "alle", k: "konten.artAlle" },
@@ -81,7 +89,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
   const [sicht, setSicht] = useState<Kontensicht | null>(null);
   const [aktivId, setAktivIdRoh] = useState("");
   /** Das Paar, das gerade nebeneinander liegt — beide Seiten und der Grund. */
-  const [vergleich, setVergleich] = useState<{ links: Vergleichsseite; rechts: Vergleichsseite; verdacht: Dublettenverdacht } | null>(null);
+  const [vergleich, setVergleich] = useState<Dublettenvergleich | null>(null);
   const [buchenOffen, setBuchenOffen] = useState(false);
   const [umbuchenOffen, setUmbuchenOffen] = useState(false);
   const [editBuchung, setEditBuchung] = useState<IstBuchung | null>(null);
@@ -106,11 +114,10 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
     if (id) void letztesKontoMerken(id).catch(() => {});
   }
 
-  // EIN Ladevorgang, EIN setState. Gestaffelte await/setState-Paare lassen abgeleitete
-  // Werte kurz gegen leere Listen rechnen — der Empfänger einer importierten Buchung
-  // käme aus einer noch leeren Umsatz-Liste und die Zeile zeigte für einen Render
-  // „Buchung" statt „Nordhoff".
-  async function laden() {
+  // EIN Ladevorgang, EIN setState für die Kontoliste. Das Gebuchte kommt getrennt und
+  // fertig (`kontoauszug`): Name, Kategorie und Einordnung stehen schon an der Zeile, es
+  // gibt nichts mehr, das kurz gegen eine leere Liste rechnen könnte.
+  async function kontenNeuLaden() {
     // Zusammen laden: die Vertragsliste steht in der Sammelbearbeitung neben den
     // Kategorien, und gestaffelt gesetzt waere ihr Auswahlfeld beim ersten Render leer.
     const [s, v, gemerkt, bel] = await Promise.all([
@@ -132,16 +139,22 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
     });
   }
   useEffect(() => {
-    laden();
+    kontenNeuLaden();
   }, []);
+
+  /**
+   * Nach einer Änderung: die Kontoliste (Stand, Abgleich) und das Gebuchte, so weit es
+   * geladen war — wer weit unten eine Kategorie setzt, bleibt dort.
+   */
+  async function laden() {
+    await Promise.all([kontenNeuLaden(), auszug.neuLaden()]);
+  }
 
 
   const kontozeilen = sicht?.zeilen ?? [];
   const hatBindung = [...(belegung?.jeKonto.values() ?? [])].some((b) => b.gebunden > 0);
   const kategorien = sicht?.kategorien ?? [];
-  const ist = sicht?.buchungen ?? [];
   const kontoName = sicht?.kontoNamen ?? LEERE_NAMEN;
-  const ausBankabruf = sicht?.ausBankabruf ?? LEERE_IDS;
   const aktivZeile = kontozeilen.find((z) => z.konto.id === aktivId);
   const aktiv = aktivZeile?.konto;
   /**
@@ -155,17 +168,50 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
    */
   const offlineKonten = useMemo(() => kontozeilen.filter((z) => !z.online).map((z) => z.konto), [kontozeilen]);
 
-  const register = useMemo(
-    () => (sicht && aktiv ? registerSicht(sicht, aktiv, heute) : null),
-    [sicht, aktiv, heute],
+  // Die Filter über das gebuchte Register: Suche, Art, Kategorie, nur Dubletten. Gefiltert
+  // wird am Ort der Daten, über das GANZE Register des Kontos (`kontoauszugLaden`).
+  const { katFilter, setKatFilter, artFilter, setArtFilter, regSuche, setRegSuche, sucheGefragt, nurDubletten, setNurDubletten } =
+    useRegisterfilter({ kontoId: aktivId });
+
+  /**
+   * Das Gebuchte des gewählten Kontos — neueste zuerst, seitenweise, mit laufendem Saldo.
+   *
+   * Bis 2026-12-07 kam mit der Kontoliste jede Buchung des Bestands, und dieser Bildschirm
+   * rechnete daraus selbst Register, Filter und Seiten; im Server-Betrieb ging dabei bei
+   * jedem Öffnen der ganze Bestand über die Leitung. Ein Depot-Konto hat kein Gebuchtes.
+   */
+  const auszug = useSeitenweise<Registerzeile, Kontoauszugsseite>(
+    aktiv && !aktivZeile?.depot
+      ? (seite) =>
+          kontoauszug(
+            aktiv.id,
+            { suche: sucheGefragt, art: artFilter, kategorie: katFilter, nurDubletten, waehrung: geld.waehrung, locale: geld.locale },
+            seite,
+            heute,
+          )
+      : null,
+    {
+      schluessel: aktivId,
+      filter: [sucheGefragt, artFilter, katFilter, nurDubletten, geld.waehrung.code, geld.locale, !!aktivZeile?.depot],
+      zeilenId: (r) => r.zeile.istId,
+    },
   );
+  const seite = auszug.stand;
+  const gebuchtGefiltert = seite?.zeilen ?? KEINE_ZEILEN;
+  const dublettenAnzahl = seite?.dublettenAnzahl ?? 0;
+  /**
+   * Der reale Stand in der Kopfzeile. Aus dem Register, sobald es da ist (wie bis dahin);
+   * solange es geholt wird, derselbe Wert aus der Kontoliste — beide sind Anfangsbestand
+   * plus jede Buchung des Kontos, und der Kopf soll nicht leer stehen.
+   */
+  const standHeute = seite?.standHeute ?? aktivZeile?.realerStand ?? 0;
 
-  const kategorieName = useMemo(() => new Map(kategorien.map((k) => [k.id, k.name])), [kategorien]);
-
-  // Die Filter über das gebuchte Register: Suche, Art, Kategorie, nur Dubletten.
-  const filter = useRegisterfilter({ register, kategorieName, geld, kontoId: aktivId });
-  const { katFilter, setKatFilter, artFilter, setArtFilter, regSuche, setRegSuche, nurDubletten, setNurDubletten, kategorienImRegister, dublettenAnzahl } = filter;
-  const gebuchtGefiltert = filter.gefiltert;
+  // Ist der letzte Verdacht erledigt, verschwindet der Filterknopf — der Filter selbst
+  // blieb bisher an und liess eine leere Tabelle zurück, ohne dass noch etwas dastand,
+  // womit man ihn wieder ausschaltet. Der Erfolg sah aus wie ein Datenverlust.
+  useEffect(() => {
+    if (seite && seite.dublettenAnzahl === 0) setNurDubletten(false);
+  }, [seite?.dublettenAnzahl]);
 
   /**
    * Kategorie einer Zeile setzen oder leeren — direkt aus der Liste heraus.
@@ -191,33 +237,23 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
   }
 
   /**
-   * Baut die zwei Seiten eines Vergleichs. Fehlt der Zwilling im Ledger, kommt nichts
-   * zurück — dann ist der Verdacht ohnehin veraltet und der Dialog hätte nur eine Spalte.
+   * Öffnet den Vergleich. Die beiden Seiten holt der Use-Case: der Zwilling kann auf einer
+   * Seite stehen, die nicht geladen ist, oder auf einem anderen Konto. Kommt nichts
+   * zurück, ist der Verdacht veraltet (der Zwilling ist weg) — der Dialog hätte nur eine
+   * Spalte.
    */
-  function vergleichOeffnen(buchung: IstBuchung, d: Dublettenverdacht) {
-    const zwilling = d.zwillingIstId ? ist.find((b) => b.id === d.zwillingIstId) : undefined;
-    if (!zwilling || !sicht) return;
-    const seite = (b: IstBuchung): Vergleichsseite => {
-      const u = sicht.umsatzZuBuchung.get(b.id);
-      return {
-        buchung: b,
-        umsatz: u,
-        lauf: u ? sicht.laeufe.find((l) => l.id === u.laufId) : undefined,
-        kontoName: kontoName.get(b.kontoId) ?? "",
-        kategorieName: b.kategorieId ? kategorieName.get(b.kategorieId) ?? "" : "",
-      };
-    };
-    // Die ältere Zeile steht links: eine Leserichtung, die nicht davon abhängt, welche
-    // der beiden man angeklickt hat.
-    const [links, rechts] = buchung.datum <= zwilling.datum ? [buchung, zwilling] : [zwilling, buchung];
-    setVergleich({ links: seite(links), rechts: seite(rechts), verdacht: d });
+  async function vergleichOeffnen(buchung: IstBuchung) {
+    try {
+      const v = await dublettenvergleich(buchung.id);
+      if (v) setVergleich(v);
+    } catch (e) {
+      fehlerMelden(e);
+    }
   }
 
-  // Standardansicht: neueste zuerst (Tabelle sortiert/paginiert intern weiter).
-  const gebuchtFuerTabelle = useMemo(() => [...gebuchtGefiltert].reverse(), [gebuchtGefiltert]);
-
-  // Markieren für die Sammelbearbeitung — über das GEFILTERTE Register (siehe
-  // `useSammelauswahl`, auch zum Ausdünnen beim Filterwechsel).
+  // Markieren für die Sammelbearbeitung — über die GELADENEN Treffer des Filters (siehe
+  // `useSammelauswahl`, auch zum Ausdünnen beim Filterwechsel). Was noch nicht geladen ist,
+  // hat niemand vor sich; die Aktionsleiste sagt das.
   const alleIds = useMemo(
     () => gebuchtGefiltert.map((r) => r.zeile.istId).filter((x): x is string => !!x),
     [gebuchtGefiltert],
@@ -232,7 +268,18 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
   }, [aktivId]);
 
   /** Die markierten Zeilen als echte Buchungen — nur die, die es noch gibt. */
-  const gewaehlteBuchungen = useMemo(() => ist.filter((b) => sammel.auswahl.has(b.id)), [ist, sammel.auswahl]);
+  const gewaehlteBuchungen = useMemo(
+    () => gebuchtGefiltert.flatMap((r) => (r.buchung && sammel.auswahl.has(r.buchung.id) ? [r.buchung] : [])),
+    [gebuchtGefiltert, sammel.auswahl],
+  );
+  /**
+   * Was die Bank geliefert hat, unter den geladenen Zeilen — der Löschschutz des
+   * Sammeldialogs. Die Herkunft steht fertig an jeder Zeile (`ausBankabruf`).
+   */
+  const ausBankabruf = useMemo(
+    () => new Set(gebuchtGefiltert.flatMap((r) => (r.ausBankabruf && r.zeile.istId ? [r.zeile.istId] : []))),
+    [gebuchtGefiltert],
+  );
 
 
 
@@ -392,7 +439,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
 
       {/* Schmal steht der Kopf auch über einem Depot: er trägt dort das Auswahlfeld, ohne
           das man von einem Depot nicht mehr wegkäme (die Liste liegt eingeklappt unten). */}
-      {aktiv && register && (!aktivZeile?.depot || schmal) && (
+      {aktiv && (!aktivZeile?.depot || schmal) && (
         // Kein eigener Rand oben: `.screen` setzt den Kartenabstand. Mit ihm standen über
         // dieser Karte 32 px und darunter 16 — am Bildschirmvergleich gefunden.
         <Card pad>
@@ -429,8 +476,8 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
               ) : (
                 <>
                   <div style={{ display: "flex", alignItems: "baseline", gap: "var(--sp-3)", marginTop: 8 }}>
-                    <span className="num" style={{ fontSize: "var(--fs-h1)", fontWeight: "var(--fw-black)", letterSpacing: "var(--ls-tight)", lineHeight: 1, color: register.standHeute < 0 ? "var(--warn-deep)" : "var(--ink)" }}>
-                      {geld.formatMitSymbol(register.standHeute)}
+                    <span className="num" style={{ fontSize: "var(--fs-h1)", fontWeight: "var(--fw-black)", letterSpacing: "var(--ls-tight)", lineHeight: 1, color: standHeute < 0 ? "var(--warn-deep)" : "var(--ink)" }}>
+                      {geld.formatMitSymbol(standHeute)}
                     </span>
                     <span style={{ fontSize: "var(--fs-eyebrow)", fontWeight: "var(--fw-bold)", textTransform: "uppercase", letterSpacing: "var(--ls-eyebrow)", color: "var(--ink-3)" }}>{t("konten.realerStandLabel")}</span>
                   </div>
@@ -541,7 +588,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
         <VormerkungsBlock vormerkungen={sicht.vormerkungen.get(aktiv.id) ?? []} />
       )}
 
-      {aktiv && register && !aktivZeile?.depot && (
+      {aktiv && !aktivZeile?.depot && (
         <Card title={t("konten.gebuchtTitel")}>
           {/* Filterleiste: Suche · Art (segmented) · Kategorie · Treffer */}
           <div className="tabellenfilter" style={{ display: "flex", alignItems: "center", gap: "var(--sp-3)", flexWrap: "wrap", marginBottom: "var(--sp-3)" }}>
@@ -561,11 +608,11 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
               aufAenderung={setKatFilter}
               optionen={[
                 { wert: "alle", text: t("konten.alleKategorien") },
-                ...kategorienImRegister.map((k) => ({ wert: k.id, text: k.name })),
+                ...(seite?.kategorien ?? []).map((k) => ({ wert: k.id, text: k.name })),
                 { wert: "__ohne", text: t("konten.ohneKategorie") },
               ]}
             />
-            <span className="hinweis">{t("konten.buchungenAnzahl", { n: gebuchtGefiltert.length })}</span>
+            <span className="hinweis">{t("konten.buchungenAnzahl", { n: seite?.treffer ?? 0 })}</span>
             {/* Erscheint nur, wenn es etwas zu sehen gibt. Ein Schalter, der dauerhaft
                 „0 mögliche Dubletten" anbietet, ist eine Frage ohne Antwort. */}
             {dublettenAnzahl > 0 && (
@@ -604,10 +651,21 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
               </span>
               <Button variant="primary" onClick={() => setSammelOffen(true)}>{t("konten.sammel.bearbeiten")}</Button>
               <Button variant="link" onClick={sammel.leeren}>{t("konten.sammel.aufheben")}</Button>
+              {/* Die Auswahl wirkt auf das Geladene. Gibt es mehr Treffer, steht es hier,
+                  bevor jemand alles markiert und glaubt, das ganze Konto zu ändern. */}
+              {auszug.weitere && seite && (
+                <span className="hinweis" style={{ flexBasis: "100%" }}>
+                  {t("konten.sammel.nurGeladene", { geladen: seite.zeilen.length, gesamt: seite.treffer })}
+                </span>
+              )}
             </div>
           )}
 
-          {register.gebucht.length === 0 ? (
+          {!seite ? (
+            // Das Gebuchte wird gerade geholt. Ein Satz dafür und keine leere Tabelle: die
+            // läse sich als „keine Buchungen".
+            <div className="muted">{auszug.laedt ? t("weitereLaden.laedt") : t("konten.keineGebucht")}</div>
+          ) : seite.gebucht === 0 ? (
             // Das Konto hat GAR keine Buchung — nicht nur keine, die zum Filter passt.
             // Wie sie hereinkommen, hängt am Konto: ein verbundenes holt sie bei der Bank,
             // auf einem anderen kommen sie aus einer Datei oder von Hand (der Knopf
@@ -629,14 +687,12 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
           ) : gebuchtGefiltert.length === 0 ? (
             <div className="muted">{t("konten.keineGebucht")}</div>
           ) : (
+            <>
+            {/* Keine Seiten in der Tabelle: sie zeigt alles Geladene, neueste zuerst, und
+                darunter holt „Weitere laden" den nächsten Ausschnitt. Bis 2026-12-07
+                blätterte sie in Seiten zu fünfundzwanzig durch das ganze, mitgeschickte
+                Register. */}
             <DataTable
-              key={`${aktivId}-${katFilter}-${artFilter}-${regSuche}`}
-              pageSize={25}
-              labelSeite={t("konten.seite")}
-              labelErste={t("konten.seiteErste")}
-              labelLetzte={t("konten.seiteLetzte")}
-              labelZurueck={t("konten.seiteZurueck")}
-              labelVor={t("konten.seiteVor")}
               columns={[
                 // Die Auswahlspalte gibt es nur im Auswahlmodus — sonst hätte jede Zeile
                 // dauerhaft ein Kästchen, das in neun von zehn Sitzungen niemand braucht.
@@ -663,10 +719,9 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
                   : []),
                 { key: "datum", label: t("konten.spalteDatum"), render: (r) => datum.mitJahr(r.zeile.datum) },
                 {
-                  // Nicht umbrechen (flexWrap): eine zweizeilige Zeile schiebt den
-                  // Seitenschalter darunter je nach Seiteninhalt nach oben oder unten,
-                  // und beim Durchblättern klickt man daneben. Der volle Text steht im
-                  // title, für die Fälle, in denen abgeschnitten wird.
+                  // Nicht umbrechen (flexWrap): eine zweizeilige Zeile macht die Liste
+                  // unruhig, und die Spalten daneben springen von Zeile zu Zeile. Der
+                  // volle Text steht im title, für die Fälle, in denen abgeschnitten wird.
                   key: "bez", label: t("konten.spalteBeschreibung"), maxWidth: 320,
                   // Die Zeile öffnet die Buchung, und ihr Name zeigt das an — nicht das
                   // Datum davor (`bezeichner`, siehe `DataTable`).
@@ -738,7 +793,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
                             // Die Zeile selbst öffnet das Detail — der Vergleich ist eine
                             // eigene Frage und darf sie nicht mitauslösen.
                             e.stopPropagation();
-                            if (r.buchung && r.dublette) vergleichOeffnen(r.buchung, r.dublette);
+                            if (r.buchung && r.dublette) void vergleichOeffnen(r.buchung);
                           }}
                         >
                           <Pill variant="warn">
@@ -817,7 +872,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
                   render: (r) => <IconButton icon="bearbeiten" label={t("konten.bearbeiten")} onClick={() => r.buchung && setEditBuchung(r.buchung)} />,
                 },
               ]}
-              rows={gebuchtFuerTabelle}
+              rows={[...gebuchtGefiltert]}
               // Die ganze Zeile öffnet die Buchung, wie in jeder anderen Tabelle. Bis
               // 2026-11-12 tat das nur der Stift am Ende — die Zeile sah klickbar aus und
               // war es nicht. Eine Zeile ohne Buchung (Rest aus einem Abruf) bleibt Text.
@@ -828,6 +883,8 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
               // Unterschied sieht, statt sich spaeter ueber sie zu wundern.
               rowStyle={(r: Registerzeile) => (r.zeile.zukuenftig ? { opacity: 0.55 } : undefined)}
             />
+            <WeitereLaden geladen={gebuchtGefiltert.length} gesamt={seite.treffer} laedt={auszug.laedt} onLaden={auszug.weitereLaden} />
+            </>
           )}
         </Card>
       )}
