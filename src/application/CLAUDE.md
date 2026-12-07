@@ -18,6 +18,15 @@ Heimat — „welche Buchung zählt gegen ein Budget" wird dann an mehreren Stel
 erfunden und an einer vergessen, und dieselbe Übersicht zeigt für dasselbe Budget zwei
 verschiedene Werte.
 
+**Ein Use-Case liefert das Ergebnis, nicht die Basis dafür** (seit 2026-12-07). Ein
+Ladeaufruf, der eine Sicht über alle Buchungen zurückgibt, damit der Bildschirm daraus
+selbst einen Monat, einen Verlauf oder eine Auswahl rechnet, hält die Regel oben nur dem
+Namen nach: gerechnet wird dann doch in der Oberfläche, und im Server-Betrieb geht die
+Basis jedes Mal ganz über die Leitung. Was ein Bildschirm erst auf eine Handlung zeigt,
+fragt er mit einem eigenen kleinen Use-Case nach (`budgetmonatLaden`, `ruecklageVerlaufLaden`
+…). Die Regel und ihre Altlast stehen in `adapters/ui/CLAUDE.md`, „Die Oberfläche zeigt nur
+an".
+
 `index.ts` ist die Import-Fläche der UI: **Vokabular** (Domänentypen, wertfreie Helfer wie
 `geldFormatieren`, `KONTOTYPEN`) wird durchgereicht, **Entscheidungen** nur als Use-Case.
 Ein Typ trifft keine Entscheidung — ihn zu kapseln wäre Zeremonie.

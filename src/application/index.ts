@@ -13,6 +13,11 @@
 //   Use-Case, auch beim reinen Lesen. Wer eine solche Funktion hier vermisst, sucht in
 //   Wahrheit eine Sicht, die es noch nicht gibt.
 //
+//   Weiter unten stehen trotzdem noch reine Funktionen neben den Use-Cases, mit denen die
+//   Oberfläche aus einer geladenen Basis selbst rechnet (`analyseVerlauf`, `registerSicht`
+//   …). Sie sind die Altlast der Regel „Die Oberfläche zeigt nur an“
+//   (`src/architektur.altlast.ts`, `RECHNUNG_ALTLAST`); neue kommen nicht dazu.
+//
 // Warum so streng: bis 2026-08-19 galt die Regel nur fürs Schreiben. Beim Lesen holte
 // sich jeder Screen seine Rohteile selbst — und „welche Buchung zählt gegen ein Budget"
 // war dadurch an drei Stellen erfunden und an der vierten vergessen. Dieselbe Übersicht

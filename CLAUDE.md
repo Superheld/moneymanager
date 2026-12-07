@@ -643,7 +643,8 @@ Vier Dinge gelten überall und stehen deshalb hier:
 - **Geld ist Integer Cent, nie Float** — formatiert über `useGeld()` (UI) bzw.
   `geldFormatieren` (Kern), nie mit eigenem `toFixed`. Minus ist U+2212.
 - **Die UI kennt nur `application/`** — weder `core/` noch die Persistenz. Was AUSWÄHLT oder
-  RECHNET, liegt hinter einem Use-Case, auch beim reinen Lesen.
+  RECHNET, liegt hinter einem Use-Case, auch beim reinen Lesen, und der Use-Case liefert das
+  Ergebnis, nicht die Basis dafür: die Oberfläche zeigt nur an (`src/adapters/ui/CLAUDE.md`).
 - **Der Datenbankzugang läuft über eigene Kommandos**, nicht über `tauri-plugin-sql`
   (abgelöst 2026-08-26). Der Grund ist `PRAGMA key`: es gilt pro Verbindung, und über den
   Pool des Plugins erwischte es eine beliebige — gemessen in `src-tauri/src/krypto.rs`.
