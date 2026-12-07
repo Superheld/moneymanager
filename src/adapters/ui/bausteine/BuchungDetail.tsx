@@ -20,25 +20,31 @@
 //
 // Eigene Datei, weil sie an mehreren Stellen gebraucht wird: im Konto-Auszug UND in der
 // Übersicht, wo man beim Durchsehen einer Kategorie auf eine Buchung stößt, die korrigiert
-// gehört. Sie lädt ihre Bezugsdaten (Konten, Kategorien, Umsätze, Import-Läufe, Regeln)
+// gehört. Sie lädt ihre Bezugsdaten (Konten, Kategorien, Beleg, Import-Lauf, Einordnung …)
 // deshalb SELBST, statt sie sich von jedem Aufrufer durchreichen zu lassen — ein Dialog
 // wird selten geöffnet, und die Alternative wäre, jeden Screen mit Daten zu belasten, die
 // nur dieser Dialog braucht. „Selbst" heisst seit 2026-08-19: über `buchungsdetail()`
-// aus der Anwendungsschicht, nicht über acht Repositories von Hand.
+// aus der Anwendungsschicht, nicht über acht Repositories von Hand. Und seit 2026-12-07
+// für die EINE Zeile, die er zeigt: vorher kam der ganze Bestand, und der Dialog suchte
+// sich daraus Beleg, Gegenbein, Dublette und Einordnung selbst heraus — im Server-Betrieb
+// ging so bei jedem Öffnen alles über die Leitung (`adapters/ui/CLAUDE.md`, „Die
+// Oberfläche zeigt nur an").
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   waehlbareKonten,
   istGeteilt,
+  type Buchungsdetail,
+  type Buchungsdetailfrage,
   type Buchungseinordnung,
+  type Dublettenbefund,
   type Ruecklagenwahl,
   type Buchungshistorie,
   type Charakter,
   type IstBuchung,
   type Kategorie,
   type Vertrag,
-  type Vertragszuordnung,
   type Zahlungskonto,
 } from "../../../application";
 import {
@@ -48,11 +54,6 @@ import {
   type ImportLauf,
   type Umsatz,
 } from "../../../application/import";
-import {
-  entwurfVerdacht,
-  type Dublettenfreigabe,
-  type Dublettenverdacht,
-} from "../../../application";
 import { SplitModal } from "./SplitModal";
 import { useBetragUndRichtung } from "./useBetragUndRichtung";
 import { useGegenbeinwahl } from "./useGegenbeinwahl";
@@ -68,6 +69,7 @@ import {
   buchungenPaaren,
   buchungshistorie,
   buchungsdetail,
+  buchungLaden,
   buchungZuruecksetzen,
   dublettenFreigabeAufheben,
   dublettenFreigeben,
@@ -98,18 +100,17 @@ import { EinordnungsBlock } from "./EinordnungsBlock";
 import { RuecklagenwahlBlock } from "./RuecklagenwahlBlock";
 import { JournalBlock } from "./JournalBlock";
 import { Richtungswahl } from "./Richtungswahl";
-import { DublettenBlock, FreigabeHinweis, type Dublettenbefund } from "./DublettenBlock";
+import { DublettenBlock, FreigabeHinweis } from "./DublettenBlock";
 import { VertragsBlock, type VertragsBindung } from "./VertragsBlock";
 import { Kaestchen } from "./Kaestchen";
 
-/** Stabile Leerwerte — als Literal im useState-Aufruf wäre jeder Render ein neues Objekt. */
-const LEERE_KARTE: ReadonlyMap<string, Dublettenverdacht> = new Map();
-const LEERE_MENGE: ReadonlySet<string> = new Set();
-// Feste Leerwerte statt `new Map()`/`[]` im Aufruf: sonst bekäme das Formular bei jedem
+// Feste Leerwerte statt `new Set()`/`[]` im Aufruf: sonst bekäme das Formular bei jedem
 // Render eine neue Referenz, obwohl sich nichts geändert hat.
-const KEINE_EINORDNUNGEN: ReadonlyMap<string, readonly Buchungseinordnung[]> = new Map();
+const LEERE_MENGE: ReadonlySet<string> = new Set();
+const KEINE_KONTEN: Zahlungskonto[] = [];
+const KEINE_KATEGORIEN: Kategorie[] = [];
+const KEINE_VERTRAEGE: readonly Vertrag[] = [];
 const KEINE_EINORDNUNG: readonly Buchungseinordnung[] = [];
-const KEINE_WAHLEN: ReadonlyMap<string, readonly Ruecklagenwahl[]> = new Map();
 const KEINE_WAHL: readonly Ruecklagenwahl[] = [];
 
 /**
@@ -208,11 +209,11 @@ interface FormularProps {
   onRuecklageGewaehlt: () => void | Promise<void>;
   ausBankabruf?: boolean;
 
+  /** Der Stand des Dialogs — danach fragt die Gegenbeinwahl neu. */
+  stand: unknown;
+
   // ── Dublettenverdacht ───────────────────────────────────────────────────────────────
   dublette?: Dublettenbefund;
-  /** Die anderen Entwürfe desselben Laufs — für die Suche nach dem Gegenbein. */
-  andereEntwuerfe: readonly Umsatz[];
-  alleBuchungen: readonly IstBuchung[];
   onZwillingOeffnen?: () => void;
   onKeinDuplikat?: () => void | Promise<void>;
   onFreigabeAufheben?: () => void | Promise<void>;
@@ -236,8 +237,7 @@ interface FormularProps {
 function BuchungFormular({
   buchung,
   entwurf,
-  andereEntwuerfe,
-  alleBuchungen,
+  stand,
   vertraege,
   vorgabe,
   konten,
@@ -339,8 +339,7 @@ function BuchungFormular({
     kontoId,
     konten,
     onlineKonten,
-    andereEntwuerfe,
-    alleBuchungen,
+    stand,
   });
   const { neuKontoGewaehlt } = gegenbein;
   const gegenGewaehlt = gegenbein.gewaehlt;
@@ -381,7 +380,7 @@ function BuchungFormular({
         // beiden Seiten, indem es sie zusammen sieht. Einzeln übernommen entstünden zwei
         // halbe Umschichtungen statt eines Übertrags.
         const partnerEntwurf = gegenGewaehlt.startsWith("e:")
-          ? andereEntwuerfe.find((x) => x.id === gegenGewaehlt.slice(2))
+          ? gegenbein.entwurfKandidaten.find((x) => x.id === gegenGewaehlt.slice(2))
           : undefined;
         const auswahl = partnerEntwurf
           ? [entwurfMitEntscheidung(entwurf), { ...partnerEntwurf, vorschlag: { charakter: "Umschichtung" as const, quelle: "umbuchung" as const } }]
@@ -391,16 +390,14 @@ function BuchungFormular({
         // Alles Weitere hängt an der Ist-Buchung, die es vorher nicht gab: Paarung mit
         // einer schon gebuchten Zeile, ein erzeugtes Gegenbein, die Vertragszuordnung.
         // Deshalb wird die frisch entstandene Buchung hier nachgeschlagen — im Dialog
-        // entschieden, nach dem Verbuchen angewandt.
-        const stand = await buchungsdetail();
-        const frisch = stand.umsaetze.find((x) => x.id === entwurf.id);
-        const neueBuchung = frisch?.istbuchungId
-          ? stand.buchungen.find((b) => b.id === frisch.istbuchungId)
-          : undefined;
+        // entschieden, nach dem Verbuchen angewandt. Erst der Entwurf (an ihm steht jetzt,
+        // welche Buchung aus ihm wurde), dann diese Buchung.
+        const frisch = (await buchungsdetail({ umsatzId: entwurf.id })).entwurf;
+        const neueBuchung = frisch?.istbuchungId ? await buchungLaden(frisch.istbuchungId) : null;
 
         if (neueBuchung && istUmschichtung) {
           if (gegenGewaehlt.startsWith("b:")) {
-            const gegen = alleBuchungen.find((b) => b.id === gegenGewaehlt.slice(2));
+            const gegen = gegenbein.buchungKandidaten.find((b) => b.id === gegenGewaehlt.slice(2));
             if (gegen) await buchungenPaaren(neueBuchung, gegen);
           } else if (gegenGewaehlt === "__neu" && neuKontoGewaehlt) {
             await gegenbeinErzeugen(neueBuchung, neuKontoGewaehlt);
@@ -955,39 +952,34 @@ export function BuchungDetail(props: {
   const [splitten, setSplitten] = useState<IstBuchung | null>(null);
   const [umbuchenAus, setUmbuchenAus] = useState<IstBuchung | null>(null);
   const [vertragAus, setVertragAus] = useState<IstBuchung | null>(null);
-
-  const [konten, setKonten] = useState<Zahlungskonto[]>([]);
-  const [kategorien, setKategorien] = useState<Kategorie[]>([]);
-  const [umsaetze, setUmsaetze] = useState<Umsatz[]>([]);
-  const [laeufe, setLaeufe] = useState<ImportLauf[]>([]);
-  const [alle, setAlle] = useState<IstBuchung[]>([]);
-  const [vertraege, setVertraege] = useState<Vertrag[]>([]);
-  const [zuordnungen, setZuordnungen] = useState<Vertragszuordnung[]>([]);
-  const [dublettenverdacht, setDublettenverdacht] = useState<ReadonlyMap<string, Dublettenverdacht>>(LEERE_KARTE);
-  const [freigegeben, setFreigegeben] = useState<ReadonlySet<string>>(LEERE_MENGE);
-  const [freigaben, setFreigaben] = useState<readonly Dublettenfreigabe[]>([]);
-  const [onlineKonten, setOnlineKonten] = useState<ReadonlySet<string>>(LEERE_MENGE);
+  // Was der Dialog über die gezeigte Zeile weiss — samt den Auswahlen der Maske. `fuer`
+  // nennt die Frage, auf die die Antwort gehört: nach dem Sprung zur Gegenbuchung steht
+  // bis zur neuen Antwort noch die alte da, und deren Beleg, Dublette oder Einordnung
+  // gehören zur vorigen Zeile. Die Auswahlen gelten weiter, sie hängen an keiner Zeile.
+  const [geladen, setGeladen] = useState<{ fuer: string; sicht: Buchungsdetail } | null>(null);
   const [historie, setHistorie] = useState<Buchungshistorie | undefined>(undefined);
-  const [einordnungen, setEinordnungen] = useState<ReadonlyMap<string, readonly Buchungseinordnung[]>>(KEINE_EINORDNUNGEN);
-  const [ruecklagenwahl, setRuecklagenwahl] = useState<ReadonlyMap<string, readonly Ruecklagenwahl[]>>(KEINE_WAHLEN);
+  const frage: Buchungsdetailfrage = { istId: aktuelle?.id, umsatzId: entwurf?.id };
+  const frageSchluessel = `${frage.istId ?? ""}\u0000${frage.umsatzId ?? ""}`;
+  // Die jüngste Frage gewinnt: wer schnell zwischen den Beinen einer Umbuchung springt,
+  // soll nicht zuletzt die Antwort der vorigen Zeile sehen.
+  const juengste = useRef(0);
 
   async function laden() {
-    const d = await buchungsdetail();
-    setKonten([...d.konten]); setKategorien([...d.kategorien]);
-    setUmsaetze([...d.umsaetze]); setLaeufe([...d.laeufe]); setAlle([...d.buchungen]);
-    setVertraege([...d.vertraege]); setZuordnungen([...d.zuordnungen]);
-    setDublettenverdacht(d.dublettenverdacht); setFreigegeben(d.freigegeben); setFreigaben(d.freigaben);
-    setOnlineKonten(d.onlineKonten);
-    setEinordnungen(d.einordnungen);
-    setRuecklagenwahl(d.ruecklagenwahl);
+    const nr = ++juengste.current;
+    const sicht = await buchungsdetail(frage);
+    if (nr !== juengste.current) return;
+    setGeladen({ fuer: frageSchluessel, sicht });
     // Die gezeigte Buchung aus dem frischen Stand nachziehen (nach dem Speichern).
-    setAktuelle((b) => (b ? d.buchungen.find((x) => x.id === b.id) ?? b : undefined));
+    const frisch = sicht.buchung;
+    if (frisch) setAktuelle((b) => (b && b.id === frisch.id ? frisch : b));
   }
-  useEffect(() => { laden(); }, []);
+  // Neu gefragt wird, wenn eine andere Zeile gezeigt wird — nicht, wenn dieselbe nur frisch
+  // nachgezogen wurde (dann ändert sich das Objekt, nicht die Frage).
+  useEffect(() => { void laden(); }, [frageSchluessel]);
 
   // Die Historie hängt an der GEZEIGTEN Buchung, nicht am Dialog: der Sprung zur
   // Gegenbuchung wechselt sie. Deshalb ein eigener Effekt und nicht ein Feld in
-  // `buchungsdetail()`, das einmal beim Öffnen geladen würde.
+  // `buchungsdetail()`, das je Frage einmal geladen würde.
   useEffect(() => {
     if (!aktuelle) { setHistorie(undefined); return; }
     let verworfen = false;
@@ -995,46 +987,31 @@ export function BuchungDetail(props: {
     return () => { verworfen = true; };
   }, [aktuelle]);
 
+  const sicht = geladen?.sicht;
+  /** Was über die gezeigte Zeile bekannt ist — nichts, solange die Antwort zu einer anderen gehört. */
+  const hier = geladen && geladen.fuer === frageSchluessel ? geladen.sicht : undefined;
+  const konten = (sicht?.konten as Zahlungskonto[] | undefined) ?? KEINE_KONTEN;
+  const kategorien = (sicht?.kategorien as Kategorie[] | undefined) ?? KEINE_KATEGORIEN;
+  const vertraege = sicht?.vertraege ?? KEINE_VERTRAEGE;
+  const onlineKonten = sicht?.onlineKonten ?? LEERE_MENGE;
+
   const kontoName = useMemo(() => new Map(konten.map((k) => [k.id, k.bezeichnung])), [konten]);
   const kategorieName = useMemo(() => new Map(kategorien.map((k) => [k.id, k.name])), [kategorien]);
-  const umsatzByIst = useMemo(() => {
-    const m = new Map<string, Umsatz>();
-    for (const u of umsaetze) if (u.istbuchungId) m.set(u.istbuchungId, u);
-    return m;
-  }, [umsaetze]);
 
-  const umsatz = aktuelle ? umsatzByIst.get(aktuelle.id) : undefined;
+  /** Der Beleg der gezeigten Buchung: Empfänger, Zweck und Herkunft stehen dort. */
+  const umsatz = aktuelle ? hier?.beleg : undefined;
   /** Der Entwurf im frischesten Stand — der Dialog kann ihn selbst geändert haben. */
-  const aktuellerEntwurf = entwurf ? (umsaetze.find((u) => u.id === entwurf.id) ?? entwurf) : undefined;
-  /** Alle anderen offenen Entwürfe — Grundlage der Gegenbein-Suche bei Umschichtungen. */
-  const andereEntwuerfe = useMemo(
-    () => umsaetze.filter((u) => u.status === "neu" && u.id !== entwurf?.id),
-    [umsaetze, entwurf?.id],
-  );
+  const aktuellerEntwurf = entwurf ? (hier?.entwurf ?? entwurf) : undefined;
 
   /**
    * Ist das hier womöglich schon einmal gebucht worden?
    *
    * Die Antwort kommt aus der Anwendungsschicht und ist DIESELBE wie im Kontoauszug —
    * bis 2026-08-20 rechnete der Dialog sie sich hier selbst, gegen einen anderen Bestand,
-   * und mahnte deshalb Zwillinge an, die längst gelöscht waren.
-   *
-   * Zwei Fragen, zwei Wege (beide in `dublettensicht`): eine gebuchte Zeile fragt „steht
-   * das zweimal im Saldo?" — das ist die fertige Karte aus `buchungsdetail()`. Ein
-   * Entwurf fragt „ist das schon bekannt?" und zählt auch Verworfenes mit; das hängt an
-   * genau dieser Zeile und wird deshalb hier gerechnet.
+   * und mahnte deshalb Zwillinge an, die längst gelöscht waren. Seit 2026-12-07 rechnet
+   * der Use-Case auch die Frage eines Entwurfs; vorher stand diese Hälfte noch hier.
    */
-  const dublette = useMemo((): Dublettenbefund | undefined => {
-    if (aktuellerEntwurf) {
-      const verdacht = entwurfVerdacht(aktuellerEntwurf, umsaetze, freigegeben);
-      const zwilling = verdacht && umsaetze.find((u) => u.id === verdacht.zwillingUmsatzId);
-      return verdacht && zwilling ? { verdacht, zwilling } : undefined;
-    }
-    if (!aktuelle) return undefined;
-    const verdacht = dublettenverdacht.get(aktuelle.id);
-    const zwilling = verdacht && umsaetze.find((u) => u.id === verdacht.zwillingUmsatzId);
-    return verdacht && zwilling ? { verdacht, zwilling } : undefined;
-  }, [aktuellerEntwurf, aktuelle, umsaetze, dublettenverdacht, freigegeben]);
+  const dublette = hier?.dublette;
 
   /**
    * Der eigene Umsatz — die Freigabe wird zwischen zwei Umsätzen festgehalten, nicht
@@ -1044,37 +1021,20 @@ export function BuchungDetail(props: {
   const eigenerUmsatz = aktuellerEntwurf ?? umsatz;
 
   /** Eine bestehende Freigabe zu DIESER Zeile — sichtbar, damit sie umkehrbar bleibt. */
-  const freigabeHier = useMemo(
-    () =>
-      eigenerUmsatz
-        ? freigaben.find((f) => f.umsatzA === eigenerUmsatz.id || f.umsatzB === eigenerUmsatz.id)
-        : undefined,
-    [freigaben, eigenerUmsatz],
-  );
+  const freigabeHier = hier?.freigabe;
 
   /**
-   * Gehört die Zahlung zu einem Vertrag? Jetzt aus der gespeicherten ZUORDNUNG, nicht
-   * mehr aus dem Empfängernamen abgeleitet: der Name konnte zwei Verträge beim selben
-   * Anbieter nicht unterscheiden, und eine Korrektur von Hand hatte nirgends Platz.
+   * Gehört die Zahlung zu einem Vertrag? Aus der gespeicherten ZUORDNUNG, nicht aus dem
+   * Empfängernamen abgeleitet: der Name konnte zwei Verträge beim selben Anbieter nicht
+   * unterscheiden, und eine Korrektur von Hand hatte nirgends Platz.
    */
-  const zuordnung = useMemo(
-    () => zuordnungen.find((z) => z.istbuchungId === aktuelle?.id),
-    [zuordnungen, aktuelle?.id],
-  );
-  const vertrag = useMemo(
-    () => (zuordnung?.vertragId ? vertraege.find((v) => v.id === zuordnung.vertragId) : undefined),
-    [vertraege, zuordnung],
-  );
-  const gegenbuchung = aktuelle?.transferId
-    ? alle.find((x) => x.transferId === aktuelle.transferId && x.id !== aktuelle.id)
-    : undefined;
+  const zuordnung = aktuelle ? hier?.zuordnung : undefined;
+  const vertrag = aktuelle ? hier?.vertrag : undefined;
+  const gegenbuchung = aktuelle?.transferId ? hier?.gegenbuchung : undefined;
 
   /** Importierte Buchungen tragen einen Umsatz — der muss zurück in die Inbox. */
-  async function umsaetzeZuruecksetzen(istIds: string[]) {
-    for (const id of istIds) {
-      const u = umsaetze.find((x) => x.istbuchungId === id);
-      if (u) await umsatzSpeichern(zuruecksetzen(u));
-    }
+  async function umsaetzeZuruecksetzen(belege: readonly Umsatz[]) {
+    for (const u of belege) await umsatzSpeichern(zuruecksetzen(u));
   }
 
   /**
@@ -1084,18 +1044,21 @@ export function BuchungDetail(props: {
    * nächste Abruf sie nicht zurückholt (`bankzeileVerwerfen`). Der Use-Case löst dabei
    * eine Paarung selbst, nimmt das Gegenbein aber nicht mit — es kann aus einer Datei
    * stammen und ist von der Entscheidung über diese eine Zeile nicht betroffen.
+   *
+   * Welche Belege danach zurück in den Eingang gehen, sagt die Sicht (`belege`): die der
+   * Buchung und, bei einer Umbuchung, die aller ihrer Beine.
    */
   async function entfernen() {
     if (!aktuelle) return;
+    const belege = hier?.belege ?? [];
     if (ausBankabruf) {
       await bankzeileVerwerfen(aktuelle.id);
     } else if (aktuelle.transferId) {
-      const beine = alle.filter((x) => x.transferId === aktuelle.transferId);
       await umbuchungLoeschen(aktuelle.transferId);
-      await umsaetzeZuruecksetzen(beine.map((x) => x.id));
+      await umsaetzeZuruecksetzen(belege);
     } else {
       await buchungLoeschen(aktuelle.id);
-      await umsaetzeZuruecksetzen([aktuelle.id]);
+      await umsaetzeZuruecksetzen(belege);
     }
     await onGeaendert();
     onClose();
@@ -1113,6 +1076,7 @@ export function BuchungDetail(props: {
     await onGeaendert();
   }
 
+
   if (splitten) {
     return (
       <SplitModal
@@ -1128,7 +1092,7 @@ export function BuchungDetail(props: {
     // Der Anbieter ist das, woran man die Zahlung wiedererkennt: der Empfänger aus dem
     // Import, sonst die Notiz. Leer lassen wäre schlechter als ein Vorschlag, den man
     // überschreibt — Pflichtfeld ist er ohnehin.
-    const belegHier = umsatzByIst.get(vertragAus.id);
+    const belegHier = vertragAus.id === aktuelle?.id ? umsatz : undefined;
     const anbieter = belegHier?.gegenpartei || vertragAus.notiz || "";
     return (
       <VertragModal
@@ -1145,10 +1109,9 @@ export function BuchungDetail(props: {
       <ZurUmbuchungModal
         onlineKonten={onlineKonten}
         buchung={umbuchenAus}
+        bezeichnung={(umbuchenAus.id === aktuelle?.id ? umsatz?.gegenpartei : undefined) || umbuchenAus.notiz || ""}
         konten={konten}
-        alleBuchungen={alle}
         kontoName={kontoName}
-        umsatzByIst={umsatzByIst}
         onClose={() => setUmbuchenAus(null)}
         onSaved={async () => { setUmbuchenAus(null); await nachAenderung(); }}
       />
@@ -1156,9 +1119,7 @@ export function BuchungDetail(props: {
   }
 
   /** Die Buchung hinter dem Dubletten-Zwilling — nur verbuchte lassen sich öffnen. */
-  const zwillingBuchung = dublette?.zwilling.istbuchungId
-    ? alle.find((x) => x.id === dublette.zwilling.istbuchungId)
-    : undefined;
+  const zwillingBuchung = dublette?.zwillingBuchung;
 
   return (
     <BuchungFormular
@@ -1167,8 +1128,7 @@ export function BuchungDetail(props: {
       key={aktuelle?.id ?? entwurf?.id ?? "neu"}
       buchung={aktuelle}
       entwurf={aktuellerEntwurf}
-      andereEntwuerfe={andereEntwuerfe}
-      alleBuchungen={alle}
+      stand={sicht}
       vertraege={vertraege}
       vorgabe={vorgabe ?? { kontoId: aktuelle?.kontoId ?? "", datum: aktuelle?.datum ?? "" }}
       konten={konten}
@@ -1176,7 +1136,7 @@ export function BuchungDetail(props: {
       kontoName={kontoName}
       kategorieName={kategorieName}
       umsatz={umsatz}
-      importLauf={(() => { const q = aktuellerEntwurf ?? umsatz; return q ? laeufe.find((l) => l.id === q.laufId) : undefined; })()}
+      importLauf={hier?.lauf}
       gegenbuchung={gegenbuchung}
       dublette={dublette}
       onZwillingOeffnen={zwillingBuchung ? () => setAktuelle(zwillingBuchung) : undefined}
@@ -1241,8 +1201,8 @@ export function BuchungDetail(props: {
       // von der Teileliste auf das Kategoriefeld.
       onSplitAufheben={async () => { if (!aktuelle) return; await splitAufheben(aktuelle); await nachAenderung(); }}
       historie={historie}
-      einordnung={(aktuelle && einordnungen.get(aktuelle.id)) || KEINE_EINORDNUNG}
-      ruecklagenwahl={(aktuelle && ruecklagenwahl.get(aktuelle.id)) || KEINE_WAHL}
+      einordnung={(aktuelle && hier?.einordnung) || KEINE_EINORDNUNG}
+      ruecklagenwahl={(aktuelle && hier?.ruecklagenwahl) || KEINE_WAHL}
       onRuecklageGewaehlt={async () => { await nachAenderung(); }}
       // Kein `onClose()`: das Zurücknehmen ist ein Schritt IM Dialog. Man will danach
       // sehen, was jetzt dasteht — dieselbe Überlegung wie beim Aufheben der Aufteilung.

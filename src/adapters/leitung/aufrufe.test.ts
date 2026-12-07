@@ -64,10 +64,10 @@ describe("Version der Leitung", () => {
     expect(angenommeneVersionen(1)).toEqual([1]);
   });
 
-  it("Version 2 und 3 nehmen die vorige NICHT an — die Ausnahmen, je mit Grund in version.ts", () => {
+  it("Version 2, 3 und 4 nehmen die vorige NICHT an — die Ausnahmen, je mit Grund in version.ts", () => {
     expect(angenommeneVersionen(2)).toEqual([2]);
     expect(angenommeneVersionen(3)).toEqual([3]);
-    // Die Ausnahme gilt nur für sich: die nächste versteht wieder ihre vorige.
-    expect(angenommeneVersionen(4)).toEqual([4, 3]);
+    expect(angenommeneVersionen(4)).toEqual([4]);
+    // Die Ausnahme gilt nur für sich: die nächste versteht wieder ihre vorige (oben, mit 5).
   });
 });

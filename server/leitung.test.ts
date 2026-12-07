@@ -109,7 +109,12 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     ["vermoegen", [heute]],
     ["kontobelegung", [heute]],
     ["offeneUmsaetze", []],
-    ["buchungsdetail", []],
+    // Seit Leitung 4 fragt der Buchungsdialog für EINE Zeile, und die Gegenseiten einer
+    // Umbuchung, wenn er sie zeigt. Die Ids vergibt der Spielstand fortlaufend.
+    ["buchungsdetail", [{ istId: "buchung-0001" }]],
+    ["buchungsdetail", [{ umsatzId: "umsatz-001" }]],
+    ["gegenbeinkandidaten", ["umsatz-001", "konto-tagesgeld"]],
+    ["paarungskandidaten", ["buchung-0001"]],
     ["einstellungen", []],
     ["depots", []],
     // Was die Oberfläche seit Leitung 2 nachfragt, statt es aus einer mitgeschickten Sicht
@@ -140,7 +145,7 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     const direkt = await Reflect.apply(Reflect.get(dienste, name), undefined, argumente);
     expect(ueberNetz).toEqual(direkt);
     // Nicht leer: der Vergleich zweier leerer Ergebnisse bewiese nichts.
-    if (["konten", "stammdaten", "kontoauszug", "herkunftszeilen"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
+    if (["konten", "stammdaten", "kontoauszug", "herkunftszeilen", "buchungsdetail"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
   });
 
   it("buchungLaden liefert die Buchung hinter einer Zeile der Monatskarten — dieselbe wie direkt", async () => {
@@ -294,14 +299,14 @@ describe("Ablehnungen", () => {
     expect(b.status).toBe(426);
   });
 
-  it("Version 2 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
-    expect(LEITUNG_VERSION).toBe(3);
+  it("Version 3 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
+    expect(LEITUNG_VERSION).toBe(4);
     const token = await angemeldetesGeraet();
-    for (const alt of ["1", "2"]) {
+    for (const alt of ["1", "2", "3"]) {
       const a = await senden("/api/aufruf/konten", { token, version: alt, koerper: kodieren([]) });
       expect(a.status, alt).toBe(426);
       const koerper = await a.text();
-      expect(JSON.parse(koerper)).toMatchObject({ leitung: 3, angenommen: [3], erhalten: Number(alt) });
+      expect(JSON.parse(koerper)).toMatchObject({ leitung: 4, angenommen: [4], erhalten: Number(alt) });
       expect(versionsfehler(koerper).art).toBe("appZuAlt");
     }
   });

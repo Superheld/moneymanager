@@ -2,13 +2,16 @@
 //
 // Eigene Datei aus demselben Grund wie `SplitModal`: ein Dialog, der vom Buchungsformular
 // aus geoeffnet wird, aber nichts von dessen Zustand braucht.
+//
+// Die passenden Gegenbuchungen fragt er seit 2026-12-07 nach (`paarungskandidaten`), statt
+// sie aus der Liste aller Buchungen zu suchen, die der Buchungsdialog dafür mitbekam.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { istAktiv, type IstBuchung, type Zahlungskonto } from "../../../application";
-import type { Umsatz } from "../../../application/import";
-import { paarungsKandidaten, MAX_VORSCHLAG_TAGE } from "../../../application/buchung/umbuchungAusBuchung";
-import { buchungenPaaren, gegenbeinErzeugen } from "../../dienstzugang";
+import { MAX_VORSCHLAG_TAGE } from "../../../application/buchung/umbuchungAusBuchung";
+import { buchungenPaaren, gegenbeinErzeugen, paarungskandidaten } from "../../dienstzugang";
+import { useNachladen } from "./useNachladen";
 import { Auswahl } from "./Auswahl";
 import { Button } from ".";
 import { Modal } from "./Modal";
@@ -23,11 +26,23 @@ import { Trenner } from "./Anordnung";
  * „Gegenbein neu erzeugen" (S-1a, Zielkonto wird nicht importiert). Der Nutzer soll nicht
  * vorher wissen müssen, welcher Fall vorliegt — die Liste beantwortet das.
  */
-export function ZurUmbuchungModal({ buchung, konten, onlineKonten, alleBuchungen, kontoName, umsatzByIst, onClose, onSaved }: { buchung: IstBuchung; konten: Zahlungskonto[]; onlineKonten: ReadonlySet<string>; alleBuchungen: IstBuchung[]; kontoName: Map<string, string>; umsatzByIst: Map<string, Umsatz>; onClose: () => void; onSaved: () => void }) {
+export function ZurUmbuchungModal({ buchung, bezeichnung, konten, onlineKonten, kontoName, onClose, onSaved }: {
+  buchung: IstBuchung;
+  /** Woran man die Buchung wiedererkennt: Empfänger aus dem Beleg, sonst ihre Bezeichnung. */
+  bezeichnung: string;
+  konten: Zahlungskonto[];
+  onlineKonten: ReadonlySet<string>;
+  kontoName: Map<string, string>;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const { t } = useTranslation();
   const geld = useGeld();
   const datum = useDatum();
-  const kandidaten = useMemo(() => paarungsKandidaten(alleBuchungen, buchung), [alleBuchungen, buchung]);
+  // `null`, solange die Antwort fehlt: dann steht weder „keine passende Buchung" da noch
+  // ein Knopf, der ohne die Kandidaten etwas anderes bestätigte als gemeint.
+  const geladen = useNachladen(() => paarungskandidaten(buchung.id), [buchung.id]);
+  const kandidaten = geladen.wert;
   // Erzeugt wird nur auf Konten ohne Bankverbindung — siehe `gegenbeinErzeugen`. Die
   // Gegenbuchungen darüber sind davon nicht betroffen: die existieren schon.
   // Wie im Buchungsdialog: hier wird ein Gegenbein ERZEUGT, also kommt kein stillgelegtes
@@ -37,23 +52,21 @@ export function ZurUmbuchungModal({ buchung, konten, onlineKonten, alleBuchungen
   );
   // Vorauswahl: der beste Kandidat, sonst der Weg über ein neu erzeugtes Gegenbein — den
   // aber nur, wenn es überhaupt ein Konto gibt, auf dem erzeugt werden darf.
-  const [wahl, setWahl] = useState<string>(kandidaten[0]?.id ?? (andereKonten.length > 0 ? "__neu" : ""));
+  // Gewählt ist, was angeklickt wurde — vorher die Vorauswahl, die erst mit den Kandidaten
+  // feststeht.
+  const [wahl, setWahl] = useState<string>("");
+  const gewaehlt = wahl || (kandidaten?.[0]?.buchung.id ?? (andereKonten.length > 0 ? "__neu" : ""));
   const [neuKontoId, setNeuKontoId] = useState(andereKonten[0]?.id ?? "");
-  const nichtsZuTun = kandidaten.length === 0 && andereKonten.length === 0;
+  const nichtsZuTun = kandidaten !== null && kandidaten.length === 0 && andereKonten.length === 0;
   const [fehler, setFehler] = useState<string | null>(null);
-
-  /** Beschriftung einer Gegenbuchung: Empfänger aus dem Import, sonst Notiz. */
-  function kandidatLabel(k: IstBuchung): string {
-    return umsatzByIst.get(k.id)?.gegenpartei || k.notiz || "";
-  }
 
   async function speichern() {
     setFehler(null);
     try {
-      if (wahl === "__neu") {
+      if (gewaehlt === "__neu") {
         await gegenbeinErzeugen(buchung, neuKontoId);
       } else {
-        const gegen = alleBuchungen.find((b) => b.id === wahl);
+        const gegen = kandidaten?.find((k) => k.buchung.id === gewaehlt)?.buchung;
         if (!gegen) return;
         await buchungenPaaren(buchung, gegen);
       }
@@ -71,7 +84,7 @@ export function ZurUmbuchungModal({ buchung, konten, onlineKonten, alleBuchungen
       footer={<>
         {/* Gibt es weder eine Gegenbuchung noch ein Konto, auf dem erzeugt werden darf,
             hat der Knopf nichts zu bestätigen — dann führt nur der Weg zurück. */}
-        {!nichtsZuTun && <Button variant="primary" onClick={speichern}>{t("konten.zurUmbuchung.bestaetigen")}</Button>}
+        {!nichtsZuTun && <Button variant="primary" disabled={kandidaten === null} onClick={speichern}>{t("konten.zurUmbuchung.bestaetigen")}</Button>}
         <Button variant="link" onClick={onClose}>{t("konten.abbrechen")}</Button>
         {fehler && <span className="err">{fehler}</span>}
       </>}
@@ -79,7 +92,7 @@ export function ZurUmbuchungModal({ buchung, konten, onlineKonten, alleBuchungen
       {/* Die Buchung, um die es geht */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "var(--sp-3)", flexWrap: "wrap", padding: "10px 12px", borderRadius: "var(--r-md)", background: "var(--surface-2, var(--accent-wash))", marginBottom: "var(--sp-4)" }}>
         <span style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-semi)" }}>
-          {datum.ohneJahr(buchung.datum)} · {kandidatLabel(buchung) || kontoName.get(buchung.kontoId) || ""}
+          {datum.ohneJahr(buchung.datum)} · {bezeichnung || kontoName.get(buchung.kontoId) || ""}
         </span>
         <span className="num" style={{ fontWeight: 700, color: geldFarbe(buchung.betrag) }}>
           {geld.formatMitSymbol(buchung.betrag, { mitVorzeichen: true })}
@@ -94,20 +107,20 @@ export function ZurUmbuchungModal({ buchung, konten, onlineKonten, alleBuchungen
           Abstand nimmt die Abstände des Dialoginhalts mit, in dem die Zeilen vorher
           unmittelbar standen. */}
       <Optionsgruppe
-        wert={wahl}
+        wert={gewaehlt}
         aufAendern={setWahl}
         label={t("konten.zurUmbuchung.kandidatenTitel")}
         style={{ display: "flex", flexDirection: "column", gap: 15 }}
       >
-      {kandidaten.length === 0 ? (
+      {kandidaten === null ? null : kandidaten.length === 0 ? (
         <div className="hinweis">{t("konten.zurUmbuchung.keineKandidaten", { tage: MAX_VORSCHLAG_TAGE })}</div>
       ) : (
-        kandidaten.map((k) => (
+        kandidaten.map(({ buchung: k, bezeichnung: kandidatBezeichnung }) => (
           <Option key={k.id} wert={k.id} style={{ display: "flex", gap: 10, padding: "8px 0", borderBottom: "1px solid var(--line-soft)" }}>
             <span style={{ fontSize: "var(--fs-2xs)", fontWeight: 700, color: "var(--ink-3)", minWidth: 42 }}>{datum.ohneJahr(k.datum)}</span>
             <span style={{ fontSize: "var(--fs-sm)", fontWeight: "var(--fw-semi)", flex: 1, minWidth: 0 }}>
               {kontoName.get(k.kontoId) ?? "?"}
-              {kandidatLabel(k) && <span className="muted" style={{ marginLeft: 8, fontSize: "var(--fs-xs)" }}>{kandidatLabel(k)}</span>}
+              {kandidatBezeichnung && <span className="muted" style={{ marginLeft: 8, fontSize: "var(--fs-xs)" }}>{kandidatBezeichnung}</span>}
             </span>
             <span className="num" style={{ fontWeight: 700, color: geldFarbe(k.betrag) }}>{geld.formatMitSymbol(k.betrag, { mitVorzeichen: true })}</span>
           </Option>

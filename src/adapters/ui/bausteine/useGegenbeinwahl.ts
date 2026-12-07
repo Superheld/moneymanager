@@ -14,12 +14,17 @@
 // Entwurf liesse sich hier auswählen, würde beim Verbuchen aber nicht gepaart — zwei halbe
 // Umschichtungen. Bei gebuchten Zeilen paart `buchungenPaaren` auf Zuruf, ohne Fenster; da
 // gilt das grosszügigere Vorschlags-Fenster wie im Umbuchungs-Dialog.
+//
+// Die Kandidaten rechnet seit 2026-12-07 der Use-Case (`gegenbeinkandidaten`, nach Nähe
+// sortiert, mit Obergrenze); vorher bekam der Hook alle offenen Entwürfe und alle Buchungen
+// des Bestands hereingereicht und suchte selbst. Gefragt wird nur, solange die Wahl zu
+// sehen ist, und neu bei jedem anderen Konto.
 
-import { useMemo, useState } from "react";
-import { istAktiv, type IstBuchung, type Zahlungskonto } from "../../../application";
-import { passtAlsGegenbein } from "../../../application";
+import { useState } from "react";
+import { istAktiv, type Zahlungskonto } from "../../../application";
 import type { Umsatz } from "../../../application/import";
-import { paarungsKandidaten } from "../../../application/buchung/umbuchungAusBuchung";
+import { gegenbeinkandidaten } from "../../dienstzugang";
+import { useNachladen } from "./useNachladen";
 
 /** Auswahlwerte: `e:<id>` Entwurf, `b:<id>` gebucht, `__neu` erzeugen, `__einseitig`. */
 export type Gegenbeinwahl = string;
@@ -30,8 +35,7 @@ export function useGegenbeinwahl({
   kontoId,
   konten,
   onlineKonten,
-  andereEntwuerfe,
-  alleBuchungen,
+  stand,
 }: {
   /** Nur im Entwurf einer Umschichtung wird überhaupt gesucht. */
   aktiv: boolean;
@@ -39,8 +43,8 @@ export function useGegenbeinwahl({
   kontoId: string;
   konten: readonly Zahlungskonto[];
   onlineKonten: ReadonlySet<string>;
-  andereEntwuerfe: readonly Umsatz[];
-  alleBuchungen: readonly IstBuchung[];
+  /** Der Stand des Dialogs — ändert er sich (nach einer Änderung neu geladen), wird neu gefragt. */
+  stand: unknown;
 }) {
   /**
    * Konten, auf denen ein Gegenbein ERZEUGT werden darf.
@@ -53,20 +57,13 @@ export function useGegenbeinwahl({
    */
   const andereKonten = konten.filter((k) => k.id !== kontoId && !onlineKonten.has(k.id) && istAktiv(k));
 
-  const entwurfKandidaten = useMemo(
-    () => (aktiv && entwurf ? andereEntwuerfe.filter((x) => passtAlsGegenbein({ ...entwurf, zahlungskontoId: kontoId }, x)) : []),
-    [aktiv, andereEntwuerfe, entwurf, kontoId],
+  const entwurfId = entwurf?.id;
+  const kandidaten = useNachladen(
+    aktiv && entwurfId ? () => gegenbeinkandidaten(entwurfId, kontoId) : null,
+    [aktiv, entwurfId, kontoId, stand],
   );
-  const buchungKandidaten = useMemo(
-    () =>
-      aktiv && entwurf
-        ? paarungsKandidaten(alleBuchungen, {
-            id: "", datum: entwurf.buchungstag, betrag: entwurf.betrag,
-            kontoId, charakter: "Umschichtung", quelle: "import",
-          })
-        : [],
-    [aktiv, alleBuchungen, entwurf, kontoId],
-  );
+  const entwurfKandidaten = kandidaten.wert?.entwuerfe ?? [];
+  const buchungKandidaten = kandidaten.wert?.buchungen ?? [];
 
   const optionen: Gegenbeinwahl[] = [
     ...entwurfKandidaten.map((x) => `e:${x.id}`),

@@ -27,6 +27,7 @@ import { kodieren } from "./leitung/kodierung";
 import { ERLAUBT } from "./leitung/aufrufe";
 import { GROESSE_ALTLAST } from "../architektur.altlast";
 import type { IstBuchung, Merkmalskonfiguration } from "../application";
+import type { Umsatz } from "../application/import";
 
 const halter = vi.hoisted(() => {
   let aktuell: unknown = null;
@@ -53,6 +54,8 @@ const TOLERANZ = { anteil: 0.1, bytes: 1024 };
 /** Was ein lesender Aufruf an Argumenten braucht, aus dem gerade eingespielten Bestand. */
 interface Kontext {
   buchung: IstBuchung;
+  /** Ein offener Entwurf mit Dublettenverdacht — der Buchungsdialog fragt nach beiden. */
+  entwurf: Umsatz;
   konfiguration: Merkmalskonfiguration;
 }
 
@@ -125,7 +128,11 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   abgleich: () => [],
   herkunftszeilen: () => ["konto-giro", { status: "alle" }, SEITE],
   herkunftslaeufe: () => ["konto-giro", undefined, SEITE],
-  buchungsdetail: () => [],
+  // Der Dialog fragt für EINE Zeile; hier für eine Buchung und einen Entwurf zugleich, so
+  // wie aus einem Entwurf heraus die gebuchte Zeile des Zwillings geöffnet wird.
+  buchungsdetail: (k) => [{ istId: k.buchung.id, umsatzId: k.entwurf.id }],
+  gegenbeinkandidaten: (k) => [k.entwurf.id, "konto-tagesgeld"],
+  paarungskandidaten: (k) => [k.buchung.id],
   buchungshistorie: (k) => [k.buchung],
   letztesKonto: () => [],
 };
@@ -234,7 +241,11 @@ function bestand(monate: number): Database {
 /** Die Grösse jeder lesenden Antwort in Bytes, gegen einen Bestand über `monate` Monate. */
 async function messen(monate: number): Promise<Map<string, number>> {
   halter.setzen(pluginApi(bestand(monate)));
-  const kontext: Kontext = { buchung: await ersteBuchung(), konfiguration: (await dienste.merkmalskonfiguration()).konfiguration };
+  const kontext: Kontext = {
+    buchung: await ersteBuchung(),
+    entwurf: await entwurfMitZwilling(),
+    konfiguration: (await dienste.merkmalskonfiguration()).konfiguration,
+  };
   const raus = new Map<string, number>();
   for (const [name, argumente] of Object.entries(LESEND)) {
     const aufruf = Reflect.get(dienste, name) as (...a: unknown[]) => Promise<unknown>;
@@ -248,6 +259,14 @@ async function ersteBuchung(): Promise<IstBuchung> {
   const { buchungen } = await dienste.buchungsbestand();
   const aelteste = [...buchungen].sort((a, b) => a.id.localeCompare(b.id))[0];
   return (await dienste.buchungLaden(aelteste.id)) as IstBuchung;
+}
+
+/** Der offene Entwurf des Spielstands, dessen Zwilling schon verbucht ist (Paar A). */
+async function entwurfMitZwilling(): Promise<Umsatz> {
+  const offen = await dienste.offeneUmsaetze();
+  const gefunden = offen.find((u) => u.gegenpartei === "Aukamp");
+  if (!gefunden) throw new Error("Der Spielstand trägt den Entwurf mit Zwilling nicht mehr (Paar A in seedDaten.ts).");
+  return gefunden;
 }
 
 const waechstZuViel = (kurz: number, lang: number) => lang > kurz * (1 + TOLERANZ.anteil) + TOLERANZ.bytes;

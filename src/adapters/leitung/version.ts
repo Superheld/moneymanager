@@ -26,8 +26,17 @@
 // Gebuchten eines Kontos, gefiltert über das ganze Register, mit laufendem Saldo) und
 // `dublettenvergleich`. `herkunft` (die Rohzeilen aller Konten) ist ersetzt durch
 // `herkunftszeilen` und `herkunftslaeufe`, je Konto und seitenweise.
+//
+// **Version 4 (2026-12-07): `buchungsdetail` fragt für EINE Zeile.** Bis dahin trug es jede
+// Buchung, jeden Beleg, jeden Lauf, jede Dublettenfreigabe und die Einordnung aller
+// Buchungen, und der Buchungsdialog suchte sich daraus Beleg, Gegenbein, Dublette,
+// Einordnung und die Kandidaten einer Umbuchung selbst heraus. Jetzt nimmt es die Frage
+// (Buchung und/oder Entwurf) als Argument und liefert, was der Dialog über diese Zeile zeigt,
+// samt den Auswahlen der Maske. Die Gegenseiten einer Umbuchung kommen aus zwei neuen
+// Aufrufen, `gegenbeinkandidaten` (für einen Entwurf) und `paarungskandidaten` (für eine
+// gebuchte Zeile).
 
-export const LEITUNG_VERSION = 3;
+export const LEITUNG_VERSION = 4;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
@@ -52,8 +61,13 @@ export const KOPF_SITZUNG = "x-mm-sitzung";
  *   allen Rohzeilen als zweiten Weg zu behalten. Ein Gerät der Version 2 rechnete auf Felder,
  *   die es nicht mehr gibt; es meldet „App zu alt". Version 2 stand bis dahin in keiner
  *   ausgelieferten Fassung, auch in keiner Vorabversion.
+ * - **4** (2026-12-07, aus demselben Grund wie 3): die vorige Form zu bedienen hiesse,
+ *   `buchungsdetail` ohne Argument mit dem ganzen Bestand als zweiten Weg zu behalten. Ein
+ *   Gerät der Version 3 riefe es ohne Frage auf und rechnete auf Listen, die es nicht mehr
+ *   gibt; es meldet „App zu alt". Version 3 entstand am selben Tag und stand in keiner
+ *   ausgelieferten Fassung.
  */
-const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3]);
+const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4]);
 
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und — ausser oben — die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {

@@ -157,7 +157,13 @@ import {
   type Registerfilter,
   type Seitenwahl,
 } from "../application/kontensichten";
-import { buchungsdetailLaden, type Buchungsdetaildaten } from "../application/buchungsdetail";
+import { buchungsdetailLaden, type Buchungsdetail, type Buchungsdetailfrage } from "../application/buchungsdetail";
+import {
+  gegenbeinkandidatenLaden,
+  paarungskandidatenLaden,
+  type Gegenbeinkandidaten,
+  type Paarungskandidat,
+} from "../application/buchung/gegenbeinkandidaten";
 import {
   dublettenFreigabeAufheben as dublettenFreigabeAufhebenUseCase,
   dublettenFreigeben as dublettenFreigebenUseCase,
@@ -1366,7 +1372,6 @@ export function buchungenLoeschen(
 
 // --- Buchungsdialog --------------------------------------------------------
 
-/** Alles, was der Dialog LESEND braucht — Herkunft, Gegenbein, Vertrag, Auswahl. */
 /**
  * Der Kontoabgleich — unsere Rechnung gegen die Meldungen von Bank und Kassensturz.
  *
@@ -1400,11 +1405,14 @@ export function herkunftslaeufe(kontoId: string, zugangId: string | undefined, s
   return herkunftslaeufeLaden(HERKUNFT_DEPS, kontoId, zugangId, seite);
 }
 
-export function buchungsdetail(): Promise<Buchungsdetaildaten> {
+/**
+ * Was der Buchungsdialog über EINE Zeile zeigt, samt den Auswahlen der Maske — nicht mehr
+ * der ganze Bestand, aus dem er sich die Zeile selbst heraussuchte (seit Leitung 4).
+ */
+export function buchungsdetail(frage: Buchungsdetailfrage): Promise<Buchungsdetail> {
   return buchungsdetailLaden({
     kontoRepo: sqliteZahlungskontoRepository,
     kategorieRepo: sqliteKategorieRepository,
-    regelRepo: sqliteZahlungsregelRepository,
     umsatzRepo: sqliteUmsatzRepository,
     laufRepo: sqliteImportLaufRepository,
     ledger: sqliteLedgerRepository,
@@ -1415,7 +1423,17 @@ export function buchungsdetail(): Promise<Buchungsdetaildaten> {
     ruecklagenRepo: sqliteRuecklagenRepository,
     ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
     kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
-  });
+  }, frage);
+}
+
+/** Wo die Gegenseite eines Entwurfs stecken kann, der eine Umschichtung werden soll. */
+export function gegenbeinkandidaten(umsatzId: string, kontoId: string): Promise<Gegenbeinkandidaten> {
+  return gegenbeinkandidatenLaden({ ledger: sqliteLedgerRepository, umsatzRepo: sqliteUmsatzRepository }, umsatzId, kontoId);
+}
+
+/** Die Gegenbuchungen, die zu einer gebuchten Zeile passen, wenn sie zur Umbuchung wird (S-1). */
+export function paarungskandidaten(istId: string): Promise<readonly Paarungskandidat[]> {
+  return paarungskandidatenLaden({ ledger: sqliteLedgerRepository, umsatzRepo: sqliteUmsatzRepository }, istId);
 }
 
 /** Eine Buchung von Hand anlegen und nachsehen, ob sie das Gegenbein einer Umbuchung ist. */

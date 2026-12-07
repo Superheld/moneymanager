@@ -47,7 +47,7 @@ Zwei Hälften:
    Name macht den Test rot, bis entschieden ist, welche Art er ist — oder bis er ein
    Use-Case geworden ist. Was heute noch über Bewegungsdaten rechnet, steht als
    `RECHNUNG_ALTLAST` in `src/architektur.altlast.ts`, je Thema mit dem Abbau: Analyse,
-   Dubletten, Gegenbein, Vertragserkennung, Review, Training.
+   Dubletten im Review, Vertragserkennung, Review, Training.
 2. **Eine Antwort wächst nicht mit dem Bestand.** Was eine Liste zeigt, die mit der Zeit
    länger wird (Kontoauszug, Buchungen einer Auswertung), kommt seitenweise oder für einen
    Zeitraum. Geprüft in `src/adapters/antwortgroesse.test.ts`: jeder Aufruf der Leitung ist
@@ -478,6 +478,19 @@ jeder nur vom Dialog benutzt wird: sie sind Teile EINES Bausteins, und in `buchu
 zurückgelassen hätten sie dieselben Bezüge behalten. Was er liest, kommt aus
 `application/buchungsdetail.ts` und `application/einordnungssicht.ts`, beide direkt in
 `src/application/`, weil sie Verträge, Rücklagen und Budgets zusammenziehen.
+
+**Er fragt für EINE Zeile** (seit 2026-12-07). `buchungsdetail` nimmt die Frage (die
+gezeigte Buchung und/oder den Entwurf) und liefert, was der Dialog über diese Zeile zeigt —
+Beleg, Lauf, Gegenbuchung, Dublettenbefund samt Zwilling, Freigabe, Vertrag, Einordnung,
+Rücklagenwahl und die Belege, die beim Löschen zurück in den Eingang gehen — dazu die
+Auswahlen der Maske (Konten, Kategorien, Verträge, welche Konten an einer Bank hängen).
+Bis dahin kam der ganze Bestand, und der Dialog suchte sich die Zeile selbst heraus. Neu
+gefragt wird bei jedem Wechsel der Zeile (Gegenbuchung, Zwilling) und nach jeder Änderung;
+bis die Antwort da ist, gelten die Auswahlen der vorigen weiter, die Angaben zur Zeile
+nicht. Die Gegenseiten einer Umbuchung fragt er eigens, wenn er die Wahl zeigt:
+`gegenbeinkandidaten` im Entwurf (je gewähltem Konto), `paarungskandidaten` im
+`ZurUmbuchungModal` — beide nach Nähe sortiert und mit Obergrenze. Geprüft gegen die
+Rechnung von vorher in `src/adapters/buchungsdialog.test.ts`.
 
 Weil ihn auch der Bereich Rücklagen öffnet, gilt für ihn die Baustein-Prüfung der Grenze
 Rücklagen/Budgets (`bausteine/CLAUDE.md`): kein Use-Case und kein Schlüssel der Budgets.

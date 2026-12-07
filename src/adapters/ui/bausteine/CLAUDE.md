@@ -309,6 +309,12 @@ in `../CLAUDE.md`, „Laden"). Drei Bereiche brauchen dafür dasselbe, deshalb e
 - **Ein Fehler wird gemeldet** (`fehlerMelden`) und lässt `laedt` fallen; ein „lädt", das
   stehen bleibt, wäre eine stille Störung.
 
+Seit 2026-12-07 holt auch der Buchungsdialog damit nach: die Gegenseiten einer Umbuchung
+(`useGegenbeinwahl`, `ZurUmbuchungModal`), wenn er die Wahl zeigt. Seine eigene Frage nach
+der Zeile stellt er von Hand, weil zwischen zwei Antworten die Auswahlen der vorigen stehen
+bleiben sollen (`BuchungDetail`, Grund in `../CLAUDE.md`, „Der Buchungsdialog liegt in
+Teilen").
+
 `laden` ist `null`, solange nichts zu holen ist. In die Abhängigkeiten gehört neben der
 Frage der Stand des Bildschirms, der sich nach jedem Neuladen ändert (die Sicht selbst):
 sonst zeigt ein offener Verlauf nach einer geänderten Buchung den alten Stand.

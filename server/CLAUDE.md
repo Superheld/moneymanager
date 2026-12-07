@@ -202,8 +202,17 @@ liefert `konten` nur die Kontoliste mit Stand, Abgleich, Depotstand und Vormerku
 das Gebuchte kommt seitenweise und gefiltert am Ort der Daten (`kontoauszug`,
 `dublettenvergleich`, `herkunftszeilen`, `herkunftslaeufe`). Ein Gerät mit Version 2 rechnete
 auf Felder, die es nicht mehr gibt, und bekommt 426. Version 2 stand bis dahin in keiner
-ausgelieferten Fassung. Ab Version 4 gilt wieder die Regel oben — jede Ausnahme gilt nur
-für sich (`aufrufe.test.ts`).
+ausgelieferten Fassung.
+
+**Version 4 nimmt die vorige ebenso NICHT an — die dritte Ausnahme, am 2026-12-07, aus
+demselben Grund.** `buchungsdetail` trug bis dahin jede Buchung, jeden Beleg, jeden Lauf, jede
+Dublettenfreigabe und die Einordnung aller Buchungen, und der Buchungsdialog suchte sich
+daraus die eine Zeile samt Gegenbein, Dublette und Kandidaten selbst heraus. Jetzt nimmt es
+die Frage (Buchung und/oder Entwurf) und liefert, was der Dialog über diese Zeile zeigt, samt
+den Auswahlen der Maske; die Gegenseiten einer Umbuchung kommen aus `gegenbeinkandidaten`
+und `paarungskandidaten`. Ein Gerät mit Version 3 riefe `buchungsdetail` ohne Frage auf und
+bekommt 426; Version 3 stand in keiner ausgelieferten Fassung. Ab Version 5 gilt wieder die
+Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
 
 **Anmeldung per Gerätetoken, Freigabe am Server.** Der Server hat keinen Nutzer, der sich
 ausweist, und Tailscale sagt nur, wer den Port erreicht, nicht wozu. Ein Gerät meldet sich

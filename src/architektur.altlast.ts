@@ -82,19 +82,14 @@ export const RECHNUNG_ALTLAST: readonly RechnungsAltlast[] = [
     namen: ["depotEntwicklung"],
   },
   {
-    thema: "Dubletten, im Review und im Buchungsdialog",
+    thema: "Dubletten, im Review",
     abbau: "Die Dublettenprüfung wird ein Use-Case: die zu prüfenden Umsätze hin, der Verdacht zurück. Den Bestand vergleicht er am Ort der Daten.",
-    namen: ["entwurfVerdacht", "stapelVerdacht"],
+    namen: ["stapelVerdacht"],
   },
   {
     thema: "Verträge, die Erkennungsregel",
     abbau: "Probe und Merkmalsvorschlag werden Use-Cases mit Regel bzw. Vertrag als Argument; die Oberfläche bekommt keine Zahlungsspuren mehr.",
     namen: ["erkennungProbieren", "merkmaleVorschlagen"],
-  },
-  {
-    thema: "Buchungsdialog, das Gegenbein einer Umbuchung",
-    abbau: "Die Kandidaten kommen von einem Use-Case mit der Buchung als Argument; der Dialog bekommt keine Liste aller Buchungen.",
-    namen: ["paarungsKandidaten"],
   },
   {
     thema: "Review, die Herkunft eines Vorschlags",
@@ -127,11 +122,6 @@ export interface GroessenAltlast {
 }
 
 export const GROESSE_ALTLAST: readonly GroessenAltlast[] = [
-  {
-    thema: "Buchungsdialog",
-    abbau: "Der Dialog fragt für EINE Buchung nach: Einordnung, Auswahlen und Kandidaten für das Gegenbein kommen fertig.",
-    aufrufe: ["buchungsdetail"],
-  },
   {
     thema: "Review und Dubletten",
     abbau: "Die Dublettenprüfung wird ein Use-Case (`RECHNUNG_ALTLAST`, Dubletten); die Oberfläche bekommt nicht mehr alle Umsätze.",
