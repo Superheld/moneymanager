@@ -173,7 +173,7 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     expect((await aufruf(neu, "personAnlegen", [{ name: "Kesselmann Messprobe" }, "person-messprobe"])).status).toBe(200);
     const zeilen = protokoll.filter((z) => z.startsWith("Aufruf "));
     expect(zeilen).toHaveLength(1);
-    expect(zeilen[0]).toMatch(/^Aufruf personAnlegen: \d+ ms gerechnet, \d+ ms kodiert, \d+ kB$/);
+    expect(zeilen[0]).toMatch(/^Aufruf personAnlegen: \d+ ms gerechnet, davon \d+ ms gelesen, \d+ ms kodiert, \d+ kB$/);
     expect(protokoll.join("\n")).not.toMatch(/Kesselmann|person-messprobe/);
   });
 
@@ -190,7 +190,7 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     const token = await angemeldetesGeraet();
     protokoll.length = 0;
     expect((await aufruf(token, "personAnlegen", [{ name: "Vibora Zeitprobe" }, "person-zeitprobe"])).status).toBe(200);
-    expect(protokoll.some((z) => /^Aufruf personAnlegen: \d+ ms gerechnet, \d+ ms kodiert, \d+ kB$/.test(z))).toBe(true);
+    expect(protokoll.some((z) => /^Aufruf personAnlegen: \d+ ms gerechnet, davon \d+ ms gelesen, \d+ ms kodiert, \d+ kB$/.test(z))).toBe(true);
     expect(protokoll.some((z) => /^Anfrage POST \/api\/aufruf\/personAnlegen: 200, \d+ ms$/.test(z))).toBe(true);
     expect(protokoll.join("\n")).not.toMatch(/Vibora|person-zeitprobe|Bearer|mm_geraet/);
   });

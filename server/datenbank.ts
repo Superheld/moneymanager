@@ -17,10 +17,15 @@
 // verschränken. `transaktion` ist ohnehin ein einziger synchroner Block; die
 // `schemasitzung` ist der Fall, in dem es zählt — sie hält die Warteschlange für die Dauer
 // ihrer ganzen Arbeit.
+//
+// **Lesespeicher.** `select` liest dieselbe Abfrage nur einmal, bis geschrieben wird
+// (`lesespeicher.ts`, dort auch warum). Migrationen in der `schemasitzung` lesen ohne ihn.
 
 import Database from "better-sqlite3-multiple-ciphers";
 import type { SicherungPort } from "../src/application/sicherung";
 import type { Anweisung, Datenbanknaht, MigrationsDb, Wirkung } from "../src/adapters/persistence/naht";
+import { istSpeicherbar, Lesespeicher, speicherschluessel } from "./lesespeicher";
+import { lesezeitZaehlen } from "./lesezeit";
 import { pragmaWert } from "./schluessel";
 import { sicherungPort } from "./sicherung";
 import { Warteschlange } from "./warteschlange";
@@ -84,15 +89,20 @@ export interface KnotenDatenbank extends Datenbanknaht {
   schliessen(): Promise<void>;
 }
 
-function lesen<T>(roh: Database.Database, sql: string, werte: readonly unknown[]): T {
+/** Führt eine Abfrage aus und sagt dazu, ob SQLite sie „nur lesend“ nennt (`readonly`). */
+function abfragen(roh: Database.Database, sql: string, werte: readonly unknown[]): { zeilen: Record<string, unknown>[]; nurLesend: boolean } {
   const u = platzhalterUebersetzen(sql, werte);
   const stmt = roh.prepare(u.sql);
   if (!stmt.reader) {
     // Ein Schreib-Statement über `select` (kommt vor, etwa ein `PRAGMA` ohne Ergebnis): ausführen, keine Zeilen.
     stmt.run(...binden(u.werte));
-    return [] as T;
+    return { zeilen: [], nurLesend: false };
   }
-  return (stmt.all(...binden(u.werte)) as Record<string, unknown>[]).map(zeileNormieren) as T;
+  return { zeilen: (stmt.all(...binden(u.werte)) as Record<string, unknown>[]).map(zeileNormieren), nurLesend: stmt.readonly };
+}
+
+function lesen<T>(roh: Database.Database, sql: string, werte: readonly unknown[]): T {
+  return abfragen(roh, sql, werte).zeilen as T;
 }
 
 function schreiben(roh: Database.Database, sql: string, werte: readonly unknown[]): Wirkung {
@@ -147,6 +157,43 @@ export function datenbankOeffnen(datei: string, schluessel: Uint8Array, anlegen:
  */
 export function naht(roh: Database.Database, datei?: string): KnotenDatenbank {
   const schlange = new Warteschlange();
+  const speicher = new Lesespeicher();
+  // Der Stand der Datei, wie ihn diese Verbindung zuletzt gesehen hat. `PRAGMA data_version`
+  // ändert sich, sobald eine ANDERE Verbindung etwas festschreibt (die Kommandozeile
+  // `geraete` öffnet eine eigene); was diese Verbindung selbst schreibt, ändert ihn nicht —
+  // dafür leeren `execute`, `transaktion`, `schemasitzung` und `exklusiv` den Speicher selbst.
+  let gesehenerStand: unknown;
+
+  /** `select` mit Lesespeicher (`lesespeicher.ts`). Läuft in der Warteschlange, ein synchroner Block. */
+  function gespeichertLesen<T>(sql: string, werte: readonly unknown[]): T {
+    const beginn = performance.now();
+    try {
+      const stand = roh.pragma("data_version", { simple: true });
+      if (stand !== gesehenerStand) {
+        speicher.leeren();
+        gesehenerStand = stand;
+      }
+      const schluessel = speicherschluessel(sql, werte);
+      const gespeichert = speicher.holen(schluessel);
+      if (gespeichert !== undefined) return gespeichert as T;
+      const { zeilen, nurLesend } = abfragen(roh, sql, werte);
+      if (nurLesend && istSpeicherbar(sql)) return speicher.ablegen(schluessel, zeilen) as T;
+      // Was über `select` kommt und nicht nur liest (ein `INSERT … RETURNING`), hat vielleicht geschrieben.
+      if (!nurLesend) speicher.leeren();
+      return zeilen as T;
+    } finally {
+      lesezeitZaehlen(performance.now() - beginn);
+    }
+  }
+
+  /** Ein Schreibvorgang dieser Verbindung: danach gilt nichts Gespeicherte mehr, auch wenn er scheitert. */
+  function schreibend<T>(arbeit: () => T): T {
+    try {
+      return arbeit();
+    } finally {
+      speicher.leeren();
+    }
+  }
 
   const sitzungszugang: MigrationsDb = {
     execute: async (sql, werte = []) => schreiben(roh, sql, werte),
@@ -154,11 +201,11 @@ export function naht(roh: Database.Database, datei?: string): KnotenDatenbank {
   };
 
   const knoten: KnotenDatenbank = {
-    select: <T,>(sql: string, werte: unknown[] = []) => schlange.einreihen(() => lesen<T>(roh, sql, werte)),
-    execute: (sql, werte = []) => schlange.einreihen(() => schreiben(roh, sql, werte)),
+    select: <T,>(sql: string, werte: unknown[] = []) => schlange.einreihen(() => gespeichertLesen<T>(sql, werte)),
+    execute: (sql, werte = []) => schlange.einreihen(() => schreibend(() => schreiben(roh, sql, werte))),
 
     transaktion: (anweisungen: readonly Anweisung[]) =>
-      schlange.einreihen(() => {
+      schlange.einreihen(() => schreibend(() => {
         roh.exec("BEGIN");
         try {
           for (const a of anweisungen) schreiben(roh, a.sql, a.werte ?? []);
@@ -172,7 +219,7 @@ export function naht(roh: Database.Database, datei?: string): KnotenDatenbank {
           }
           throw fehler;
         }
-      }),
+      })),
 
     // Alles, was `arbeit` über `db` schickt, läuft hier und nur hier, solange es dauert:
     // die Warteschlange hält die Sitzung fest, bis `arbeit` fertig ist.
@@ -188,10 +235,12 @@ export function naht(roh: Database.Database, datei?: string): KnotenDatenbank {
           // übergehen und die Prüfung abgeschaltet lassen.
           if (roh.inTransaction) roh.exec("ROLLBACK");
           roh.pragma("foreign_keys=ON");
+          speicher.leeren();
         }
       }),
 
-    exklusiv: <T,>(arbeit: (roh: Database.Database) => T) => schlange.einreihen(() => arbeit(roh)),
+    // Wer die rohe Verbindung hat, kann alles tun — danach gilt nichts Gespeicherte mehr.
+    exklusiv: <T,>(arbeit: (roh: Database.Database) => T) => schlange.einreihen(() => schreibend(() => arbeit(roh))),
 
     async schliessen() {
       await schlange.leerlaufen();

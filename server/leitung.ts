@@ -32,6 +32,7 @@ import { dekodieren, fehlerKodieren, kodieren, KodierungsFehler } from "../src/a
 import { angenommeneVersionen, KOPF_LEITUNG, LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
 import { anmelden, GeraeteFehler, WARTEZEIT_MS } from "./geraete";
+import { mitLesezeit } from "./lesezeit";
 import type { Ursprung } from "./passkey";
 import { geschnitten } from "./schnitt";
 import { altesSitzungsCookie, cookieSitzungLoeschen, sitzungsToken } from "./sitzung";
@@ -331,12 +332,12 @@ async function aufrufBehandeln(
     const aufruf = geschnitten(db, name) ?? Reflect.get(dienste, name);
     if (typeof aufruf !== "function") throw new Error(`Aufruf ${name} ist keine Funktion.`);
     const start = performance.now();
-    const ergebnis = await Reflect.apply(aufruf, undefined, argumente);
+    const { ergebnis, lesenMs } = await mitLesezeit(async () => (await Reflect.apply(aufruf, undefined, argumente)) as unknown);
     const gerechnet = performance.now();
     const text = kodieren(ergebnis);
     const kodiert = performance.now();
     senden(antwort, 200, text);
-    aufrufMessen(name, gerechnet - start, kodiert - gerechnet, Buffer.byteLength(text), optionen.messschwelle ?? MESSSCHWELLE_VORGABE);
+    aufrufMessen(name, { rechnenMs: gerechnet - start, lesenMs, kodierenMs: kodiert - gerechnet, bytes: Buffer.byteLength(text) }, optionen.messschwelle ?? MESSSCHWELLE_VORGABE);
   } catch (fehler) {
     if (fehler instanceof FachlicherFehler) return senden(antwort, 422, `{"fehler":${fehlerKodieren(fehler)}}`);
     // Nur Art und Text, nie das Objekt: eine Fehlerinstanz kann Teile ihrer Ursache mitführen.
@@ -346,14 +347,21 @@ async function aufrufBehandeln(
 }
 
 /**
- * Eine Zeile je teurem Aufruf: Name, Zeit im Use-Case, Zeit für die Kodierung, Grösse der
- * Antwort. Nie Argumente oder Inhalt (sie tragen Werte aus dem Bestand); der Name ist ein
- * Export von `dienste` aus `ERLAUBT`, kein Text des Aufrufers. Gelesen mit
+ * Eine Zeile je teurem Aufruf: Name, Zeit im Use-Case und wie viel davon in der Datenbank
+ * gelesen wurde (`lesezeit.ts`), Zeit für die Kodierung, Grösse der Antwort. Nie Argumente
+ * oder Inhalt (sie tragen Werte aus dem Bestand); der Name ist ein Export von `dienste` aus
+ * `ERLAUBT`, kein Text des Aufrufers. Gelesen mit
  * `sudo docker compose -f /opt/moneymanager/compose.yaml logs | grep Aufruf`.
  */
-function aufrufMessen(name: string, rechnenMs: number, kodierenMs: number, bytes: number, schwelle: { ms: number; bytes: number }): void {
-  if (rechnenMs + kodierenMs < schwelle.ms && bytes < schwelle.bytes) return;
-  console.log(`Aufruf ${name}: ${Math.round(rechnenMs)} ms gerechnet, ${Math.round(kodierenMs)} ms kodiert, ${Math.round(bytes / 1024)} kB`);
+function aufrufMessen(
+  name: string,
+  m: { rechnenMs: number; lesenMs: number; kodierenMs: number; bytes: number },
+  schwelle: { ms: number; bytes: number },
+): void {
+  if (m.rechnenMs + m.kodierenMs < schwelle.ms && m.bytes < schwelle.bytes) return;
+  console.log(
+    `Aufruf ${name}: ${Math.round(m.rechnenMs)} ms gerechnet, davon ${Math.round(m.lesenMs)} ms gelesen, ${Math.round(m.kodierenMs)} ms kodiert, ${Math.round(m.bytes / 1024)} kB`,
+  );
 }
 
 /**
