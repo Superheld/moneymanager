@@ -81,7 +81,9 @@ describe("Der Kontoauszug in Seiten", () => {
 
     await nutzer.type(screen.getByPlaceholderText(/suche/i), name(5));
 
-    await screen.findByText(name(5));
+    // Die Suche fragt erst eine Viertelsekunde nach dem letzten Tastendruck, und getippt wird
+    // ein ganzer Name: mit der Vorgabe von einer Sekunde blieb unter Last kein Spielraum.
+    await screen.findByText(name(5), undefined, { timeout: 5000 });
     await waitFor(() => expect(screen.queryByText(name(ANZAHL - 1))).toBeNull());
     expect(screen.getByText(i18n.t("konten.buchungenAnzahl", { n: 1 }))).toBeInTheDocument();
   });

@@ -297,6 +297,8 @@ describe("Die Gegenseiten einer Umbuchung", () => {
     expect((await dienste.paarungskandidaten("kand-ab")).map((k) => k.buchung.id)).toEqual(["kand-zu-nah", "kand-zu-fern"]);
   });
 
+  // Vergleicht für jeden offenen Entwurf und jedes Konto über den ganzen Spielstand; die
+  // Vorgabe von fünf Sekunden reichte unter der Last eines vollen Testlaufs nicht immer.
   it("gegenbeinkandidaten: dieselben Entwürfe und Buchungen wie in useGegenbeinwahl, je Konto", async () => {
     kandidatenAnlegen();
     const alt = await alteSicht();
@@ -323,7 +325,7 @@ describe("Die Gegenseiten einer Umbuchung", () => {
     // Der nächste Entwurf zuerst — dieselbe Wahl, die das Verbuchen trifft (`gegenbeinFuer`).
     expect(fuerEntwurf.entwuerfe.map((u) => u.id)).toEqual(["kand-entwurf-gegen-2", "kand-entwurf-gegen-1"]);
     expect(fuerEntwurf.buchungen.map((b) => b.id)).toEqual(["kand-zu-nah", "kand-zu-fern"]);
-  });
+  }, 30_000);
 
   it("bleibt unter der Obergrenze, auch wenn viele passen", async () => {
     for (let i = 0; i < MAX_GEGENBEINKANDIDATEN + 5; i++) {
