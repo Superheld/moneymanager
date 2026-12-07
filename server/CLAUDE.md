@@ -238,10 +238,13 @@ Was dabei gilt, jeweils mit Grund:
   (415), Aufruf (404/403), Körpergrösse (413), Kodierung (400). Wer nicht angemeldet ist,
   erfährt nichts über die Aufrufe, und sein Körper wird nicht einmal gelesen.
 - **Teure Aufrufe stehen im Protokoll** (`aufrufMessen`): ab 200 ms oder 256 kB eine Zeile mit
-  Name, Zeit im Use-Case, Zeit der Kodierung und Grösse der Antwort, nie Argumente oder Inhalt.
-  Darunter nicht, weil Docker sein Log nicht von selbst rotiert. Beides getrennt, weil ein Gerät
-  aus zwei Gründen langsam wird: ein Aufruf rechnet lange, oder er schickt viel (dann kosten
-  Übertragung und Auspacken am Gerät, nicht der Server).
+  Name, Zeit im Use-Case und wie viel davon in der Datenbank gelesen wurde, Zeit der Kodierung
+  und Grösse der Antwort, nie Argumente oder Inhalt. Darunter nicht, weil Docker sein Log nicht
+  von selbst rotiert. Getrennt, weil ein Gerät aus drei Gründen langsam wird: ein Aufruf liest
+  lange (dann hilft der Lesespeicher, unten), er rechnet lange, oder er schickt viel (dann
+  kosten Übertragung und Auspacken am Gerät, nicht der Server). Die Lesezeit zählt nur, was
+  eine Abfrage IN der Warteschlange braucht, nicht das Warten davor (`lesezeit.ts`): sonst
+  zählten gleichzeitige Abfragen eines Use-Cases die Wartezeit aufeinander doppelt.
 - **Der Körper ist begrenzt** (413; auch ohne `Content-Length` zählt der Server mit), nur
   `application/json`.
 - **CORS gibt es nur für die Herkünfte der Desktop-App** (`tauri://localhost`,
@@ -512,6 +515,7 @@ Desktop-App in den Server (Anleitung: `README.md`, Abschnitt 9). Die Regeln, jew
 | `start.ts` | `konfigurationLesen`, `starten`: Datei öffnen, Naht setzen, Migrationen, Spielstand, lauschen |
 | `datenbank.ts` | die Node-Umsetzung der Naht auf `better-sqlite3-multiple-ciphers` |
 | `warteschlange.ts` | jeder Zugriff nacheinander |
+| `lesespeicher.ts`, `lesezeit.ts` | der Lesespeicher der Naht; die Lesezeit je Aufruf für das Protokoll |
 | `sicherung.ts` | der Sicherungs-Port auf Dateien (`VACUUM INTO`), die Namen, der Zeitgeber der Tagessicherung |
 | `schluessel.ts` | Wiederherstellungscode lesen, `PRAGMA key`-Wert bilden |
 | `anfragen.ts` | die Anfragen, zwei Handler: App-Lauscher (`/health`, `/api/` an `leitung.ts`, Oberfläche — kein `/mcp`) und MCP-Lauscher (`/mcp` an `mcp/eingang.ts`, `/health`, sonst 404) |
@@ -563,6 +567,27 @@ leisten. `schemasitzung` hält die Warteschlange für die Dauer ihrer ganzen Arb
 `transaktion` ist ein einziger Block. `datenbank.test.ts` startet zwei Sitzungen gleichzeitig
 und zeigt, dass sich nichts vermischt — **und dass es ohne Warteschlange tatsächlich
 passiert**; ein Test, der auch ohne sie grün wäre, bewiese nichts.
+
+**Der Lesespeicher: dieselbe Abfrage liest nur einmal, bis geschrieben wird**
+(`lesespeicher.ts`). Ein lesender Aufruf verbringt den grösseren Teil seiner Zeit mit Lesen,
+auf einem Pi 4 ohne Krypto-Erweiterung entschlüsselt SQLCipher dabei in Software, und
+dieselben Tabellen werden mehrfach gelesen — in mehreren Schritten eines Use-Cases und von
+jedem Bildschirm wieder. Drei Regeln halten ihn richtig:
+
+- **Jeder Schreibweg dieser Verbindung leert ihn**: `execute`, `transaktion`, `schemasitzung`,
+  `exklusiv` und ein `select`, das SQLite nicht „nur lesend“ nennt (`INSERT … RETURNING`),
+  auch wenn der Schreibvorgang scheitert. Gespeichert wird nur `SELECT` und `WITH`.
+- **Was eine andere Verbindung schreibt, zeigt `PRAGMA data_version`**: es ändert sich, sobald
+  eine andere Verbindung festschreibt (die Kommandozeile `geraete` öffnet eine eigene). Vor
+  jedem Lesen verglichen; ein Test schreibt über eine zweite Verbindung und wird rot, wenn der
+  Vergleich fehlt.
+- **Heraus gehen Kopien**, keine gespeicherten Zeilen: ein Use-Case darf seine Zeilen ändern,
+  und ohne Kopie änderte er die Antwort für den nächsten. Das Kopieren kostet bei grossen
+  Tabellen spürbar, weniger als das Lesen. Eingefrorene Zeilen wären billiger, aber ein
+  Repository, das doch eine Zeile ändert, fiele dann erst auf dem Server auf und in keinem Test.
+
+Er hält höchstens `LESESPEICHER_GRENZE` Abfragen und lässt die am längsten unbenutzte fallen.
+Die Desktop-App hat ihre eigene Naht in Rust und keinen Lesespeicher.
 
 **Dieselben Werte wie über Tauri.** Platzhalter `$n` (auch mehrfach), Bool → 0/1,
 `undefined` → NULL, ein BLOB kommt als Zahlenliste zurück, und Ganzzahlen bleiben

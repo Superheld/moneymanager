@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { binden, datenbankOeffnen, naht, platzhalterUebersetzen, type KnotenDatenbank } from "./datenbank";
+import { istSpeicherbar, Lesespeicher, speicherschluessel } from "./lesespeicher";
+import { mitLesezeit } from "./lesezeit";
 
 // Ein offensichtlicher Testschlüssel: 32 mal 0xAB. Kein Schlüssel eines echten Bestands.
 const TESTSCHLUESSEL = new Uint8Array(32).fill(0xab);
@@ -271,6 +273,157 @@ describe("naht()", () => {
     const db = naht(new Database(":memory:"));
     await db.execute("CREATE TABLE t (a)");
     expect(await db.exklusiv((roh) => roh.prepare("SELECT 1 AS x").get())).toEqual({ x: 1 });
+    await db.schliessen();
+  });
+});
+
+describe("Der Lesespeicher", () => {
+  /** Eine Naht im Speicher, die mitzählt, wie oft eine Abfrage auf `t` tatsächlich vorbereitet wird. */
+  function gezaehlt(): { db: KnotenDatenbank; gelesen: () => number } {
+    const roh = new Database(":memory:");
+    const echt = roh.prepare.bind(roh);
+    let n = 0;
+    roh.prepare = ((sql: string) => {
+      if (/^\s*SELECT .* FROM t\b/.test(sql)) n++;
+      return echt(sql);
+    }) as typeof roh.prepare;
+    return { db: naht(roh), gelesen: () => n };
+  }
+
+  it("liest dieselbe Abfrage nur einmal, bis geschrieben wird", async () => {
+    const { db, gelesen } = gezaehlt();
+    await db.execute("CREATE TABLE t (a INTEGER)");
+    await db.execute("INSERT INTO t VALUES (1)");
+    expect(await db.select("SELECT a FROM t ORDER BY a")).toEqual([{ a: 1 }]);
+    expect(await db.select("SELECT a FROM t ORDER BY a")).toEqual([{ a: 1 }]);
+    expect(gelesen()).toBe(1);
+
+    await db.execute("INSERT INTO t VALUES (2)");
+    expect(await db.select("SELECT a FROM t ORDER BY a")).toEqual([{ a: 1 }, { a: 2 }]);
+    expect(gelesen()).toBe(2);
+    await db.schliessen();
+  });
+
+  it("unterscheidet dieselbe Abfrage mit anderen Werten", async () => {
+    const { db, gelesen } = gezaehlt();
+    await db.execute("CREATE TABLE t (a INTEGER)");
+    await db.execute("INSERT INTO t VALUES (1), (2)");
+    expect(await db.select("SELECT a FROM t WHERE a = $1", [1])).toEqual([{ a: 1 }]);
+    expect(await db.select("SELECT a FROM t WHERE a = $1", [2])).toEqual([{ a: 2 }]);
+    expect(await db.select("SELECT a FROM t WHERE a = $1", [1])).toEqual([{ a: 1 }]);
+    expect(gelesen()).toBe(2);
+    await db.schliessen();
+  });
+
+  it("vergisst nach einer Transaktion, einer Schemasitzung und exklusiver Arbeit", async () => {
+    const { db, gelesen } = gezaehlt();
+    await db.execute("CREATE TABLE t (a INTEGER)");
+    const lesen = () => db.select<{ a: number }[]>("SELECT a FROM t ORDER BY a");
+
+    await lesen();
+    await db.transaktion([{ sql: "INSERT INTO t VALUES ($1)", werte: [1] }]);
+    expect(await lesen()).toEqual([{ a: 1 }]);
+
+    await db.schemasitzung(async (s) => {
+      await s.execute("INSERT INTO t VALUES (2)");
+    });
+    expect(await lesen()).toEqual([{ a: 1 }, { a: 2 }]);
+
+    await db.exklusiv((roh) => roh.prepare("INSERT INTO t VALUES (3)").run());
+    expect(await lesen()).toEqual([{ a: 1 }, { a: 2 }, { a: 3 }]);
+    expect(gelesen()).toBe(4);
+    await db.schliessen();
+  });
+
+  it("vergisst auch nach einem gescheiterten Schreibvorgang", async () => {
+    const { db, gelesen } = gezaehlt();
+    await db.execute("CREATE TABLE t (a INTEGER NOT NULL)");
+    await db.select("SELECT a FROM t");
+    await expect(db.execute("INSERT INTO t VALUES (NULL)")).rejects.toThrow();
+    await db.select("SELECT a FROM t");
+    expect(gelesen()).toBe(2);
+    await db.schliessen();
+  });
+
+  it("speichert nichts, was über `select` schreibt, und vergisst danach", async () => {
+    const { db, gelesen } = gezaehlt();
+    await db.execute("CREATE TABLE t (a INTEGER)");
+    await db.select("SELECT a FROM t");
+    expect(await db.select("INSERT INTO t VALUES (5) RETURNING a")).toEqual([{ a: 5 }]);
+    expect(await db.select("INSERT INTO t VALUES (6) RETURNING a")).toEqual([{ a: 6 }]);
+    expect(await db.select("SELECT a FROM t ORDER BY a")).toEqual([{ a: 5 }, { a: 6 }]);
+    expect(gelesen()).toBe(2);
+    await db.schliessen();
+  });
+
+  it("gibt Kopien heraus: wer seine Zeilen ändert, ändert nicht die des nächsten", async () => {
+    const { db } = gezaehlt();
+    await db.execute("CREATE TABLE t (a INTEGER, b BLOB)");
+    await db.execute("INSERT INTO t VALUES (1, x'0102')");
+    const erste = await db.select<{ a: number; b: number[] }[]>("SELECT a, b FROM t");
+    erste[0].a = 99;
+    erste[0].b.push(3);
+    const zweite = await db.select<{ a: number; b: number[] }[]>("SELECT a, b FROM t");
+    zweite[0].b[0] = 7;
+    expect(await db.select("SELECT a, b FROM t")).toEqual([{ a: 1, b: [1, 2] }]);
+    await db.schliessen();
+  });
+
+  it("sieht, was eine andere Verbindung schreibt (die Kommandozeile `geraete`)", async () => {
+    const pfad = neuePfad();
+    const server = datenbankOeffnen(pfad, TESTSCHLUESSEL, true);
+    await server.execute("CREATE TABLE t (a INTEGER)");
+    expect(await server.select("SELECT a FROM t")).toEqual([]);
+
+    const kommandozeile = datenbankOeffnen(pfad, TESTSCHLUESSEL, false);
+    await kommandozeile.execute("INSERT INTO t VALUES (1)");
+    await kommandozeile.schliessen();
+
+    expect(await server.select("SELECT a FROM t")).toEqual([{ a: 1 }]);
+    await server.schliessen();
+  });
+});
+
+describe("Lesespeicher (die Grenze)", () => {
+  it("lässt den am längsten unbenutzten fallen, nicht den ältesten", () => {
+    const speicher = new Lesespeicher(2);
+    speicher.ablegen("a", [{ x: 1 }]);
+    speicher.ablegen("b", [{ x: 2 }]);
+    expect(speicher.holen("a")).toEqual([{ x: 1 }]);
+    speicher.ablegen("c", [{ x: 3 }]);
+    expect(speicher.groesse).toBe(2);
+    expect(speicher.holen("b")).toBeUndefined();
+    expect(speicher.holen("a")).toEqual([{ x: 1 }]);
+    expect(speicher.holen("c")).toEqual([{ x: 3 }]);
+  });
+
+  it("speichert nur SELECT und WITH", () => {
+    expect(istSpeicherbar("  select a FROM t")).toBe(true);
+    expect(istSpeicherbar("WITH x AS (SELECT 1) SELECT * FROM x")).toBe(true);
+    expect(istSpeicherbar("PRAGMA foreign_key_check")).toBe(false);
+    expect(istSpeicherbar("INSERT INTO t VALUES (1) RETURNING a")).toBe(false);
+  });
+
+  it("trennt im Schlüssel Text und Werte, auch BigInt", () => {
+    expect(speicherschluessel("SELECT $1", [1])).not.toBe(speicherschluessel("SELECT $1", ["1"]));
+    expect(speicherschluessel("SELECT $1", [5_000_000_000n])).not.toBe(speicherschluessel("SELECT $1", [5_000_000_000]));
+  });
+});
+
+describe("Die Lesezeit", () => {
+  it("zählt auf das Konto des Aufrufs, der gelesen hat, nicht auf ein gleichzeitiges", async () => {
+    const db = naht(new Database(":memory:"));
+    // Teuer genug, dass die Zeit sicher über null liegt.
+    const teuer = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000) SELECT count(*) AS c FROM n";
+    const [lesend, wartend] = await Promise.all([
+      mitLesezeit(() => db.select(teuer)),
+      mitLesezeit(() => new Promise((fertig) => setTimeout(fertig, 5))),
+    ]);
+    expect(lesend.ergebnis).toEqual([{ c: 200000 }]);
+    expect(lesend.lesenMs).toBeGreaterThan(0);
+    expect(wartend.lesenMs).toBe(0);
+    // Ausserhalb einer Messung wird gelesen wie sonst.
+    expect(await db.select("SELECT 1 AS x")).toEqual([{ x: 1 }]);
     await db.schliessen();
   });
 });
