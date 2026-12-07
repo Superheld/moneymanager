@@ -8,18 +8,11 @@
 // Block zeigt einen Verdacht, der andere, dass einer ausdruecklich abgeraeumt wurde.
 
 import { useTranslation } from "react-i18next";
-import type { Dublettenverdacht } from "../../../application";
-import type { Umsatz } from "../../../application/import";
+import type { Dublettenbefund } from "../../../application";
 import { Pill, Button } from ".";
 import { useDatum, useGeld } from "./einstellungenKontext";
 import { geldFarbe } from "./geldFarbe";
 import { IconButton } from "./IconButton";
-
-/** Was die Dublettenprüfung zu dieser Buchung sagt — samt der Zeile, die sie meint. */
-export interface Dublettenbefund {
-  readonly verdacht: Dublettenverdacht;
-  readonly zwilling: Umsatz;
-}
 
 /**
  * Dublettenprüfung im Dialog: steht dasselbe womöglich schon ein zweites Mal im Bestand?

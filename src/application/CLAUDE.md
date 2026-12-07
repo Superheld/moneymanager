@@ -83,6 +83,13 @@ beim Nachladen heisst, steht dort. `kontenLaden` trägt nur noch die Kontoliste.
 Buchungsbestand gibt es als `buchungsbestandLaden` — für die Werkzeuge unter `/mcp` im
 Prozess des Servers, nicht für die Oberfläche und nicht über die Leitung.
 
+**Der Buchungsdialog fragt seit 2026-12-07 für EINE Zeile** (`buchungsdetailLaden` mit
+Buchung und/oder Entwurf): gerechnet wird über den Bestand — Dublettenverdacht, Einordnung,
+Rücklagenwahl —, zurück kommt nur, was diese Zeile betrifft, und die Auswahlen der Maske.
+Die Gegenseiten einer Umbuchung liefert `buchung/gegenbeinkandidaten.ts`, nach Nähe sortiert
+und mit Obergrenze; die Regeln dahinter (`passtAlsGegenbein`, `paarungsKandidaten`) bleiben,
+wo sie waren.
+
 ## Ports
 
 Ein Port ist ein Interface in `ports.ts`, seine Umsetzung liegt in

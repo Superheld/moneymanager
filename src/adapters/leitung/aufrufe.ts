@@ -158,7 +158,11 @@ export const ERLAUBT: readonly string[] = [
   // Die Herkunft der Zeilen eines Kontos, seitenweise (seit Leitung 3).
   "herkunftszeilen",
   "herkunftslaeufe",
+  // Was der Buchungsdialog über EINE Zeile zeigt (seit Leitung 4 nicht mehr der ganze
+  // Bestand), und die Gegenseiten einer Umbuchung, wenn er die Wahl zeigt.
   "buchungsdetail",
+  "gegenbeinkandidaten",
+  "paarungskandidaten",
   "buchungErfassen",
   "buchungBearbeiten",
   "buchungLoeschen",

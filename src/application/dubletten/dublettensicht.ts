@@ -14,7 +14,9 @@
 //     BEKANNT? Zählt alles auf dem Konto, auch Verworfenes: „das habe ich schon einmal
 //     weggelegt" ist genau die Auskunft, die man beim Durchsehen braucht. Zwei Formen
 //     derselben Frage: eine Zeile im Dialog, der ganze Stapel in der Inbox — der Stapel
-//     braucht die 1:1-Regel, die einzelne Zeile nicht (siehe `stapelVerdacht`).
+//     braucht die 1:1-Regel, die einzelne Zeile nicht (siehe `stapelVerdacht`). Die
+//     einzelne Zeile fragt seit 2026-12-07 der Use-Case des Dialogs (`buchungsdetail.ts`),
+//     die Oberfläche bekommt nur noch den Befund.
 //   • `fremdkontoZwilling` — liegt dieselbe QUELLZEILE auf einem ANDEREN Konto? Seit dem
 //     07.09.2026, und die einzige der drei, die die Kontogrenze überschreitet. Warum sie
 //     eine eigene Frage ist und keine Erweiterung der beiden anderen, steht bei ihr.

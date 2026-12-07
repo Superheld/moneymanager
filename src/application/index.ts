@@ -15,7 +15,7 @@
 //
 //   Weiter unten stehen trotzdem noch reine Funktionen neben den Use-Cases, mit denen die
 //   Oberfläche aus einer geladenen Basis selbst rechnet (`analyseVerlauf`,
-//   `paarungsKandidaten` …). Sie sind die Altlast der Regel „Die Oberfläche zeigt nur an“
+//   `stapelVerdacht` …). Sie sind die Altlast der Regel „Die Oberfläche zeigt nur an“
 //   (`src/architektur.altlast.ts`, `RECHNUNG_ALTLAST`); neue kommen nicht dazu.
 //
 // Warum so streng: bis 2026-08-19 galt die Regel nur fürs Schreiben. Beim Lesen holte
@@ -243,7 +243,6 @@ export {
   type KontenDeps,
 } from "./kontensichten";
 export {
-  entwurfVerdacht,
   stapelVerdacht,
   freigabeSchluessel,
   freigegebenePaare,
@@ -258,7 +257,7 @@ export {
 } from "./buchung/kontostandAnker";
 export { buchungErfassen, type BuchungEingabe } from "./buchung/buchungErfassen";
 export { umbuchungErfassen } from "./buchung/umbuchungErfassen";
-export { passtAlsGegenbein, type VerbuchenErgebnis } from "./buchung/umsatzVerbuchen";
+export { type VerbuchenErgebnis } from "./buchung/umsatzVerbuchen";
 export {
   buchungenSammelbearbeiten,
   buchungenLoeschen,
@@ -513,3 +512,6 @@ export {
 } from "./buchung/buchungszeile";
 // Die Einordnung einer Buchung, anzeigefertig — die Art kommt aus `core/einordnung.ts`.
 export type { Buchungseinordnung } from "./einordnungssicht";
+// Was der Buchungsdialog über EINE Zeile zeigt, und die Gegenseiten einer Umbuchung.
+export type { Buchungsdetail, Buchungsdetailfrage, Dublettenbefund } from "./buchungsdetail";
+export type { Gegenbeinkandidaten, Paarungskandidat } from "./buchung/gegenbeinkandidaten";
