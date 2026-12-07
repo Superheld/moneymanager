@@ -50,9 +50,11 @@ Zwei Hälften:
    Kontoauszug, Dubletten, Gegenbein, Vertragserkennung, Review, Training.
 2. **Eine Antwort wächst nicht mit dem Bestand.** Was eine Liste zeigt, die mit der Zeit
    länger wird (Kontoauszug, Buchungen einer Auswertung), kommt seitenweise oder für einen
-   Zeitraum. Ausführbar ist das bisher nur für Übersicht, Budgets und Rücklagen
-   (`src/adapters/schlankeSichten.test.ts`); für die übrigen lesenden Aufrufe fehlt der
-   Wächter noch.
+   Zeitraum. Geprüft in `src/adapters/antwortgroesse.test.ts`: jeder Aufruf der Leitung ist
+   dort lesend oder schreibend eingeteilt, und jeder lesende läuft gegen den Spielstand über
+   18 und über 54 Monate. Wächst seine Antwort um mehr als ein Zehntel und ein Kilobyte, ist
+   er rot — ausser er steht in `GROESSE_ALTLAST` (`src/architektur.altlast.ts`), je
+   Bildschirm mit dem Abbau. Ein neuer Aufruf ist rot, bis er eingeteilt ist.
 
 **Was die erste Hälfte nicht sieht:** wie ein erlaubter Helfer benutzt wird. `istGeteilt`
 über jede Buchung eines Kontoauszugs zu rufen, ist eine Rechnung über den Bestand, obwohl

@@ -69,8 +69,13 @@ const iso = (d: Date): string =>
  * `stichtag` ist der Tag, von dem aus gerechnet wird — im Test fest, im Skript heute.
  * Ohne dieses Argument haenge der Bestand am Kalender, und der Test pruefte an einem
  * Monatsersten etwas anderes als am Monatsletzten.
+ *
+ * `monate` streckt den Bestand in die Vergangenheit, sonst nichts: dieselben Konten,
+ * Vertraege und Faelle, nur mehr Buchungen. Der Groessenwaechter
+ * (`adapters/antwortgroesse.test.ts`) vergleicht damit zwei Bestaende, die sich nur darin
+ * unterscheiden, wie lange sie schon laufen.
  */
-export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
+export function seedEinspielen(db: SeedDb, stichtag: Date = new Date(), monate: number = MONATE): void {
   const zufall = wuerfel(20260824);
   const zahlZwischen = (von: number, bis: number) => von + Math.floor(zufall() * (bis - von + 1));
   const einesVon = <T,>(liste: readonly T[]): T => liste[Math.floor(zufall() * liste.length)];
@@ -201,7 +206,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
     // Ein Anker je Konto: der Stand, gegen den der Verlauf rechnet.
     setzen(
       "INSERT INTO kontostand_anker (konto_id, datum, herkunft, betrag, erfasst_am) VALUES (?, ?, ?, ?, ?)",
-      [k.id, tagIn(-MONATE, 1), "hand", k.stand, JETZT],
+      [k.id, tagIn(-monate, 1), "hand", k.stand, JETZT],
     );
   }
 
@@ -250,7 +255,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
       konto: "konto-giro",
       art: "monatlich",
       betraege: [
-        { ab: monat(-MONATE), betrag: 45000 },
+        { ab: monat(-monate), betrag: 45000 },
         { ab: monat(-2), betrag: 52000 },
       ],
     },
@@ -259,7 +264,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
       kategorie: "kat-freizeit-hobby",
       konto: "konto-giro",
       art: "monatlich",
-      betraege: [{ ab: monat(-MONATE), betrag: 18000 }],
+      betraege: [{ ab: monat(-monate), betrag: 18000 }],
     },
     // Das Budget MIT UEBERTRAG an `kat-anschaffungen` — bis Migration 81 ein aufbauendes
     // Budget, von 81 bis 90 eine Ruecklage, die weiterlief, mit derselben Id. Es steht so
@@ -272,7 +277,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
       kategorie: "kat-anschaffungen",
       konto: "konto-tagesgeld",
       art: "uebertrag",
-      betraege: [{ ab: monat(-MONATE), betrag: 15000 }],
+      betraege: [{ ab: monat(-monate), betrag: 15000 }],
     },
   ];
   for (const b of budgets) {
@@ -281,7 +286,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
       b.kategorie,
       b.konto,
       b.art,
-      tagIn(-MONATE, 1),
+      tagIn(-monate, 1),
     ]);
     for (const v of b.betraege) {
       setzen("INSERT INTO budget_betrag (budget_id, ab_monat, betrag) VALUES (?, ?, ?)", [
@@ -311,7 +316,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
     setzen(
       "INSERT INTO vertrag (id, anbieter, vertragsnummer, inhaber_id, beginn, verlaengerung, verlaengerung_monate, kuendigungsfrist_monate, kategorie_id, art) " +
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [v.id, v.anbieter, null, "person-1", tagIn(-MONATE, 1), "automatisch", 12, 3, v.kategorie, v.art],
+      [v.id, v.anbieter, null, "person-1", tagIn(-monate, 1), "automatisch", 12, 3, v.kategorie, v.art],
     );
     // Zwei Dinge daran waren falsch, und beide sind still gescheitert — die Regeln des
     // Spielstands haben nie eine einzige Zahlung getroffen:
@@ -345,7 +350,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
   setzen(
     "INSERT INTO vertrag (id, anbieter, vertragsnummer, inhaber_id, beginn, verlaengerung, verlaengerung_monate, kuendigungsfrist_monate, kategorie_id, art) " +
       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    ["vertrag-sparrate", "Sparrate aufs Tagesgeld", null, "person-1", tagIn(-MONATE, 2), "automatisch", 12, null, "kat-sparen-anlegen", "umbuchung"],
+    ["vertrag-sparrate", "Sparrate aufs Tagesgeld", null, "person-1", tagIn(-monate, 2), "automatisch", 12, null, "kat-sparen-anlegen", "umbuchung"],
   );
 
   // Beide Formen einer Ruecklage stehen im Spielstand, und das ist Absicht: die eine
@@ -364,7 +369,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
   for (const r of ruecklagen) {
     setzen(
       "INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, art, findet_ab) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [r.id, r.bezeichnung, r.ziel, r.frist, r.rate, tagIn(-MONATE - 12, 10), "kat-anschaffungen", "konto-tagesgeld", "abschliessend", null],
+      [r.id, r.bezeichnung, r.ziel, r.frist, r.rate, tagIn(-monate - 12, 10), "kat-anschaffungen", "konto-tagesgeld", "abschliessend", null],
     );
   }
 
@@ -384,7 +389,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
     "EUR",
   ]);
   let depotwert = 1240000;
-  for (let m = MONATE; m >= 0; m--) {
+  for (let m = monate; m >= 0; m--) {
     depotwert = Math.round(depotwert * (1 + (zufall() - 0.42) / 22));
     setzen("INSERT INTO depotwert (depot_id, stichtag, gesamtwert, erfasst_am) VALUES (?, ?, ?, ?)", [
       "depot-1",
@@ -409,7 +414,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
   // Bis zum Bereich Vermoegen (Migrationen 77 und 78) legte der Spielstand davon nichts
   // an — der Bereich startete in der Entwicklung leer, und niemand konnte ihn ansehen.
   //
-  // Die Reihen reichen bewusst WEITER zurueck als die Buchungen (`MONATE`): der Verlauf
+  // Die Reihen reichen bewusst WEITER zurueck als die Buchungen (`monate`): der Verlauf
   // des Nettovermoegens beginnt bei der ersten eigenen Beobachtung, und ein Verlauf, der
   // nur so weit reicht wie der Kontoverlauf der Analyse, zeigte nichts Eigenes. Die
   // Abstaende sind die, in denen jemand nachsieht — Jahres- und Halbjahresauszuege —,
@@ -431,7 +436,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
   // „gedeckt" (dann waere die Kette nicht zu sehen) noch „unerreichbar" (dann fehlte die
   // Rate). Der Zielmonat liegt relativ zum Stichtag, damit das auch in Jahren noch gilt.
   for (const a of [
-    { ab: monat(-MONATE), wunsch: 220000, rente: 150000, renditeBp: 350 },
+    { ab: monat(-monate), wunsch: 220000, rente: 150000, renditeBp: 350 },
     { ab: monat(-3), wunsch: 240000, rente: 150000, renditeBp: 250 },
   ]) {
     setzen(
@@ -590,9 +595,9 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
    * Die aeltesten zwei Monate bleiben absichtlich von Hand erfasst: der Fall gehoert in
    * den Bestand, und er ist der Grund, warum „ohne Text" ueberhaupt gezaehlt wird.
    */
-  const AUS_ABRUF_AB = MONATE - 2;
+  const AUS_ABRUF_AB = monate - 2;
 
-  for (let m = MONATE; m >= 0; m--) {
+  for (let m = monate; m >= 0; m--) {
     const gesynct = m <= AUS_ABRUF_AB;
     /** Wiederkehrendes: von Hand erfasst — oder, in den jungen Monaten, aus dem Abruf. */
     const fest = (
@@ -645,7 +650,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
     // es. Es traegt Buchungen nur in der ersten Haelfte des Zeitraums; danach wurde es
     // aufgegeben. Ohne diese Zeilen zeigte das Konto im Spielstand nichts, und die Aussage
     // „seine Buchungen zaehlen weiter mit" waere an nichts zu pruefen.
-    if (m > MONATE / 2) {
+    if (m > monate / 2) {
       buchung(tagIn(-m, 12), -zahlZwischen(1500, 4000), "konto-alt", "kat-lebensmittel", "Aufwand", {
         notiz: "Einkauf",
       });
@@ -790,7 +795,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
   // die Projektionsarithmetik im Spielstand vorkommt.
   setzen(
     "INSERT INTO vertrag (id, anbieter, beginn, verlaengerung, kategorie_id, art) VALUES (?, ?, ?, ?, ?, ?)",
-    ["vertrag-beitrag", "Jahresbeitrag", tagIn(-MONATE, 20), "keine", "kat-freizeit-hobby", "abo"],
+    ["vertrag-beitrag", "Jahresbeitrag", tagIn(-monate, 20), "keine", "kat-freizeit-hobby", "abo"],
   );
   for (const r of [
     { vertrag: "vertrag-miete", betrag: -98000, rhythmus: "monatlich", tag: 1, charakter: "Aufwand" },
@@ -804,7 +809,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
   ]) {
     setzen(
       "UPDATE vertrag SET betrag = ?, rhythmus = ?, erste_zahlung = ?, charakter = ?, konto_id = ?, gegenkonto_id = ? WHERE id = ?",
-      [r.betrag, r.rhythmus, tagIn(-MONATE, r.tag), r.charakter, "konto-giro", ("ziel" in r ? r.ziel : null) ?? null, r.vertrag],
+      [r.betrag, r.rhythmus, tagIn(-monate, r.tag), r.charakter, "konto-giro", ("ziel" in r ? r.ziel : null) ?? null, r.vertrag],
     );
   }
 
@@ -1132,8 +1137,8 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date()): void {
     partei: "Steenbeck", zweck: "Monatsmiete", hash: "hash-dublette-1", status: "duplikat",
   });
 
-  ruecklagenFaelle(setzen, tagIn, monat, JETZT);
-  depotFaelle(setzen, tagIn, JETZT);
+  ruecklagenFaelle(setzen, tagIn, monat, JETZT, monate);
+  depotFaelle(setzen, tagIn, JETZT, monate);
 }
 
 /**
@@ -1152,6 +1157,7 @@ function depotFaelle(
   setzen: (sql: string, werte?: (string | number | null)[]) => unknown,
   tagIn: (versatz: number, tag: number) => string,
   jetzt: string,
+  monate: number,
 ): void {
   setzen(
     "INSERT INTO zahlungskonto (id, bezeichnung, typ, iban, inhaber_ids, kontostand, klasse, aktiv) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1159,7 +1165,7 @@ function depotFaelle(
   );
   setzen(
     "INSERT INTO kontostand_anker (konto_id, datum, herkunft, betrag, erfasst_am) VALUES (?, ?, ?, ?, ?)",
-    ["konto-fall-verrechnung", tagIn(-MONATE, 1), "hand", 185000, jetzt],
+    ["konto-fall-verrechnung", tagIn(-monate, 1), "hand", 185000, jetzt],
   );
   // Das Depot von oben zählt zum Ziel und hängt an diesem Konto.
   setzen("UPDATE depot SET verrechnungskonto_id = ?, vorsorgeziel_id = ? WHERE id = ?", [
@@ -1209,6 +1215,7 @@ function ruecklagenFaelle(
   tagIn: (versatz: number, tag: number) => string,
   monat: (versatz: number) => string,
   jetzt: string,
+  monate: number,
 ): void {
   // Ein zweites Ruecklagenkonto, mit weniger darauf, als die Ruecklagen dort beanspruchen:
   // die Karte „Wo das Geld liegt" verteilt dann anteilig, und „frei" steht im Minus.
@@ -1218,7 +1225,7 @@ function ruecklagenFaelle(
   );
   setzen(
     "INSERT INTO kontostand_anker (konto_id, datum, herkunft, betrag, erfasst_am) VALUES (?, ?, ?, ?, ?)",
-    ["konto-fall-tagesgeld", tagIn(-MONATE, 1), "hand", 90000, jetzt],
+    ["konto-fall-tagesgeld", tagIn(-monate, 1), "hand", 90000, jetzt],
   );
 
   let nr = 0;
