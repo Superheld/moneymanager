@@ -313,6 +313,29 @@ in `../CLAUDE.md`, „Laden"). Drei Bereiche brauchen dafür dasselbe, deshalb e
 Frage der Stand des Bildschirms, der sich nach jedem Neuladen ändert (die Sicht selbst):
 sonst zeigt ein offener Verlauf nach einer geänderten Buchung den alten Stand.
 
+## `useSeitenweise` und `WeitereLaden` — eine Liste Seite für Seite
+
+Seit 2026-12-07 liefern der Kontoauszug (`kontoauszug`) und die Herkunft der Zeilen eines
+Kontos (`herkunftszeilen`, `herkunftslaeufe`) einen Ausschnitt, gefiltert am Ort der Daten
+(Grund in `../CLAUDE.md`, „Laden"). Zwei Bereiche brauchen dafür dasselbe, deshalb ein
+Baustein, und der Knopf darunter ein zweiter:
+
+- **Schlüssel und Filter sind zwei Arten von Wechsel.** Wechselt der Schlüssel (ein
+  anderes Konto), ist die alte Liste weg, bis die neue da ist — sonst stünden Stand und
+  Zeilen des vorigen Kontos unter dem Namen des neuen. Ändert sich nur der Filter, bleiben
+  die alten Zeilen stehen, bis die neuen kommen, damit die Tabelle beim Tippen nicht
+  flackert. Beide Male beginnt die Liste bei der ersten Seite.
+- **„Weitere laden" hängt an**, ab der Zahl der geladenen Zeilen. Die Seitenwahl zählt
+  Positionen (`application/seitenwahl.ts`): schreibt zwischen zwei Seiten jemand etwas
+  dazu, verschiebt sich die Grenze um diese Zeile; `zeilenId` lässt eine Zeile weg, die so
+  zweimal käme.
+- **`neuLaden` holt so viele Zeilen, wie geladen sind**, in einem Aufruf — nach einer
+  Änderung bleibt die Liste, wo man war.
+- **Die jüngste Frage gewinnt, ein Fehler wird gemeldet**, wie bei `useNachladen`.
+- **`WeitereLaden` steht nur da, wenn es mehr gibt**, mit „n von m geladen" daneben: wer
+  sonst ans Ende scrollt, hielte die letzte Zeile für die älteste. Eigener Namensraum
+  (`weitereLaden.*`), weil zwei Bereiche ihn zeigen.
+
 ## `Aufklapptabelle` und `Klappblock` — zwei Arten aufzuklappen
 
 **`Aufklapptabelle`** ist die Liste unter einer Tabellenzeile: getönte Fläche, Kopf, der

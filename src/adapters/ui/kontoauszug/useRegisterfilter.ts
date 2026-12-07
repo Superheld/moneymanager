@@ -1,28 +1,23 @@
-// useRegisterfilter — was vom gebuchten Register eines Kontos gerade zu sehen ist: Suche,
-// Art, Kategorie und „nur mögliche Dubletten".
+// useRegisterfilter — was in der Filterleiste des Kontoauszugs eingestellt ist: Suche, Art,
+// Kategorie und „nur mögliche Dubletten".
 //
-// Herausgezogen aus `KontenScreen` (2026-11-10, K2 der Oberflächenliste): der Screen trug
-// 24 Zustände in einer Funktion von rund 800 Zeilen, und die vier Filter samt ihrer
-// Rechnung waren ein geschlossenes Thema darin — sie lesen das Register und liefern eine
-// Teilmenge, sonst nichts. Das Verhalten ist unverändert.
+// Herausgezogen aus `KontenScreen` (2026-11-10, K2 der Oberflächenliste). **Seit 2026-12-07
+// hält es nur noch die Einstellung, gefiltert wird am Ort der Daten** (`kontoauszugLaden`):
+// über das ganze Register und nicht über die geladene Seite, und im Server-Betrieb ohne
+// den Bestand über die Leitung zu schicken. Bis dahin rechnete dieser Hook die Teilmenge
+// selbst aus der Sicht über alle Buchungen.
 
-import { useEffect, useMemo, useState } from "react";
-import type { Geld } from "../bausteine/einstellungenKontext";
-import type { Registersicht } from "../../../application";
+import { useEffect, useState } from "react";
+import type { Artfilter } from "../../../application";
 
-export type Artfilter = "alle" | "einnahmen" | "ausgaben" | "umbuchung";
+export type { Artfilter };
 
-type Zeile = Registersicht["gebucht"][number];
+/** Wie lange nach dem letzten Tastendruck gesucht wird. */
+const SUCHE_WARTEN_MS = 250;
 
 export function useRegisterfilter({
-  register,
-  kategorieName,
-  geld,
   kontoId,
 }: {
-  register: Registersicht | null;
-  kategorieName: ReadonlyMap<string, string>;
-  geld: Geld;
   /** Wechselt das Konto, fangen die Filter von vorn an. */
   kontoId: string;
 }) {
@@ -45,53 +40,26 @@ export function useRegisterfilter({
     setNurDubletten(false);
   }, [kontoId]);
 
-  // Kategorien, die im gebuchten Register wirklich vorkommen (für das Filter-Dropdown).
-  const kategorienImRegister = useMemo(() => {
-    const ids = new Set<string>();
-    for (const z of register?.gebucht ?? []) if (z.zeile.kategorieId) ids.add(z.zeile.kategorieId);
-    return [...ids].map((id) => ({ id, name: kategorieName.get(id) ?? "?" })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [register, kategorieName]);
-
-  const gefiltert = useMemo((): Zeile[] => {
-    const q = regSuche.trim().toLowerCase();
-    // „12,50" soll die Zeile über 12,50 € finden, egal ob sie ein Zu- oder Abfluss ist.
-    // Zwei Wege nebeneinander, weil beide gebraucht werden: der geparste Betrag trifft
-    // exakt (auch „12" → 12,00), der formatierte Text erlaubt das Suchen nach Anfängen
-    // („1.2" findet 1.234,56). Nur der Text allein hätte „12" nie auf 12,00 gebracht.
-    const qBetrag = regSuche.trim() ? geld.parse(regSuche.trim()) : null;
-    return (register?.gebucht ?? []).filter((r) => {
-      const z = r.zeile;
-      if (nurDubletten && !r.dublette) return false;
-      if (katFilter === "__ohne" ? !!z.kategorieId : katFilter !== "alle" && z.kategorieId !== katFilter) return false;
-      if (artFilter === "umbuchung" && !z.gegenkontoId) return false;
-      if (artFilter === "einnahmen" && !(z.betrag > 0 && !z.gegenkontoId)) return false;
-      if (artFilter === "ausgaben" && !(z.betrag < 0 && !z.gegenkontoId)) return false;
-      if (q) {
-        const heu = `${r.bezeichnung} ${r.verwendungszweck} ${r.kategorieName} ${geld.format(Math.abs(z.betrag))}`.toLowerCase();
-        const trifftBetrag = qBetrag != null && Math.abs(z.betrag) === Math.abs(qBetrag);
-        if (!heu.includes(q) && !trifftBetrag) return false;
-      }
-      return true;
-    });
-  }, [register, katFilter, artFilter, regSuche, nurDubletten, geld]);
-
-  /** Wie viele Zeilen des Registers überhaupt einen Verdacht tragen. */
-  const dublettenAnzahl = useMemo(() => (register?.gebucht ?? []).filter((r) => r.dublette).length, [register]);
-
-  // Ist der letzte Verdacht erledigt, verschwindet der Filterknopf — der Filter selbst
-  // blieb bisher an und liess eine leere Tabelle zurück, ohne dass noch etwas dastand,
-  // womit man ihn wieder ausschaltet. Der Erfolg sah aus wie ein Datenverlust.
+  /**
+   * Die Suche, wie sie gefragt wird: erst, wenn eine kurze Weile nichts getippt wurde. Jede
+   * Frage geht im Server-Betrieb über die Leitung, und bei jedem Buchstaben einmal über das
+   * ganze Register zu suchen hiesse, Antworten zu holen, die beim nächsten schon veraltet
+   * sind. Leeren gilt sofort — dann ist nichts mehr zu tippen.
+   */
+  const [sucheGefragt, setSucheGefragt] = useState("");
   useEffect(() => {
-    if (dublettenAnzahl === 0) setNurDubletten(false);
-  }, [dublettenAnzahl]);
+    if (!regSuche.trim()) {
+      setSucheGefragt("");
+      return;
+    }
+    const zeit = setTimeout(() => setSucheGefragt(regSuche), SUCHE_WARTEN_MS);
+    return () => clearTimeout(zeit);
+  }, [regSuche]);
 
   return {
     katFilter, setKatFilter,
     artFilter, setArtFilter,
-    regSuche, setRegSuche,
+    regSuche, setRegSuche, sucheGefragt,
     nurDubletten, setNurDubletten,
-    kategorienImRegister,
-    gefiltert,
-    dublettenAnzahl,
   };
 }

@@ -47,7 +47,7 @@ Zwei Hälften:
    Name macht den Test rot, bis entschieden ist, welche Art er ist — oder bis er ein
    Use-Case geworden ist. Was heute noch über Bewegungsdaten rechnet, steht als
    `RECHNUNG_ALTLAST` in `src/architektur.altlast.ts`, je Thema mit dem Abbau: Analyse,
-   Kontoauszug, Dubletten, Gegenbein, Vertragserkennung, Review, Training.
+   Dubletten, Gegenbein, Vertragserkennung, Review, Training.
 2. **Eine Antwort wächst nicht mit dem Bestand.** Was eine Liste zeigt, die mit der Zeit
    länger wird (Kontoauszug, Buchungen einer Auswertung), kommt seitenweise oder für einen
    Zeitraum. Geprüft in `src/adapters/antwortgroesse.test.ts`: jeder Aufruf der Leitung ist
@@ -151,6 +151,7 @@ brauchen nichts über dem Abruf. Was beide zeigen, die Herkunft der Zeilen eines
 | Liste, die unter einer Zeile aufklappt | `Aufklapptabelle`; nur die Fläche: `Aufklappflaeche`; Höhe: `aufklappen.ts` |
 | Buchungen unter einer Auswertung (Budget, Kategorie) | `Buchungsliste` (auf `Aufklapptabelle`), Zeilen als `Buchungszeile` aus `application`; `null` heisst „wird geholt" |
 | Etwas erst holen, wenn es gezeigt wird (Monat, Aufklappen, Dialog) | `useNachladen` — Ladezustand, jüngste Frage gewinnt, Fehler gemeldet (unten, „Laden") |
+| Eine Liste, die mit dem Bestand wächst (Kontoauszug, Herkunft) | `useSeitenweise` — neueste zuerst, Seite für Seite, Filter am Ort der Daten; darunter `WeitereLaden` (unten, „Laden") |
 | Abschnitt im Dialog, auf- und zuklappbar | `Klappblock` |
 | Karte(n), die nur schmal einklappen | `SchmalKlappblock` (auf `Klappblock`) |
 | Kennzahl | `KPIStat`; Balken mit Rahmen: `CoverageTrack` (mit `marke` für ein Soll — EIN Balken statt zwei) |
@@ -634,6 +635,33 @@ Grid mit einer Spalte stehen, und die Buchungstabelle endete bei knapp zwei Drit
 Breite — Platz, den nichts mehr beanspruchte. **Ein Raster überlebt die Karte nicht, die
 es begründet hat**, und ein einspaltiges Grid sieht im Code aus wie Absicht.
 
+**Das Gebuchte kommt seitenweise, neueste zuerst** (seit 2026-12-07). Bis dahin trug die
+Kontensicht jede Buchung des Bestands samt Belegen, Läufen, Einordnungen und
+Dublettenurteilen, und der Bildschirm rechnete daraus Register, Filter und die Seiten der
+Tabelle selbst. Jetzt fragt er `kontoauszug` (ein Konto, der Filter, eine Seite):
+Suche, Art, Kategorie und „nur Dubletten" laufen dort über ALLE Buchungen des Kontos, der
+laufende Saldo über das ganze Register, und zurück kommen die Zeilen der Seite mit der
+Zahl aller Treffer, dem Stand von heute und den Kategorien fürs Dropdown. Die Tabelle
+blättert nicht mehr; sie zeigt alles Geladene, darunter holt „Weitere laden" die nächste
+Seite (`useSeitenweise`, `WeitereLaden`). Vier Dinge daran sind Entscheidung:
+
+- **Die Trefferzahl gilt für das ganze Konto**, nicht für das Geladene: „12 Treffer" bei
+  hundert geladenen von zwölfhundert wäre eine falsche Auskunft.
+- **Die Sammelauswahl wirkt auf das Geladene.** „Alle wählen" markiert die geladenen
+  Treffer; gibt es mehr, sagt die Leiste das (`konten.sammel.nurGeladene`). Wer alle
+  Zahlungen an einen Empfänger ändern will, sucht nach ihm und lädt nach — eine Auswahl
+  über Zeilen, die niemand vor sich hatte, gibt es nicht.
+- **Die Suche fragt erst nach einer kurzen Pause** (`useRegisterfilter`): jede Frage geht
+  im Server-Betrieb über die Leitung.
+- **Der Dublettenvergleich holt beide Seiten selbst** (`dublettenvergleich`): der Zwilling
+  kann auf einer Seite stehen, die nicht geladen ist, oder auf einem anderen Konto. Den
+  Löschschutz trägt jede Zeile (`ausBankabruf`).
+
+Nach einer Änderung (Kategorie, Löschen, Sammeldialog) holt der Bildschirm so viele Zeilen
+neu, wie geladen waren — er springt nicht auf die erste Seite zurück. Geprüft in
+`kontoauszug/weitereLaden.test.tsx` und, gegen die Rechnung von vorher,
+`src/adapters/kontoauszugSeiten.test.ts`.
+
 **Der Screen ist so breit wie jeder andere** — und alle sind breiter geworden, siehe unten.
 Ein eigener Deckel für diesen einen Bereich war der erste Versuch und fiel sofort auf: eine
 Seite, die breiter aufzieht als alle Nachbarn, sieht nach einem Fehler aus und nicht nach
@@ -1075,7 +1103,10 @@ gleichbehandelt, beantwortet eine davon falsch:
   Zugangs, und die Zeilen erst, wenn einer davon gewählt ist. Eine Zeile aus einer Datei
   gehört hier nicht hin, auch wenn sie zum selben Konto gehört.
 
-Gesteuert über `zugangId`. Ohne den Parameter gilt das erste, mit ihm das zweite.
+Gesteuert über `zugangId`. Ohne den Parameter gilt das erste, mit ihm das zweite. Beide
+Tabellen kommen seitenweise (`herkunftszeilen`, `herkunftslaeufe`, seit 2026-12-07), mit
+„Weitere laden" darunter; Status, Quelle und Lauf filtern am Ort der Daten über alle
+Zeilen des Kontos. Sortiert eine Spalte der Importe, dann das Geladene.
 
 ## Die Analyse steht in Registern
 
@@ -1345,6 +1376,15 @@ Funktionen am Ort der Daten, und die Oberfläche holt es mit `bausteine/useNachl
 (Ladezustand, die jüngste Frage gewinnt, Fehler über `fehlerMelden`). Wer einer Sicht ein
 Feld gibt, „damit die Oberfläche selbst weiterrechnen kann", baut diesen Weg zurück;
 `src/adapters/schlankeSichten.test.ts` hält die drei Sichten frei von Buchungslisten.
+
+**Eine Liste, die mit dem Bestand wächst, kommt seitenweise** (seit 2026-12-07, Kontoauszug
+und Herkunft). Der Use-Case filtert über alle Zeilen und liefert einen Ausschnitt mit der
+Zahl aller Treffer; die Oberfläche hängt mit `bausteine/useSeitenweise` Seite an Seite und
+zeigt darunter `WeitereLaden`. Wer eine solche Liste baut, gibt dem Use-Case Filter und
+Seite mit, statt die ganze Liste zu holen und selbst zu filtern — eine Suche über das
+Geladene fände nur, was zufällig schon da ist. `src/adapters/kontoauszugSeiten.test.ts`
+hält die Kontensicht frei von Buchungslisten und vergleicht die Seiten mit der Rechnung von
+vorher.
 
 ## Texte
 

@@ -75,6 +75,14 @@ kannte das Konto, was über ihm liegt. Der Abgleich und der Kontostands-Anker
 Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bereich (`kontoAnlegen` in
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
 
+**Kontoauszug und Herkunft liefern seit 2026-12-07 Seiten** (`kontoauszugLaden`,
+`herkunftszeilenLaden`, `herkunftslaeufeLaden`): gefiltert und gerechnet wird über alle
+Zeilen des Kontos, auch der laufende Saldo, und zurück kommt ein Ausschnitt mit der Zahl
+aller Treffer. Die Seitenwahl (`seitenwahl.ts`) zählt Positionen, keine Schlüssel; was das
+beim Nachladen heisst, steht dort. `kontenLaden` trägt nur noch die Kontoliste. Den ganzen
+Buchungsbestand gibt es als `buchungsbestandLaden` — für die Werkzeuge unter `/mcp` im
+Prozess des Servers, nicht für die Oberfläche und nicht über die Leitung.
+
 ## Ports
 
 Ein Port ist ein Interface in `ports.ts`, seine Umsetzung liegt in

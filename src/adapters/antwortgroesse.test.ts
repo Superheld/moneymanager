@@ -56,6 +56,11 @@ interface Kontext {
   konfiguration: Merkmalskonfiguration;
 }
 
+/** Der Filter des Kontoauszugs ohne Eingabe, wie die Oberfläche ihn schickt. */
+const AUSZUG_FILTER = { suche: "", art: "alle", kategorie: "alle", nurDubletten: false, waehrung: { code: "EUR", skala: 2 }, locale: "de-DE" } as const;
+/** Eine Seite, wie die Oberfläche sie holt. */
+const SEITE = { ab: 0, anzahl: 100 };
+
 /**
  * Jeder lesende Aufruf mit seinen Argumenten. Die Ids stammen aus dem Spielstand und gibt
  * es in beiden Beständen.
@@ -110,8 +115,16 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   // Eine Frage über EINE Zahlung; die Felder sind erfunden, die Antwort hängt am Modell.
   merkmaleZuBuchung: () => [{ gegenpartei: "Kesselmann", verwendungszweck: "Probe", betrag: -1200 }],
   konten: () => [],
+  // Die erste Seite: eine Seite, egal wie lange das Konto schon gebucht ist.
+  kontoauszug: () => ["konto-giro", AUSZUG_FILTER, SEITE, HEUTE],
+  // Der Spielstand hat keinen Verdacht zwischen zwei GEBUCHTEN Zeilen (seine Zwillinge
+  // liegen im Eingang), die Antwort ist hier also leer. Sie trägt höchstens zwei Seiten,
+  // egal wie gross der Bestand ist; dass sie die richtigen trägt, prüft
+  // `application/kontensichten.test.ts`.
+  dublettenvergleich: (k) => [k.buchung.id],
   abgleich: () => [],
-  herkunft: () => [],
+  herkunftszeilen: () => ["konto-giro", { status: "alle" }, SEITE],
+  herkunftslaeufe: () => ["konto-giro", undefined, SEITE],
   buchungsdetail: () => [],
   buchungshistorie: (k) => [k.buchung],
   letztesKonto: () => [],
@@ -232,7 +245,7 @@ async function messen(monate: number): Promise<Map<string, number>> {
 
 /** Eine Buchung des Bestands, für die Aufrufe über EINE Buchung. */
 async function ersteBuchung(): Promise<IstBuchung> {
-  const { buchungen } = await dienste.konten();
+  const { buchungen } = await dienste.buchungsbestand();
   const aelteste = [...buchungen].sort((a, b) => a.id.localeCompare(b.id))[0];
   return (await dienste.buchungLaden(aelteste.id)) as IstBuchung;
 }
@@ -241,12 +254,16 @@ const waechstZuViel = (kurz: number, lang: number) => lang > kurz * (1 + TOLERAN
 
 let kurz: Map<string, number>;
 let lang: Map<string, number>;
+let kurzBestand: number;
+let langBestand: number;
 
 beforeAll(async () => {
   const require = createRequire(import.meta.url);
   SQL = await initSqlJs({ locateFile: () => require.resolve("sql.js/dist/sql-wasm.wasm") });
   kurz = await messen(MESSUNG.kurz);
+  kurzBestand = Buffer.byteLength(kodieren(await dienste.buchungsbestand()));
   lang = await messen(MESSUNG.lang);
+  langBestand = Buffer.byteLength(kodieren(await dienste.buchungsbestand()));
 }, 120_000);
 
 describe("Die Grösse der Antworten", () => {
@@ -258,7 +275,8 @@ describe("Die Grösse der Antworten", () => {
   });
 
   it("sieht überhaupt etwas — die Bestände unterscheiden sich, die Antworten sind nicht leer", () => {
-    expect(lang.get("konten")!).toBeGreaterThan(kurz.get("konten")! * 2);
+    // Gemessen an dem, was nicht über die Leitung geht: dem ganzen Buchungsbestand.
+    expect(langBestand).toBeGreaterThan(kurzBestand * 2);
     expect(kurz.get("uebersicht")!).toBeGreaterThan(1024);
   });
 

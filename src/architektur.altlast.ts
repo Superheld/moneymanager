@@ -82,11 +82,6 @@ export const RECHNUNG_ALTLAST: readonly RechnungsAltlast[] = [
     namen: ["depotEntwicklung"],
   },
   {
-    thema: "Kontoauszug",
-    abbau: "Das Register eines Kontos kommt seitenweise von einem Use-Case; die Kontensicht trägt keine Buchungsliste mehr.",
-    namen: ["registerSicht"],
-  },
-  {
     thema: "Dubletten, im Review und im Buchungsdialog",
     abbau: "Die Dublettenprüfung wird ein Use-Case: die zu prüfenden Umsätze hin, der Verdacht zurück. Den Bestand vergleicht er am Ort der Daten.",
     namen: ["entwurfVerdacht", "stapelVerdacht"],
@@ -132,11 +127,6 @@ export interface GroessenAltlast {
 }
 
 export const GROESSE_ALTLAST: readonly GroessenAltlast[] = [
-  {
-    thema: "Kontoauszug",
-    abbau: "Das Register eines Kontos kommt seitenweise, die Herkunft je Konto und Zeitraum; keine Sicht trägt mehr alle Buchungen und Belege.",
-    aufrufe: ["konten", "herkunft"],
-  },
   {
     thema: "Buchungsdialog",
     abbau: "Der Dialog fragt für EINE Buchung nach: Einordnung, Auswahlen und Kandidaten für das Gegenbein kommen fertig.",

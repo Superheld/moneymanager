@@ -14,8 +14,8 @@
 //   Wahrheit eine Sicht, die es noch nicht gibt.
 //
 //   Weiter unten stehen trotzdem noch reine Funktionen neben den Use-Cases, mit denen die
-//   Oberfläche aus einer geladenen Basis selbst rechnet (`analyseVerlauf`, `registerSicht`
-//   …). Sie sind die Altlast der Regel „Die Oberfläche zeigt nur an“
+//   Oberfläche aus einer geladenen Basis selbst rechnet (`analyseVerlauf`,
+//   `paarungsKandidaten` …). Sie sind die Altlast der Regel „Die Oberfläche zeigt nur an“
 //   (`src/architektur.altlast.ts`, `RECHNUNG_ALTLAST`); neue kommen nicht dazu.
 //
 // Warum so streng: bis 2026-08-19 galt die Regel nur fürs Schreiben. Beim Lesen holte
@@ -209,10 +209,14 @@ export {
 } from "./vertraege/vertragszuordnung";
 export { vorschlagIgnorieren as vertragsvorschlagIgnorieren } from "./vertraege/vertragsvorschlaege";
 export {
-  herkunftLaden,
+  herkunftszeilenLaden,
+  herkunftslaeufeLaden,
+  type Herkunftsfilter,
+  type Herkunftsseite,
+  type Herkunftsstatus,
   type Herkunftszeile,
-  type Kontoherkunft,
   type Laufbefund,
+  type Laufseite,
 } from "./herkunftsicht";
 export {
   abgleichLaden,
@@ -222,12 +226,20 @@ export {
 } from "./buchung/abgleichsicht";
 export {
   kontenLaden,
-  registerSicht,
+  kontoauszugLaden,
+  dublettenvergleichLaden,
   ABRUF_QUELLEN,
+  type Artfilter,
+  type Depotstand,
+  type Dublettenvergleich,
   type Kontensicht,
+  type Kontoauszugsseite,
   type Kontozeile,
-  type Registersicht,
+  type Registerfilter,
+  type Registerkategorie,
   type Registerzeile,
+  type Seitenwahl,
+  type Vergleichsseite,
   type KontenDeps,
 } from "./kontensichten";
 export {

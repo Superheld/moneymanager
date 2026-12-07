@@ -312,7 +312,7 @@ describe("Die Werkzeuge gegen den direkten Aufruf", () => {
 
   it("buchungen_suchen: Filter, Reihenfolge, Obergrenze und der Hinweis, dass abgeschnitten wurde", async () => {
     const client = await verbinden((await neuerAgent()).token);
-    const sicht = await dienste.konten();
+    const sicht = await dienste.buchungsbestand();
 
     const alle = await rufen(client, "buchungen_suchen", { limit: 5 });
     expect(alle.treffer).toBe(sicht.buchungen.length);
@@ -354,7 +354,7 @@ describe("Die Werkzeuge gegen den direkten Aufruf", () => {
 
   it("buchungen_suchen: Bankwerte stehen nur unter `bankText`, Beträge als Cent und als Text", async () => {
     const client = await verbinden((await neuerAgent()).token);
-    const sicht = await dienste.konten();
+    const sicht = await dienste.buchungsbestand();
     const r = await rufen(client, "buchungen_suchen", { limit: HOECHSTZAHL });
     const mitUmsatz = r.buchungen.find((b: any) => b.bankText);
     expect(mitUmsatz).toBeDefined();
@@ -381,7 +381,7 @@ describe("Die Werkzeuge gegen den direkten Aufruf", () => {
 
   it("ausgaben_nach_kategorie: dieselbe Summe wie die Buchungen, Umbuchungen nicht dabei", async () => {
     const client = await verbinden((await neuerAgent()).token);
-    const sicht = await dienste.konten();
+    const sicht = await dienste.buchungsbestand();
     const von = "2000-01-01";
     const bis = "2099-12-31";
     let erwartet = 0;
@@ -444,9 +444,9 @@ describe("Die Werkzeuge gegen den direkten Aufruf", () => {
 
   it("die Werkzeuge verändern nichts: der Bestand ist nach allen Aufrufen derselbe", async () => {
     const client = await verbinden((await neuerAgent()).token);
-    const vorher = JSON.stringify(await dienste.konten().then((s) => [s.buchungen, s.zeilen.map((z) => z.realerStand)]));
+    const vorher = JSON.stringify(await Promise.all([dienste.buchungsbestand().then((s) => s.buchungen), dienste.konten().then((s) => s.zeilen.map((z) => z.realerStand))]));
     for (const w of WERKZEUGE) await client.callTool({ name: w.name, arguments: {} });
-    const nachher = JSON.stringify(await dienste.konten().then((s) => [s.buchungen, s.zeilen.map((z) => z.realerStand)]));
+    const nachher = JSON.stringify(await Promise.all([dienste.buchungsbestand().then((s) => s.buchungen), dienste.konten().then((s) => s.zeilen.map((z) => z.realerStand))]));
     expect(nachher).toBe(vorher);
   });
 });
