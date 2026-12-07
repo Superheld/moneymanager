@@ -25,8 +25,8 @@
 //
 // ## Was es NICHT gibt: die ganze Regel loeschen
 //
-// Es waere ein Knopf, der nichts bewirkt. `erkennungenNachziehen` legt beim naechsten
-// Oeffnen des Vertragsbereichs fuer jeden Vertrag OHNE Regel die Standardregel wieder an
+// Es waere ein Knopf, der nichts bewirkt. `erkennungenNachziehen` legt mit der naechsten
+// Pflege (nach jedem Schreiben, das sie betrifft) fuer jeden Vertrag OHNE Regel die Standardregel wieder an
 // — die geloeschte kaeme also zurueck, nur mit anderem Inhalt. Wer die Erkennung
 // abstellen will, leert die Merkmalsliste: eine Regel ohne Merkmal trifft nichts
 // (`passtZu` verlangt mindestens einen Treffer), und dieser Zustand bleibt stehen.

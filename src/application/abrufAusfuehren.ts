@@ -36,11 +36,11 @@ import type {
   DepotRepository,
   ImportLaufRepository, KategorieRepository, KontostandsankerRepository, LedgerPort,
   VormerkungRepository,
-  UmsatzRepository, VertragserkennungRepository, VertragszuordnungRepository,
+  UmsatzRepository,
   ZahlungskontoRepository,
 } from "./ports";
 import { depotUebernehmen, type DepotUebernahme } from "./depot/depotUebernehmen";
-import { zuordnungenAbgleichen } from "./vertraege/vertragszuordnung";
+import { vertraegePflegen, type PflegeDeps } from "./vertraege/vertragszuordnung";
 import { vorschlagMitKatalog, type Vorschlagskontext } from "./klassifikator/vorschlag";
 import { quelleKeyFuer } from "./import/kontoMatch";
 import { umsaetzeUebernehmen, type UebernahmeErgebnis } from "./import/umsaetzeUebernehmen";
@@ -144,16 +144,16 @@ export interface AbrufDeps {
    */
   readonly vormerkungRepo?: VormerkungRepository;
   /**
-   * Erkennung und Zuordnung der Verträge — der Abruf gleicht am Ende ab.
+   * Verträge, Regeln, Erkennung und Zuordnung — der Abruf pflegt sie am Ende
+   * (`vertraegePflegen`).
    *
-   * Ohne das hingen die frisch gebuchten Zeilen an keinem Vertrag, bis jemand zufällig
-   * einen Verträge-Screen öffnet. Seit der Abruf direkt verbucht, ist das der Normalfall
-   * — und bis dahin zählte jede Vertragsrate gegen ihr Budget (siehe
-   * `application/budgetsichten`). Optional, damit ältere Aufrufer nicht brechen; fehlt
-   * es, wird nur nicht abgeglichen.
+   * Ohne das hingen die frisch gebuchten Zeilen an keinem Vertrag, und jede Vertragsrate
+   * zählte gegen ihr Budget (siehe `application/budgetsichten`). Seit 2026-12-07 pflegt
+   * kein Lesen mehr; der Abruf ist ein Schreibweg wie jeder andere und pflegt selbst.
+   * Optional, damit ein Aufrufer ohne Verträge nichts verdrahten muss; fehlt es, wird
+   * nur nicht gepflegt.
    */
-  readonly erkennungRepo?: VertragserkennungRepository;
-  readonly vertragszuordnungRepo?: VertragszuordnungRepository;
+  readonly vertragspflege?: Omit<PflegeDeps, "ledger" | "umsatzRepo">;
   readonly id: () => string;
   readonly kategorisierung?: Vorschlagskontext;
   /** Heute als ISO-Datum — von außen, damit der Ablauf prüfbar bleibt. */
@@ -545,19 +545,15 @@ export async function abrufAusfuehren(
   }
 
   // Die frisch gebuchten Zeilen an ihre Verträge hängen. EIN Lauf über den Bestand,
-  // nicht einer je Zeile: der Abgleich ist idempotent und schreibt nur Deltas.
+  // nicht einer je Zeile: die Pflege ist idempotent und schreibt nur Deltas.
   //
   // Das gehört hierher und nicht in die Oberfläche. Ohne diesen Aufruf trüge eine
-  // abgerufene Vertragsrate keine Zuordnung, bis jemand einen Verträge-Screen öffnet —
-  // und zählte bis dahin gegen das Budget ihrer Kategorie, obwohl sie im Ausblick schon
-  // als Vertrag steht.
-  if (deps.erkennungRepo && deps.vertragszuordnungRepo) {
-    await zuordnungenAbgleichen({
-      ledger: deps.ledgerRepo,
-      umsatzRepo: deps.umsatzRepo,
-      erkennungRepo: deps.erkennungRepo,
-      zuordnungRepo: deps.vertragszuordnungRepo,
-    });
+  // abgerufene Vertragsrate keine Zuordnung — und zählte gegen das Budget ihrer
+  // Kategorie, obwohl sie im Ausblick schon als Vertrag steht. Seit 2026-12-07 mit den
+  // Zahlungsregeln: vorher fehlten sie hier, und eine abgerufene Sparrate fand ihren
+  // Umbuchungsvertrag erst, wenn jemand die Verträge öffnete.
+  if (deps.vertragspflege) {
+    await vertraegePflegen({ ...deps.vertragspflege, ledger: deps.ledgerRepo, umsatzRepo: deps.umsatzRepo });
   }
 
   // Zum Schluss noch einmal: die Bank hat während der Aufträge womöglich neue Parameter

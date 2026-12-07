@@ -102,6 +102,13 @@ Die Gegenseiten einer Umbuchung liefert `buchung/gegenbeinkandidaten.ts`, nach N
 und mit Obergrenze; die Regeln dahinter (`passtAlsGegenbein`, `paarungsKandidaten`) bleiben,
 wo sie waren.
 
+**Ein Lesen schreibt nicht** (seit 2026-12-07). `vertraegeLaden` zog bis dahin fehlende
+Erkennungsregeln nach und glich die Vertragszuordnungen ab, bei jedem Öffnen der Verträge.
+Das tut jetzt jeder Schreibweg, der ändert, was eine Zuordnung entscheidet
+(`vertraegePflegen`; welche, steht in `src/core/vertraege/CLAUDE.md`, „Wann gepflegt wird").
+Ein Use-Case, der lädt, hat keinen Grund, vorher etwas in Ordnung zu bringen: was er
+vorfindet, hat der letzte Schreibweg hinterlassen.
+
 ## Ports
 
 Ein Port ist ein Interface in `ports.ts`, seine Umsetzung liegt in

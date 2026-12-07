@@ -39,7 +39,7 @@ import {
 import {
   sqliteVertragserkennungRepository,
   sqliteVertragszuordnungRepository,
-  vertragsAbgleichDeps,
+  vertragspflegeDeps,
 } from "../persistence/sqliteVertragZuordnungRepositories";
 import { erkennungSicherstellen, zuordnungenAbgleichen } from "../../application/vertraege/vertragszuordnung";
 import { sqliteZahlungsregelRepository } from "../persistence/sqliteZahlungsregelRepository";
@@ -987,7 +987,7 @@ describe("Vertrag aus einer Buchung", () => {
       verlaengerung: "automatisch",
     });
     await erkennungSicherstellen(sqliteVertragserkennungRepository, "v1", "Telefonica Germany", 2999);
-    await zuordnungenAbgleichen(vertragsAbgleichDeps);
+    await zuordnungenAbgleichen(vertragspflegeDeps);
 
     const nutzer = userEvent.setup();
     rendere(<KontenScreen onNavigate={() => {}} />);
@@ -1013,7 +1013,7 @@ describe("Vertrag aus einer Buchung", () => {
       verlaengerung: "automatisch",
     });
     await erkennungSicherstellen(sqliteVertragserkennungRepository, "v1", "Telefonica Germany", 2999);
-    await zuordnungenAbgleichen(vertragsAbgleichDeps);
+    await zuordnungenAbgleichen(vertragspflegeDeps);
     expect((await sqliteVertragszuordnungRepository.alle())[0].vertragId).toBe("v1");
 
     const nutzer = userEvent.setup();
@@ -1029,7 +1029,7 @@ describe("Vertrag aus einer Buchung", () => {
     });
 
     // Und der nächste Abgleich rechnet sie NICHT zurück.
-    await zuordnungenAbgleichen(vertragsAbgleichDeps);
+    await zuordnungenAbgleichen(vertragspflegeDeps);
     const danach = (await sqliteVertragszuordnungRepository.alle())[0];
     expect(danach.vertragId).toBeNull();
     expect(danach.herkunft).toBe("manuell");

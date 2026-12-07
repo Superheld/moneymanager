@@ -110,6 +110,38 @@ korrigierter Fehlgriff der Automatik beim nächsten Abgleich zurück. Wer `vertr
 zurücksetzt, muss `vertrag_herkunft` mit zurücksetzen — sonst bleibt die Buchung für die
 Automatik gesperrt.
 
+## Wann gepflegt wird: nach dem Schreiben, nie beim Lesen
+
+Zwei Schritte bringen Erkennungen und Zuordnungen auf den Stand des Bestands:
+`erkennungenNachziehen` (jeder Vertrag ohne Regel bekommt die Standardregel, ausser einem
+Umbuchungsvertrag) und `zuordnungenAbgleichen` (die automatischen Zuordnungen neu, nur die
+Deltas, `manuell` bleibt). Zusammen heissen sie `vertraegePflegen`
+(`application/vertraege/vertragszuordnung.ts`).
+
+**Seit 2026-12-07 laufen sie nach jedem Schreibweg, der ändert, was eine Zuordnung
+entscheidet** — eine Buchung (Datum, Betrag, Konto, Charakter, Gegenkonto), ihr Beleg, ein
+Vertrag samt Zahlung, seine Regel, eine Zuordnung, die an die Regel zurückgeht — und beim
+Start der App. Gebunden wird das in `adapters/dienste.ts` (`danachPflegen`), der Bankabruf
+pflegt im Use-Case (`abrufAusfuehren`). Bis dahin liefen beide am Anfang von
+`vertraegeLaden`, und das hatte zwei Folgen: jedes Öffnen der Verträge schrieb (im
+Server-Betrieb leerte es damit jedes Mal den Lesespeicher), und eine neue Buchung stand in
+allen anderen Bereichen erst an ihrem Vertrag, wenn jemand die Verträge geöffnet hatte.
+
+Was dazu gehört:
+
+- **Lesen schreibt nicht.** `vertraegeLaden` und jede andere Sicht lesen nur; geprüft in
+  `adapters/vertragspflege.test.ts` an jeder Tabelle.
+- **Jeder Schreibweg ist eingeteilt**: er pflegt, er pflegt im Use-Case, oder er braucht es
+  nicht — mit Grund (Kategorie, Notiz, Prüfmarke, Handzuordnung …). Ob er pflegt, zählt der
+  Test, und je Weg, der pflegt, gibt es einen Fall, nach dem eine zweite Pflege nichts mehr
+  findet. Ein neuer Schreibweg ist rot, bis er eingeteilt ist. Im Zweifel pflegt ein Weg
+  einmal zu viel; das kostet einen Lauf über den Bestand, der nichts schreibt.
+- **Der Start der App heilt.** Ein Bestand aus einer Fassung, die erst beim Öffnen pflegte,
+  ein Bestand nach einer Migration und der Spielstand (er schreibt Zuordnungen direkt)
+  sind nach `appStarten` gepflegt.
+- **Nachgezogen wird nur, wenn ein Vertrag ohne Regel da ist.** Erst dann lädt der Schritt
+  die Belege für die Gläubiger-ID; sonst kostet er drei kleine Abfragen.
+
 ## Aus denselben drei Zuständen wird die Regel abgeleitet
 
 Seit 2026-09-05 liest die Erkennung die Tabelle oben auch RÜCKWÄRTS: aus den zugeordneten
@@ -275,9 +307,10 @@ Kategorie daneben widerspricht ihr.
 
 **Es passiert nicht von selbst, und das ist die eigentliche Entscheidung.** Eine
 Vertragszuordnung ist eine Aussage über die ZUGEHÖRIGKEIT; daraus automatisch die Kategorie
-umzuschreiben machte aus `zuordnungenAbgleichen` — das bei jedem Öffnen des Bereichs läuft
-— eine Massenänderung an gebuchten Daten. Wer eine Zahlung bewusst anders einsortiert hat,
-verlöre das beim nächsten Hinsehen.
+umzuschreiben machte aus `zuordnungenAbgleichen` — das nach jedem Schreiben läuft, das
+eine Zuordnung betrifft (unten, „Wann gepflegt wird") — eine Massenänderung an gebuchten
+Daten. Wer eine Zahlung bewusst anders einsortiert hat, verlöre das beim nächsten
+Speichern einer Buchung.
 
 Drei Dinge, die daran hängen:
 

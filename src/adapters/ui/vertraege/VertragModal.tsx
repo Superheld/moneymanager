@@ -35,7 +35,6 @@ import {
   vertragserkennungen,
   vertragserkennungSpeichern,
   vertragskategorieUebertragen,
-  vertragszuordnungenAbgleichen,
 } from "../../dienstzugang";
 import {
   ErkennungsBereich,
@@ -317,12 +316,10 @@ export function VertragModal({ editId, start, onClose, onSaved, hinweis }: {
       // Wege gleich rechnen, und die erste Abweichung faende niemand.
       const zuSpeichern = editId ? regel : erkennung && regelAusErkennung(vertragId, erkennung, geld.parse);
       if (zuSpeichern && f.art !== "umbuchung") await vertragserkennungSpeichern(zuSpeichern);
-      // Der frisch erfasste Vertrag muss RÜCKWIRKEND greifen: seine Zahlungen liegen
-      // längst im Bestand. Ohne diesen Lauf trüge nur, was danach gebucht wird, seine
-      // Zuordnung — und der Vertrag stünde in der Liste, ohne je eine Buchung zu kennen.
-      await vertragszuordnungenAbgleichen();
-      // NACH dem Abgleich: vorher gibt es die Zuordnungen nicht, über die der Use-Case
-      // läuft — bei einem frisch angelegten Vertrag wäre es sonst immer ein Leerlauf.
+      // Der frisch erfasste Vertrag greift RÜCKWIRKEND: Anlegen, Ändern und Speichern der
+      // Regel pflegen danach selbst die Zuordnungen (`danachPflegen` in `dienste.ts`).
+      // Die Kategorie deshalb erst jetzt — vorher gäbe es die Zuordnungen nicht, über die
+      // der Use-Case läuft, und bei einem frisch angelegten Vertrag wäre es ein Leerlauf.
       if (kategorieUebertragen && f.kategorieId) await vertragskategorieUebertragen(vertragId);
       await onSaved();
     } catch (e) {

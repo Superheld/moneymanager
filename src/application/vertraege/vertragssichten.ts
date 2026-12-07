@@ -5,10 +5,11 @@
 // Tabellenspalte harmlos. Zusammen sind sie das, was die Oberfläche wissen müsste, um
 // die Fachlogik nachzubauen — also gehören sie hierher.
 //
-// Der Ladevorgang bringt den Bestand zuerst auf Stand: Erkennungen nachziehen, dann
-// zuordnen. Beides ist billig, wenn nichts zu tun ist (Nachziehen fasst Vorhandenes
-// nicht an, der Abgleich schreibt nur Deltas) — und die Alternative wäre, dass der
-// Bestand blind bleibt, bis jemand einen Vertrag anfasst.
+// **Laden liest nur** (seit 2026-12-07). Bis dahin zog `vertraegeLaden` zuerst Erkennungen
+// nach und glich die Zuordnungen ab — ein Lesen, das schrieb. Das tut jetzt jeder
+// Schreibweg, der etwas daran ändert (`vertraegePflegen` in `vertragszuordnung.ts`), und
+// was hier ankommt, ist schon auf Stand. Geprüft in `adapters/vertragspflege.test.ts`:
+// nach `vertraegeLaden` hat sich in keiner Tabelle etwas geändert.
 
 import {
   beleglageFuer,
@@ -47,7 +48,6 @@ import {
   type Regelvorlage,
   type Vertragsstatus,
 } from "../../core";
-import { erkennungenNachziehen, zuordnungenAbgleichen, type AbgleichDeps } from "./vertragszuordnung";
 import { ignorierteSchluessel, vertragsvorschlaege } from "./vertragsvorschlaege";
 import { spurenAus } from "../buchung/zahlungsspuren";
 import type {
@@ -72,8 +72,6 @@ export interface VertragsichtDeps {
   readonly ledger: LedgerPort;
   readonly umsatzRepo: UmsatzRepository;
   readonly einstellungenRepo: EinstellungenRepository;
-  /** Für den Abgleich, der vor dem Anzeigen läuft. */
-  readonly abgleich: AbgleichDeps;
 }
 
 /**
@@ -189,9 +187,6 @@ export async function vertraegeLaden(
   deps: VertragsichtDeps,
   heute: string,
 ): Promise<Vertragssicht> {
-  await erkennungenNachziehen(deps.vertragRepo, deps.regelRepo, deps.erkennungRepo, deps.abgleich);
-  await zuordnungenAbgleichen(deps.abgleich);
-
   const [vertraege, regeln, personen, kategorien, zuordnungen, buchungen, ignoriert, umsaetze] =
     await Promise.all([
       deps.vertragRepo.alle(),
