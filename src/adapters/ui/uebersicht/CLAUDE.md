@@ -137,6 +137,21 @@ Liegt eine Rücklage auf einer Unterkategorie eines
 Budgets, nennt dessen Zeile sie („ohne Rücklage …", `abgezogen` aus der Zuständigkeit) —
 ihr Verbrauch zählt dort nicht, und sie steht nicht in derselben Karte.
 
+**Ein anderer Monat und ein aufgeklapptes Budget werden nachgefragt** (seit 2026-12-06):
+`budgetmonat` liefert die Stände eines vergangenen Monats, `budgetzeilen` die Buchungen
+eines Budgets in einem Monat, `buchungLaden` die Buchung hinter einer Zeile der
+Monatskarten, wenn sie im Dialog aufgehen soll. Bis dahin hiess es hier sinngemäss „ein
+Wechsel soll nicht neu laden": `uebersicht` schickte die ganze Sicht mit, und der Screen
+rechnete daraus jeden Monat selbst. Lokal war das billig; im Server-Betrieb ging dafür bei
+jedem Öffnen der ganze Kontoauszug über die Leitung. Gerechnet wird weiter mit denselben
+Funktionen (`budgetstaende`, `budgetzeilenImMonat`), nur am Ort der Daten. Solange ein
+Monat geholt wird, steht in der Karte ein Satz dafür und der Wähler bleibt stehen; nach
+jedem Neuladen der Übersicht fragt die Karte neu. Der Empfänger in den Monatskarten kommt
+nur noch für die Buchungen mit, die sie als Posten nennen — beschränkt statt nachgeladen,
+weil die Namen mit den Karten zugleich dastehen sollen. Die Vorschau („Was noch kommt“)
+wechselt ihr Fenster weiter ohne Nachladen: sie ist eine kurze Liste. Geprüft in
+`nachladen.test.tsx`, die Zahlen in `src/adapters/schlankeSichten.test.ts`.
+
 Darunter steht die Karte **„Was da ist"** — die realen Stände je Kontoklasse, über ALLE
 Konten. Die Klasse ist die Rechenregel und jedes Konto hat genau eine, die Summen addieren
 sich also zum Ganzen. Jede Bündelung, in der dasselbe Konto mehrfach vorkommen darf,

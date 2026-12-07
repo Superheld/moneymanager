@@ -35,7 +35,8 @@
 // Rücklagen steht, öffnet ihn nur noch dieser — und ein Baustein, den ein Bereich
 // benutzt, ist ein Teil dieses Bereichs (`../bausteine/CLAUDE.md`).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useNachladen } from "../bausteine/useNachladen";
 import { useTranslation } from "react-i18next";
 import {
   hatZiel,
@@ -63,6 +64,9 @@ import { Modal } from "../bausteine/Modal";
 import { fehlerNachricht, useGeld } from "../bausteine/einstellungenKontext";
 import { useLoeschfrage } from "../bausteine/Loeschfrage";
 
+/** Wie lange nach dem letzten Anschlag die Kaufsuche fragt — kurz genug, dass es wie Tippen wirkt. */
+const KAUFSUCHE_PAUSE_MS = 250;
+
 /** Die beiden Formen einer Rücklage — die Wahl im Dialog, nicht im Datenmodell. */
 type Form = "ziel" | "rate";
 
@@ -85,10 +89,15 @@ export function RuecklageDialog({
   /** Was an jeder Kategorie schon hängt — für die beiden Hinweise unter dem Feld. */
   kategoriebelegung?: Kategoriebelegung;
   /**
-   * Sucht die Buchung des Kaufs (`kaufbuchungswahl`, vom Screen an die geladene Sicht
-   * gebunden); die gewählte steht immer vorn. Ohne sie zeigt der Dialog das Feld nicht.
+   * Sucht die Buchung des Kaufs (`kaufsuche`, vom Screen an die Rücklage gebunden); die
+   * gewählte steht immer vorn. Ohne sie zeigt der Dialog das Feld nicht.
+   *
+   * Seit 2026-12-06 eine Anfrage und keine Suche in einer mitgeschickten Liste: die trug
+   * fast jede Buchung des Bestands und ging im Server-Betrieb bei jedem Öffnen des
+   * Bereichs über die Leitung. Gefragt wird nach einer kurzen Tipppause, und eine Antwort,
+   * die nach einer jüngeren Frage ankommt, wird verworfen (`useNachladen`).
    */
-  kaufsuche?: (suche: string, gewaehlt: string | undefined) => readonly Kaufbuchung[];
+  kaufsuche?: (suche: string, gewaehlt: string | undefined) => Promise<readonly Kaufbuchung[]>;
   onClose: () => void;
   onGespeichert: () => void | Promise<void>;
   /** Nach dem Entfernen einer Version der Rate: neu laden, ohne den Dialog zu schliessen. */
@@ -127,14 +136,40 @@ export function RuecklageDialog({
   const istWertverlust = gruppe === "wertverlust";
   /** Womit ein Wertverlust beginnt und was er im Monat zurücklegt — aus der Anwendung, nicht hier gerechnet. */
   const vorschau = istWertverlust ? wertverlustVorschau(geld.parse(kaufPreis), kaufDatum, Number(nutzungsdauer), beginn) : null;
-  const kauftreffer = istWertverlust && kaufsuche ? kaufsuche(kaufSuche, kaufBuchungId || undefined) : [];
-  const gewaehlterKauf = kauftreffer.find((b) => b.id === kaufBuchungId);
+  /** Der Suchtext nach einer Tipppause — erst er wird gefragt, nicht jeder Anschlag. */
+  const [suchbegriff, setSuchbegriff] = useState("");
+  useEffect(() => {
+    const warte = setTimeout(() => setSuchbegriff(kaufSuche), KAUFSUCHE_PAUSE_MS);
+    return () => clearTimeout(warte);
+  }, [kaufSuche]);
+  /**
+   * Die gewählte Kaufbuchung, sobald sie bekannt ist: aus dem Klick oder aus der ersten
+   * Antwort (beim Bearbeiten steht nur ihre ID an der Rücklage). Gehalten, damit die Zeile
+   * nicht verschwindet, während eine neue Frage unterwegs ist.
+   */
+  const [bekannterKauf, setBekannterKauf] = useState<Kaufbuchung | null>(null);
+  const gewaehltUnbekannt = !!kaufBuchungId && bekannterKauf?.id !== kaufBuchungId;
+  const treffer = useNachladen(
+    istWertverlust && kaufsuche && (suchbegriff.trim() || gewaehltUnbekannt)
+      ? () => kaufsuche(suchbegriff, kaufBuchungId || undefined)
+      : null,
+    [istWertverlust, suchbegriff, kaufBuchungId, gewaehltUnbekannt],
+  );
+  const kauftreffer = kaufSuche.trim() ? (treffer.wert ?? []).filter((b) => b.id !== kaufBuchungId) : [];
+  useEffect(() => {
+    const b = treffer.wert?.find((x) => x.id === kaufBuchungId);
+    if (b) setBekannterKauf(b);
+  }, [treffer.wert, kaufBuchungId]);
+  const gewaehlterKauf = kaufBuchungId && bekannterKauf?.id === kaufBuchungId ? bekannterKauf : undefined;
+  /** „Keine Treffer" erst, wenn die Antwort zum getippten Text da ist — vorher wäre es geraten. */
+  const sucheBeantwortet = !treffer.laedt && suchbegriff === kaufSuche;
   // Ein Wertverlust braucht keine Kategorie. Eine bestehende bleibt stehen, bis jemand sie
   // hier löst — still wegnehmen änderte vergangene Monate, ohne dass es jemand wollte.
   const alteKategorie = istWertverlust && r?.kategorieId ? r.kategorieId : "";
 
   /** Die Buchung des Kaufs wählen: sie sagt, was die Sache gekostet hat und wann. */
   function kaufWaehlen(b: Kaufbuchung) {
+    setBekannterKauf(b);
     setKaufBuchungId(b.id);
     setKaufPreis(String(minorZuMajor(Math.abs(b.betrag), geld.waehrung)));
     setKaufDatum(b.datum);
@@ -308,7 +343,10 @@ export function RuecklageDialog({
                     onChange={(e) => setKaufSuche(e.target.value)}
                     placeholder={t("ruecklagen.wertverlust.kaufbuchungSuchen")}
                   />
-                  {kaufSuche.trim() && kauftreffer.length === 0 && (
+                  {(kaufSuche.trim() || kaufBuchungId) && !sucheBeantwortet && (
+                    <div className="hinweis" style={{ marginTop: 6 }}>{t("ruecklagen.laedt")}</div>
+                  )}
+                  {kaufSuche.trim() && sucheBeantwortet && kauftreffer.length === 0 && (
                     <div className="hinweis" style={{ marginTop: 6 }}>{t("ruecklagen.wertverlust.kaufbuchungKeine")}</div>
                   )}
                   {kauftreffer.map((b) => (

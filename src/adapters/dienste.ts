@@ -16,10 +16,15 @@
 import {
   budgetbereichLaden,
   budgetLoeschen as budgetLoeschenUseCase,
+  budgetmonatLaden,
   budgetuebersichtLaden,
+  budgetverlaufLaden,
+  budgetzeilenLaden,
   type Budgetbereich,
+  type Budgetmonat,
   type Budgetuebersicht,
 } from "../application/budgets/budgetsichten";
+import { buchungLaden as buchungLadenUseCase } from "../application/buchung/buchungLaden";
 import { einrichtungLaden, uebersichtLaden, type Uebersichtsdaten } from "../application/uebersicht";
 import type { Einrichtungsstand } from "../application";
 import { appBootstrap } from "../application/bootstrap";
@@ -91,7 +96,15 @@ import {
   type Importplan,
 } from "../application/konfigurationsimport";
 import { stammdatenLaden, type Stammdaten } from "../application/stammdatensichten";
-import { ruecklagenLaden, type Ruecklagensicht } from "../application/ruecklagen/ruecklagensichten";
+import {
+  abschlussvorschauLaden,
+  buchungswahlLaden,
+  kaufsucheLaden,
+  ruecklageVerlaufLaden,
+  ruecklagenLaden,
+  ruecklagezeilenLaden,
+  type Ruecklagensicht,
+} from "../application/ruecklagen/ruecklagensichten";
 import { kontobelegungLaden, type Belegungssicht } from "../application/kontobelegung";
 import { geldJeKontoLaden, type GeldJeKonto } from "../application/ruecklagen/geldJeKonto";
 import {
@@ -281,13 +294,44 @@ export function uebersicht(heute: string): Promise<Uebersichtsdaten> {
       kontoRepo: sqliteZahlungskontoRepository,
       ruecklagenRepo: sqliteRuecklagenRepository,
       ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
-      vertragRepo: sqliteVertragRepository,
       vormerkungRepo: sqliteVormerkungRepository,
       erkennungRepo: sqliteVertragserkennungRepository,
       vorsorge: VORSORGE_DEPS,
     },
     heute,
   );
+}
+
+/**
+ * Die Karte „Budgets" der Übersicht für einen anderen Monat als den laufenden. Bis
+ * 2026-12-06 rechnete die Oberfläche das selbst aus einer Sicht, die `uebersicht` dafür
+ * mitschickte — mit jeder Buchung des Bestands.
+ */
+export function budgetmonat(am: string): Promise<Budgetmonat> {
+  return budgetmonatLaden(BUDGET_DEPS, am);
+}
+
+/** Was die Buchungszeilen eines Budgets brauchen: die Sicht und die Namen dazu. */
+const BUDGETZEILEN_DEPS = {
+  ...BUDGET_DEPS,
+  kontoRepo: sqliteZahlungskontoRepository,
+  umsatzRepo: sqliteUmsatzRepository,
+  vertragRepo: sqliteVertragRepository,
+};
+
+/** Der Verlauf EINES Budgets über zwölf Monate bis zum Monat von `am`. */
+export function budgetverlauf(budgetId: string, am: string) {
+  return budgetverlaufLaden(BUDGET_DEPS, budgetId, am);
+}
+
+/** Die Buchungen hinter dem Verbrauch EINES Budgets in einem Monat (`von` bis `bis`). */
+export function budgetzeilen(budgetId: string, von: string, bis: string) {
+  return budgetzeilenLaden(BUDGETZEILEN_DEPS, budgetId, von, bis);
+}
+
+/** Eine Buchung zu ihrer ID — für den Dialog aus den Monatskarten; `null`, wenn sie weg ist. */
+export function buchungLaden(id: string) {
+  return buchungLadenUseCase(sqliteLedgerRepository, id);
 }
 
 /** Was dem Haushalt noch fehlt — derselbe Stand wie in der Karte der Übersicht. */
@@ -306,18 +350,7 @@ export function einrichtung(heute: string): Promise<Einrichtungsstand> {
 
 /** Alles, was der Bereich „Budgets" zeigt — Stände, Konten, Kategorien, Vorschläge. */
 export function budgetbereich(heute: string): Promise<Budgetbereich> {
-  return budgetbereichLaden(
-    {
-      ...BUDGET_DEPS,
-      kontoRepo: sqliteZahlungskontoRepository,
-      umsatzRepo: sqliteUmsatzRepository,
-      einstellungenRepo: sqliteEinstellungenRepository,
-      vertragRepo: sqliteVertragRepository,
-      ruecklagenRepo: sqliteRuecklagenRepository,
-      ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
-    },
-    heute,
-  );
+  return budgetbereichLaden({ ...BUDGETZEILEN_DEPS, einstellungenRepo: sqliteEinstellungenRepository }, heute);
 }
 
 export function budgetLoeschen(id: string): Promise<void> {
@@ -698,6 +731,35 @@ const RUECKLAGEN_DEPS = {
 
 export function ruecklagen(heute: string): Promise<Ruecklagensicht> {
   return ruecklagenLaden(RUECKLAGEN_DEPS, heute);
+}
+
+// Was der Bereich Rücklagen zu EINER Rücklage nachfragt. Bis 2026-12-06 rechnete die
+// Oberfläche das aus Teilen, die `ruecklagen` dafür mitschickte — darunter die Sicht über
+// jede Buchung des Bestands und zwei Listen über fast alle Buchungen.
+
+/** Verlauf einer Rücklage über zwölf Monate bis heute, mit dem Wertverlust daneben. */
+export function ruecklageVerlauf(ruecklageId: string, heute: string) {
+  return ruecklageVerlaufLaden(RUECKLAGEN_DEPS, ruecklageId, heute);
+}
+
+/** Die Buchungen, die eine Rücklage in einem Monat (`von` bis `bis`) getragen hat. */
+export function ruecklagezeilen(ruecklageId: string, von: string, bis: string) {
+  return ruecklagezeilenLaden(RUECKLAGEN_DEPS, ruecklageId, von, bis);
+}
+
+/** Was ein Abschluss am Tag `am` ergäbe — der Dialog fragt bei jedem Datum. */
+export function abschlussvorschau(ruecklageId: string, am: string) {
+  return abschlussvorschauLaden(RUECKLAGEN_DEPS, ruecklageId, am);
+}
+
+/** Die Auswahl beim Ausbuchen einer Rücklage (Altbestand ohne Kategorie). */
+export function buchungswahl(ruecklageId: string) {
+  return buchungswahlLaden(RUECKLAGEN_DEPS, ruecklageId);
+}
+
+/** Die Suche nach der Buchung des Kaufs eines Wertverlusts; `ruecklageId` fehlt beim Anlegen. */
+export function kaufsuche(suche: string, ruecklageId: string | undefined, gewaehlt: string | undefined) {
+  return kaufsucheLaden(RUECKLAGEN_DEPS, suche, ruecklageId, gewaehlt);
 }
 
 /** Wofür sich nach den bisherigen Ausgaben ein Budget mit Übertrag lohnt — ohne die verworfenen. */

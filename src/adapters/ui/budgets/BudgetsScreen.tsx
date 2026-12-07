@@ -288,10 +288,9 @@ export function BudgetsScreen({ onNavigate }: { onNavigate?: (id: ScreenId) => v
         <div ref={verlaufRef}>
         <BudgetVerlauf
           key={listenbudgetId(offenesZeile)}
-          sicht={bereich.sicht}
           budget={offenesZeile}
           heute={heute}
-          zeilenkontext={bereich.zeilenkontext}
+          stand={bereich}
           onSchliessen={() => setOffenesBudget(null)}
           onBuchung={setDetail}
         />

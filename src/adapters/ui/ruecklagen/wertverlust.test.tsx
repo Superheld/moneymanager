@@ -145,10 +145,12 @@ describe("Wertverlust neben einer Rücklage", () => {
     await nutzer.click(dialog.getByRole("radio", { name: new RegExp(`^${i18n.t("ruecklagen.art.wertverlust.titel")}`) }));
     await nutzer.type(dialog.getByLabelText(new RegExp(`^${i18n.t("ruecklagen.feldBezeichnung")}`)), "Uhlenbrook");
 
-    // Gesucht über den Betrag; die andere Ausgabe trifft nicht.
+    // Gesucht über den Betrag; die andere Ausgabe trifft nicht. Die Suche fragt nach einer
+    // Tipppause (seit 2026-12-06 am Ort der Daten), der Treffer kommt also erst danach.
     await nutzer.type(dialog.getByRole("textbox", { name: i18n.t("ruecklagen.wertverlust.feldKaufbuchung") }), "480");
+    const treffer = await dialog.findByRole("button", { name: /2025-08-14/ });
     expect(dialog.queryByRole("button", { name: /2025-08-20/ })).toBeNull();
-    await nutzer.click(dialog.getByRole("button", { name: /2025-08-14/ }));
+    await nutzer.click(treffer);
     // Wert und Tag kommen aus der Buchung.
     expect(dialog.getByRole("textbox", { name: new RegExp(`^${i18n.t("ruecklagen.wertverlust.feldKaufpreis")}`) })).toHaveValue("480");
     expect(dialog.getByRole("button", { name: i18n.t("ruecklagen.wertverlust.kaufbuchungLoesen") })).toBeInTheDocument();

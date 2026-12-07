@@ -25,8 +25,12 @@
 //
 // Der Monatsumschalter geht ausdrücklich nur nach HINTEN. Ein Budget in der Zukunft hat
 // keinen Verbrauch, es gäbe also nichts zu zeigen — was kommt, steht in den Karten
-// darüber. Er lädt auch nicht neu, sondern rechnet über `budgetstaende` einen anderen
-// Monat aus denselben Daten.
+// darüber. **Ein anderer Monat wird nachgefragt** (`budgetmonat`, seit 2026-12-06), ebenso
+// die Buchungen eines aufgeklappten Budgets (`budgetzeilen`) und die Buchung hinter einer
+// Zeile der Monatskarten (`buchungLaden`). Bis dahin rechnete der Screen das aus einer
+// Sicht, die `uebersicht` mitschickte — im Server-Betrieb ging damit bei jedem Öffnen der
+// ganze Kontoauszug über die Leitung. Gerechnet wird weiter mit denselben Funktionen, nur
+// dort, wo die Daten liegen.
 //
 // **Die Karte „Budgets" zeigt beide Arten von Budgets**, die mit Übertrag unter den
 // monatlichen. Vom 2026-11-15 bis Migration 90 standen dort nur die monatlichen: das
@@ -44,18 +48,15 @@ import { Auswahl } from "../bausteine/Auswahl";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  begonneneUebertragstaende,
-  budgetzeilenImMonat,
-  budgetstaende,
   toIso,
   type Abrufstand,
-  type Buchungszeile,
   type Depotdaten,
   type Fortschreibungsmonat,
   type IstBuchung,
   type Uebersichtsdaten,
 } from "../../../application";
-import { abrufstand, depots, uebersicht } from "../../dienstzugang";
+import { abrufstand, buchungLaden, budgetmonat, budgetzeilen, depots, uebersicht } from "../../dienstzugang";
+import { useNachladen } from "../bausteine/useNachladen";
 import { Card, CoverageTrack, Pill } from "../bausteine";
 import { AbrufDialog } from "../bausteine/AbrufDialog";
 import { AbrufKnopf } from "../bausteine/AbrufKnopf";
@@ -96,7 +97,32 @@ interface Kartenzeile {
   readonly rest: number;
   readonly monat: Fortschreibungsmonat;
   readonly abgezogen?: readonly string[];
-  readonly zeilen: () => readonly Buchungszeile[];
+}
+
+/**
+ * Die Buchungen eines aufgeklappten Budgets — erst geholt, wenn es aufgeht. Eine eigene
+ * Komponente, weil das Panel nur offen eingehängt ist: so fragt nur das offene Budget,
+ * und schliessen verwirft eine Antwort, die noch unterwegs ist.
+ */
+function BudgetBuchungen({ budgetId, monat, stand, onBuchung }: {
+  budgetId: string;
+  monat: Fortschreibungsmonat;
+  /** Ändert sich nach jedem Neuladen der Übersicht — dann wird neu gefragt. */
+  stand: unknown;
+  onBuchung: (b: IstBuchung) => void;
+}) {
+  const { t } = useTranslation();
+  const { wert } = useNachladen(() => budgetzeilen(budgetId, monat.von, monat.bis), [budgetId, monat.von, monat.bis, stand]);
+  return (
+    <Buchungsliste
+      // Schmale Karte: sie steht neben einer zweiten, die beim
+      // Aufklappen mitwächst (siehe bausteine/aufklappen.ts).
+      sichtbar={AUFKLAPP_ZEILEN_SCHMAL}
+      zeilen={wert}
+      leer={t("uebersicht.budgetOhneBuchungen")}
+      onBuchung={onBuchung}
+    />
+  );
 }
 
 /**
@@ -161,32 +187,34 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
   }, [heute]);
 
   /**
-   * Die Budgetstände des GEWÄHLTEN Monats. Für den laufenden stehen sie schon in
-   * `daten`; für einen vergangenen rechnet `budgetstaende` sie aus derselben Sicht neu —
-   * dieselbe Regel, ohne zweiten Ladevorgang.
+   * Die Budgetstände eines VERGANGENEN Monats — nachgefragt, sobald er gewählt ist. Für
+   * den laufenden stehen sie schon in `daten`. Neu gefragt wird auch nach jedem Neuladen
+   * (`daten` in den Abhängigkeiten): eine geänderte Buchung verschiebt auch Vergangenes.
    *
-   * Der Stichtag ist der LETZTE Tag des Monats, damit ein vergangener vollständig zählt;
-   * gefenstert wird ohnehin auf den Monat.
+   * Der Stichtag ist der 28., wie für den laufenden Monat in `uebersichtLaden`; gefenstert
+   * wird ohnehin auf den Monat.
    */
-  const zeilen = useMemo((): Kartenzeile[] => {
-    if (!daten) return [];
-    const am = `${monat}-28`;
-    const laufend = monat === dieserMonat;
-    const monatliche = laufend ? daten.staende : budgetstaende(daten.sicht, am);
-    const uebertrag = laufend ? daten.uebertrag : begonneneUebertragstaende(daten.sicht, am);
+  const laufend = monat === dieserMonat;
+  const vergangen = useNachladen(
+    daten && !laufend ? () => budgetmonat(`${monat}-28`) : null,
+    [daten, monat, laufend],
+  );
+  const monatsstand = laufend ? daten : vergangen.wert;
+
+  /** `null`: der gewählte Monat wird gerade geholt. */
+  const zeilen = useMemo((): Kartenzeile[] | null => {
+    if (!monatsstand) return daten && !laufend && vergangen.laedt ? null : [];
     return [
-      ...monatliche.map((z): Kartenzeile => ({
+      ...monatsstand.staende.map((z): Kartenzeile => ({
         id: z.budget.id, name: z.kategorieName, tiefe: z.tiefe, mitUebertrag: false,
         rest: z.rest, monat: z.monat, abgezogen: z.abgezogen,
-        zeilen: () => budgetzeilenImMonat(daten.sicht, z.budget, z.monat, daten.zeilenkontext),
       })),
-      ...uebertrag.map((z): Kartenzeile => ({
+      ...monatsstand.uebertrag.map((z): Kartenzeile => ({
         id: z.budget.id, name: z.name, tiefe: 0, mitUebertrag: true,
         rest: z.rest, monat: z.monat,
-        zeilen: () => budgetzeilenImMonat(daten.sicht, z.budget, z.monat, daten.zeilenkontext),
       })),
     ];
-  }, [daten, monat, dieserMonat]);
+  }, [monatsstand, daten, laufend, vergangen.laedt]);
 
   /**
    * Schmal steht der laufende Monat ganz oben und „Damit die Zahlen stimmen" darunter,
@@ -242,13 +270,14 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
           hatPlandaten={daten.hatPlandaten}
           kategorieNamen={daten.kategorieNamen}
           empfaenger={daten.empfaenger}
-          // Die Karte reicht nur die ID heraus; die Buchung selbst steht in der Sicht,
-          // die dieser Bildschirm ohnehin schon geladen hat. Findet sich nichts, passiert
-          // nichts — eine Zeile, deren Buchung inzwischen gelöscht ist, soll keinen leeren
-          // Dialog öffnen.
+          // Die Karte reicht nur die ID heraus; die Buchung wird erst beim Klick geholt
+          // (seit 2026-12-06 — vorher stand jede Buchung in den Daten der Übersicht).
+          // Findet sich nichts, passiert nichts: eine Zeile, deren Buchung inzwischen
+          // gelöscht ist, soll keinen leeren Dialog öffnen.
           onBuchung={(istId) => {
-            const b = daten.sicht.buchungen.find((x) => x.id === istId);
-            if (b) setDetail(b);
+            buchungLaden(istId)
+              .then((b) => { if (b) setDetail(b); })
+              .catch(fehlerMelden);
           }}
           unterDemLaufenden={
             einrichtungUnten ? <EinrichtungKarte stand={daten.einrichtung} onNavigate={onNavigate} alsZeile /> : undefined
@@ -270,7 +299,9 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
           title={t("uebersicht.budgetsTitel")}
           subtitle={monat === dieserMonat ? t("uebersicht.budgetsLaufend") : t("uebersicht.budgetsVergangen")}
           action={
-            zeilen.length > 0 ? (
+            // Der Wähler bleibt stehen, solange ein Monat geholt wird — sonst verschwände
+            // er unter dem Finger, der ihn gerade bedient hat.
+            zeilen === null || zeilen.length > 0 || !laufend ? (
               // `tabellenfilter`: der Wähler stellt ein, was die Karte darunter zeigt —
               // er ist ihr Filter und nicht ihr Inhalt (siehe app.css).
               <span className="tabellenfilter">
@@ -287,7 +318,9 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
             ) : undefined
           }
         >
-          {zeilen.length === 0 ? (
+          {zeilen === null ? (
+            <div className="muted">{t("uebersicht.budgetsLaedt")}</div>
+          ) : zeilen.length === 0 ? (
             <div className="muted">{t("uebersicht.budgetsLeer")}</div>
           ) : (
                   <Stapel abstand={4}>
@@ -372,14 +405,7 @@ export function UebersichtScreen({ onNavigate }: { onNavigate?: (id: ScreenId) =
                           right=""
                         />
                         <Collapsible.Panel>
-                          <Buchungsliste
-                            // Schmale Karte: sie steht neben einer zweiten, die beim
-                            // Aufklappen mitwächst (siehe bausteine/aufklappen.ts).
-                            sichtbar={AUFKLAPP_ZEILEN_SCHMAL}
-                            zeilen={z.zeilen()}
-                            leer={t("uebersicht.budgetOhneBuchungen")}
-                            onBuchung={setDetail}
-                          />
+                          <BudgetBuchungen budgetId={z.id} monat={z.monat} stand={daten} onBuchung={setDetail} />
                         </Collapsible.Panel>
                       </Collapsible.Root>
                     );

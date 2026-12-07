@@ -291,6 +291,28 @@ Drei Dinge, die man wissen muss:
   Posten ohne Buchung, bzw. eine Arbeitsliste mit Saldo und Bearbeiten. Den NAMEN teilt
   der Kontoauszug trotzdem (`buchungsname`).
 
+**`zeilen` darf `null` sein: sie werden gerade geholt** (seit 2026-12-06). Übersicht,
+Budgets und Rücklagen fragen die Buchungen eines Monats nach (`useNachladen`, unten), und
+bis die Antwort da ist, sagt die Liste das (`buchungsliste.laedt`) statt „Keine Buchungen."
+— eine leere Liste läse sich als Auskunft. Die Summe steht erst mit den Zeilen da.
+
+## `useNachladen` — holen, wenn es gezeigt wird
+
+Seit 2026-12-06 liefern `uebersicht`, `budgetbereich` und `ruecklagen` nur, was sofort zu
+sehen ist; den Verlauf eines Budgets, die Buchungen eines Monats, die Abschlussvorschau und
+die Auswahlen der Rücklagen fragt die Oberfläche bei Bedarf über eigene Aufrufe nach (Grund
+in `../CLAUDE.md`, „Laden"). Drei Bereiche brauchen dafür dasselbe, deshalb ein Baustein:
+
+- **Ladezustand:** `laedt` wahr und `wert` `null`, solange die Antwort fehlt.
+- **Die jüngste Frage gewinnt.** Ändert sich eine Abhängigkeit, wird die Antwort der
+  vorigen Frage verworfen — wer zweimal schnell den Monat wechselt, sieht nie den ersten.
+- **Ein Fehler wird gemeldet** (`fehlerMelden`) und lässt `laedt` fallen; ein „lädt", das
+  stehen bleibt, wäre eine stille Störung.
+
+`laden` ist `null`, solange nichts zu holen ist. In die Abhängigkeiten gehört neben der
+Frage der Stand des Bildschirms, der sich nach jedem Neuladen ändert (die Sicht selbst):
+sonst zeigt ein offener Verlauf nach einer geänderten Buchung den alten Stand.
+
 ## `Aufklapptabelle` und `Klappblock` — zwei Arten aufzuklappen
 
 **`Aufklapptabelle`** ist die Liste unter einer Tabellenzeile: getönte Fläche, Kopf, der

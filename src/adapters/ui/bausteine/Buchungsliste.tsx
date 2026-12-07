@@ -16,6 +16,10 @@
 // zu drei Fassungen.
 //
 // Der Zeilenklick öffnet die Buchung (`onBuchung`); ohne ihn bleiben die Zeilen Text.
+//
+// `zeilen` ist `null`, solange sie geholt werden (seit 2026-12-06 fragen Übersicht, Budgets
+// und Rücklagen die Buchungen eines Monats nach, statt sie aus einer mitgeschickten Sicht
+// zu rechnen). Dann steht dort, dass sie kommen — eine leere Liste läse sich als „keine".
 
 import { useTranslation } from "react-i18next";
 import type { Buchungszeile, IstBuchung } from "../../../application";
@@ -34,13 +38,14 @@ function unterscheidet(zeilen: readonly Buchungszeile[], wert: (z: Buchungszeile
 }
 
 export function Buchungsliste({
-  zeilen,
+  zeilen: geholt,
   onBuchung,
   sichtbar = AUFKLAPP_ZEILEN_BREIT,
   leer,
   summe = false,
 }: {
-  zeilen: readonly Buchungszeile[];
+  /** `null`: sie werden gerade geholt. */
+  zeilen: readonly Buchungszeile[] | null;
   onBuchung?: (buchung: IstBuchung) => void;
   /** Wie viele Zeilen sichtbar bleiben, bevor gescrollt wird (siehe `aufklappen.ts`). */
   sichtbar?: number;
@@ -55,6 +60,7 @@ export function Buchungsliste({
   const { t } = useTranslation();
   const geld = useGeld();
   const datum = useDatum();
+  const zeilen = geholt ?? [];
 
   const gezeigt = zeilen.slice(0, HOECHSTENS);
   const spalten: Aufklappspalte<Buchungszeile>[] = [
@@ -111,13 +117,13 @@ export function Buchungsliste({
       zeilen={gezeigt}
       schluessel={(z, i) => `${z.buchung.id}#${i}`}
       sichtbar={sichtbar}
-      leer={leer ?? t("buchungsliste.leer")}
+      leer={geholt === null ? t("buchungsliste.laedt") : (leer ?? t("buchungsliste.leer"))}
       onZeile={onBuchung ? (z) => onBuchung(z.buchung) : undefined}
       zeilenTitel={t("buchungsliste.oeffnen")}
       mehr={zeilen.length > HOECHSTENS ? t("buchungsliste.mehr", { n: zeilen.length - HOECHSTENS }) : undefined}
       spalten={spalten}
       fuss={
-        summe && (
+        summe && geholt !== null && (
           <div style={{ display: "flex", justifyContent: "space-between", padding: "7px 8px 5px", borderTop: "1px solid var(--line)", fontSize: "var(--fs-ui)", fontWeight: "var(--fw-bold)" }}>
             <span>{t("buchungsliste.summe")}</span>
             {/* Mit Vorzeichen, wie jede Zeile darüber — die Summe ist ihre Summe. */}

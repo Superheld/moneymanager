@@ -34,12 +34,10 @@ import {
   type Ruecklagenfluss,
   type Ruecklagensicht,
   type Ruecklagenzeile,
-  buchungswahlFuer,
-  kaufbuchungswahl,
-  ruecklagenVerlauf,
 } from "../../../application";
 import {
   geldJeKonto,
+  kaufsuche,
   ruecklageLoeschen,
   ruecklagen as ruecklagenLaden,
 } from "../../dienstzugang";
@@ -129,18 +127,6 @@ export function RuecklagenScreen() {
   const wartend = sicht?.wartend ?? LEERE_LISTE;
   /** Die Zeile, deren Verlauf offen ist — sie kann nach einem Löschen weg sein. */
   const offeneZeile = zeilen.find((z) => z.ruecklage.id === offeneRuecklage);
-  /**
-   * Je Sparrate ihr Stand am Ende der letzten zwölf Monate, für die kleine Linie in der
-   * Zeile — dieselbe Fortschreibung wie im aufgeklappten Verlauf (`ruecklagenVerlauf`).
-   */
-  const standLinien = useMemo(
-    () => new Map(
-      sicht
-        ? zeilen.filter((z) => z.gruppe === "sparrate").map((z) => [z.ruecklage.id, ruecklagenVerlauf(sicht, z.ruecklage, heute, 12).map((m) => m.rest)] as const)
-        : [],
-    ),
-    [sicht, zeilen, heute],
-  );
 
   const neu = () => setBearbeitet("neu");
   const bearbeiten = (r: Ruecklage) => setBearbeitet(r);
@@ -307,7 +293,10 @@ export function RuecklagenScreen() {
         ].join(" · ")
       : null;
     const umschalten = () => setOffeneRuecklage(offen ? null : r.id);
-    const linie = standLinien.get(r.id);
+    // Je Sparrate ihr Stand am Ende der letzten zwölf Monate, für die kleine Linie in
+    // der Zeile — fertig aus der Sicht (`Ruecklagenzeile.linie`), dieselbe Fortschreibung
+    // wie im aufgeklappten Verlauf.
+    const linie = z.linie;
 
     /** „Ohne Konto" — breit neben dem Namen, schmal hinter der Zeile. */
     const pillen = (
@@ -621,7 +610,7 @@ export function RuecklagenScreen() {
             {sicht && offeneZeile && (
               <RuecklageVerlauf
                 key={offeneZeile.ruecklage.id}
-                sicht={sicht}
+                stand={sicht}
                 ruecklage={offeneZeile.ruecklage}
                 heute={heute}
                 onSchliessen={() => setOffeneRuecklage(null)}
@@ -665,7 +654,7 @@ export function RuecklagenScreen() {
           konten={konten}
           kategorien={sicht?.kategorien ?? []}
           kategoriebelegung={sicht?.kategoriebelegung}
-          kaufsuche={sicht ? (suche, gewaehlt) => kaufbuchungswahl(sicht, suche, bearbeitet === "neu" ? undefined : bearbeitet.id, gewaehlt) : undefined}
+          kaufsuche={(suche, gewaehlt) => kaufsuche(suche, bearbeitet === "neu" ? undefined : bearbeitet.id, gewaehlt)}
           onClose={() => setBearbeitet(null)}
           onGespeichert={async () => { setBearbeitet(null); await laden(); }}
           onGeaendert={laden}
@@ -675,15 +664,13 @@ export function RuecklagenScreen() {
         <AusbuchungDialog
           ruecklage={ausbuchen}
           heute={heute}
-          buchungswahl={sicht ? buchungswahlFuer(sicht, ausbuchen) : []}
           onClose={() => setAusbuchen(null)}
           onGespeichert={async () => { setAusbuchen(null); await laden(); }}
         />
       )}
-      {abschliessen && sicht && (
+      {abschliessen && (
         <AbschlussDialog
           ruecklage={abschliessen}
-          sicht={sicht}
           heute={heute}
           onClose={() => setAbschliessen(null)}
           onGespeichert={async () => { setAbschliessen(null); await laden(); }}

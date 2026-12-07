@@ -6,16 +6,20 @@
 // Kategorie oder die Zuordnung längst gefunden. Der Dialog zeigt deshalb, wie sie am
 // gewählten Tag dasteht — was frei wird oder wie weit sie im Minus ist —, und lässt nur
 // noch wählen, ob sie neu beginnt oder endet. Gerechnet wird in der Anwendungsschicht
-// (`abschlussvorschau`), gegen dieselbe Sicht wie die Liste.
+// (`abschlussvorschau`), gegen dieselbe Sicht wie die Liste — seit 2026-12-06 dort, wo
+// die Daten liegen, und je gewähltem Tag nachgefragt: vorher schickte `ruecklagen` die
+// ganze Sicht dafür mit, im Server-Betrieb also den ganzen Kontoauszug. Das Datumsfeld
+// übernimmt erst beim Verlassen oder mit Enter, es wird also nicht je Tastendruck gefragt.
 //
 // Vorbelegt ist „neu beginnen" bei einer Rücklage mit Ziel und „beenden" bei einer freien:
 // das ist, was das Ausbuchen bis Paket 4 von selbst tat. Eine Vorbelegung ist hier keine
 // erfundene Entscheidung — gewählt werden muss eins von beidem, und der Nutzer sieht es.
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { abschlussvorschau, hatZiel, minorZuMajor, type Ruecklage, type Ruecklagensicht } from "../../../application";
-import { ruecklageAbschliessen } from "../../dienstzugang";
+import { hatZiel, minorZuMajor, type Ruecklage } from "../../../application";
+import { abschlussvorschau, ruecklageAbschliessen } from "../../dienstzugang";
+import { useNachladen } from "../bausteine/useNachladen";
 import { Button, FormField } from "../bausteine";
 import { Auswahl } from "../bausteine/Auswahl";
 import { Datumsfeld } from "../bausteine/Datumsfeld";
@@ -26,13 +30,11 @@ type Folge = "neu" | "ende";
 
 export function AbschlussDialog({
   ruecklage,
-  sicht,
   heute,
   onClose,
   onGespeichert,
 }: {
   ruecklage: Ruecklage;
-  sicht: Ruecklagensicht;
   heute: string;
   onClose: () => void;
   onGespeichert: () => void | Promise<void>;
@@ -43,7 +45,7 @@ export function AbschlussDialog({
   const [folge, setFolge] = useState<Folge>(hatZiel(ruecklage) ? "neu" : "ende");
   const [ziel, setZiel] = useState(ruecklage.ziel == null ? "" : String(minorZuMajor(ruecklage.ziel, geld.waehrung)));
   const [fehler, setFehler] = useState<string | null>(null);
-  const vorschau = useMemo(() => abschlussvorschau(sicht, ruecklage, datum), [sicht, ruecklage, datum]);
+  const { wert: vorschau, laedt } = useNachladen(() => abschlussvorschau(ruecklage.id, datum), [ruecklage.id, datum]);
 
   async function speichern() {
     setFehler(null);
@@ -89,6 +91,9 @@ export function AbschlussDialog({
       </div>
       {/* Der Stand am gewählten Tag: eine Einschränkung, keine Erklärung — er sagt, was
           das Abschliessen bewirkt, und steht deshalb offen da. */}
+      {laedt && (
+        <div className="abschnitt hinweis" data-testid="abschlussstand-laedt">{t("ruecklagen.laedt")}</div>
+      )}
       {vorschau && (
         <div className="abschnitt" data-testid="abschlussstand">
           <div className="hinweis">

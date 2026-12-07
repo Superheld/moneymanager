@@ -42,6 +42,7 @@ import { sqliteUmsatzRepository } from "./adapters/persistence/sqliteImportRepos
 import { sqliteEinstellungenRepository } from "./adapters/persistence/sqliteEinstellungenRepository";
 import { abschlussvorschau, ruecklagenLaden, ruecklagenVerlauf, ruecklagenWertverlust, type Ruecklagensicht } from "./application/ruecklagen/ruecklagensichten";
 import { geldJeKontoLaden } from "./application/ruecklagen/geldJeKonto";
+import { anspruchsbestandLaden } from "./application/kontobelegung";
 import { uebertragvorschlaegeLaden } from "./application/budgets/uebertragvorschlaege";
 import { budgetbereichLaden, budgetuebersichtLaden } from "./application/budgets/budgetsichten";
 
@@ -789,9 +790,17 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
     umsatzRepo: sqliteUmsatzRepository,
     einstellungenRepo: sqliteEinstellungenRepository,
   };
-  const laden = async (): Promise<Ruecklagensicht> => {
+  /**
+   * Die Sicht des Bereichs und daneben die Zuständigkeitssicht, aus der Verlauf und
+   * Abschlussvorschau rechnen. Seit 2026-12-06 trägt der Bereich sie nicht mehr mit (sie
+   * hielt jede Buchung); die Use-Cases dafür holen sie über `anspruchsbestandLaden`, und
+   * dasselbe tut der Test.
+   */
+  type Geladen = Ruecklagensicht & { readonly verlaufsicht: Awaited<ReturnType<typeof anspruchsbestandLaden>>["sicht"] };
+  const laden = async (): Promise<Geladen> => {
     halter.setzen(pluginApi(mitSeed()));
-    return ruecklagenLaden(deps, HEUTE);
+    const [sicht, { sicht: verlaufsicht }] = await Promise.all([ruecklagenLaden(deps, HEUTE), anspruchsbestandLaden(deps)]);
+    return { ...sicht, verlaufsicht };
   };
   const zeile = (s: Ruecklagensicht, id: string) => {
     const z = s.zeilen.find((x) => x.ruecklage.id === id);

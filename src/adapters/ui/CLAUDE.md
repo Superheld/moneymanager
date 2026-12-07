@@ -103,7 +103,8 @@ brauchen nichts über dem Abruf. Was beide zeigen, die Herkunft der Zeilen eines
 | Tabelle | `DataTable` — Sortierung, Seiten, Zeilenklick (auch per Tastatur), schmale Form. Ist eine Zeile klickbar, dann die GANZE, und ihr Bezeichner steht als Link da — kein eigener Link in einer Spalte. Haben nur manche Zeilen etwas zu öffnen: `istKlickbar`, die übrigen bleiben ganz Text |
 | Bezeichner in einer Zeile, der aufklappt | `Zeilenlink` |
 | Liste, die unter einer Zeile aufklappt | `Aufklapptabelle`; nur die Fläche: `Aufklappflaeche`; Höhe: `aufklappen.ts` |
-| Buchungen unter einer Auswertung (Budget, Kategorie) | `Buchungsliste` (auf `Aufklapptabelle`), Zeilen als `Buchungszeile` aus `application` |
+| Buchungen unter einer Auswertung (Budget, Kategorie) | `Buchungsliste` (auf `Aufklapptabelle`), Zeilen als `Buchungszeile` aus `application`; `null` heisst „wird geholt" |
+| Etwas erst holen, wenn es gezeigt wird (Monat, Aufklappen, Dialog) | `useNachladen` — Ladezustand, jüngste Frage gewinnt, Fehler gemeldet (unten, „Laden") |
 | Abschnitt im Dialog, auf- und zuklappbar | `Klappblock` |
 | Karte(n), die nur schmal einklappen | `SchmalKlappblock` (auf `Klappblock`) |
 | Kennzahl | `KPIStat`; Balken mit Rahmen: `CoverageTrack` (mit `marke` für ein Soll — EIN Balken statt zwei) |
@@ -1287,6 +1288,17 @@ hat dafür `inMonatsauswertung()`.
 **Verwandte Repos in EINEM Effekt per `Promise.all` laden und zusammen setzen.** Gestaffelte
 `setState` lassen abgeleitete Werte kurz gegen leere Listen rechnen — ein Kategorie-Lookup
 meldet dann für einen Render „ohne Kategorie", und das sieht aus wie ein Datenfehler.
+
+**Eine Sicht trägt, was der Bildschirm sofort zeigt — was er erst auf eine Handlung zeigt,
+fragt er nach** (seit 2026-12-06). Übersicht, Budgets und Rücklagen bekamen bis dahin die
+ganze Sicht über alle Buchungen mit und rechneten Monatswechsel, Verlauf, Buchungen eines
+Monats, Abschlussvorschau und Auswahlen selbst daraus. Im Server-Betrieb hiess das: bei
+jedem Öffnen der ganze Kontoauszug über die Leitung, für Teile, die oft nie aufgehen. Jetzt
+liefert je Frage ein kleiner Use-Case das Ergebnis, gerechnet mit denselben reinen
+Funktionen am Ort der Daten, und die Oberfläche holt es mit `bausteine/useNachladen`
+(Ladezustand, die jüngste Frage gewinnt, Fehler über `fehlerMelden`). Wer einer Sicht ein
+Feld gibt, „damit die Oberfläche selbst weiterrechnen kann", baut diesen Weg zurück;
+`src/adapters/schlankeSichten.test.ts` hält die drei Sichten frei von Buchungslisten.
 
 ## Texte
 

@@ -181,6 +181,20 @@ eine Regel dahinter) **oder die Kodierung, hebt die Version.** Weil der Server d
 mitversteht, lassen sich Server und Geräte nacheinander aktualisieren; ein Handy
 aktualisiert sich nie zugleich mit dem Pi.
 
+**Version 2 nimmt die vorige NICHT an — die eine Ausnahme, am 2026-12-06 vom Eigentümer
+entschieden** (`OHNE_VORGAENGER` in `version.ts`). Mit ihr liefern `uebersicht`,
+`budgetbereich` und `ruecklagen` nur noch, was der Bildschirm sofort zeigt; bis dahin trugen
+sie die Sicht über jede Buchung des Bestands mit (dazu Zeilenkontext und zwei Auswahllisten),
+und die Oberfläche rechnete daraus selbst weiter — im Server-Betrieb ging so bei jedem
+Öffnen dieser Bereiche der ganze Kontoauszug über die Leitung und musste am Handy ausgepackt
+werden. Was die Oberfläche dazu nachfragt, sind eigene, kleine Aufrufe (`budgetmonat`,
+`budgetverlauf`, `budgetzeilen`, `buchungLaden`, `ruecklageVerlauf`, `ruecklagezeilen`,
+`abschlussvorschau`, `buchungswahl`, `kaufsuche`). Die vorige Form weiter zu bedienen hiesse,
+die dicken Sichten als zweiten Weg zu behalten, und genau sie sollten aus der Leitung
+verschwinden. Ein Gerät mit Version 1 bekommt deshalb 426 und meldet „App zu alt“; Version 1
+war nur auf Vorabständen unterwegs. Ab Version 3 gilt wieder die Regel oben — die Ausnahme
+gilt nur für sich (`aufrufe.test.ts`).
+
 **Anmeldung per Gerätetoken, Freigabe am Server.** Der Server hat keinen Nutzer, der sich
 ausweist, und Tailscale sagt nur, wer den Port erreicht, nicht wozu. Ein Gerät meldet sich
 deshalb selbst an und zeigt den `freigabecode` an; der Betreiber gibt es **an der
@@ -1218,8 +1232,9 @@ Menschen.**
 - **Abbrechen** beendet den Auftrag sofort; eine laufende Anfrage bei der Bank lässt sich nicht
   unterbrechen — die nächste Rückfrage bekommt keine Antwort, und der Lauf endet meist dort (bei einem Abruf stehen die
   Rückfragen vor dem Holen).
-- **Die Leitung bleibt bei Version 1.** Neue Endpunkte ändern die Bedeutung keines bestehenden Aufrufs; eine
-  App mit Abruf gegen einen Server ohne ihn bekommt `aufrufUnbekannt`.
+- **Die Leitung blieb dafür bei Version 1.** Neue Endpunkte ändern die Bedeutung keines bestehenden Aufrufs; eine
+  App mit Abruf gegen einen Server ohne ihn bekommt `aufrufUnbekannt`. (Version 2 kam später aus einem
+  anderen Grund, siehe „Die Version“.)
 
 **Die Probebank** (`src/adapters/fints/probebank.ts`) ist ein erfundener Adapter für die Entwicklung: zwei
 Konten (IBANs der Bankleitzahlen `999999xx`), erfundene Umsätze mit sektorneutralen Namen, beim Anmelden einmal
