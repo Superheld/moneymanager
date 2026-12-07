@@ -14,18 +14,14 @@
 // er über heute.
 
 import { useTranslation } from "react-i18next";
-import type { Depotdaten, Depotsicht } from "../../../application";
+import type { Depotdaten } from "../../../application";
 import { Card } from "../bausteine";
 import { useDatum, useGeld } from "../bausteine/einstellungenKontext";
 
-/** Die Veränderung zum vorletzten Stichtag — die kürzeste Aussage über eine Richtung. */
-function seitLetztemStand(sicht: Depotsicht): { betrag: number; von: string } | undefined {
-  const reihe = sicht.reihe;
-  if (reihe.length < 2) return undefined;
-  const jetzt = reihe[reihe.length - 1];
-  const davor = reihe[reihe.length - 2];
-  return { betrag: jetzt.gesamtwert - davor.gesamtwert, von: davor.stichtag };
-}
+// Die Veränderung zum vorletzten Stichtag — die kürzeste Aussage über eine Richtung —
+// kommt seit 2026-12-07 fertig mit dem Stand (`Depotstand.seitLetztemStand`). Bis dahin
+// trug jedes Depot seine ganze Wertreihe hierher, nur damit diese Karte ihre letzten
+// beiden Punkte las.
 
 export function DepotKarte({ daten }: { daten: Depotdaten }) {
   const { t } = useTranslation();
@@ -43,7 +39,7 @@ export function DepotKarte({ daten }: { daten: Depotdaten }) {
     >
       <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
         {daten.depots.map((s) => {
-          const delta = seitLetztemStand(s);
+          const delta = s.seitLetztemStand;
           return (
             <li
               key={s.depot.id}

@@ -14,8 +14,7 @@
 //   Wahrheit eine Sicht, die es noch nicht gibt.
 //
 //   Weiter unten stehen trotzdem noch reine Funktionen neben den Use-Cases, mit denen die
-//   Oberfläche aus einer geladenen Basis selbst rechnet (`analyseVerlauf`,
-//   `stapelVerdacht` …). Sie sind die Altlast der Regel „Die Oberfläche zeigt nur an“
+//   Oberfläche aus einer geladenen Basis selbst rechnet (`stapelVerdacht` …). Sie sind die Altlast der Regel „Die Oberfläche zeigt nur an“
 //   (`src/architektur.altlast.ts`, `RECHNUNG_ALTLAST`); neue kommen nicht dazu.
 //
 // Warum so streng: bis 2026-08-19 galt die Regel nur fürs Schreiben. Beim Lesen holte
@@ -230,7 +229,6 @@ export {
   dublettenvergleichLaden,
   ABRUF_QUELLEN,
   type Artfilter,
-  type Depotstand,
   type Dublettenvergleich,
   type Kontensicht,
   type Kontoauszugsseite,
@@ -263,43 +261,57 @@ export {
   buchungenLoeschen,
   type SammelAenderung,
 } from "./buchung/buchungenSammelbearbeiten";
+// Die Analyse fragt je Register nach (seit 2026-12-07): jeder Use-Case nimmt Zeitraum und
+// Auswahl und liefert sein Ergebnis fertig. Die reinen Funktionen dahinter (`analyseVerlauf`,
+// `analyseBefunde` …) stehen nicht mehr hier — sie rechnen über die ganze Analysebasis, und
+// die bleibt am Ort der Daten.
 export {
-  analyseLaden,
-  analyseFenster,
-  analyseFensterTaggenau,
-  analyseVerlauf,
-  analyseAufschluesselung,
-  analyseGruppen,
-  analyseBuchungen,
-  type Analysebasis,
-  type AnalyseDeps,
-  type Zeitraum,
-  analyseBefunde,
-  analyseAusblick,
-  analyseKategorienreihen,
-  type Kategorienreihen,
-  type Befunde,
-  type Verlaufspunkt,
-  analyseKostenverlauf,
-  type KostenMonat,
-  type Kostenverlauf,
-  analyseLiquiditaet,
+  analysekopfLaden,
+  analyseverlaufLaden,
+  analysekostenLaden,
+  analyseaufschluesselungLaden,
+  analysebuchungenLaden,
+  analysekategorienLaden,
+  analyseausblickLaden,
+  analyseplanrechnungLaden,
+  analysebefundeLaden,
+  analyseungeplantLaden,
+  analyseberichtLaden,
+  depotentwicklungLaden,
+  AUSBLICK_VORAUS,
+  AUSBLICK_ZURUECK,
+  AUSREISSER_HOECHSTENS,
   LIQUIDITAET_TAGE,
-  type Liquiditaetssicht,
-  type Liquiditaetszeile,
-  type UngeplantZeile,
-  analyseReichweite,
-  type Reichweitensicht,
-  analyseBericht,
+  type AnalyseDeps,
+  type Analysefenster,
+  type Analysekopf,
+  type Aufschluesselungssicht,
+  type Ausblickssicht,
+  type Befunde,
+  type Befundsicht,
   type Bericht,
   type Berichtssicht,
-  analysePlanrechnung,
+  type Depotentwicklung,
+  type DepotentwicklungDeps,
+  type Depotentwicklungen,
+  type GrosspostenZeile,
+  type Kategorienreihen,
+  type Kategoriensicht,
+  type KostenMonat,
+  type Kostensicht,
+  type Kostenverlauf,
+  type Liquiditaetssicht,
+  type Liquiditaetszeile,
+  type Reichweitensicht,
+  type UngeplantZeile,
+  type Verlaufspunkt,
+  type Verlaufssicht,
+  type Zeitraum,
 } from "./analysesichten";
 export {
   depotsLaden,
-  depotEntwicklung,
   type Depotdaten,
-  type Depotsicht,
+  type Depotstand,
   type Positionszeile,
   type DepotDeps,
 } from "./depot/depotsichten";
@@ -507,6 +519,8 @@ export {
 export { buchungLaden } from "./buchung/buchungLaden";
 export {
   buchungsname,
+  BUCHUNGSLISTE_HOECHSTENS,
+  type Buchungsausschnitt,
   type Buchungszeile,
   type Zeilenkontext,
 } from "./buchung/buchungszeile";

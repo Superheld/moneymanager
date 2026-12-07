@@ -12,7 +12,14 @@
 // die Nachbarzahl.
 
 import { belegZuBuchung } from "./buchung/belegZuBuchung";
-import { buchungszeile, type Buchungszeile, type Zeilenkontext } from "./buchung/buchungszeile";
+import {
+  buchungsausschnitt,
+  buchungszeile,
+  type Buchungsausschnitt,
+  type Buchungszeile,
+  type Zeilenkontext,
+} from "./buchung/buchungszeile";
+import { depotEntwicklung, depotsichtenLaden, type DepotDeps, type Positionszeile } from "./depot/depotsichten";
 import {
   addMonate,
   addTage,
@@ -65,6 +72,10 @@ import {
   tageImMonat,
   toIso,
   type Budget,
+  type Charakter,
+  type Depot,
+  type Depotwert,
+  type Wertentwicklung,
   type Zustaendigkeitssicht,
   type Budgettreue,
   type Cent,
@@ -269,7 +280,7 @@ export async function analyseLaden(deps: AnalyseDeps): Promise<Analysebasis> {
 
 /** Das Fenster [von, bis] eines Zeitraums, bezogen auf den laufenden Monat. */
 export function analyseFenster(
-  basis: Analysebasis,
+  basis: Pick<Analysebasis, "buchungen">,
   zeitraum: Zeitraum,
   heute: string,
 ): { von: string; bis: string } {
@@ -401,9 +412,8 @@ export interface Befunde {
 }
 
 /**
- * Eine Kategorie unter „Ungeplant" — mit den Buchungen, die beim Aufklappen darunter
- * stehen. Die Zeilen tragen den Betrag des ANTEILS, damit sie sich auf `summe` addieren
- * (mit umgekehrtem Vorzeichen: `summe` ist als Ausgabe positiv, die Zeile negativ).
+ * Eine Kategorie unter „Ungeplant". Die Buchungen darunter kommen erst beim Aufklappen
+ * (`analyseUngeplant`, seit 2026-12-07); bis dahin trug jede Zeile alle ihre Buchungen mit.
  */
 export interface UngeplantZeile {
   readonly kategorieId?: string;
@@ -412,7 +422,6 @@ export interface UngeplantZeile {
   readonly anzahl: number;
   /** Davon warten so viele auf die Wahl einer Rücklage. */
   readonly wartend: number;
-  readonly zeilen: readonly Buchungszeile[];
 }
 
 export function analyseBefunde(basis: Analysebasis, von: string, bis: string): Befunde {
@@ -434,12 +443,6 @@ export function analyseBefunde(basis: Analysebasis, von: string, bis: string): B
     basis,
   );
   const budgetJeId = new Map(basis.budgets.map((b) => [b.id, b]));
-  const zeilenkontext: Zeilenkontext = {
-    umsatzZuBuchung: basis.umsatzZuBuchung,
-    kontoNamen: basis.kontoNamen,
-    kategorieNamen: kategorieName,
-    vertragsnamen: basis.vertragsnamen,
-  };
 
   return {
     kennzahlen: zahlen,
@@ -484,7 +487,6 @@ export function analyseBefunde(basis: Analysebasis, von: string, bis: string): B
       summe: u.summe,
       anzahl: u.anzahl,
       wartend: u.wartend,
-      zeilen: u.anteile.map((x) => buchungszeile(x.buchung, x.betrag, x.kategorieId, zeilenkontext)),
     })),
     vertraege: vertragstreue(
       basis.vertraege.map((v) => ({ id: v.id, anbieter: v.anbieter })),
@@ -497,6 +499,26 @@ export function analyseBefunde(basis: Analysebasis, von: string, bis: string): B
     ),
     grossposten: groessteposten(basis.buchungen, von, bis, zahlen.ausgabenJeMonat),
   };
+}
+
+/**
+ * Die Buchungen unter einer Kategorie von „Ungeplant" — `null` für die Zeile ohne
+ * Kategorie. Dieselbe Einordnung wie `analyseBefunde`, damit die Liste genau die Anteile
+ * trägt, die oben gezählt sind. Die Zeilen tragen den Betrag des ANTEILS, damit sie sich
+ * auf die Summe addieren (mit umgekehrtem Vorzeichen: die Summe ist als Ausgabe positiv,
+ * die Zeile negativ).
+ */
+export function analyseUngeplant(basis: Analysebasis, kategorieId: string | null, von: string, bis: string): Buchungszeile[] {
+  const zeilenkontext: Zeilenkontext = {
+    umsatzZuBuchung: basis.umsatzZuBuchung,
+    kontoNamen: basis.kontoNamen,
+    kategorieNamen: new Map(basis.kategorien.map((k) => [k.id, k.name])),
+    vertragsnamen: basis.vertragsnamen,
+  };
+  const zeile = ungeplantNachKategorie(einordnen(basis.buchungen, einordnungskontext(basis)), basis.kategorien, von, bis).find(
+    (u) => (u.kategorieId ?? null) === kategorieId,
+  );
+  return (zeile?.anteile ?? []).map((x) => buchungszeile(x.buchung, x.betrag, x.kategorieId, zeilenkontext));
 }
 
 /**
@@ -1009,4 +1031,262 @@ export function analyseBericht(
  */
 export function analysePlanrechnung(basis: Analysebasis, heute: string): Planrechnung {
   return planrechnung(kostenbasis(basis, heute), PLANRECHNUNG_MONATE);
+}
+
+// ================================================================ Die Nachfragen der Register
+//
+// Seit 2026-12-07 fragt jedes Register der Analyse mit seinem Zeitraum (und seiner Auswahl)
+// nach und bekommt sein Ergebnis fertig. Bis dahin holte die Oberfläche einmal die ganze
+// Analysebasis (`analyseLaden`) und rechnete jedes Register selbst daraus — im
+// Server-Betrieb ging bei jedem Öffnen der ganze Bestand über die Leitung. Die Regel steht
+// in `adapters/ui/CLAUDE.md`, „Die Oberfläche zeigt nur an".
+//
+// Gerechnet wird mit denselben reinen Funktionen wie vorher (oben), über dieselbe Basis;
+// nur der Ort hat sich geändert. Jede Nachfrage lädt die Basis neu. Zwei Karten EINES
+// Registers kommen deshalb aus einer Nachfrage (Ausblick, Befunde), damit sie denselben
+// Bestand meinen; nach einem Schreiben fragt der Bildschirm ohnehin neu.
+
+/** Die Werte, die ein Zeitraum annehmen kann — geprüft, weil er im Server-Betrieb von aussen kommt. */
+const ZEITRAEUME: readonly Zeitraum[] = ["12", "24", "jahr", "alles"];
+
+function zeitraumPruefen(zeitraum: Zeitraum): void {
+  if (!ZEITRAEUME.includes(zeitraum)) throw new Error(`Unbekannter Zeitraum: ${String(zeitraum)}`);
+}
+
+/** Das Fenster, über das eine Antwort gerechnet ist — Monatsmarken wie `analyseFenster`. */
+export interface Analysefenster {
+  /** Der Erste des ersten Monats. */
+  readonly von: string;
+  /** Der Erste des letzten Monats (beim Depot sein letzter Tag, `analyseFensterTaggenau`). */
+  readonly bis: string;
+}
+
+/** Was die Analyse braucht, bevor ein Register gezeigt wird: ob es etwas gibt und welche Reiter. */
+export interface Analysekopf {
+  /** Noch keine Buchung — die Analyse zeigt den leeren Zustand statt der Register. */
+  readonly leer: boolean;
+  /** Ohne Kategorien kein Reiter „Kategorien". */
+  readonly hatKategorien: boolean;
+  /** Ohne Plan kein Reiter „Planrechnung" (`Planrechnung.hatPlan`). */
+  readonly hatPlan: boolean;
+  /** Ohne abgerufenes Depot kein Reiter „Depot". */
+  readonly hatDepots: boolean;
+}
+
+export async function analysekopfLaden(deps: AnalyseDeps, heute: string): Promise<Analysekopf> {
+  const [basis, depots] = await Promise.all([analyseLaden(deps), deps.vorsorge.depotRepo.alle()]);
+  return {
+    leer: basis.buchungen.length === 0,
+    hatKategorien: basis.kategorien.length > 0,
+    hatPlan: analysePlanrechnung(basis, heute).hatPlan,
+    hatDepots: depots.length > 0,
+  };
+}
+
+/** Register „Verlauf", Frage „Wofür ging Geld raus?": die Monate des Fensters und ihre Summen. */
+export interface Verlaufssicht extends Analysefenster {
+  readonly monate: readonly MonatsIst[];
+  /** Über alle Monate des Fensters, vorzeichenbehaftet wie die Monate. */
+  readonly einnahmen: Cent;
+  readonly ausgaben: Cent;
+  /**
+   * Der Schnitt je Monat, gerundet — der Massstab, gegen den ein einzelner Monat etwas
+   * aussagt. Er bleibt auch bei gewähltem Monat der des Zeitraums.
+   */
+  readonly schnittEinnahmen: Cent;
+  readonly schnittAusgaben: Cent;
+  /** Der Stand am Ende des letzten Monats. */
+  readonly saldo: Cent;
+}
+
+export async function analyseverlaufLaden(deps: AnalyseDeps, zeitraum: Zeitraum, heute: string): Promise<Verlaufssicht> {
+  zeitraumPruefen(zeitraum);
+  const basis = await analyseLaden(deps);
+  const { von, bis } = analyseFenster(basis, zeitraum, heute);
+  const monate = analyseVerlauf(basis, von, bis);
+  const einnahmen = monate.reduce((s, m) => s + m.einnahmen, 0);
+  const ausgaben = monate.reduce((s, m) => s + m.ausgaben, 0);
+  return {
+    von,
+    bis,
+    monate,
+    einnahmen,
+    ausgaben,
+    schnittEinnahmen: monate.length ? Math.round(einnahmen / monate.length) : 0,
+    schnittAusgaben: monate.length ? Math.round(ausgaben / monate.length) : 0,
+    saldo: monate.length ? monate[monate.length - 1].saldo : 0,
+  };
+}
+
+/** Register „Verlauf", Frage „Was hat der Monat gekostet?" (`analyseKostenverlauf`). */
+export interface Kostensicht extends Kostenverlauf, Analysefenster {}
+
+export async function analysekostenLaden(deps: AnalyseDeps, zeitraum: Zeitraum, heute: string): Promise<Kostensicht> {
+  zeitraumPruefen(zeitraum);
+  const basis = await analyseLaden(deps);
+  const { von, bis } = analyseFenster(basis, zeitraum, heute);
+  return { von, bis, ...analyseKostenverlauf(basis, von, bis, heute) };
+}
+
+/** Die Aufschlüsselung eines Fensters nach Kategorien — einzeln und je Seite zu Hauptgruppen gebündelt. */
+export interface Aufschluesselungssicht {
+  readonly kategorien: readonly KategorieSumme[];
+  readonly gruppen: Readonly<Record<Charakter, readonly GruppenSumme[]>>;
+}
+
+export async function analyseaufschluesselungLaden(deps: AnalyseDeps, von: string, bis: string): Promise<Aufschluesselungssicht> {
+  const basis = await analyseLaden(deps);
+  const kategorien = analyseAufschluesselung(basis, von, bis);
+  const seite = (ch: Charakter) => analyseGruppen(basis, kategorien.filter((k) => k.charakter === ch));
+  return { kategorien, gruppen: { Aufwand: seite("Aufwand"), Ertrag: seite("Ertrag"), Umschichtung: seite("Umschichtung") } };
+}
+
+/**
+ * Die Buchungen einer aufgeklappten Kategorie (`analyseBuchungen`) — begrenzt
+ * (`buchungsausschnitt`): über einen langen Zeitraum hat eine Kategorie mehr Buchungen,
+ * als die Liste darunter je zeigt.
+ */
+export async function analysebuchungenLaden(deps: AnalyseDeps, kategorieId: string, von: string, bis: string): Promise<Buchungsausschnitt> {
+  return buchungsausschnitt(analyseBuchungen(await analyseLaden(deps), kategorieId, von, bis));
+}
+
+/** Register „Kategorien": jede Kategorie Monat für Monat über das Fenster. */
+export interface Kategoriensicht extends Kategorienreihen, Analysefenster {}
+
+export async function analysekategorienLaden(deps: AnalyseDeps, zeitraum: Zeitraum, heute: string): Promise<Kategoriensicht> {
+  zeitraumPruefen(zeitraum);
+  const basis = await analyseLaden(deps);
+  const { von, bis } = analyseFenster(basis, zeitraum, heute);
+  return { von, bis, ...analyseKategorienreihen(basis, von, bis, heute) };
+}
+
+/** Wie weit der Blick nach vorn zurück- und vorausschaut (`ui/CLAUDE.md`, „Die Analyse steht in Registern"). */
+export const AUSBLICK_ZURUECK = 6;
+export const AUSBLICK_VORAUS = 12;
+
+/**
+ * Register „Ausblick": der Blick nach vorn, „Reicht das Geld?" und „Wie lange reicht es
+ * ohne Einnahmen?" — in EINER Nachfrage, weil die drei Karten untereinanderstehen und
+ * denselben Bestand meinen müssen. Keine davon hängt an einem Zeitraum.
+ */
+export interface Ausblickssicht {
+  readonly punkte: readonly Verlaufspunkt[];
+  readonly liquiditaet: Liquiditaetssicht;
+  readonly reichweite: Reichweitensicht | null;
+}
+
+export async function analyseausblickLaden(deps: AnalyseDeps, heute: string): Promise<Ausblickssicht> {
+  const basis = await analyseLaden(deps);
+  return {
+    punkte: analyseAusblick(basis, heute, AUSBLICK_ZURUECK, AUSBLICK_VORAUS),
+    liquiditaet: analyseLiquiditaet(basis, heute),
+    reichweite: analyseReichweite(basis, heute),
+  };
+}
+
+/** Register „Planrechnung" (`analysePlanrechnung`). */
+export async function analyseplanrechnungLaden(deps: AnalyseDeps, heute: string): Promise<Planrechnung> {
+  return analysePlanrechnung(await analyseLaden(deps), heute);
+}
+
+/** Wie viele der grössten Einzelabflüsse die Befunde zeigen — so viele zeigte die Tabelle schon immer. */
+export const AUSREISSER_HOECHSTENS = 60;
+
+/** Ein grosser Einzelabfluss mit dem Namen seines Kontos, den die Tabelle zeigt. */
+export interface GrosspostenZeile extends Grossposten {
+  /** Fehlt, wenn es das Konto nicht mehr gibt. */
+  readonly kontoName?: string;
+}
+
+/**
+ * Register „Befunde": die Befunde des Fensters (`analyseBefunde`). Die Ausreisser kommen
+ * begrenzt und mit dem Namen ihres Kontos; die Buchungen unter „Ungeplant" erst beim
+ * Aufklappen (`analyseungeplantLaden`).
+ */
+export interface Befundsicht extends Omit<Befunde, "grossposten">, Analysefenster {
+  readonly grossposten: readonly GrosspostenZeile[];
+}
+
+export async function analysebefundeLaden(deps: AnalyseDeps, zeitraum: Zeitraum, heute: string): Promise<Befundsicht> {
+  zeitraumPruefen(zeitraum);
+  const basis = await analyseLaden(deps);
+  const { von, bis } = analyseFenster(basis, zeitraum, heute);
+  const befunde = analyseBefunde(basis, von, bis);
+  return {
+    ...befunde,
+    von,
+    bis,
+    grossposten: befunde.grossposten
+      .slice(0, AUSREISSER_HOECHSTENS)
+      .map((g) => ({ ...g, kontoName: basis.kontoNamen.get(g.buchung.kontoId) })),
+  };
+}
+
+/** Die Buchungen unter einer Kategorie von „Ungeplant", begrenzt (`analyseUngeplant`). */
+export async function analyseungeplantLaden(
+  deps: AnalyseDeps,
+  kategorieId: string | null,
+  von: string,
+  bis: string,
+): Promise<Buchungsausschnitt> {
+  return buchungsausschnitt(analyseUngeplant(await analyseLaden(deps), kategorieId, von, bis));
+}
+
+/** Register „Bericht" (`analyseBericht`). */
+export async function analyseberichtLaden(
+  deps: AnalyseDeps,
+  art: Berichtsart,
+  schluessel: string | null,
+  heute: string,
+): Promise<Berichtssicht> {
+  if (art !== "monat" && art !== "jahr") throw new Error(`Unbekannte Berichtsart: ${String(art)}`);
+  return analyseBericht(await analyseLaden(deps), art, schluessel, heute);
+}
+
+// ---------------------------------------------------------------- Depot
+
+/** Ein Depot im Register „Depot": Stand, Positionen und die Entwicklung im Fenster. */
+export interface Depotentwicklung {
+  readonly depot: Depot;
+  readonly aktuell?: Depotwert;
+  readonly positionen: readonly Positionszeile[];
+  /** `depotEntwicklung` über das Fenster. */
+  readonly entwicklung: Wertentwicklung;
+  /** Die Stände im Fenster, aufsteigend — nur sie, nicht die ganze Reihe. */
+  readonly punkte: readonly Depotwert[];
+}
+
+export interface Depotentwicklungen extends Analysefenster {
+  readonly depots: readonly Depotentwicklung[];
+}
+
+export interface DepotentwicklungDeps extends DepotDeps {
+  /** Nur für den Zeitraum „alles": er beginnt mit dem Monat der ersten Buchung, wie in jedem Register. */
+  readonly ledger: LedgerPort;
+}
+
+/**
+ * Register „Depot": jedes Depot mit seiner Entwicklung über den Zeitraum.
+ *
+ * Das Fenster endet TAGGENAU am letzten Tag des laufenden Monats
+ * (`analyseFensterTaggenau`): Depotstände hängen an Abruftagen, nicht an Monatsersten.
+ * Über die Tür gehen nur die Punkte im Fenster, nicht die ganze Wertreihe.
+ */
+export async function depotentwicklungLaden(deps: DepotentwicklungDeps, zeitraum: Zeitraum, heute: string): Promise<Depotentwicklungen> {
+  zeitraumPruefen(zeitraum);
+  const [sichten, buchungen] = await Promise.all([depotsichtenLaden(deps), deps.ledger.alle()]);
+  const fenster = analyseFenster({ buchungen }, zeitraum, heute);
+  const von = fenster.von;
+  const bis = analyseFensterTaggenau(fenster.bis);
+  return {
+    von,
+    bis,
+    depots: sichten.map((s) => ({
+      depot: s.depot,
+      aktuell: s.aktuell,
+      positionen: s.positionen,
+      entwicklung: depotEntwicklung(s, von, bis),
+      punkte: s.reihe.filter((w) => w.stichtag >= von && w.stichtag <= bis),
+    })),
+  };
 }

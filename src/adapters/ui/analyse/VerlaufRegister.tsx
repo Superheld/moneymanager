@@ -15,10 +15,14 @@
 //
 // Zeitraum, gewählter Monat und Darstellung gehören diesem Register allein. Sie liegen
 // trotzdem im Screen (`zustand`), damit ein Wechsel des Reiters sie nicht verwirft.
+//
+// Seit 2026-12-07 kommen Monate, Summen und Schnitte fertig (`analyseverlauf`), die
+// Kostensicht ebenso (`analysekosten`, nur wenn sie gefragt ist) — geholt im Screen, damit
+// ein Reiterwechsel nicht neu fragt. Bis die erste Antwort da ist, steht die Karte mit
+// ihren Wählern und einem Satz dafür da.
 
-import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { analyseFenster, analyseKostenverlauf, analyseVerlauf, type Analysebasis, type IstBuchung, type Zeitraum } from "../../../application";
+import type { IstBuchung, Kostensicht, Verlaufssicht, Zeitraum } from "../../../application";
 import { Card, DataTable, KPIStat } from "../bausteine";
 import { useGeld } from "../bausteine/einstellungenKontext";
 import { geldFarbe, geldTon } from "../bausteine/geldFarbe";
@@ -52,28 +56,28 @@ export interface VerlaufZustand {
 export const VERLAUF_ANFANG: VerlaufZustand = { zeitraum: "12", monat: null, ansicht: "fluss", frage: "ausgaben", kostenAnsicht: "diagramm" };
 
 export function VerlaufRegister({
-  basis,
-  heute,
+  sicht,
+  kosten: kostensicht,
+  stand,
   zustand,
   setZustand,
   onBuchung,
 }: {
-  basis: Analysebasis;
-  heute: string;
+  /** Die Monate des Zeitraums; `null`, bis die erste Antwort da ist. */
+  sicht: Verlaufssicht | null;
+  /** Die Kostensicht — nur geholt, solange die Kostenfrage gestellt ist. */
+  kosten: Kostensicht | null;
+  /** Der Stand des Bildschirms, für die Aufschlüsselung eines Monats. */
+  stand: number;
   zustand: VerlaufZustand;
   setZustand: (z: VerlaufZustand) => void;
   onBuchung: (b: IstBuchung) => void;
 }) {
   const { t } = useTranslation();
   const geld = useGeld();
-  const { von, bis } = useMemo(() => analyseFenster(basis, zustand.zeitraum, heute), [basis, zustand.zeitraum, heute]);
-  const verlauf = useMemo(() => analyseVerlauf(basis, von, bis), [basis, von, bis]);
+  const verlauf = sicht?.monate ?? [];
   const kostenfrage = zustand.frage === "kosten";
-  // Nur gerechnet, wenn gefragt: die Ergebnisrechnung ordnet den ganzen Bestand ein.
-  const kosten = useMemo(
-    () => (kostenfrage ? analyseKostenverlauf(basis, von, bis, heute) : null),
-    [kostenfrage, basis, von, bis, heute],
-  );
+  const kosten = kostenfrage ? kostensicht : null;
 
   const monat = verlauf.find((m) => m.label === zustand.monat) ?? null;
   const aktivIndex = monat ? verlauf.indexOf(monat) : null;
@@ -84,12 +88,12 @@ export function VerlaufRegister({
    * bleibt IMMER der des Zeitraums: er ist der Massstab, gegen den ein einzelner Monat
    * etwas aussagt.
    */
-  const oeEin = verlauf.length ? Math.round(verlauf.reduce((s, m) => s + m.einnahmen, 0) / verlauf.length) : 0;
-  const oeAus = verlauf.length ? Math.round(verlauf.reduce((s, m) => s + m.ausgaben, 0) / verlauf.length) : 0;
-  const summeEin = monat ? monat.einnahmen : verlauf.reduce((s, m) => s + m.einnahmen, 0);
-  const summeAus = monat ? monat.ausgaben : verlauf.reduce((s, m) => s + m.ausgaben, 0);
+  const oeEin = sicht?.schnittEinnahmen ?? 0;
+  const oeAus = sicht?.schnittAusgaben ?? 0;
+  const summeEin = monat ? monat.einnahmen : (sicht?.einnahmen ?? 0);
+  const summeAus = monat ? monat.ausgaben : (sicht?.ausgaben ?? 0);
   const netto = summeEin + summeAus;
-  const saldoJetzt = verlauf.length ? verlauf[verlauf.length - 1].saldo : 0;
+  const saldoJetzt = sicht?.saldo ?? 0;
 
   /** „+12 %" / „−8 %" als Zusatz an einer Kennzahl; U+2212 wie überall beim Geld. */
   function vergleich(wert: number, schnitt: number): string | undefined {
@@ -138,8 +142,9 @@ export function VerlaufRegister({
         {kosten && (
           <KostenVerlauf verlauf={kosten} ansicht={zustand.kostenAnsicht} aufAnsicht={(a) => setZustand({ ...zustand, kostenAnsicht: a })} />
         )}
+        {((kostenfrage && !kosten) || (!kostenfrage && !sicht)) && <div className="hinweis">{t("analyse.laedt")}</div>}
 
-        {!kostenfrage && (<>
+        {!kostenfrage && sicht && (<>
         {/* Alle fünf tragen GERICHTETES Geld, also kommt die Farbe aus dem Vorzeichen
             (`bausteine/geldFarbe`). */}
         <div className="kpis" style={{ marginTop: 0, marginBottom: "var(--sp-3)" }}>
@@ -206,7 +211,7 @@ export function VerlaufRegister({
           Zustand und ist nach dem Zurückschalten wieder da. */}
       {monat && !kostenfrage && (
         <Card title={t("historie.monatAuswertung", { monat: monat.label })} subtitle={t("historie.monatAuswertungUntertitel")}>
-          <Aufschluesselung key={monat.label} basis={basis} von={`${monat.label}-01`} bis={`${monat.label}-01`} onBuchung={onBuchung} />
+          <Aufschluesselung key={monat.label} von={`${monat.label}-01`} bis={`${monat.label}-01`} stand={stand} onBuchung={onBuchung} />
         </Card>
       )}
     </>

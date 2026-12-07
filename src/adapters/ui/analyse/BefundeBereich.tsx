@@ -14,11 +14,15 @@
 // Die Reihenfolge erzählt: erst wie viel überhaupt frei ist, dann ob der Plan hält, dann
 // was ausserhalb jedes Plans liegt, dann die Verträge, und zuletzt die drei Ranglisten,
 // mit denen man nachsieht, woran es liegt.
+//
+// Seit 2026-12-07 kommen die Befunde fertig über die Tür (`analysebefunde`, eine Nachfrage
+// für alle sieben Karten, damit sie dieselbe Menge meinen): die Ausreisser begrenzt und mit
+// dem Namen ihres Kontos, die Buchungen unter „Ungeplant" erst beim Aufklappen.
 
 import { useProzent } from "../bausteine/einstellungenKontext";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Befunde, IstBuchung } from "../../../application";
+import type { Befundsicht, IstBuchung } from "../../../application";
 import { Card, DataTable, KPIStat, Pill } from "../bausteine";
 import { UngeplantTabelle } from "./UngeplantTabelle";
 import { useGeld } from "../bausteine/einstellungenKontext";
@@ -51,11 +55,12 @@ function Block({ name, children }: { name: string; children: ReactNode }) {
 
 export function BefundeBereich({
   befunde,
-  kontoNamen,
+  stand,
   onBuchung,
 }: {
-  befunde: Befunde;
-  kontoNamen: ReadonlyMap<string, string>;
+  befunde: Befundsicht;
+  /** Der Stand des Bildschirms, für die nachgefragten Buchungen unter „Ungeplant". */
+  stand: number;
   onBuchung?: (b: IstBuchung) => void;
 }) {
   const { t } = useTranslation();
@@ -222,7 +227,7 @@ export function BefundeBereich({
           Tabelle, wie es `Zeilenlink` vorsieht: dort sieht man, wo ein Budget, ein Vertrag
           oder eine Rücklage fehlt, und öffnet die Buchung, die falsch einsortiert ist. */}
       <Block name="ungeplant">
-        <UngeplantTabelle zeilen={befunde.ungeplant} onBuchung={onBuchung} tabellentexte={tabellentexte} />
+        <UngeplantTabelle zeilen={befunde.ungeplant} von={befunde.von} bis={befunde.bis} stand={stand} onBuchung={onBuchung} tabellentexte={tabellentexte} />
       </Block>
 
       <Block name="vertraege">
@@ -375,8 +380,8 @@ export function BefundeBereich({
               key: "konto",
               label: t("befunde.spalteKonto"),
               maxWidth: 200,
-              sortValue: (r) => kontoNamen.get(r.buchung.kontoId) ?? "",
-              render: (r) => kontoNamen.get(r.buchung.kontoId) ?? "—",
+              sortValue: (r) => r.kontoName ?? "",
+              render: (r) => r.kontoName ?? "—",
             },
             {
               key: "betrag",
@@ -396,7 +401,7 @@ export function BefundeBereich({
                   : `${r.vielfaches.toLocaleString(geld.locale, { maximumFractionDigits: 2 })} ×`,
             },
           ]}
-          rows={[...befunde.grossposten].slice(0, 60)}
+          rows={[...befunde.grossposten]}
         />
       </Block>
     </>

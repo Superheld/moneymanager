@@ -40,7 +40,8 @@ export const RANG_ALTLAST: readonly AltlastGruppe[] = [];
 // Bewegungsdaten rechnet — über etwas, das mit der Zeit wächst (Buchungen, Belege,
 // Zahlungsspuren, Wertreihen, Vorhersagen eines Trainings). Ein Ladeaufruf liefert dafür
 // eine Basis, und der Bildschirm rechnet daraus; im Server-Betrieb geht die Basis jedes Mal
-// ganz über die Leitung. So arbeiteten bis 2026-12-06 auch Übersicht, Budgets und Rücklagen.
+// ganz über die Leitung. So arbeiteten bis 2026-12-06 auch Übersicht, Budgets und Rücklagen, bis 2026-12-07 die
+// Analyse.
 //
 // Gehalten wie die Rangfolge oben: ein Name, den die Oberfläche nicht mehr holt, macht den
 // Test rot (wer abbaut, streicht hier), und neue Namen gehören nicht hinein — was neu gebaut
@@ -56,31 +57,6 @@ export interface RechnungsAltlast {
 }
 
 export const RECHNUNG_ALTLAST: readonly RechnungsAltlast[] = [
-  {
-    thema: "Analyse",
-    abbau:
-      "Wie die Übersicht: je Register ein Use-Case mit Zeitraum, der sein Ergebnis liefert. `analyseLaden` hört auf, die Analysebasis an die Oberfläche zu geben.",
-    namen: [
-      "analyseAufschluesselung",
-      "analyseAusblick",
-      "analyseBefunde",
-      "analyseBericht",
-      "analyseBuchungen",
-      "analyseFenster",
-      "analyseGruppen",
-      "analyseKategorienreihen",
-      "analyseKostenverlauf",
-      "analyseLiquiditaet",
-      "analysePlanrechnung",
-      "analyseReichweite",
-      "analyseVerlauf",
-    ],
-  },
-  {
-    thema: "Analyse, Depot",
-    abbau: "Ein Use-Case mit Depot und Zeitraum liefert die Entwicklung; die Depotsicht trägt dann keine ganze Wertreihe mehr.",
-    namen: ["depotEntwicklung"],
-  },
   {
     thema: "Dubletten, im Review",
     abbau: "Die Dublettenprüfung wird ein Use-Case: die zu prüfenden Umsätze hin, der Verdacht zurück. Den Bestand vergleicht er am Ort der Daten.",
@@ -126,11 +102,6 @@ export const GROESSE_ALTLAST: readonly GroessenAltlast[] = [
     thema: "Review und Dubletten",
     abbau: "Die Dublettenprüfung wird ein Use-Case (`RECHNUNG_ALTLAST`, Dubletten); die Oberfläche bekommt nicht mehr alle Umsätze.",
     aufrufe: ["umsaetze"],
-  },
-  {
-    thema: "Analyse",
-    abbau: "Je Register ein Use-Case mit Zeitraum (`RECHNUNG_ALTLAST`, Analyse); das Depot ohne ganze Wertreihe, seine Entwicklung je Zeitraum.",
-    aufrufe: ["analyse", "depots"],
   },
   {
     thema: "Verträge",

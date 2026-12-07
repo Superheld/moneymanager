@@ -6,16 +6,19 @@
 // Eine Warnung steht im Kern (`wertentwicklung`) und gilt auch hier: das ist eine reine
 // Wertbetrachtung, keine Rendite. Zukäufe und Entnahmen im Zeitraum stecken mit drin und
 // sind aus den Beständen allein nicht herauszurechnen.
+//
+// Seit 2026-12-07 kommt die Entwicklung fertig (`depotentwicklung`, je Zeitraum), samt den
+// Ständen im Fenster — die ganze Wertreihe geht nicht mehr über die Tür.
 
 import { useDatum, useProzent } from "../bausteine/einstellungenKontext";
 import { useTranslation } from "react-i18next";
-import { depotEntwicklung, type Depotsicht, type Positionszeile } from "../../../application";
+import type { Depotentwicklung, Positionszeile } from "../../../application";
 import { Card, DataTable } from "../bausteine";
 import { useGeld } from "../bausteine/einstellungenKontext";
 import { SaldoVerlaufChart } from "./SaldoVerlaufChart";
 
 interface Props {
-  sicht: Depotsicht;
+  sicht: Depotentwicklung;
   von: string;
   bis: string;
 }
@@ -25,11 +28,11 @@ export function DepotAnsicht({ sicht, von, bis }: Props) {
   const prozent = useProzent();
   const geld = useGeld();
   const datum = useDatum();
-  const entwicklung = depotEntwicklung(sicht, von, bis);
+  const entwicklung = sicht.entwicklung;
 
-  // Nur die Punkte im Zeitraum: ein Verlauf, der die ganze Reihe zeigt, beantwortet eine
-  // andere Frage als die gestellte.
-  const punkte = sicht.reihe.filter((w) => w.stichtag >= von && w.stichtag <= bis);
+  // Nur die Punkte im Zeitraum (so kommen sie): ein Verlauf, der die ganze Reihe zeigt,
+  // beantwortet eine andere Frage als die gestellte.
+  const punkte = sicht.punkte;
 
   const spalten = [
     {

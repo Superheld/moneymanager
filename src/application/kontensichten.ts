@@ -58,7 +58,7 @@ import {
   type Dublettenverdacht,
 } from "./dubletten/dublettensicht";
 import type { Kontozuordnung } from "./fints/bankzugangPort";
-import { depotJeKonto, depotsLaden, type Depotsicht } from "./depot/depotsichten";
+import { depotJeKonto, depotsLaden, type Depotstand } from "./depot/depotsichten";
 import { vertragsnamenLaden } from "./vertraege/vertragszuordnung";
 import type {
   BudgetRepository,
@@ -128,12 +128,11 @@ export interface KontenDeps {
 }
 
 /**
- * Was der Kontoauszug von einem Depot zeigt: den jüngsten Stand und seine Positionen.
- *
- * Ohne die Wertreihe (`Depotsicht.reihe`): sie wächst mit jedem Stichtag, und der Auszug
- * zeigt sie nicht — der Verlauf steht in der Analyse.
+ * Was der Kontoauszug von einem Depot zeigt: den jüngsten Stand und seine Positionen
+ * (`Depotstand`, ohne die Wertreihe — sie wächst mit jedem Stichtag, und der Verlauf
+ * steht in der Analyse).
  */
-export type Depotstand = Omit<Depotsicht, "reihe">;
+export type { Depotstand };
 
 /** Ein Konto in der oberen Liste. */
 export interface Kontozeile {
@@ -228,7 +227,7 @@ export async function kontenLaden(deps: KontenDeps): Promise<Kontensicht> {
   const zuordnungJeKonto = new Map(zuordnungen.map((z) => [z.zahlungskontoId, z]));
   // Die Verbindung Depot → Konto steht in derselben Zuordnung; eine eigene Spalte braucht
   // es dafür nicht.
-  const depots = depotdaten ? depotJeKonto(depotdaten.depots, zuordnungen) : new Map<string, Depotsicht>();
+  const depots = depotdaten ? depotJeKonto(depotdaten.depots, zuordnungen) : new Map<string, Depotstand>();
 
   return {
     zeilen: konten.map((konto): Kontozeile => {

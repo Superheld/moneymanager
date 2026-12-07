@@ -83,6 +83,18 @@ beim Nachladen heisst, steht dort. `kontenLaden` trägt nur noch die Kontoliste.
 Buchungsbestand gibt es als `buchungsbestandLaden` — für die Werkzeuge unter `/mcp` im
 Prozess des Servers, nicht für die Oberfläche und nicht über die Leitung.
 
+**Die Analyse fragt seit 2026-12-07 je Register nach** (`analysesichten.ts`, Abschnitt
+„Die Nachfragen der Register"): `analyseverlaufLaden`, `analysebefundeLaden`,
+`depotentwicklungLaden` … laden die Basis (`analyseLaden`) am Ort der Daten und rechnen mit
+denselben reinen Funktionen wie vorher; zurück kommt nur das Register. Zwei Karten EINES
+Registers kommen aus einer Nachfrage (Ausblick, Befunde), damit sie denselben Bestand
+meinen. Ein Zeitraum und eine Berichtsart werden geprüft, weil sie im Server-Betrieb von
+aussen kommen. Listen unter einer Auswertung kommen begrenzt (`buchungsausschnitt` in
+`buchung/buchungszeile.ts`). Die Depots trennen Stand und Reihe: `depotsLaden` liefert den
+Stand ohne Wertreihe (`Depotstand`, mit der Veränderung zum vorletzten Stichtag), die Reihe
+bleibt in `Depotsicht` innerhalb dieser Schicht und geht nur als Ausschnitt im Fenster
+hinaus (`depotentwicklungLaden`).
+
 **Der Buchungsdialog fragt seit 2026-12-07 für EINE Zeile** (`buchungsdetailLaden` mit
 Buchung und/oder Entwurf): gerechnet wird über den Bestand — Dublettenverdacht, Einordnung,
 Rücklagenwahl —, zurück kommt nur, was diese Zeile betrifft, und die Auswahlen der Maske.

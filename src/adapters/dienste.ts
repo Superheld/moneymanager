@@ -143,7 +143,32 @@ import {
   type Vorsorgesicht,
   type VorsorgezielEingabe,
 } from "../application/vorsorge/vorsorge";
-import { analyseLaden, type Analysebasis } from "../application/analysesichten";
+import {
+  analyseaufschluesselungLaden,
+  analyseausblickLaden,
+  analysebefundeLaden,
+  analyseberichtLaden,
+  analysebuchungenLaden,
+  analysekategorienLaden,
+  analysekopfLaden,
+  analysekostenLaden,
+  analyseplanrechnungLaden,
+  analyseungeplantLaden,
+  analyseverlaufLaden,
+  depotentwicklungLaden,
+  type Analysekopf,
+  type Aufschluesselungssicht,
+  type Ausblickssicht,
+  type Befundsicht,
+  type Berichtssicht,
+  type Depotentwicklungen,
+  type Kategoriensicht,
+  type Kostensicht,
+  type Verlaufssicht,
+  type Zeitraum,
+} from "../application/analysesichten";
+import type { Buchungsausschnitt } from "../application/buchung/buchungszeile";
+import type { Berichtsart, Planrechnung } from "../core";
 import { vertraegeLaden, type Vertragssicht } from "../application/vertraege/vertragssichten";
 import {
   buchungsbestandLaden,
@@ -853,23 +878,87 @@ export function ruecklageLoeschen(id: string) {
   return ruecklageLoeschenUseCase(sqliteRuecklagenRepository, id);
 }
 
-/** Die Datengrundlage des Analyse-Bereichs — einmal geladen, danach rein gerechnet. */
-export function analyse(): Promise<Analysebasis> {
-  return analyseLaden({
-    ledger: sqliteLedgerRepository,
-    kontoRepo: sqliteZahlungskontoRepository,
-    kategorieRepo: sqliteKategorieRepository,
-    umsatzRepo: sqliteUmsatzRepository,
-    zuordnungRepo: sqliteVertragszuordnungRepository,
-    vertragRepo: sqliteVertragRepository,
-    budgetRepo: sqliteBudgetRepository,
-    regelRepo: sqliteZahlungsregelRepository,
-    ruecklagenRepo: sqliteRuecklagenRepository,
-    ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
-    vormerkungRepo: sqliteVormerkungRepository,
-    erkennungRepo: sqliteVertragserkennungRepository,
-    vorsorge: VORSORGE_DEPS,
-  });
+// --- Analyse ---------------------------------------------------------------
+//
+// Jedes Register fragt mit seinem Zeitraum und seiner Auswahl nach und bekommt sein
+// Ergebnis fertig (seit 2026-12-07). Bis dahin gab es hier `analyse()`, die ganze
+// Analysebasis, aus der die Oberfläche jedes Register selbst rechnete.
+
+/** Die Quellen der Analysebasis — dieselben für jedes Register. */
+const ANALYSE_DEPS = {
+  ledger: sqliteLedgerRepository,
+  kontoRepo: sqliteZahlungskontoRepository,
+  kategorieRepo: sqliteKategorieRepository,
+  umsatzRepo: sqliteUmsatzRepository,
+  zuordnungRepo: sqliteVertragszuordnungRepository,
+  vertragRepo: sqliteVertragRepository,
+  budgetRepo: sqliteBudgetRepository,
+  regelRepo: sqliteZahlungsregelRepository,
+  ruecklagenRepo: sqliteRuecklagenRepository,
+  ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
+  vormerkungRepo: sqliteVormerkungRepository,
+  erkennungRepo: sqliteVertragserkennungRepository,
+  vorsorge: VORSORGE_DEPS,
+};
+
+/** Ob es etwas auszuwerten gibt und welche Reiter die Analyse zeigt. */
+export function analysekopf(heute: string): Promise<Analysekopf> {
+  return analysekopfLaden(ANALYSE_DEPS, heute);
+}
+
+/** Register „Verlauf", Frage nach den Auszahlungen: die Monate des Zeitraums. */
+export function analyseverlauf(zeitraum: Zeitraum, heute: string): Promise<Verlaufssicht> {
+  return analyseverlaufLaden(ANALYSE_DEPS, zeitraum, heute);
+}
+
+/** Register „Verlauf", Frage nach den Kosten: die Ergebnisrechnung je Monat des Zeitraums. */
+export function analysekosten(zeitraum: Zeitraum, heute: string): Promise<Kostensicht> {
+  return analysekostenLaden(ANALYSE_DEPS, zeitraum, heute);
+}
+
+/** Die Aufschlüsselung eines angeklickten Monats nach Kategorien. */
+export function analyseaufschluesselung(von: string, bis: string): Promise<Aufschluesselungssicht> {
+  return analyseaufschluesselungLaden(ANALYSE_DEPS, von, bis);
+}
+
+/** Die Buchungen einer aufgeklappten Kategorie im Fenster, begrenzt. */
+export function analysebuchungen(kategorieId: string, von: string, bis: string): Promise<Buchungsausschnitt> {
+  return analysebuchungenLaden(ANALYSE_DEPS, kategorieId, von, bis);
+}
+
+/** Register „Kategorien": jede Kategorie Monat für Monat. */
+export function analysekategorien(zeitraum: Zeitraum, heute: string): Promise<Kategoriensicht> {
+  return analysekategorienLaden(ANALYSE_DEPS, zeitraum, heute);
+}
+
+/** Register „Ausblick": Blick nach vorn, „Reicht das Geld?", „Wie lange reicht es?". */
+export function analyseausblick(heute: string): Promise<Ausblickssicht> {
+  return analyseausblickLaden(ANALYSE_DEPS, heute);
+}
+
+/** Register „Planrechnung": zwölf Monate Plan ab dem laufenden. */
+export function analyseplanrechnung(heute: string): Promise<Planrechnung> {
+  return analyseplanrechnungLaden(ANALYSE_DEPS, heute);
+}
+
+/** Register „Befunde" über den Zeitraum. */
+export function analysebefunde(zeitraum: Zeitraum, heute: string): Promise<Befundsicht> {
+  return analysebefundeLaden(ANALYSE_DEPS, zeitraum, heute);
+}
+
+/** Die Buchungen unter einer Kategorie von „Ungeplant" (`null`: ohne Kategorie), begrenzt. */
+export function analyseungeplant(kategorieId: string | null, von: string, bis: string): Promise<Buchungsausschnitt> {
+  return analyseungeplantLaden(ANALYSE_DEPS, kategorieId, von, bis);
+}
+
+/** Register „Bericht": ein abgeschlossener Monat oder ein Kalenderjahr. */
+export function analysebericht(art: Berichtsart, schluessel: string | null, heute: string): Promise<Berichtssicht> {
+  return analyseberichtLaden(ANALYSE_DEPS, art, schluessel, heute);
+}
+
+/** Register „Depot": jedes Depot mit seiner Entwicklung über den Zeitraum. */
+export function depotentwicklung(zeitraum: Zeitraum, heute: string): Promise<Depotentwicklungen> {
+  return depotentwicklungLaden({ depotRepo: sqliteDepotRepository, ledger: sqliteLedgerRepository }, zeitraum, heute);
 }
 
 

@@ -16,16 +16,18 @@
 // Was dazu offen dasteht, sind EINSCHRÄNKUNGEN (`ui/CLAUDE.md`, „Drei Ränge"): ein
 // fehlender Vergleich, fehlende Rücklagenraten und dass Vermögenswerte und Schulden mit
 // ihrem zuletzt eingetragenen Wert zählen. Jede erscheint nur, wenn sie trifft.
+//
+// Seit 2026-12-07 fragt der Screen den Bericht nach (`analysebericht`, Art und Wahl als
+// Frage). Bis die Antwort auf eine neue Wahl da ist, steht die vorige — benannt nach IHRER
+// Art (`sicht.art`), nicht nach der schon umgeschalteten.
 
-import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  analyseBericht,
-  type Analysebasis,
   type Bericht,
   type Berichtsart,
   type ErgebnisZeileId,
   type Vergleichswert,
+  type Berichtssicht,
   type Vermoegenszeile,
 } from "../../../application";
 import { Card, DataTable, KPIStat } from "../bausteine";
@@ -63,22 +65,20 @@ interface Ergebniszeile {
 }
 
 export function BerichtRegister({
-  basis,
-  heute,
+  sicht,
   zustand,
   setZustand,
 }: {
-  basis: Analysebasis;
-  heute: string;
+  /** Der Bericht zur Wahl in `zustand`; `null`, bis die erste Antwort da ist. */
+  sicht: Berichtssicht | null;
   zustand: BerichtZustand;
   setZustand: (z: BerichtZustand) => void;
 }) {
   const { t } = useTranslation();
-  const wahl = zustand.art === "jahr" ? zustand.jahr : zustand.monat;
-  const sicht = useMemo(() => analyseBericht(basis, zustand.art, wahl, heute), [basis, zustand.art, wahl, heute]);
-  const bericht = sicht.bericht;
+  const bericht = sicht?.bericht ?? null;
+  const art = sicht?.art ?? zustand.art;
 
-  const name = (schluessel: string) => zeitraumName(t, zustand.art, schluessel);
+  const name = (schluessel: string) => zeitraumName(t, art, schluessel);
 
   return (
     <>
@@ -89,23 +89,27 @@ export function BerichtRegister({
           wert={zustand.art}
           aufAendern={(art) => setZustand({ ...zustand, art })}
         />
-        {bericht && (
+        {sicht && bericht && (
           <Auswahl
-            ariaLabel={t(`bericht.art.${zustand.art}`)}
+            ariaLabel={t(`bericht.art.${art}`)}
             wert={bericht.schluessel}
-            aufAenderung={(v) => setZustand(zustand.art === "jahr" ? { ...zustand, jahr: v } : { ...zustand, monat: v })}
+            aufAenderung={(v) => setZustand(art === "jahr" ? { ...zustand, art, jahr: v } : { ...zustand, art, monat: v })}
             optionen={sicht.wahl.map((s) => ({ wert: s, text: name(s) }))}
           />
         )}
       </Filterzeile>
 
-      {!bericht ? (
+      {!sicht ? (
         <Card>
-          <p className="hinweis" style={{ margin: 0 }}>{t(`bericht.leer.${zustand.art}`)}</p>
+          <p className="hinweis" style={{ margin: 0 }}>{t("analyse.laedt")}</p>
+        </Card>
+      ) : !bericht ? (
+        <Card>
+          <p className="hinweis" style={{ margin: 0 }}>{t(`bericht.leer.${art}`)}</p>
         </Card>
       ) : (
         <>
-          <ErgebnisKarte bericht={bericht} art={zustand.art} name={name} />
+          <ErgebnisKarte bericht={bericht} art={art} name={name} />
           <UeberleitungKarte bericht={bericht} />
           <VermoegenKarte bericht={bericht} />
         </>

@@ -296,6 +296,13 @@ Budgets und Rücklagen fragen die Buchungen eines Monats nach (`useNachladen`, u
 bis die Antwort da ist, sagt die Liste das (`buchungsliste.laedt`) statt „Keine Buchungen."
 — eine leere Liste läse sich als Auskunft. Die Summe steht erst mit den Zeilen da.
 
+**Statt `zeilen` ein `ausschnitt`, wenn der Use-Case begrenzt** (seit 2026-12-07, die
+Analyse): höchstens `BUCHUNGSLISTE_HOECHSTENS` Zeilen, dazu die Zahl aller Treffer und ihre
+Summe (`Buchungsausschnitt`). „n mehr" und die Summenzeile gelten dann für alle, nicht für
+die gezeigten; welche Spalte etwas unterscheidet, entscheiden die gezeigten. Die Grenze
+gilt in beiden Formen — ob die Zeilen ganz kommen oder begrenzt, sieht man der Liste nicht
+an.
+
 ## `useNachladen` — holen, wenn es gezeigt wird
 
 Seit 2026-12-06 liefern `uebersicht`, `budgetbereich` und `ruecklagen` nur, was sofort zu
@@ -318,6 +325,13 @@ Teilen").
 `laden` ist `null`, solange nichts zu holen ist. In die Abhängigkeiten gehört neben der
 Frage der Stand des Bildschirms, der sich nach jedem Neuladen ändert (die Sicht selbst):
 sonst zeigt ein offener Verlauf nach einer geänderten Buchung den alten Stand.
+
+**`behalten`** (seit 2026-12-07, die Analyse) lässt die alte Antwort stehen, bis die neue da
+ist; `laedt` ist dazwischen wahr. Richtig ist das, wo eine neue Frage dieselbe Sache anders
+zeigt (ein anderer Zeitraum desselben Registers). Falsch ist es, wo sie eine ANDERE Sache
+meint (ein anderes Budget, eine andere Kategorie) — dort stünden kurz die Zahlen der vorigen
+unter dem neuen Namen. Wer beides braucht, gibt der Komponente einen `key` je Sache, wie
+die Buchungen unter einer Kategorie der Analyse. Geprüft in `useNachladen.test.tsx`.
 
 ## `useSeitenweise` und `WeitereLaden` — eine Liste Seite für Seite
 

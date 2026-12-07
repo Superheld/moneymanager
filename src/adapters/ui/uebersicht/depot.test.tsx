@@ -3,6 +3,10 @@
 //
 // Alle Zahlen erfunden. Echt ist die Konstellation: ein Papier mit Einstandsangabe, eines
 // ohne (von einer anderen Bank übertragen), und eine Reihe mit genau zwei Ständen.
+//
+// Seit 2026-12-07 trägt der Stand keine Reihe mehr (`Depotstand`, die Veränderung zum
+// vorletzten Stichtag kommt fertig), und die Analyse bekommt die Entwicklung je Zeitraum
+// fertig (`Depotentwicklung`). Die Rechnung dahinter prüft `application/depot/depot.test.ts`.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -14,7 +18,7 @@ const halter = vi.hoisted(() => {
 });
 vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
-import type { Depotdaten, Depotsicht } from "../../../application";
+import type { Depotdaten, Depotentwicklung, Depotstand, Depotwert } from "../../../application";
 import { frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import { DepotKarte } from "./DepotKarte";
 import { DepotAnsicht } from "../analyse/DepotAnsicht";
@@ -36,13 +40,15 @@ async function zeige(element: Parameters<typeof rendere>[0]) {
   });
 }
 
-const sicht: Depotsicht = {
+const reihe: Depotwert[] = [
+  { depotId: "d1", stichtag: "2026-06-30", gesamtwert: 100_000 },
+  { depotId: "d1", stichtag: "2026-08-20", gesamtwert: 125_000 },
+];
+
+const sicht: Depotstand = {
   depot: { id: "d1", zugangId: "z1", schluessel: "9876543210|Depot", bezeichnung: "Depot", waehrung: "EUR" },
   aktuell: { depotId: "d1", stichtag: "2026-08-20", gesamtwert: 125_000 },
-  reihe: [
-    { depotId: "d1", stichtag: "2026-06-30", gesamtwert: 100_000 },
-    { depotId: "d1", stichtag: "2026-08-20", gesamtwert: 125_000 },
-  ],
+  seitLetztemStand: { betrag: 25_000, von: "2026-06-30" },
   positionen: [
     {
       depotId: "d1",
@@ -70,6 +76,14 @@ const sicht: Depotsicht = {
 };
 
 const daten: Depotdaten = { depots: [sicht], gesamtwert: 125_000, hatDepots: true };
+
+/** Die Entwicklung, wie `depotentwicklung` sie für ein Fenster liefert — beide Stände bzw. nur der letzte. */
+const ueberBeide: Depotentwicklung = {
+  ...sicht,
+  entwicklung: { von: reihe[0], bis: reihe[1], veraenderung: 25_000, anteil: 0.25 },
+  punkte: reihe,
+};
+const nurAugust: Depotentwicklung = { ...sicht, entwicklung: { von: reihe[1], bis: reihe[1], veraenderung: 0, anteil: 0 }, punkte: [reihe[1]] };
 
 describe("DepotKarte (Übersicht)", () => {
   it("zeigt gar nichts, solange es kein Depot gibt", async () => {
@@ -111,13 +125,13 @@ describe("DepotKarte (Übersicht)", () => {
   });
 
   it("zeigt keine Positionsliste, wo die Bank keine gemeldet hat", async () => {
-    const ohne: Depotsicht = { ...sicht, positionen: [] };
+    const ohne: Depotstand = { ...sicht, positionen: [] };
     await zeige(<DepotKarte daten={{ depots: [ohne], gesamtwert: 125_000, hatDepots: true }} />);
     expect(screen.queryByText("Vibora Sammelanlage")).not.toBeInTheDocument();
   });
 
   it("meldet ein nie abgerufenes Depot als solches, statt eine Null zu zeigen", async () => {
-    const nie: Depotsicht = { depot: sicht.depot, reihe: [], positionen: [] };
+    const nie: Depotstand = { depot: sicht.depot, positionen: [] };
     await zeige(<DepotKarte daten={{ depots: [nie], gesamtwert: 0, hatDepots: true }} />);
     expect(screen.getByText("noch nie abgerufen")).toBeInTheDocument();
   });
@@ -127,19 +141,19 @@ describe("DepotAnsicht (Analyse)", () => {
   it("nennt die Entwicklung und dass sie keine Rendite ist", async () => {
     // Zukäufe und Entnahmen stecken mit drin und sind aus den Beständen allein nicht
     // herauszurechnen. Das gehört dazugesagt, nicht in eine Fussnote.
-    await zeige(<DepotAnsicht sicht={sicht} von="2026-06-01" bis="2026-08-31" />);
+    await zeige(<DepotAnsicht sicht={ueberBeide} von="2026-06-01" bis="2026-08-31" />);
     expect(screen.getByText(/keine Rendite/)).toBeInTheDocument();
   });
 
   it("listet die Positionen mit ihrer Kennung", async () => {
-    await zeige(<DepotAnsicht sicht={sicht} von="2026-06-01" bis="2026-08-31" />);
+    await zeige(<DepotAnsicht sicht={ueberBeide} von="2026-06-01" bis="2026-08-31" />);
     expect(screen.getByText("DE000TEST001")).toBeInTheDocument();
     expect(screen.getByText("Vibora Sammelanlage")).toBeInTheDocument();
   });
 
   it("lässt das Ergebnis leer, wo die Bank keinen Einstand nennt", async () => {
     // Eine Null stünde dort für „keine Veränderung" und wäre falsch.
-    await zeige(<DepotAnsicht sicht={sicht} von="2026-06-01" bis="2026-08-31" />);
+    await zeige(<DepotAnsicht sicht={ueberBeide} von="2026-06-01" bis="2026-08-31" />);
     const zeile = screen.getByText("Ohlert Anteil").closest("tr") as HTMLElement;
     const zellen = within(zeile).getAllByRole("cell");
     // Die letzte Spalte ist „seit Kauf". Ohne Einstand steht dort nichts — und die
@@ -149,7 +163,7 @@ describe("DepotAnsicht (Analyse)", () => {
   });
 
   it("verlangt für einen Verlauf mindestens zwei Stände im Zeitraum", async () => {
-    await zeige(<DepotAnsicht sicht={sicht} von="2026-08-01" bis="2026-08-31" />);
+    await zeige(<DepotAnsicht sicht={nurAugust} von="2026-08-01" bis="2026-08-31" />);
     expect(screen.getByText(/mindestens zwei Stände/)).toBeInTheDocument();
   });
 });
@@ -190,7 +204,7 @@ describe("DepotAuszug (Konto)", () => {
   });
 
   it("kommt mit einem nie abgerufenen Depot zurecht", async () => {
-    const leer = { depot: sicht.depot, reihe: [], positionen: [] };
+    const leer = { depot: sicht.depot, positionen: [] };
     await zeige(<DepotAuszug konto={konto} sicht={leer} />);
     expect(screen.getByText("noch nie abgerufen")).toBeInTheDocument();
   });
