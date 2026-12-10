@@ -45,17 +45,30 @@ Zwei Hälften:
    der Zeit) und die Vorschau auf eine Eingabe oder eine Importdatei. Die Liste steht nach
    diesen Arten in `src/architektur.test.ts` („Die Oberfläche zeigt nur an"); ein neuer
    Name macht den Test rot, bis entschieden ist, welche Art er ist — oder bis er ein
-   Use-Case geworden ist. Was heute noch über Bewegungsdaten rechnet, steht als
-   `RECHNUNG_ALTLAST` in `src/architektur.altlast.ts`, je Thema mit dem Abbau: heute nur
-   noch das Training. Die Analyse, die Vertragserkennung und die Review-Inbox standen bis
-   2026-12-07 darin (unten, „Laden").
+   Use-Case geworden ist. Was über Bewegungsdaten rechnet, stünde als
+   `RECHNUNG_ALTLAST` in `src/architektur.altlast.ts`, je Thema mit dem Abbau. **Sie ist
+   leer**, seit als letztes das Training nachfragt; die Analyse, die Vertragserkennung, die
+   Review-Inbox und das Training standen bis 2026-12-07 darin (unten, „Laden"). Dass der
+   Test bei leerer Liste noch etwas sieht, beweist er an einer erfundenen Datei
+   (eine Probe im Ordner des Trainings, nur für den Testlauf), die einen Helfer über Bewegungsdaten holt und rot werden muss.
 2. **Eine Antwort wächst nicht mit dem Bestand.** Was eine Liste zeigt, die mit der Zeit
    länger wird (Kontoauszug, Buchungen einer Auswertung), kommt seitenweise oder für einen
    Zeitraum. Geprüft in `src/adapters/antwortgroesse.test.ts`: jeder Aufruf der Leitung ist
    dort lesend oder schreibend eingeteilt, und jeder lesende läuft gegen den Spielstand über
    18 und über 54 Monate. Wächst seine Antwort um mehr als ein Zehntel und ein Kilobyte, ist
    er rot — ausser er steht in `GROESSE_ALTLAST` (`src/architektur.altlast.ts`), je
-   Bildschirm mit dem Abbau. Ein neuer Aufruf ist rot, bis er eingeteilt ist.
+   Bildschirm mit dem Abbau. Ein neuer Aufruf ist rot, bis er eingeteilt ist. **Auch diese
+   Liste ist leer** (seit 2026-12-07, als letztes das Trainingsmaterial). Dass die Messung
+   bei leerer Liste noch etwas sieht, prüft der Test selbst: der ganze Buchungsbestand
+   (`buchungsbestand`, nicht über die Leitung), über beide Spielstände gemessen, muss die
+   Grenze reissen, und die Aufrufe, die nur mit Inhalt etwas sagen
+   (Modell, Läufe, Wörter, Verwechslungszeilen, ein Training), müssen gegen den Spielstand
+   eine Antwort mit Inhalt liefern — sonst verglichen zwei leere Antworten nichts.
+
+   **Wer einen Eintrag in eine der beiden Listen setzen will**, begründet im Feld `abbau`,
+   warum die Rechnung heute nicht am Ort der Daten stehen kann (bzw. warum die Antwort mit
+   dem Bestand wachsen muss) und wann sich das ändert. Was neu gebaut wird, gehört nicht
+   hinein.
 
 **Was die erste Hälfte nicht sieht:** wie ein erlaubter Helfer benutzt wird. `istGeteilt`
 über jede Buchung eines Kontoauszugs zu rufen, ist eine Rechnung über den Bestand, obwohl
@@ -1461,6 +1474,37 @@ den Rückweg seitenweise, erst wenn er aufgeklappt wird. Vier Dinge daran sind E
 - **Die Suche fragt erst nach einer kurzen Pause**, wie im Kontoauszug.
 
 Geprüft gegen die Rechnung von vorher in `src/adapters/reviewNachfragen.test.ts`.
+
+**Das Training fragt je Karte nach** (seit 2026-12-07). Bis dahin holte die Werkbank mit
+`trainingsdaten` das ganze Trainingsmaterial samt Vokabular, mit `modellStand` das Modell
+samt Gewichten, mit `laufhistorie` jeden Lauf samt Vorhersagen, mit `modellTrainieren` die
+ganze Bewertung und mit `kategorieAbgleichVorschau` den ganzen Plan — und rechnete daraus
+Wortbestand, Verwechslungsmatrix, die Fehlgriffe eines Paars und die Übergänge des
+Abgleichs selbst. Jetzt liefert jeder Aufruf, was seine Karte zeigt
+(`application/klassifikator/trainingssichten.ts`): die Zahlen über das Material, das Modell
+ohne Gewichte, die Läufe ohne Vorhersagen, Matrix und die häufigsten Paare, die Übergänge
+mit einer Kennung des Plans. Vier Dinge daran sind Entscheidung:
+
+- **Die Wörter kommen seitenweise, sortiert am Ort der Daten** (`wortbestand` mit Filter,
+  Sortierung und Seite). Die Kopfzahlen und der Bezug des Trennkraft-Balkens kommen mit
+  jeder Seite und gelten für alle Treffer. Die `DataTable` sortiert dafür nicht selbst,
+  sondern meldet die gewünschte Sortierung (`aufSortieren`, `bausteine/CLAUDE.md`). Gefragt
+  wird erst, wenn das Register Wörter einmal gezeigt wurde (`onWahl` am `Bereich`), und die
+  Suche erst nach einer kurzen Pause.
+- **Die Zeilen hinter einem Verwechslungspaar fragt das Aufklappen nach**
+  (`verwechslungszeilen`, seitenweise). Sie gehören zur Prüfung des jüngsten Trainings, und
+  die hält der Prozess, der trainiert hat, im Speicher (`dienste.ts`) — gespeichert wird sie
+  nicht, weil sie nur bis zum nächsten Training etwas sagt. Gehört die Frage zu einem
+  früheren Training (anderes Gerät, Neustart), kommt `training.pruefungVorbei` statt
+  falscher Zeilen.
+- **Der Abgleich schreibt den Plan, den die Vorschau zeigte, oder nichts.** Die Vorschau
+  trägt eine Kennung über den Inhalt des Plans; `kategorieAbgleichAnwenden` rechnet ihn neu
+  und schreibt nur, wenn die Kennung noch stimmt — sonst `abgleich.veraltet`. Vorher schickte
+  der Bildschirm den ganzen Plan zurück.
+- **Die Messung der Quellen (`merkmalswirkung`) und das Merkmalsbild einer Buchung bleiben,
+  wie sie waren**: sie lieferten schon nur das Ergebnis.
+
+Geprüft gegen die Rechnung von vorher in `src/adapters/trainingNachfragen.test.ts`.
 
 Was über „alles" fragt, wächst mit dem Zeitraum und damit mit dem Bestand — das ist die
 gestellte Frage, nicht eine mitgeschickte Basis; gemessen wird deshalb über einen festen

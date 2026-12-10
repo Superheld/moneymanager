@@ -42,10 +42,27 @@ import type { TanFrager } from "../application/fints/abrufPort";
 import { fintsAbruf } from "./fints";
 import { hanseaticAbruf } from "./hanseatic";
 import { konfigurationLaden, grundausstattungHerstellen, herkunftSchalten, merkmalsansicht, type Merkmalsansicht, wirkungMessen, wortAusschliessen, wortZulassen } from "../application/klassifikator/merkmalskonfiguration";
-import { trainingsmaterial, type Materialbefund } from "../application/klassifikator/trainingsmaterial";
-import { klassifikatorTrainieren, modellzustand, trainingslaeufe, type Modellzustand } from "../application/klassifikator/klassifikatorTraining";
+import { klassifikatorTrainieren, modellzustand, trainingslaeufe } from "../application/klassifikator/klassifikatorTraining";
+import {
+  laufzeilen,
+  materialsichtLaden,
+  modellzustandsicht,
+  pruefbefund,
+  trainingssicht,
+  verwechslungszeilen as verwechslungszeilenAus,
+  wortbestandLaden,
+  type Laufzeile,
+  type Materialsicht,
+  type Modellzustandsicht,
+  type Pruefbefund,
+  type Trainingssicht,
+  type Verwechslungszeilen,
+  type Wortausschnitt,
+  type Wortfilter,
+  type Wortsortierung,
+} from "../application/klassifikator/trainingssichten";
 import { sqliteTrainingslaufRepository } from "./persistence/sqliteTrainingslaufRepository";
-import { abgleichVorschau, planAnwenden, type Abgleichsplan } from "../application/klassifikator/kategorieAbgleich";
+import { abgleichUebernehmen, abgleichVorschau, abgleichsvorschau, type Abgleichsvorschau } from "../application/klassifikator/kategorieAbgleich";
 import type { Merkmalskonfiguration, Merkmalsherkunft } from "../core";
 import { vertraegePflegen } from "../application/vertraege/vertragszuordnung";
 import { umbuchungenErkennen } from "../application/buchung/umbuchungenErkennen";
@@ -1362,27 +1379,62 @@ export function merkmalskonfiguration() {
   return konfigurationLaden(sqliteMerkmalskonfigurationRepository);
 }
 
-export function trainingsdaten(konfiguration: Merkmalskonfiguration): Promise<Materialbefund> {
-  return trainingsmaterial(sqliteLedgerRepository, sqliteUmsatzRepository, konfiguration);
+// Seit 2026-12-07 (Leitung 8) liefert jeder Aufruf der Werkbank, was seine Karte zeigt, und
+// nicht das Material dahinter (`application/klassifikator/trainingssichten.ts`).
+
+/** Die Zahlen über das Trainingsmaterial — die Karte „Trainingsdaten". */
+export function trainingsdaten(konfiguration: Merkmalskonfiguration): Promise<Materialsicht> {
+  return materialsichtLaden(sqliteLedgerRepository, sqliteUmsatzRepository, konfiguration);
 }
 
-export function modellStand(konfiguration: Merkmalskonfiguration): Promise<Modellzustand> {
-  return modellzustand({ ...MODELL_DEPS, konfiguration });
+/** Eine Seite des Wortbestands, gefiltert und sortiert über alle Zeilen — die Karte „Wörter". */
+export function wortbestand(filter: Wortfilter, sortierung: Wortsortierung | null, seite: Seitenwahl): Promise<Wortausschnitt> {
+  return wortbestandLaden(
+    { ledger: sqliteLedgerRepository, umsatzRepo: sqliteUmsatzRepository, merkmalRepo: sqliteMerkmalskonfigurationRepository },
+    filter,
+    sortierung,
+    seite,
+  );
 }
 
-export function modellTrainieren(konfiguration: Merkmalskonfiguration) {
-  return klassifikatorTrainieren({
+/** Wie aktuell das gespeicherte Modell ist — ohne seine Gewichte. */
+export async function modellStand(konfiguration: Merkmalskonfiguration): Promise<Modellzustandsicht> {
+  return modellzustandsicht(await modellzustand({ ...MODELL_DEPS, konfiguration }));
+}
+
+/**
+ * Die Prüfung des jüngsten Trainings, im Prozess gehalten und nicht gespeichert
+ * (`Pruefbefund`): aus ihr kommen die Zeilen hinter einem Verwechslungspaar. Im
+ * Server-Betrieb liegt sie im Prozess des Servers, für jedes Gerät dieselbe.
+ */
+let juengstePruefung: Pruefbefund | null = null;
+
+/** Trainiert neu; zurück kommt, was die Karte zeigt — Matrix und Paare fertig, ohne Material. */
+export async function modellTrainieren(konfiguration: Merkmalskonfiguration): Promise<Trainingssicht> {
+  const laufId = crypto.randomUUID();
+  const ergebnis = await klassifikatorTrainieren({
     ...MODELL_DEPS,
     laufRepo: sqliteTrainingslaufRepository,
-    neueId: () => crypto.randomUUID(),
+    neueId: () => laufId,
     konfiguration,
     jetzt: () => new Date().toISOString(),
   });
+  juengstePruefung = pruefbefund(ergebnis, laufId);
+  return trainingssicht(ergebnis, laufId);
 }
 
-/** Die aufgezeichneten Trainingsläufe, neuester zuerst. */
-export function laufhistorie() {
-  return trainingslaeufe({ laufRepo: sqliteTrainingslaufRepository });
+/** Die Zeilen hinter einem Verwechslungspaar des Laufs `laufId`, seitenweise. */
+export async function verwechslungszeilen(
+  laufId: string,
+  paar: { tatsaechlich: string; vorhergesagt: string },
+  seite: Seitenwahl,
+): Promise<Verwechslungszeilen> {
+  return verwechslungszeilenAus(juengstePruefung, laufId, paar, seite);
+}
+
+/** Die aufgezeichneten Trainingsläufe, neuester zuerst — ohne die Vorhersagen je Prüfzeile. */
+export async function laufhistorie(): Promise<Laufzeile[]> {
+  return laufzeilen(await trainingslaeufe({ laufRepo: sqliteTrainingslaufRepository }));
 }
 
 export function merkmalswirkung(konfiguration: Merkmalskonfiguration) {
@@ -1409,12 +1461,14 @@ export function grundausstattungZurueck() {
   return grundausstattungHerstellen(sqliteMerkmalskonfigurationRepository);
 }
 
-export function kategorieAbgleichVorschau(): Promise<Abgleichsplan> {
-  return abgleichVorschau(sqliteLedgerRepository, sqliteUmsatzRepository, KETTE);
+/** Was ein rückwirkender Abgleich ändern würde — zusammengefasst, samt Kennung des Plans. */
+export async function kategorieAbgleichVorschau(): Promise<Abgleichsvorschau> {
+  return abgleichsvorschau(await abgleichVorschau(sqliteLedgerRepository, sqliteUmsatzRepository, KETTE));
 }
 
-export function kategorieAbgleichAnwenden(plan: Abgleichsplan) {
-  return planAnwenden(sqliteLedgerRepository, plan);
+/** Schreibt den Plan, den die Vorschau mit dieser Kennung zeigte — oder nichts, wenn er sich geändert hat. */
+export function kategorieAbgleichAnwenden(kennung: string): Promise<number> {
+  return abgleichUebernehmen(sqliteLedgerRepository, sqliteUmsatzRepository, KETTE, kennung);
 }
 
 /** Was das Modell an EINER Buchung sieht — die Antwort auf „warum diese Kategorie?". */

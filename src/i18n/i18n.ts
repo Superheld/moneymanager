@@ -155,6 +155,12 @@ const de = {
     },
     bezahlt: { keinKonto: "Kein Konto hinterlegt — bitte der Zahlung/Regel ein Konto zuordnen." },
     buchung: { fehlt: "Diese Buchung gibt es nicht mehr." },
+    abgleich: {
+      veraltet: "Seit der Vorschau hat sich der Bestand oder das Modell geändert. Es wurde nichts geschrieben — rechne die Vorschau neu.",
+    },
+    training: {
+      pruefungVorbei: "Diese Zeilen gehören zu einem früheren Training. Trainiere neu, um sie zu sehen.",
+    },
     import: {
       bankzeile: {
         fehlt: "Diese Buchung gibt es nicht mehr.",
@@ -3307,6 +3313,12 @@ const en: typeof de = {
     },
     bezahlt: { keinKonto: "No account assigned — please assign an account to the payment/rule." },
     buchung: { fehlt: "That entry no longer exists." },
+    abgleich: {
+      veraltet: "Your data or the model changed since the preview. Nothing was written — calculate the preview again.",
+    },
+    training: {
+      pruefungVorbei: "These rows belong to an earlier training run. Train again to see them.",
+    },
     import: {
       bankzeile: {
         fehlt: "That entry no longer exists.",

@@ -643,6 +643,16 @@ Pagination, Zeilenklick, Spaltenbreiten, feste Zeilenhöhe, die Breitenkappung (
 Block mit `max-width` je Zelle, plus Fangnetz-Scrollrahmen) und `rowStyle`. Beim Nachziehen
 aus dem Design-System nicht überschreiben — dort ist weniger drin.
 
+**Sortieren kann auch jemand anderes** (seit 2026-12-07): mit `aufSortieren` meldet ein
+Klick auf den Kopf die nächste Sortierung (auf → ab → ursprünglich, geschlüsselt nach
+`column.key`), und `sortierung` sagt, wonach die Zeilen ankommen — die Tabelle stellt sie
+dann nicht selbst um. Gebraucht für eine Liste, die seitenweise kommt (der Wortbestand des
+Trainings): über die geladenen Zeilen sortiert, stünde das alphabetisch letzte Wort nie oben.
+
+**`Bereich` meldet einen Wechsel des Registers** über `onWahl`, wenn der Bereich die
+Nachfrage eines Registers selbst hält (das Training): der Inhalt eines Registers entsteht
+bei jedem Wechsel neu und behielte seine Antwort sonst nicht.
+
 `rowStyle(row)` liegt ZULETZT auf der Zeile und ist für `opacity` gedacht: das dämpft den
 ganzen Teilbaum auf einmal, auch die Zellen, die ihre Farbe selbst setzen (Beträge). Über
 `color` ginge das nicht, die Zellen überschreiben es. Benutzt wird es im Kontoauszug für

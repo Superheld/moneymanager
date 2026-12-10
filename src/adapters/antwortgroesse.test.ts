@@ -62,6 +62,8 @@ interface Kontext {
   ungeplant: string | null;
   /** Die gespeicherte Regel eines monatlichen Vertrags — der Dialog probiert sie. */
   erkennung: Vertragserkennung;
+  /** Das jüngste Training und sein häufigstes Verwechslungspaar — die Karte klappt es auf. */
+  pruefung: { laufId: string; paar: { tatsaechlich: string; vorhergesagt: string } };
 }
 
 /** Der Filter des Kontoauszugs ohne Eingabe, wie die Oberfläche ihn schickt. */
@@ -78,6 +80,10 @@ const SEITE = { ab: 0, anzahl: 100 };
 const VERTRAGSSEITE = { ab: 0, anzahl: 10 };
 /** Ein monatlicher Vertrag des Spielstands, in beiden Beständen mit Zahlungen jeden Monat. */
 const VERTRAG = "vertrag-miete";
+/** Der Filter der Wortliste ohne Eingabe, wie die Werkbank ihn schickt. */
+const WORTFILTER = { suche: "", zustand: "", herkunft: "", mitStandard: false } as const;
+/** Eine Seite der Wortliste, wie die Werkbank sie holt. */
+const WORTSEITE = { ab: 0, anzahl: 50 };
 
 /**
  * Jeder lesende Aufruf mit seinen Argumenten. Die Ids stammen aus dem Spielstand und gibt
@@ -150,7 +156,14 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   inbox: () => [INBOX_FILTER, SEITE],
   weggelegte: () => [SEITE],
   merkmalskonfiguration: () => [],
+  // Die Werkbank des Trainings (seit Leitung 8): Zahlen über das Material, eine Seite der
+  // Wörter, das Modell ohne Gewichte, die Läufe ohne Vorhersagen. Gemessen NACH zwei
+  // Trainings (`messen`), sonst stünde für Modell und Läufe nur „nichts da“.
   trainingsdaten: (k) => [k.konfiguration],
+  wortbestand: () => [WORTFILTER, null, WORTSEITE],
+  // Eine Seite mit EINER Zeile: das Paar hat schon im kurzen Bestand eine, sonst mässe der
+  // Vergleich die Länge der Liste und nicht die Grenze der Seite (wie `VERTRAGSSEITE`).
+  verwechslungszeilen: (k) => [k.pruefung.laufId, k.pruefung.paar, { ab: 0, anzahl: 1 }],
   modellStand: (k) => [k.konfiguration],
   laufhistorie: () => [],
   merkmalswirkung: (k) => [k.konfiguration],
@@ -190,14 +203,24 @@ function bestand(monate: number): Database {
 /** Die Grösse jeder lesenden Antwort in Bytes, gegen einen Bestand über `monate` Monate. */
 async function messen(monate: number): Promise<Map<string, number>> {
   halter.setzen(pluginApi(bestand(monate)));
+  const konfiguration = (await dienste.merkmalskonfiguration()).konfiguration;
+  // Der Spielstand trägt kein Modell und keinen Lauf. Zweimal trainiert, damit das zweite
+  // Training einen Vergleich mit dem vorigen trägt; gemessen wird seine Antwort mit (unter
+  // ihrem Namen), obwohl es ein schreibender Aufruf ist: sie trägt Protokoll, Matrix und
+  // Paare, und die Prüfmenge wächst mit dem Bestand.
+  await dienste.modellTrainieren(konfiguration);
+  const training = await dienste.modellTrainieren(konfiguration);
+  const verwechslung = training.verwechslung;
+  if (!verwechslung?.paare.length) throw new Error("Der Spielstand trägt kein Verwechslungspaar mehr.");
   const kontext: Kontext = {
     buchung: await ersteBuchung(),
     entwurf: await entwurfMitZwilling(),
-    konfiguration: (await dienste.merkmalskonfiguration()).konfiguration,
+    konfiguration,
     ungeplant: await meisteUngeplant(),
     erkennung: await erkennungVon(VERTRAG),
+    pruefung: { laufId: verwechslung.laufId, paar: verwechslung.paare[0] },
   };
-  const raus = new Map<string, number>();
+  const raus = new Map<string, number>([["modellTrainieren", Buffer.byteLength(kodieren(training))]]);
   for (const [name, argumente] of Object.entries(LESEND)) {
     const aufruf = Reflect.get(dienste, name) as (...a: unknown[]) => Promise<unknown>;
     raus.set(name, Buffer.byteLength(kodieren(await aufruf(...argumente(kontext)))));
@@ -258,10 +281,21 @@ describe("Die Grösse der Antworten", () => {
     expect(eingeteilt.filter((n) => !ERLAUBT.includes(n))).toEqual([]);
   });
 
-  it("sieht überhaupt etwas — die Bestände unterscheiden sich, die Antworten sind nicht leer", () => {
-    // Gemessen an dem, was nicht über die Leitung geht: dem ganzen Buchungsbestand.
+  // Seit die Altlast leer ist (2026-12-07), steht kein Aufruf mehr da, an dem sich zeigen
+  // liesse, dass der Vergleich ein Wachsen erkennt. Der Beleg ist deshalb der ganze
+  // Buchungsbestand, der nicht über die Leitung geht: an ihm MUSS die Regel anschlagen.
+  it("sieht überhaupt etwas — die Bestände unterscheiden sich, der Vergleich schlägt an, die Antworten sind nicht leer", () => {
     expect(langBestand).toBeGreaterThan(kurzBestand * 2);
+    expect(waechstZuViel(kurzBestand, langBestand)).toBe(true);
     expect(kurz.get("uebersicht")!).toBeGreaterThan(1024);
+    // Und die Werkbank trägt nach dem Training etwas: Modell, Läufe, eine Seite Wörter, eine Matrix.
+    for (const n of ["modellStand", "laufhistorie", "wortbestand", "verwechslungszeilen", "modellTrainieren"]) {
+      expect(kurz.get(n)!, n).toBeGreaterThan(140);
+    }
+  });
+
+  it("die Antwort eines Trainings wächst nicht mit dem Bestand", () => {
+    expect(waechstZuViel(kurz.get("modellTrainieren")!, lang.get("modellTrainieren")!), `${kurz.get("modellTrainieren")} → ${lang.get("modellTrainieren")} Bytes`).toBe(false);
   });
 
   it("keine lesende Antwort wächst mit dem Bestand, ausser der Altlast", () => {

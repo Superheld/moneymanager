@@ -12,18 +12,22 @@
 // wiederfinden. Sie sind zu „Wörter" verschmolzen, und ein Ausschluss wechselt jetzt den
 // Zustand einer Zeile, statt sie an einen anderen Ort zu verschieben.
 //
-// Geladen wird gemeinsam und erst beim Betreten des Bereichs: die Auswertung zieht den
-// gesamten Ledger und rechnet die Merkmale darüber. Je Karte getrennt zu laden wäre
-// dieselbe Arbeit mehrfach.
+// Geladen wird beim Betreten des Bereichs, was alle Karten brauchen und was klein ist: die
+// Konfiguration, die Zahlen über das Material, der Stand des Modells, die Läufe. Was mit dem
+// Bestand wächst, fragt die Karte nach, die es zeigt (seit 2026-12-07): die Wörter Seite für
+// Seite, sobald ihr Register einmal offen war; Matrix und Verwechslungen kommen fertig mit
+// dem Training, die Übergänge mit der Vorschau des Abgleichs. Gerechnet wird am Ort der
+// Daten (`application/klassifikator/trainingssichten.ts`).
 
 import { useProzent } from "../bausteine/einstellungenKontext";
 
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type Bewertung, type Kategorie } from "../../../application";
-import { type Abgleichsplan } from "../../../application/klassifikator/kategorieAbgleich";
+import { type Kategorie } from "../../../application";
+import { type Abgleichsvorschau } from "../../../application/klassifikator/kategorieAbgleich";
 import type { Wirkung } from "../../../application/klassifikator/merkmalskonfiguration";
 import type { Laufvergleichsicht, Messprotokoll } from "../../../application/klassifikator/klassifikatorTraining";
+import type { Verwechslungssicht } from "../../../application/klassifikator/trainingssichten";
 import {
   herkunftUmschalten,
   kategorieAbgleichAnwenden,
@@ -45,7 +49,7 @@ import { type Daten, type Grundlinie } from "./kartenteile";
 import { AbgleichInhalt } from "./AbgleichInhalt";
 import { DatenInhalt } from "./DatenInhalt";
 import { ModellInhalt } from "./ModellInhalt";
-import { WoerterInhalt } from "./WoerterInhalt";
+import { useWortliste, WoerterInhalt } from "./WoerterInhalt";
 
 export function KategorisierungCards({ kategorien }: { kategorien: Kategorie[] }) {
   const { t } = useTranslation();
@@ -56,9 +60,10 @@ export function KategorisierungCards({ kategorien }: { kategorien: Kategorie[] }
   const [laeuft, setLaeuft] = useState<"training" | "wirkung" | "abgleich" | "anwenden" | null>(null);
   // Der gerechnete, noch NICHT geschriebene Abgleich. Rechnen und Schreiben sind hier
   // getrennt: der Lauf ändert die Zahl, die in jedem Budget steht.
-  const [plan, setPlan] = useState<Abgleichsplan | null>(null);
+  const [plan, setPlan] = useState<Abgleichsvorschau | null>(null);
   const [angewendet, setAngewendet] = useState<number | null>(null);
-  const [bewertung, setBewertung] = useState<Bewertung | null>(null);
+  /** Was das jüngste Training über die Prüfmenge sagt — Matrix und Paare fertig gerechnet. */
+  const [bewertung, setBewertung] = useState<Verwechslungssicht | null>(null);
   /** Was blindes Raten träfe — ohne sie sagt die Genauigkeit daneben nichts. */
   const [grundlinie, setGrundlinie] = useState<Grundlinie | null>(null);
   /** Wie gemessen wurde und was neben der Trefferquote steht. */
@@ -68,6 +73,10 @@ export function KategorisierungCards({ kategorien }: { kategorien: Kategorie[] }
   const [wirkung, setWirkung] = useState<{ basis: number; wirkungen: Wirkung[] } | null>(null);
   const [listenGeaendert, setListenGeaendert] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
+  // Die Wörter fragen erst, wenn ihr Register einmal gezeigt wurde, und dann bleibt ihre
+  // Liste stehen — ein Wechsel zurück fragt nicht neu (Zustand hier, nicht in der Karte).
+  const [woerterGezeigt, setWoerterGezeigt] = useState(false);
+  const wortliste = useWortliste(woerterGezeigt);
 
   /**
    * Lädt Konfiguration, Material und Modellzustand — in dieser Reihenfolge, weil das
@@ -111,7 +120,7 @@ export function KategorisierungCards({ kategorien }: { kategorien: Kategorie[] }
       // eine Zahl zu zeigen, die zu den Daten daneben nicht mehr passt.
       setWirkung(null);
       setListenGeaendert(true);
-      await laden();
+      await Promise.all([laden(), wortliste.seiten.neuLaden()]);
     } catch (e) {
       setFehler(fehlerNachricht(t, e));
     }
@@ -123,7 +132,7 @@ export function KategorisierungCards({ kategorien }: { kategorien: Kategorie[] }
     setFehler(null);
     try {
       const r = await modellTrainieren({ herkuenfte: daten.herkuenfte, ausschluesse: daten.ausschluesse });
-      setBewertung(r.bewertung ?? null);
+      setBewertung(r.verwechslung ?? null);
       setGrundlinie(r.grundlinie ?? null);
       setProtokoll(r.protokoll ?? null);
       setVergleich(r.vergleich ?? null);
@@ -168,12 +177,16 @@ export function KategorisierungCards({ kategorien }: { kategorien: Kategorie[] }
     setLaeuft("anwenden");
     setFehler(null);
     try {
-      setAngewendet(await kategorieAbgleichAnwenden(plan));
+      setAngewendet(await kategorieAbgleichAnwenden(plan.kennung));
       // Der Plan ist verbraucht: stehen zu lassen hieße, einen Knopf anzubieten, der
       // dieselbe Arbeit ein zweites Mal verspricht.
       setPlan(null);
-      await laden();
+      // Neue Kategorien verschieben, wo ein Wort steht — die Wörter fragen neu.
+      await Promise.all([laden(), wortliste.seiten.neuLaden()]);
     } catch (e) {
+      // Ein veralteter Plan wird nicht geschrieben (`abgleich.veraltet`); die Vorschau ist
+      // dann keine Auskunft mehr und geht, damit niemand sie ein zweites Mal bestätigt.
+      setPlan(null);
       setFehler(fehlerNachricht(t, e));
     } finally {
       setLaeuft(null);
@@ -192,6 +205,7 @@ export function KategorisierungCards({ kategorien }: { kategorien: Kategorie[] }
   return (
     <Bereich
       titel={t("shell.navTraining")}
+      onWahl={(id) => id === "woerter" && setWoerterGezeigt(true)}
       register={[
         {
           id: "daten",
@@ -213,6 +227,7 @@ export function KategorisierungCards({ kategorien }: { kategorien: Kategorie[] }
               {fehler && <div className="err" style={{ marginBottom: "var(--sp-3)" }}>{fehler}</div>}
               <WoerterInhalt
                 {...hilfe}
+                wortliste={wortliste}
                 wirkung={wirkung}
                 misst={laeuft === "wirkung"}
                 aufWirkung={wirkungStarten}

@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { standardErkennung, trainieren, type IstBuchung, type Kategorie, type Zahlungsspur } from "../../core";
-import { charakterWechsel, kategorieAbgleich, planAnwenden, uebergaenge } from "./kategorieAbgleich";
+import {
+  CHARAKTERWECHSEL_HOECHSTENS,
+  abgleichsvorschau,
+  charakterWechsel,
+  kategorieAbgleich,
+  planAnwenden,
+  planKennung,
+  uebergaenge,
+} from "./kategorieAbgleich";
 import { katalogNachId } from "../../core";
 import type { Vorschlagskontext } from "./vorschlag";
 import type { LedgerPort } from "../ports";
@@ -223,5 +231,38 @@ describe("Plan anwenden", () => {
     // Neu gerechnet auf dem geschriebenen Stand: nichts mehr zu tun.
     const zweiter = kategorieAbgleich([spur({ kategorieId: "k-dro" })], kontextMitVertrag());
     expect(zweiter.setzen).toHaveLength(0);
+  });
+});
+
+describe("Was die Werkbank vom Plan sieht", () => {
+  const kontext = kontextMitVertrag();
+
+  it("die Vorschau trägt Zahlen, Übergänge und die ersten Charakterwechsel — nicht den Plan", () => {
+    const viele = Array.from({ length: 30 }, (_, i) => spur({ id: `a${i}` }));
+    const plan = kategorieAbgleich([...viele, spur({ id: "fertig", kategorieId: "k-sp", charakter: "Umschichtung" })], kontextMitVertrag("Talmer", "k-sp"));
+    const vorschau = abgleichsvorschau(plan);
+
+    expect(vorschau).toMatchObject({ aenderungen: 30, unveraendert: plan.unveraendert, uebersprungen: plan.uebersprungen });
+    expect(plan.setzen).toHaveLength(30);
+    expect(vorschau.uebergaenge).toEqual(uebergaenge(plan));
+    // Jeder Wechsel nach „Sparen & Anlegen" ändert den Charakter; genannt werden die ersten.
+    expect(vorschau.charakterwechsel.anzahl).toBe(30);
+    expect(vorschau.charakterwechsel.beispiele).toEqual(charakterWechsel(plan).slice(0, CHARAKTERWECHSEL_HOECHSTENS));
+    expect(vorschau).not.toHaveProperty("setzen");
+  });
+
+  it("die Kennung hängt am Inhalt des Plans, nicht an der Reihenfolge der Spuren", () => {
+    const spuren = [spur({ id: "a" }), spur({ id: "b" }), spur({ id: "c", kategorieId: "k-le" })];
+    const vorwaerts = planKennung(kategorieAbgleich(spuren, kontext));
+    expect(planKennung(kategorieAbgleich([...spuren].reverse(), kontext))).toBe(vorwaerts);
+
+    // Eine Buchung mehr, eine weniger, ein anderes Ziel: jeweils eine andere Kennung.
+    expect(planKennung(kategorieAbgleich([...spuren, spur({ id: "d" })], kontext))).not.toBe(vorwaerts);
+    expect(planKennung(kategorieAbgleich(spuren.slice(1), kontext))).not.toBe(vorwaerts);
+    expect(planKennung(kategorieAbgleich(spuren, kontextMitVertrag("Talmer", "k-sp")))).not.toBe(vorwaerts);
+  });
+
+  it("ein leerer Plan hat eine Kennung wie jeder andere", () => {
+    expect(planKennung(kategorieAbgleich([], kontext))).toMatch(/^0-[0-9a-f]{16}$/);
   });
 });

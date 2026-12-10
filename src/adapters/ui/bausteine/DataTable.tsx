@@ -134,6 +134,16 @@ export interface DataTableProps<T> {
   rowStyle?: (row: T) => CSSProperties | undefined;
   /** Spaltenkopf-Klick sortiert (auf → ab → original). Pro Spalte via sortable abschaltbar. */
   sortable?: boolean;
+  /**
+   * Sortiert jemand anderes — der Use-Case, am Ort der Daten (seit 2026-12-07, der
+   * Wortbestand des Trainings): dann steht hier, wonach die Zeilen sortiert ANKOMMEN, und
+   * ein Klick auf einen Kopf meldet die nächste Sortierung über `aufSortieren`, statt die
+   * Zeilen selbst umzustellen. Eine Liste, die seitenweise kommt, kann die Tabelle nicht
+   * sortieren: sie hat nur die geladenen Zeilen. Der Kreis (auf → ab → ursprünglich) ist
+   * derselbe; geschlüsselt wird nach `column.key`.
+   */
+  sortierung?: { key: string; dir: "asc" | "desc" } | null;
+  aufSortieren?: (s: { key: string; dir: "asc" | "desc" } | null) => void;
   /** Wenn gesetzt, paginiert die Tabelle mit dieser Seitengröße (Steuerung unten). */
   pageSize?: number;
   /**
@@ -258,6 +268,8 @@ export function DataTable<T>({
   istAktiv,
   rowStyle,
   sortable = false,
+  sortierung,
+  aufSortieren,
   pageSize,
   labelSeite,
   labelErste,
@@ -270,9 +282,17 @@ export function DataTable<T>({
   const schmal = useSchmal();
 
   const kannSortieren = (c: DataColumn<T>) => sortable && c.sortable !== false;
+  const gesteuert = aufSortieren !== undefined;
   const toggleSort = (ci: number, c: DataColumn<T>) => {
     if (!kannSortieren(c)) return;
     setPage(0);
+    if (gesteuert) {
+      const jetzt = sortierung ?? null;
+      if (!jetzt || jetzt.key !== c.key) aufSortieren({ key: c.key, dir: "asc" });
+      else if (jetzt.dir === "asc") aufSortieren({ key: c.key, dir: "desc" });
+      else aufSortieren(null);
+      return;
+    }
     setSort((prev) => {
       if (!prev || prev.idx !== ci) return { idx: ci, dir: "asc" };
       if (prev.dir === "asc") return { idx: ci, dir: "desc" };
@@ -280,8 +300,16 @@ export function DataTable<T>({
     });
   };
 
+  // Gesteuert kommen die Zeilen schon sortiert an; angezeigt wird, wonach.
+  const sortAnzeige = gesteuert
+    ? (() => {
+        const i = sortierung ? columns.findIndex((c) => c.key === sortierung.key) : -1;
+        return i >= 0 ? { idx: i, dir: sortierung!.dir } : null;
+      })()
+    : sort;
+
   let sortedRows = rows;
-  if (sort) {
+  if (sort && !gesteuert) {
     const sc = columns[sort.idx];
     const wert = sc.sortValue ?? ((r: T) => roh(sc, r));
     sortedRows = rows.slice().sort((a, b) => {
@@ -375,16 +403,16 @@ export function DataTable<T>({
             <tr>
               {kopf.map(({ c, i }) => {
                 const sortbar = kannSortieren(c);
-                const aktiv = sort?.idx === i;
+                const aktiv = sortAnzeige?.idx === i;
                 // Geschütztes Leerzeichen: bricht ein Kopf schmal um, bleibt der Pfeil am
                 // letzten Wort, statt allein in einer Zeile zu stehen.
-                const pfeil = aktiv ? (sort!.dir === "asc" ? "\u00a0▲" : "\u00a0▼") : sortbar ? "\u00a0⇅" : "";
+                const pfeil = aktiv ? (sortAnzeige!.dir === "asc" ? "\u00a0▲" : "\u00a0▼") : sortbar ? "\u00a0⇅" : "";
                 const rechts = c.align === "right";
                 return (
                   <th
                     key={i}
                     onClick={sortbar ? () => toggleSort(i, c) : undefined}
-                    aria-sort={aktiv ? (sort!.dir === "asc" ? "ascending" : "descending") : undefined}
+                    aria-sort={aktiv ? (sortAnzeige!.dir === "asc" ? "ascending" : "descending") : undefined}
                     style={{ textAlign: rechts ? "right" : "left", fontSize: "var(--fs-2xs)",
                       fontWeight: "var(--fw-bold)", textTransform: "uppercase", letterSpacing: ".04em",
                       color: aktiv ? "var(--ink-2)" : "var(--ink-3)", padding: "8px 10px",

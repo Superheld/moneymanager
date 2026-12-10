@@ -890,29 +890,38 @@ function istTyp(ziel: string, name: string): boolean {
 const ANZEIGE = DATEIEN.filter((d) => schicht(d) === "adapters/ui" || dirname(d) === SRC);
 
 /**
- * Was Oberfläche und Einstieg als WERT aus `application/` holen: je Name die Dateien. Dazu
- * jeder Import aus `application/` ohne Namensliste (`import * as`) — der entzöge sich der
- * Prüfung ganz.
+ * Was EINE Datei als WERT aus `application/` holt, und ob sie es einmal ohne Namensliste tut
+ * (`import * as`) — das entzöge sich der Prüfung ganz. Der Quelltext kommt herein, damit
+ * sich die Erkennung an einer erfundenen Datei zeigen lässt (unten, „sieht überhaupt etwas").
  */
+function wertimporteAus(datei: string, text: string): { namen: string[]; ohneListe: boolean } {
+  const namen: string[] = [];
+  let ohneListe = false;
+  const quelle = ohneKommentare(text);
+  for (const [, klausel, pfad] of quelle.matchAll(/\bimport\s+([^;]*?)\s*from\s*"([^"]+)"/g)) {
+    const ziel = pfad.startsWith(".") ? aufloesen(datei, pfad) : undefined;
+    if (!ziel || !ziel.startsWith(ANWENDUNG + sep)) continue;
+    if (/^type\s/.test(klausel)) continue;
+    const liste = /\{([^}]*)\}/.exec(klausel);
+    if (!liste) {
+      ohneListe = true;
+      continue;
+    }
+    for (const [dort] of namensliste(liste[1].split(",").filter((t) => !/^\s*type\s/.test(t)).join(","))) {
+      if (!istTyp(ziel, dort)) namen.push(dort);
+    }
+  }
+  return { namen, ohneListe };
+}
+
+/** Was Oberfläche und Einstieg als WERT aus `application/` holen: je Name die Dateien. */
 function wertimporte(): { namen: Map<string, string[]>; ohneListe: string[] } {
   const namen = new Map<string, string[]>();
   const ohneListe: string[] = [];
   for (const d of ANZEIGE) {
-    const quelle = ohneKommentare(readFileSync(d, "utf8"));
-    for (const [, klausel, pfad] of quelle.matchAll(/\bimport\s+([^;]*?)\s*from\s*"([^"]+)"/g)) {
-      const ziel = pfad.startsWith(".") ? aufloesen(d, pfad) : undefined;
-      if (!ziel || !ziel.startsWith(ANWENDUNG + sep)) continue;
-      if (/^type\s/.test(klausel)) continue;
-      const liste = /\{([^}]*)\}/.exec(klausel);
-      if (!liste) {
-        ohneListe.push(pfadname(d));
-        continue;
-      }
-      for (const [dort] of namensliste(liste[1].split(",").filter((t) => !/^\s*type\s/.test(t)).join(","))) {
-        if (istTyp(ziel, dort)) continue;
-        namen.set(dort, [...(namen.get(dort) ?? []), pfadname(d)]);
-      }
-    }
+    const aus = wertimporteAus(d, readFileSync(d, "utf8"));
+    if (aus.ohneListe) ohneListe.push(pfadname(d));
+    for (const n of aus.namen) namen.set(n, [...(namen.get(n) ?? []), pfadname(d)]);
   }
   return { namen, ohneListe };
 }
@@ -922,10 +931,29 @@ describe("Die Oberfläche zeigt nur an", () => {
   const erlaubt = new Set(Object.values(OBERFLAECHE_DARF).flat());
   const altlast = new Set(RECHNUNG_ALTLAST.flatMap((g) => g.namen));
 
-  it("sieht überhaupt etwas — Helfer, Altlast und Typen, die nicht mitzählen", () => {
+  // Seit die Altlast leer ist (2026-12-07), gibt es im Bestand keinen Namen mehr, an dem
+  // sich zeigen liesse, dass eine Rechnung über Bewegungsdaten auffällt — „keine neuen
+  // Namen" könnte sonst auch „nichts gefunden" heissen. Der Beleg ist deshalb eine
+  // erfundene Datei der Oberfläche: sie holt eine solche Rechnung über die Fassade, über
+  // einen Bereichspfad und ohne Namensliste, dazu einen Typ, der nicht mitzählt.
+  it("sieht überhaupt etwas — Helfer im Bestand, eine Rechnung in einer erfundenen Datei, Typen, die nicht mitzählen", () => {
     expect(namen.size).toBeGreaterThan(30);
     expect(namen.has("geldFormatieren")).toBe(true);
-    expect(namen.has("verwechslungsmatrix")).toBe(true);
+
+    const probe = join(SRC, "adapters", "ui", "training", "Probe.tsx");
+    const aus = wertimporteAus(
+      probe,
+      [
+        `import { geldFormatieren, kategorieprofile, type Zahlungskonto } from "../../../application";`,
+        `import { merkmalsbestand, type Wortzeile } from "../../../application/klassifikator/merkmalsbestand";`,
+        `import type { Bewertung } from "../../../application";`,
+        `import * as alles from "../../../application";`,
+      ].join("\n"),
+    );
+    expect(aus.namen.sort()).toEqual(["geldFormatieren", "kategorieprofile", "merkmalsbestand"]);
+    expect(aus.ohneListe).toBe(true);
+    // Und die Prüfung darunter hielte die beiden Rechnungen an: sie sind weder erlaubt noch Altlast.
+    expect(aus.namen.filter((n) => !erlaubt.has(n) && !altlast.has(n)).sort()).toEqual(["kategorieprofile", "merkmalsbestand"]);
     // Ein Typ, ohne `type` importiert, ist kein Wert.
     expect(istTyp(join(ANWENDUNG, "index.ts"), "Zahlungskonto")).toBe(true);
     expect(istTyp(join(ANWENDUNG, "index.ts"), "geldFormatieren")).toBe(false);
@@ -940,6 +968,8 @@ describe("Die Oberfläche zeigt nur an", () => {
     expect(neu, "Ein neuer Name aus application/: ein Helfer gehört nach OBERFLAECHE_DARF, eine Rechnung über Bewegungsdaten hinter einen Use-Case").toEqual([]);
   });
 
+  // Heute leer (`architektur.altlast.ts`); die Prüfung bleibt für den Fall, dass dort wieder
+  // ein Eintrag steht.
   it("die Altlast enthält nur, was die Oberfläche noch holt", () => {
     expect([...altlast].filter((n) => !namen.has(n))).toEqual([]);
   });

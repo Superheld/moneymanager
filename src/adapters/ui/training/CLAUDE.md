@@ -83,3 +83,28 @@ Vergleichslinie daneben ist „bringt das etwas?" jetzt beantwortbar statt Gesch
 **Die Wortwolken sind weg.** Sie zeigten je Kategorie ihre stärksten Merkmale als Bild —
 hübsch und ohne Handlung: was man daraus ablas, stand daneben schon in der Wortliste, und
 was man wissen wollte (welche Zeilen gehen schief) stand nirgends.
+
+## Die Werkbank fragt nach, was sie zeigt
+
+Seit 2026-12-07 rechnet keine Karte mehr über das Trainingsmaterial, eine Bewertung oder
+einen Abgleichsplan. Jede Karte bekommt ihr Ergebnis fertig aus
+`application/klassifikator/trainingssichten.ts`, gerechnet mit denselben reinen Funktionen
+wie vorher (`merkmalsbestand`, `verwechslungsmatrix`, `uebergaenge` …). Der Grund ist der
+Server-Betrieb: dort ging bei jedem Öffnen das ganze Material über die Leitung, und nach
+einem Training die ganze Prüfung mit jeder Fehlzeile.
+
+| Karte | fragt | bekommt |
+|---|---|---|
+| Daten | `trainingsdaten` | die Zahlen über das Material, ohne Beispiele und Vokabular |
+| Wörter | `wortbestand` | eine Seite, gefiltert und sortiert über alle Wörter, mit den Kopfzahlen |
+| Modell | `modellStand`, `laufhistorie` | den Stand ohne Gewichte, die Läufe ohne Vorhersagen |
+| Training | `modellTrainieren` | Matrix, die häufigsten Paare, den Vergleich mit gekürzter Zeilenliste |
+| Paar aufgeklappt | `verwechslungszeilen` | die Fehlgriffe des Paars seitenweise, mit der Verteilung ihrer Wörter |
+| Abgleich | `kategorieAbgleichVorschau`, `kategorieAbgleichAnwenden` | Zahlen, Übergänge und eine Kennung; geschrieben wird nur der gezeigte Plan |
+
+**Die Prüfung des jüngsten Trainings lebt nur im Prozess.** Die Zeilen hinter einem Paar
+brauchen Merkmale, Sicherheit und Erklärung jeder Fehlzeile; ein Lauf speichert davon nur
+Kategorie und Vorhersage (mehr braucht der Vergleich nicht), und den Rest zu speichern
+hiesse, für eine Ansicht bis zum nächsten Training eine wachsende Tabelle zu führen. Der Preis: nach einem
+Neustart oder einem Training auf einem anderen Gerät sagt die Karte, dass trainiert werden
+muss (`training.pruefungVorbei`), statt Zeilen eines anderen Laufs zu zeigen.

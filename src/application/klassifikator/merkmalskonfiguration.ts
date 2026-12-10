@@ -75,6 +75,27 @@ export async function konfigurationLaden(
   };
 }
 
+/**
+ * Liest die Konfiguration, ohne etwas anzulegen — für Nachfragen, die nur lesen
+ * (`wortbestandLaden`). Ein Lesen schreibt nicht (`application/CLAUDE.md`).
+ *
+ * Steht noch keine Liste da, gilt die Grundausstattung, so wie `konfigurationLaden` sie
+ * anlegen würde: dieselbe Antwort, nur ohne den Schreibweg. Die Werkbank ruft
+ * `konfigurationLaden` beim Betreten ohnehin zuerst.
+ */
+export async function konfigurationLesen(
+  repo: MerkmalskonfigurationRepository,
+): Promise<Konfigurationsstand> {
+  const [herkuenfte, vorhandene] = await Promise.all([repo.herkuenfteLesen(), repo.ausschluesseLesen()]);
+  const ausschluesse: GespeicherterAusschluss[] = vorhandene.length
+    ? vorhandene
+    : STANDARD_KONFIGURATION.ausschluesse.map((a) => ({ ...a, quelle: "standard" as const }));
+  return {
+    konfiguration: { herkuenfte: herkuenfte ?? STANDARD_KONFIGURATION.herkuenfte, ausschluesse },
+    ausschluesse,
+  };
+}
+
 /** Schaltet eine Herkunft an oder aus. */
 export async function herkunftSchalten(
   repo: MerkmalskonfigurationRepository,
