@@ -65,8 +65,21 @@
 // seitenweise, und `inboxVerbuchen` und `inboxRestVerwerfen` schreiben über die ganze Inbox
 // statt über eine mitgeschickte Liste. Das Anlegen eines Online-Kontos fragt mit
 // `letzterBelegtag` je Konto nach dem jüngsten Belegtag statt nach jedem Beleg.
+//
+// **Version 8 (2026-12-07): das Training fragt nach.** Bis dahin lieferte `trainingsdaten`
+// das ganze Trainingsmaterial — jedes Lernbeispiel, das Vokabular mit der Verteilung jedes
+// Wortes —, `modellStand` das Modell samt Gewichten, `modellTrainieren` Material und
+// Bewertung mit jeder Vorhersage, `laufhistorie` jeden Lauf mit seinen Vorhersagen, und
+// `kategorieAbgleichVorschau` den ganzen Plan, den `kategorieAbgleichAnwenden` wieder
+// zurücknahm. Gleich heissen sie weiter, aber jeder liefert, was seine Karte zeigt:
+// `trainingsdaten` die Zahlen über das Material, `modellStand` den Stand ohne Gewichte,
+// `modellTrainieren` Matrix und Verwechslungspaare fertig (ohne die Zeilen dahinter),
+// `laufhistorie` die Kennzahlen je Lauf, die Vorschau die Übergänge samt einer Kennung, und
+// `kategorieAbgleichAnwenden` nimmt nur noch die Kennung. Neu sind `wortbestand` (Filter,
+// Sortierung, Seite) für die Liste der Wörter und `verwechslungszeilen` (Lauf, Paar, Seite)
+// für die Zeilen hinter einem Verwechslungspaar.
 
-export const LEITUNG_VERSION = 7;
+export const LEITUNG_VERSION = 8;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
@@ -112,8 +125,14 @@ export const KOPF_SITZUNG = "x-mm-sitzung";
  *   zweiten Weg zu behalten. Ein Gerät der Version 6 riefe beim Öffnen der Inbox
  *   `offeneUmsaetze` und `umsaetze` auf; es meldet „App zu alt". Version 6 entstand am
  *   selben Tag und stand in keiner ausgelieferten Fassung.
+ * - **8** (2026-12-07, aus demselben Grund wie 3): die vorige Form zu bedienen hiesse,
+ *   `trainingsdaten` mit dem ganzen Material und `kategorieAbgleichVorschau` mit dem ganzen
+ *   Plan als zweiten Weg zu behalten. Ein Gerät der Version 7 läse in der Werkbank Listen,
+ *   die es nicht mehr gibt, und schickte zum Übernehmen einen Plan statt einer Kennung; es
+ *   meldet „App zu alt". Version 7 entstand am selben Tag und stand in keiner
+ *   ausgelieferten Fassung.
  */
-const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7]);
+const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7, 8]);
 
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und — ausser oben — die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {

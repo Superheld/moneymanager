@@ -3,15 +3,19 @@
 
 import { useProzent } from "../bausteine/einstellungenKontext";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { MERKMALSHERKUENFTE, type Merkmalsherkunft } from "../../../application";
-import {
-  bestandszahlen,
-  merkmalsbestand,
-  type Wortzeile,
-  type Wortzustand,
-} from "../../../application/klassifikator/merkmalsbestand";
+import type { Wortzeile, Wortzustand } from "../../../application/klassifikator/merkmalsbestand";
 import type { Wirkung } from "../../../application/klassifikator/merkmalskonfiguration";
+import type {
+  Wortausschnitt,
+  Wortfilter,
+  Wortsortierung,
+  Wortspalte,
+} from "../../../application/klassifikator/trainingssichten";
+import { wortbestand } from "../../dienstzugang";
+import { useSeitenweise, type Seitenweise } from "../bausteine/useSeitenweise";
+import { WeitereLaden } from "../bausteine/WeitereLaden";
 import {
   Button,
   DataTable,
@@ -23,6 +27,73 @@ import { Auswahl } from "../bausteine/Auswahl";
 import { Abschnitt, type Hilfe } from "./kartenteile";
 import { Kaestchen } from "../bausteine/Kaestchen";
 import { Zeile } from "../bausteine/Anordnung";
+
+/** Wie viele Wörter eine Seite trägt. Bis 2026-12-07 blätterte die Tabelle selbst zu zwanzig. */
+const WORTSEITE = 50;
+
+/** Wie lange nach dem letzten Tastendruck gesucht wird — wie im Kontoauszug und in der Inbox. */
+const SUCHE_WARTEN_MS = 250;
+
+/** Die Wortliste der Karte: Filter, Sortierung und die geladenen Seiten. */
+export interface Wortliste {
+  /** Der Filter, wie er in den Feldern steht — die Suche ungebremst. */
+  readonly filter: Wortfilter;
+  readonly filterSetzen: (f: Partial<Wortfilter>) => void;
+  readonly sortierung: Wortsortierung | null;
+  readonly sortieren: (s: Wortsortierung | null) => void;
+  readonly seiten: Seitenweise<Wortzeile, Wortausschnitt>;
+}
+
+/**
+ * Der Wortbestand, Seite für Seite am Ort der Daten gefiltert und sortiert (`wortbestand`).
+ *
+ * Bis 2026-12-07 holte die Werkbank das ganze Trainingsmaterial und rechnete die Liste
+ * selbst (`merkmalsbestand`); im Server-Betrieb ging dabei jedes Wort des Bestands samt
+ * seiner Verteilung über die Leitung. Der Zustand liegt beim Bereich und nicht in der
+ * Karte: der Inhalt eines Registers entsteht bei jedem Wechsel neu, und die Liste soll beim
+ * Zurückwechseln dastehen, ohne neu zu fragen. Gefragt wird erst, wenn die Karte einmal
+ * gezeigt wurde (`gezeigt`).
+ */
+export function useWortliste(gezeigt: boolean): Wortliste {
+  /**
+   * Voreinstellung: ohne die mitgelieferte Grundausstattung. Über hundert Stoppwörter, die
+   * niemand gesetzt hat, füllen sonst jede Seite und schieben die eigenen Entscheidungen
+   * nach hinten — genau das machte den Eindruck, ein frisch gesperrtes Wort sei
+   * „verschwunden". Sichtbar bleiben sie trotzdem auf Wunsch: ein Eintrag, den man nicht
+   * sieht, ist einer, den man nie wieder aufräumt.
+   */
+  const [filter, setFilter] = useState<Wortfilter>({ suche: "", zustand: "", herkunft: "", mitStandard: false });
+  const [sortierung, sortieren] = useState<Wortsortierung | null>(null);
+  // Gefragt wird erst nach einer kurzen Pause: jede Frage geht im Server-Betrieb über die
+  // Leitung. Leeren gilt sofort.
+  const [sucheGefragt, setSucheGefragt] = useState("");
+  useEffect(() => {
+    if (!filter.suche.trim()) {
+      setSucheGefragt("");
+      return;
+    }
+    const zeit = setTimeout(() => setSucheGefragt(filter.suche), SUCHE_WARTEN_MS);
+    return () => clearTimeout(zeit);
+  }, [filter.suche]);
+
+  const gefragt: Wortfilter = { ...filter, suche: sucheGefragt };
+  const seiten = useSeitenweise<Wortzeile, Wortausschnitt>(
+    gezeigt ? (seite) => wortbestand(gefragt, sortierung, seite) : null,
+    {
+      schluessel: "woerter",
+      filter: [sucheGefragt, filter.zustand, filter.herkunft, filter.mitStandard, sortierung?.spalte, sortierung?.richtung],
+      anzahl: WORTSEITE,
+      zeilenId: (z) => z.schluessel,
+    },
+  );
+  return {
+    filter,
+    filterSetzen: (f) => setFilter((alt) => ({ ...alt, ...f })),
+    sortierung,
+    sortieren,
+    seiten,
+  };
+}
 
 /**
  * Der Wortbestand — eine Liste statt zweier Karten.
@@ -38,9 +109,10 @@ import { Zeile } from "../bausteine/Anordnung";
  * Spitze zeigt, führt zur Pflege der Spitze.
  */
 export function WoerterInhalt({
-  t, daten, kategorieName, zahl, prozent, wirkung, misst,
+  t, daten, kategorieName, zahl, prozent, wortliste, wirkung, misst,
   aufWirkung, aufSchalten, aufAusschliessen, aufZulassen, aufGrundausstattung,
 }: Hilfe & {
+  wortliste: Wortliste;
   wirkung: { basis: number; wirkungen: Wirkung[] } | null;
   misst: boolean;
   aufWirkung: () => void;
@@ -50,50 +122,18 @@ export function WoerterInhalt({
   aufGrundausstattung: () => void;
 }) {
   const feinerProzent = useProzent();
-  const [suche, setSuche] = useState("");
-  const [zustandFilter, setZustandFilter] = useState<Wortzustand | "">("");
-  const [herkunftFilter, setHerkunftFilter] = useState<Merkmalsherkunft | "">("");
+  const { filter, filterSetzen, sortierung, sortieren, seiten } = wortliste;
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
-  /**
-   * Ob die mitgelieferte Grundausstattung mit in der Liste steht. Voreinstellung: NEIN.
-   *
-   * Über hundert Stoppwörter, die niemand gesetzt hat, füllen sonst jede Seite und
-   * schieben die eigenen Entscheidungen nach hinten — genau das machte den Eindruck, ein
-   * frisch gesperrtes Wort sei „verschwunden". Sichtbar bleiben sie trotzdem auf Wunsch:
-   * ein Eintrag, den man nicht sieht, ist einer, den man nie wieder aufräumt.
-   */
-  const [mitStandard, setMitStandard] = useState(false);
   const [neu, setNeu] = useState("");
   const [nurIn, setNurIn] = useState<Merkmalsherkunft | "">("");
 
-  const alle = useMemo(
-    () => (daten ? merkmalsbestand(daten.material, daten.ausschluesse) : []),
-    [daten],
-  );
-  const zahlen = useMemo(() => bestandszahlen(alle), [alle]);
-
-  const sichtbar = useMemo(() => {
-    const suchbegriff = suche.trim().toLowerCase();
-    return alle.filter(
-      (z) =>
-        // Ein mitgeliefertes Wort, das im Bestand VORKOMMT, bleibt immer sichtbar: es
-        // wirkt auf die eigenen Daten, und das ist eine Entscheidung wie jede andere.
-        // Ausgeblendet wird nur, was nichts tut — der grosse Rest der Grundausstattung.
-        (mitStandard || z.quelle !== "standard" || z.belege > 0) &&
-        (!zustandFilter || z.zustand === zustandFilter) &&
-        (!herkunftFilter || z.herkunft === herkunftFilter) &&
-        (!suchbegriff || z.anzeige.includes(suchbegriff) || z.wort.includes(suchbegriff)),
-    );
-  }, [alle, suche, zustandFilter, herkunftFilter, mitStandard]);
-
-  // Bezugsgröße für den Balken: das Maximum der GEZEIGTEN Zeilen, nicht des Bestands.
-  // Wer auf eine Herkunft filtert, will die dort vergleichen — an einem bestandsweiten
-  // Maximum lägen alle Balken beieinander und die Spalte sagte nichts mehr.
-  const maxTrennkraft = useMemo(
-    () => sichtbar.reduce((m, z) => Math.max(m, z.trennkraft), 0),
-    [sichtbar],
-  );
-
+  // Gefiltert, sortiert und gezählt wird am Ort der Daten, über alle Zeilen. Die Kopfzahlen
+  // gelten für den ganzen Bestand; der Balken misst gegen die stärkste Zeile unter den
+  // TREFFERN (`maxTrennkraft`) — wer auf eine Herkunft filtert, will dort vergleichen, an
+  // einem bestandsweiten Maximum lägen alle Balken beieinander.
+  const ausschnitt = seiten.stand;
+  const sichtbar = ausschnitt?.zeilen ?? [];
+  const maxTrennkraft = ausschnitt?.maxTrennkraft ?? 0;
   const zeile = gewaehlt ? sichtbar.find((z) => z.schluessel === gewaehlt) ?? null : null;
 
   if (!daten) return <div className="muted">…</div>;
@@ -109,10 +149,7 @@ export function WoerterInhalt({
     // ans Ende — es wäre eingetragen und nirgends zu sehen. Genau dieser Bruch war der
     // Grund, aus dem der frühere Ausschluss „verschwunden" wirkte: nicht weil er fehlte,
     // sondern weil ihn niemand fand.
-    setSuche(wort.toLowerCase());
-    setZustandFilter("");
-    setHerkunftFilter("");
-    setMitStandard(true);
+    filterSetzen({ suche: wort.toLowerCase(), zustand: "", herkunft: "", mitStandard: true });
   }
 
   return (
@@ -174,19 +211,19 @@ export function WoerterInhalt({
           <KPIStat
             size="tile"
             label={t("einstellungen.lernmaterial.zustand.genutzt")}
-            value={zahl(zahlen.genutzt)}
+            value={ausschnitt ? zahl(ausschnitt.zahlen.genutzt) : "…"}
             meta={t("einstellungen.lernmaterial.zustandMeta.genutzt")}
           />
           <KPIStat
             size="tile"
             label={t("einstellungen.lernmaterial.zustand.gesperrt")}
-            value={zahl(zahlen.gesperrt)}
+            value={ausschnitt ? zahl(ausschnitt.zahlen.gesperrt) : "…"}
             meta={t("einstellungen.lernmaterial.zustandMeta.gesperrt")}
           />
           <KPIStat
             size="tile"
             label={t("einstellungen.lernmaterial.zustand.strukturell")}
-            value={zahl(zahlen.strukturell)}
+            value={ausschnitt ? zahl(ausschnitt.zahlen.strukturell) : "…"}
             meta={t("einstellungen.lernmaterial.zustandMeta.strukturell")}
           />
         </div>
@@ -202,16 +239,16 @@ export function WoerterInhalt({
           <FormField label={t("einstellungen.lernmaterial.suche")}>
             <input
               className="field"
-              value={suche}
-              onChange={(e) => setSuche(e.target.value)}
+              value={filter.suche}
+              onChange={(e) => filterSetzen({ suche: e.target.value })}
               placeholder={t("einstellungen.lernmaterial.suchePlatzhalter")}
             />
           </FormField>
           <FormField label={t("einstellungen.lernmaterial.spalteZustand")}>
             <Auswahl
               ariaLabel={t("einstellungen.lernmaterial.spalteZustand")}
-              wert={zustandFilter}
-              aufAenderung={(v) => setZustandFilter(v as Wortzustand | "")}
+              wert={filter.zustand}
+              aufAenderung={(v) => filterSetzen({ zustand: v as Wortzustand | "" })}
               optionen={[
                 { wert: "", text: t("einstellungen.lernmaterial.filterAlle") },
                 ...(["genutzt", "gesperrt", "strukturell"] as const).map((z) => ({
@@ -224,8 +261,8 @@ export function WoerterInhalt({
           <FormField label={t("einstellungen.lernmaterial.spalteGeltung")}>
             <Auswahl
               ariaLabel={t("einstellungen.lernmaterial.spalteGeltung")}
-              wert={herkunftFilter}
-              aufAenderung={(v) => setHerkunftFilter(v as Merkmalsherkunft | "")}
+              wert={filter.herkunft}
+              aufAenderung={(v) => filterSetzen({ herkunft: v as Merkmalsherkunft | "" })}
               optionen={[
                 { wert: "", text: t("einstellungen.lernmaterial.filterAlle") },
                 ...MERKMALSHERKUENFTE.map((h) => ({
@@ -235,24 +272,33 @@ export function WoerterInhalt({
               ]}
             />
           </FormField>
-          <Kaestchen an={mitStandard} aufAendern={setMitStandard} style={{ paddingBottom: "var(--sp-2)" }}>
+          <Kaestchen an={filter.mitStandard} aufAendern={(an) => filterSetzen({ mitStandard: an })} style={{ paddingBottom: "var(--sp-2)" }}>
             <span>{t("einstellungen.lernmaterial.mitStandard")}</span>
           </Kaestchen>
-          <span className="muted" style={{ paddingBottom: "var(--sp-2)" }}>
-            {t("einstellungen.lernmaterial.bestandZahl", {
-              gezeigt: zahl(sichtbar.length),
-              gesamt: zahl(alle.length),
-            })}
-          </span>
+          {ausschnitt && (
+            <span className="muted" style={{ paddingBottom: "var(--sp-2)" }}>
+              {t("einstellungen.lernmaterial.bestandZahl", {
+                gezeigt: zahl(ausschnitt.treffer),
+                gesamt: zahl(ausschnitt.gesamt),
+              })}
+            </span>
+          )}
         </div>
 
-        {sichtbar.length === 0 ? (
+        {!ausschnitt ? (
+          <div className="muted">…</div>
+        ) : ausschnitt.treffer === 0 ? (
           <div className="muted">{t("einstellungen.lernmaterial.keineTreffer")}</div>
         ) : (
           <div style={{ overflowX: "auto", maxWidth: "100%" }}>
             <DataTable
               sortable
-              pageSize={20}
+              // Sortiert wird am Ort der Daten, über alle Treffer — die Tabelle hat nur die
+              // geladenen Seiten.
+              sortierung={sortierung && { key: sortierung.spalte, dir: sortierung.richtung === "auf" ? "asc" : "desc" }}
+              aufSortieren={(neu) =>
+                sortieren(neu ? { spalte: neu.key as Wortspalte, richtung: neu.dir === "asc" ? "auf" : "ab" } : null)
+              }
               onRowClick={(r) => setGewaehlt(r.schluessel === gewaehlt ? null : r.schluessel)}
               istAktiv={(r) => r.schluessel === gewaehlt}
               columns={[
@@ -371,6 +417,12 @@ export function WoerterInhalt({
                 },
               ]}
               rows={sichtbar.map((z) => ({ ...z }))}
+            />
+            <WeitereLaden
+              geladen={sichtbar.length}
+              gesamt={ausschnitt.treffer}
+              laedt={seiten.laedt}
+              onLaden={seiten.weitereLaden}
             />
           </div>
         )}

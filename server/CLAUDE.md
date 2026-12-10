@@ -243,7 +243,24 @@ seitenweise; `inboxVerbuchen` und `inboxRestVerwerfen` schreiben über die ganze
 das Anlegen eines Online-Kontos fragt mit `letzterBelegtag` je Konto nach dem jüngsten
 Belegtag. Alle vier alten Aufrufe sind weg. Ein Gerät mit Version 6 riefe beim Öffnen der
 Inbox `offeneUmsaetze` auf und bekommt 426. Version 6 stand in keiner ausgelieferten Fassung.
-Ab Version 8 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
+
+**Version 8 nimmt die vorige ebenso NICHT an — die siebte Ausnahme, am 2026-12-07, aus
+demselben Grund.** Die Werkbank des Trainings holte bis dahin mit `trainingsdaten` das ganze
+Trainingsmaterial (jedes Beispiel, das Vokabular mit der Verteilung jedes Worts), mit
+`modellStand` das Modell samt Gewichten, mit `laufhistorie` jede Vorhersage der letzten Läufe
+und mit `modellTrainieren` die ganze Bewertung; daraus rechnete sie Wortbestand,
+Verwechslungsmatrix und die Übergänge eines Abgleichs selbst. Jetzt liefert `trainingsdaten`
+nur Zahlen über das Material, `wortbestand` eine Seite der Wörter (gefiltert und sortiert am
+Ort der Daten), `modellStand` und `laufhistorie` kommen ohne Gewichte und Vorhersagen,
+`modellTrainieren` liefert Matrix und Paare fertig, und die Zeilen hinter einem Paar fragt die
+Karte mit `verwechslungszeilen` nach. `kategorieAbgleichVorschau` lieferte jede einzelne
+Änderung des Plans, und `kategorieAbgleichAnwenden` nahm ihn ganz zurück; jetzt kommen
+Zahlen, Übergänge und eine Kennung des Plans, `kategorieAbgleichAnwenden` nimmt nur die
+Kennung, rechnet den Plan am Ort der Daten neu und schreibt nichts, wenn er inzwischen ein
+anderer ist. Ein Gerät mit Version 7 läse an
+`trainingsdaten` Felder, die es nicht mehr gibt, und bekommt 426. Version 7 stand in keiner
+ausgelieferten Fassung.
+Ab Version 9 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
 
 **Anmeldung per Gerätetoken, Freigabe am Server.** Der Server hat keinen Nutzer, der sich
 ausweist, und Tailscale sagt nur, wer den Port erreicht, nicht wozu. Ein Gerät meldet sich

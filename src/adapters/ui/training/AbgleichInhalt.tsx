@@ -1,11 +1,7 @@
 // Die vierte Karte der Kategorisierung: den Bestand abgleichen. Der Rahmen, der sie lädt
 // und zusammenhält, steht in `KategorisierungCards.tsx`.
 
-import {
-  charakterWechsel,
-  uebergaenge,
-  type Abgleichsplan,
-} from "../../../application/klassifikator/kategorieAbgleich";
+import type { Abgleichsvorschau } from "../../../application/klassifikator/kategorieAbgleich";
 import { Button, KPIStat, Pill } from "../bausteine";
 import { Abschnitt, type Hilfe } from "./kartenteile";
 import { Zeile } from "../bausteine/Anordnung";
@@ -20,7 +16,11 @@ import { Zeile } from "../bausteine/Anordnung";
 export function AbgleichInhalt({
   t, kategorieName, zahl, plan, angewendet, rechnet, schreibt, aufVorschau, aufUebernehmen,
 }: Hilfe & {
-  plan: Abgleichsplan | null;
+  /**
+   * Die Vorschau, fertig zusammengefasst (seit 2026-12-07): der Plan selbst bleibt am Ort
+   * der Daten, das Übernehmen schickt nur seine Kennung zurück.
+   */
+  plan: Abgleichsvorschau | null;
   angewendet: number | null;
   rechnet: boolean;
   schreibt: boolean;
@@ -28,8 +28,8 @@ export function AbgleichInhalt({
   aufUebernehmen: () => void;
 }) {
   const name = (id?: string) => (id ? kategorieName.get(id) ?? id : t("einstellungen.abgleich.ohneKategorie"));
-  const gruppen = plan ? uebergaenge(plan) : [];
-  const charakter = plan ? charakterWechsel(plan) : [];
+  const gruppen = plan?.uebergaenge ?? [];
+  const charakter = plan?.charakterwechsel;
 
   return (
     <>
@@ -46,20 +46,20 @@ export function AbgleichInhalt({
         )}
       </Zeile>
 
-      {plan && plan.setzen.length === 0 && (
+      {plan && plan.aenderungen === 0 && (
         <div className="muted" style={{ marginTop: "var(--sp-4)" }}>
           {t("einstellungen.abgleich.nichtsZuTun", { unveraendert: zahl(plan.unveraendert) })}
         </div>
       )}
 
-      {plan && plan.setzen.length > 0 && (
+      {plan && plan.aenderungen > 0 && (
         <>
           <div style={{ display: "flex", gap: "var(--sp-6)", flexWrap: "wrap", marginTop: "var(--sp-4)" }}>
             <KPIStat
               size="tile"
               tone="warn"
               label={t("einstellungen.abgleich.aenderungen")}
-              value={zahl(plan.setzen.length)}
+              value={zahl(plan.aenderungen)}
               meta={t("einstellungen.abgleich.aenderungenMeta", { gruppen: gruppen.length })}
             />
             <KPIStat
@@ -92,13 +92,13 @@ export function AbgleichInhalt({
             ))}
           </Abschnitt>
 
-          {charakter.length > 0 && (
+          {charakter && charakter.anzahl > 0 && (
             <Abschnitt titel={t("einstellungen.abgleich.charakterTitel")}>
               <div className="muted" style={{ marginBottom: "var(--sp-2)" }}>
-                {t("einstellungen.abgleich.charakterHinweis", { anzahl: zahl(charakter.length) })}
+                {t("einstellungen.abgleich.charakterHinweis", { anzahl: zahl(charakter.anzahl) })}
               </div>
               <div style={{ display: "grid", gap: 4 }}>
-                {charakter.slice(0, 10).map((w) => (
+                {charakter.beispiele.map((w) => (
                   <div key={w.istbuchungId} style={{ display: "flex", gap: "var(--sp-2)", alignItems: "baseline", flexWrap: "wrap" }}>
                     <span>{w.gegenpartei || t("einstellungen.abgleich.ohneEmpfaenger")}</span>
                     <Pill>{t(`charakter.${w.vonCharakter}`)}</Pill>
@@ -128,7 +128,7 @@ export function AbgleichInhalt({
             <Button variant="primary" onClick={aufUebernehmen} laeuft={schreibt}>
               {schreibt
                 ? t("einstellungen.abgleich.schreibt")
-                : t("einstellungen.abgleich.uebernehmen", { anzahl: zahl(plan.setzen.length) })}
+                : t("einstellungen.abgleich.uebernehmen", { anzahl: zahl(plan.aenderungen) })}
             </Button>
           </div>
         </>

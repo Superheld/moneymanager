@@ -148,7 +148,12 @@ export const ERLAUBT: readonly string[] = [
   "umsaetzeSammelVerwerfen",
   "umsaetzeBuchen",
   "merkmalskonfiguration",
+  // Was die Werkbank des Trainings je Karte nachfragt (seit Leitung 8 nicht mehr das ganze
+  // Trainingsmaterial): die Zahlen über das Material, eine Seite des Wortbestands, das Modell
+  // ohne seine Gewichte, die Läufe ohne ihre Vorhersagen, der Abgleich ohne den Plan.
   "trainingsdaten",
+  "wortbestand",
+  "verwechslungszeilen",
   "modellStand",
   "modellTrainieren",
   "laufhistorie",

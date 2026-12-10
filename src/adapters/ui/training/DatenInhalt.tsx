@@ -20,7 +20,7 @@ export function DatenInhalt({ t, daten, kategorieName, zahl }: Hilfe) {
         <KPIStat
           size="tile"
           label={t("einstellungen.lernmaterial.brauchbar")}
-          value={zahl(material.beispiele.length)}
+          value={zahl(material.beispiele)}
           meta={t("einstellungen.lernmaterial.brauchbarMeta", { gesamt: zahl(material.gesamt) })}
         />
         <KPIStat
@@ -38,7 +38,7 @@ export function DatenInhalt({ t, daten, kategorieName, zahl }: Hilfe) {
         />
       </div>
 
-      {material.beispiele.length === 0 && (
+      {material.beispiele === 0 && (
         <div className="muted" style={{ marginTop: "var(--sp-4)" }}>
           {t("einstellungen.lernmaterial.keineBeispiele")}
         </div>

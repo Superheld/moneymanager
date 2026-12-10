@@ -1,16 +1,14 @@
 // Die dritte Karte der Kategorisierung: trainieren und prüfen. Der Rahmen, der sie lädt
 // und zusammenhält, steht in `KategorisierungCards.tsx`.
 
-import { useMemo, useState } from "react";
-import {
-  verwechslungsmatrix,
-  wortVon,
-  type Bewertung,
-  type Fehltreffer,
-  type Matrixzeile,
-} from "../../../application";
+import { useState } from "react";
+import { wortVon, type Matrixzeile } from "../../../application";
 import type { Laufvergleichsicht, Messprotokoll } from "../../../application/klassifikator/klassifikatorTraining";
+import type { Fehlgriff, Verwechslungssicht, Verwechslungszeilen } from "../../../application/klassifikator/trainingssichten";
+import { verwechslungszeilen } from "../../dienstzugang";
 import { Button, Card, DataTable, KPIStat } from "../bausteine";
+import { useSeitenweise } from "../bausteine/useSeitenweise";
+import { WeitereLaden } from "../bausteine/WeitereLaden";
 import { ErklaerungsTafel } from "./ErklaerungsTafel";
 import { useGeld } from "../bausteine/einstellungenKontext";
 import {
@@ -25,7 +23,8 @@ export function ModellInhalt({
 }: Hilfe & {
   /** Was beim letzten Lauf schiefging — steht oben in der Stand-Karte. */
   fehler?: string | null;
-  bewertung: Bewertung | null;
+  /** Matrix und Paare des jüngsten Trainings, fertig gerechnet (`trainingssicht`). */
+  bewertung: Verwechslungssicht | null;
   grundlinie: Grundlinie | null;
   protokoll: Messprotokoll | null;
   vergleich: Laufvergleichsicht | null;
@@ -39,17 +38,11 @@ export function ModellInhalt({
     tatsaechlich: string;
     vorhergesagt: string;
   } | null>(null);
-  // Woher ein Merkmal sein Gewicht hat — einmal je Material als Karte, nicht je Zeile
-  // gesucht. Vor dem frühen Rücksprung, weil ein Hook nicht bedingt laufen darf.
-  const verteilungNachMerkmal = useMemo(
-    () => new Map((daten?.material.vokabular.merkmale ?? []).map((m) => [m.merkmal, m.verteilung])),
-    [daten],
-  );
   if (!daten) return <div className="muted">…</div>;
   const stand = daten.zustand.stand;
-  const matrix = bewertung
-    ? verwechslungsmatrix(bewertung)
-    : { kategorien: [] as string[], zeilen: [] as Matrixzeile[] };
+  // Matrix und Paare kommen fertig mit dem Training; die Zeilen hinter einem Paar auch,
+  // samt der Verteilung ihrer Wörter im Bestand.
+  const matrix = bewertung?.matrix ?? { kategorien: [] as string[], zeilen: [] as Matrixzeile[] };
 
   // Jede Auswertung ist eine eigene Karte (seit 2026-11-12). Vorher standen Stand,
   // Vergleich, Klassen, Kalibrierung, Matrix und Läufe als Abschnitte in EINER Karte —
@@ -62,7 +55,7 @@ export function ModellInhalt({
       <Card title={t("einstellungen.lernmaterial.standTitel")}>
         {fehler && <div className="err" style={{ marginBottom: "var(--sp-3)" }}>{fehler}</div>}
         <div style={{ display: "flex", gap: "var(--sp-4)", alignItems: "center", flexWrap: "wrap" }}>
-          {daten.material.beispiele.length > 0 && (
+          {daten.material.beispiele > 0 && (
             <Button variant="primary" onClick={aufTraining}>
               {trainiert ? t("einstellungen.lernmaterial.trainiertGerade") : t("einstellungen.lernmaterial.trainieren")}
             </Button>
@@ -151,7 +144,7 @@ export function ModellInhalt({
             <div className="muted" style={{ marginTop: "var(--sp-3)" }}>
               {t("einstellungen.lernmaterial.trainiertAm", {
                 datum: new Date(stand.trainiertAm).toLocaleString(locale),
-                beispiele: zahl(stand.modell.beispiele),
+                beispiele: zahl(stand.beispiele),
               })}
               {daten.zustand.zuwachs !== 0 && (
                 <>
@@ -258,7 +251,7 @@ export function ModellInhalt({
               <div className="muted" style={{ marginBottom: "var(--sp-3)" }}>
                 {t("einstellungen.lernmaterial.matrixLegende", {
                   fehler: zahl(bewertung.gesamt - bewertung.richtig),
-                  zellen: zahl(bewertung.verwechslungen.length),
+                  zellen: zahl(bewertung.zellen),
                   kategorien: zahl(matrix.kategorien.length),
                 })}
               </div>
@@ -292,7 +285,7 @@ export function ModellInhalt({
                       render: (r) => zahl(r.anzahl),
                     },
                   ]}
-                  rows={bewertung.verwechslungen.slice(0, 15).map((v) => ({ ...v }))}
+                  rows={bewertung.paare.map((v) => ({ ...v }))}
                   onRowClick={(r) =>
                     setOffenesPaar((cur) =>
                       cur?.tatsaechlich === r.tatsaechlich && cur?.vorhergesagt === r.vorhergesagt
@@ -307,14 +300,11 @@ export function ModellInhalt({
                 />
                 {offenesPaar && (
                   <Fehlgriffe
+                    key={`${bewertung.laufId}|${offenesPaar.tatsaechlich}|${offenesPaar.vorhergesagt}`}
                     t={t}
-                    treffer={bewertung.fehltreffer.filter(
-                      (f) =>
-                        f.tatsaechlich === offenesPaar.tatsaechlich &&
-                        f.vorhergesagt === offenesPaar.vorhergesagt,
-                    )}
+                    laufId={bewertung.laufId}
+                    paar={offenesPaar}
                     kategorieName={kategorieName}
-                    verteilung={(m) => verteilungNachMerkmal.get(m)}
                   />
                 )}
               </Abschnitt>
@@ -365,6 +355,9 @@ export function ModellInhalt({
 
 // ------------------------------------------------------------------------ Bausteine
 
+/** Wie viele Zeilen hinter einem Paar eine Seite trägt — jede mit ihrer ganzen Erklärung. */
+const FEHLGRIFFE_SEITE = 10;
+
 /**
  * Die einzelnen Zeilen hinter einem Verwechslungspaar — je Zeile die Erklärung, warum
  * die falsche Kategorie gewann und nicht die richtige.
@@ -382,15 +375,26 @@ export function ModellInhalt({
  */
 function Fehlgriffe({
   t,
-  treffer,
+  laufId,
+  paar,
   kategorieName,
-  verteilung,
 }: {
   t: Hilfe["t"];
-  treffer: readonly Fehltreffer[];
+  laufId: string;
+  paar: { tatsaechlich: string; vorhergesagt: string };
   kategorieName: ReadonlyMap<string, string>;
-  verteilung: (merkmal: string) => readonly { kategorieId: string; anzahl: number }[] | undefined;
 }) {
+  // Nachgefragt, seitenweise (seit 2026-12-07): die Zeilen wachsen mit der Prüfmenge, und
+  // aufgeklappt wird oft keines. Die Prüfung dazu liegt am Ort der Daten (`verwechslungszeilen`).
+  const seiten = useSeitenweise<Fehlgriff, Verwechslungszeilen>((seite) => verwechslungszeilen(laufId, paar, seite), {
+    schluessel: `${laufId}|${paar.tatsaechlich}|${paar.vorhergesagt}`,
+    filter: [],
+    anzahl: FEHLGRIFFE_SEITE,
+    zeilenId: (f) => f.id,
+  });
+  const stand = seiten.stand;
+  if (!stand) return seiten.laedt ? <div className="muted" style={{ marginTop: "var(--sp-3)" }}>…</div> : null;
+  const treffer = stand.zeilen;
   if (treffer.length === 0) {
     return <div className="muted" style={{ marginTop: "var(--sp-3)" }}>{t("einstellungen.lernmaterial.fehlgriffeLeer")}</div>;
   }
@@ -405,13 +409,14 @@ function Fehlgriffe({
           <ErklaerungsTafel
             erklaerung={f.erklaerung}
             kategorieName={(id) => kategorieName.get(id) ?? id}
-            verteilung={verteilung}
+            verteilung={(m) => f.verteilung.get(m)}
           />
           <div className="hinweis">
             {f.merkmale.map(wortVon).join(" · ")}
           </div>
         </div>
       ))}
+      <WeitereLaden geladen={treffer.length} gesamt={stand.treffer} laedt={seiten.laedt} onLaden={seiten.weitereLaden} />
     </div>
   );
 }
@@ -459,7 +464,7 @@ function LaufvergleichAnsicht({
       <div className="muted">
         {aenderungen.length ? aenderungen.join(" · ") : t("einstellungen.lernmaterial.vergleichKonfigGleich")}
       </div>
-      {vergleich.gekippt.slice(0, 25).map((g) => (
+      {vergleich.gekippt.map((g) => (
         <div key={g.id} style={{ borderLeft: `2px solid ${g.gewonnen ? "var(--ok-deep)" : "var(--warn-deep)"}`, paddingLeft: "var(--sp-3)" }}>
           <div>
             {t(g.gewonnen ? "einstellungen.lernmaterial.vergleichGewonnen" : "einstellungen.lernmaterial.vergleichVerloren", {
@@ -492,7 +497,7 @@ function Matrix({
   beschriftung,
   kopf,
 }: {
-  matrix: { kategorien: string[]; zeilen: Matrixzeile[] };
+  matrix: { readonly kategorien: readonly string[]; readonly zeilen: readonly Matrixzeile[] };
   beschriftung: (id: string) => string;
   kopf: string;
 }) {

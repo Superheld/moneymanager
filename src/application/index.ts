@@ -13,9 +13,10 @@
 //   Use-Case, auch beim reinen Lesen. Wer eine solche Funktion hier vermisst, sucht in
 //   Wahrheit eine Sicht, die es noch nicht gibt.
 //
-//   Weiter unten stehen trotzdem noch reine Funktionen neben den Use-Cases, mit denen die
-//   Oberfläche aus einer geladenen Basis selbst rechnet (`verwechslungsmatrix` …). Sie sind die Altlast der Regel „Die Oberfläche zeigt nur an“
-//   (`src/architektur.altlast.ts`, `RECHNUNG_ALTLAST`); neue kommen nicht dazu.
+//   Reine Funktionen, mit denen die Oberfläche aus einer geladenen Basis selbst rechnete,
+//   standen bis 2026-12-07 als Altlast der Regel „Die Oberfläche zeigt nur an“ hier
+//   (`src/architektur.altlast.ts`, `RECHNUNG_ALTLAST`, heute leer); die letzte war
+//   `verwechslungsmatrix`, die das Training jetzt fertig mitliefert. Neue kommen nicht dazu.
 //
 // Warum so streng: bis 2026-08-19 galt die Regel nur fürs Schreiben. Beim Lesen holte
 // sich jeder Screen seine Rohteile selbst — und „welche Buchung zählt gegen ein Budget"
@@ -67,8 +68,6 @@ export {
   istAltbestand,
   // Baum-Auskünfte über die Kategorien: sie ordnen ein, sie wählen nicht aus.
   hauptkategorie,
-  // Aus EINER Bewertung abgeleitet, keine Auswahl über den Bestand.
-  verwechslungsmatrix,
   // Liest EIN Modell zeilenweise — reine Umformung seiner eigenen Gewichte, keine
   // Auswahl über den Bestand.
   kategorieprofile,

@@ -19,7 +19,7 @@
 // wohnt im Import-Kontext. Ihn nach `core` zu ziehen, hieße die halbe Kette umzuräumen,
 // um eine Schichtgrenze zu bedienen, die niemand verletzt sieht.
 
-import type { Cent, Charakter, Zahlungsspur } from "../../core";
+import { FachlicherFehler, type Cent, type Charakter, type Zahlungsspur } from "../../core";
 import { vorschlagsbefundFuer, type Vorschlagskontext } from "./vorschlag";
 import type { VorschlagQuelle } from "../import/umsatz";
 import { kategorisierungsquellen, type QuellenDeps } from "./kategorisierungsquellen";
@@ -198,6 +198,93 @@ export function uebergaenge(plan: Abgleichsplan, beispieleJe = 3): Uebergang[] {
       beispiele: liste.slice(0, beispieleJe),
     }))
     .sort((a, b) => b.anzahl - a.anzahl);
+}
+
+// ---------------------------------------------------------------------------
+// Was die Werkbank vom Plan sieht (seit 2026-12-07).
+//
+// Bis dahin ging der ganze Plan über die Tür — jeder Wechsel einzeln, im Server-Betrieb
+// über die Leitung —, die Oberfläche fasste ihn selbst zu Übergängen zusammen und schickte
+// ihn zum Übernehmen wieder zurück. Ein Plan ist so lang wie der Teil des Bestands, den der
+// Abgleich ändern würde; nach einem Training mit neuen Wörtern kann das ein grosser Teil
+// sein. Jetzt bleibt er am Ort der Daten: die Vorschau trägt, was die Karte zeigt, und eine
+// Kennung des Plans, und das Übernehmen rechnet ihn neu und schreibt ihn nur, wenn er noch
+// derselbe ist.
+// ---------------------------------------------------------------------------
+
+/** Wie viele Wechsel des Charakters die Vorschau beim Namen nennt — die Zahl steht daneben. */
+export const CHARAKTERWECHSEL_HOECHSTENS = 10;
+
+/** Was die Karte „Bestand abgleichen" zeigt. */
+export interface Abgleichsvorschau {
+  /** Wie viele Buchungen der Abgleich ändern würde. */
+  readonly aenderungen: number;
+  readonly unveraendert: number;
+  readonly uebersprungen: Uebersprungen;
+  /** Der Plan in Übergängen, grösster zuerst — je Übergang die ersten Fälle. */
+  readonly uebergaenge: readonly Uebergang[];
+  /** Die Wechsel, bei denen sich auch der Charakter ändert: wie viele, und die ersten. */
+  readonly charakterwechsel: { readonly anzahl: number; readonly beispiele: readonly Kategoriewechsel[] };
+  /** Woran das Übernehmen erkennt, dass es denselben Plan schreibt, den man gesehen hat. */
+  readonly kennung: string;
+}
+
+/**
+ * Die Kennung eines Plans: ein Prüfwert über jeden Wechsel (Buchung, Ziel, Charakter).
+ *
+ * Kein kryptografischer Hash (Webview-kompatibel wie `rohHash`); er soll nur zwei Pläne
+ * unterscheiden, zwischen denen sich etwas geändert hat — eine neue Buchung, eine
+ * Handkorrektur, ein neues Training. Zwei FNV-1a-Läufe über 32 Bit mit verschiedenem
+ * Anfang und die Zahl der Wechsel davor, damit ein zufälliger Gleichstand praktisch nicht
+ * vorkommt. Sortiert, damit die Reihenfolge der Spuren keine Rolle spielt.
+ */
+export function planKennung(plan: Abgleichsplan): string {
+  const text = plan.setzen
+    .map((w) => `${w.istbuchungId}\u0000${w.nachKategorieId}\u0000${w.charakter}`)
+    .sort()
+    .join("\u0001");
+  const lauf = (anfang: number) => {
+    let h = anfang >>> 0;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(16).padStart(8, "0");
+  };
+  return `${plan.setzen.length}-${lauf(0x811c9dc5)}${lauf(0x050c5d1f)}`;
+}
+
+/** Fasst einen Plan zu dem zusammen, was die Karte zeigt. */
+export function abgleichsvorschau(plan: Abgleichsplan): Abgleichsvorschau {
+  const charakter = charakterWechsel(plan);
+  return {
+    aenderungen: plan.setzen.length,
+    unveraendert: plan.unveraendert,
+    uebersprungen: plan.uebersprungen,
+    uebergaenge: uebergaenge(plan),
+    charakterwechsel: { anzahl: charakter.length, beispiele: charakter.slice(0, CHARAKTERWECHSEL_HOECHSTENS) },
+    kennung: planKennung(plan),
+  };
+}
+
+/**
+ * Rechnet den Plan neu und schreibt ihn — wenn er noch der ist, den die Vorschau zeigte.
+ *
+ * Neu gerechnet statt mitgeschickt: der Plan bleibt am Ort der Daten. Die Zusage „erst
+ * zeigen, dann auf Bestätigung schreiben" hält die Kennung: hat sich zwischen Vorschau und
+ * Bestätigung etwas geändert, wird nichts geschrieben, und der Fehler sagt, dass die
+ * Vorschau neu zu rechnen ist. Bis 2026-12-07 schrieb ein veralteter Plan, was von ihm
+ * noch passte; jetzt schreibt er gar nicht — bestätigt war ja der alte.
+ */
+export async function abgleichUebernehmen(
+  ledger: LedgerPort,
+  umsatzRepo: UmsatzRepository,
+  quellen: QuellenDeps,
+  kennung: string,
+): Promise<number> {
+  const plan = await abgleichVorschau(ledger, umsatzRepo, quellen);
+  if (planKennung(plan) !== kennung) throw new FachlicherFehler("abgleich.veraltet");
+  return planAnwenden(ledger, plan);
 }
 
 /**

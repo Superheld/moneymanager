@@ -3,11 +3,12 @@
 // das alles mit den vier Karten in einer Datei (`KategorisierungCards.tsx`).
 
 import { type ReactNode } from "react";
-import { type Trainingslauf, type Merkmalsherkunft } from "../../../application";
-import { type Materialbefund } from "../../../application/klassifikator/trainingsmaterial";
-import {
-  type Modellzustand,
-} from "../../../application/klassifikator/klassifikatorTraining";
+import { type Merkmalsherkunft } from "../../../application";
+import type {
+  Laufzeile,
+  Materialsicht,
+  Modellzustandsicht,
+} from "../../../application/klassifikator/trainingssichten";
 import type { GespeicherterAusschluss } from "../../../application/ports";
 
 /**
@@ -16,14 +17,19 @@ import type { GespeicherterAusschluss } from "../../../application/ports";
  */
 export type Grundlinie = { kategorieId: string; genauigkeit: number };
 
-/** Alles, was die vier Karten gemeinsam brauchen. */
+/**
+ * Was die vier Karten gemeinsam brauchen — klein, und deshalb beim Betreten des Bereichs
+ * geholt. Was mit dem Bestand wächst, fragt die Karte selbst nach (der Wortbestand) oder
+ * kommt mit einer Handlung (Training, Abgleich).
+ */
 export interface Daten {
-  readonly material: Materialbefund;
-  readonly zustand: Modellzustand;
+  /** Die Zahlen über das Material, nicht das Material. */
+  readonly material: Materialsicht;
+  readonly zustand: Modellzustandsicht;
   readonly herkuenfte: readonly Merkmalsherkunft[];
   readonly ausschluesse: readonly GespeicherterAusschluss[];
   /** Die aufgezeichneten Trainingsläufe, neuester zuerst. */
-  readonly laeufe: readonly Trainingslauf[];
+  readonly laeufe: readonly Laufzeile[];
 }
 
 /** Was alle Inhalts-Komponenten gemeinsam bekommen. */

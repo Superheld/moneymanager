@@ -127,6 +127,16 @@ Regel (die jüngsten `ERKENNUNGSPROBE_HOECHSTENS` Treffer mit der Zahl aller),
 nur noch als Zahl. Die reinen Funktionen dahinter (`erkennungProbieren`,
 `merkmaleVorschlagen`) holt die Oberfläche nicht mehr.
 
+**Das Training fragt seit 2026-12-07 je Karte nach** (`klassifikator/trainingssichten.ts`):
+`materialsicht` (die Zahlen über das Material), `wortausschnitt` (eine Seite des
+Wortbestands, Filter und Sortierung geprüft, weil sie im Server-Betrieb von aussen kommen),
+`modellzustandsicht` und `laufzeilen` (ohne Gewichte und Vorhersagen), `trainingssicht`
+(Matrix, die häufigsten `PAARE_HOECHSTENS` Paare, der Vergleich mit höchstens
+`GEKIPPT_HOECHSTENS` Zeilen) und `verwechslungszeilen` (die Fehlgriffe eines Paars, aus dem
+`Pruefbefund` des jüngsten Trainings). Der Abgleich liefert `abgleichsvorschau` mit einer
+Kennung über den Inhalt des Plans (`planKennung`); `abgleichUebernehmen` rechnet den Plan neu
+und schreibt nur, wenn die Kennung noch stimmt.
+
 ## Ports
 
 Ein Port ist ein Interface in `ports.ts`, seine Umsetzung liegt in

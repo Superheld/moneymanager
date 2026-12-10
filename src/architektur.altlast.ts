@@ -41,12 +41,18 @@ export const RANG_ALTLAST: readonly AltlastGruppe[] = [];
 // Zahlungsspuren, Wertreihen, Vorhersagen eines Trainings). Ein Ladeaufruf liefert dafür
 // eine Basis, und der Bildschirm rechnet daraus; im Server-Betrieb geht die Basis jedes Mal
 // ganz über die Leitung. So arbeiteten bis 2026-12-06 auch Übersicht, Budgets und Rücklagen, bis 2026-12-07 die
-// Analyse, die Vertragserkennung und die Review-Inbox (Dublettenverdacht des Stapels und die
-// Begründung eines Vorschlags, über `umsaetze` und die Quellen der Kategorisierungskette).
+// Analyse, die Vertragserkennung, die Review-Inbox (Dublettenverdacht des Stapels und die
+// Begründung eines Vorschlags, über `umsaetze` und die Quellen der Kategorisierungskette)
+// und als letztes das Training (Wortbestand, Verwechslungsmatrix und die Übergänge eines
+// Abgleichs, über das ganze Trainingsmaterial).
 //
-// Gehalten wie die Rangfolge oben: ein Name, den die Oberfläche nicht mehr holt, macht den
-// Test rot (wer abbaut, streicht hier), und neue Namen gehören nicht hinein — was neu gebaut
-// wird, fragt nach einem Ergebnis statt nach einer Basis.
+// **Sie ist leer**: die Oberfläche holt keinen Namen mehr, mit dem sie über Bewegungsdaten
+// rechnet. Sie bleibt stehen, damit ein Ausnahmefall einen Ort hätte — mit dem Thema und
+// einem Satz, wie der Abbau aussieht. Gehalten wie die Rangfolge oben: ein Name, den die
+// Oberfläche nicht mehr holt, macht den Test rot (wer abbaut, streicht hier), und neue Namen
+// gehören nicht hinein — was neu gebaut wird, fragt nach einem Ergebnis statt nach einer
+// Basis. Wer doch einen Eintrag setzen will, begründet in `abbau`, warum die Rechnung heute
+// nicht am Ort der Daten stehen kann und wann sie dorthin zieht.
 // ---------------------------------------------------------------------------
 
 export interface RechnungsAltlast {
@@ -57,22 +63,18 @@ export interface RechnungsAltlast {
   readonly namen: readonly string[];
 }
 
-export const RECHNUNG_ALTLAST: readonly RechnungsAltlast[] = [
-  {
-    thema: "Training",
-    abbau:
-      "Die Werkbank fragt je Karte nach: Matrix, Wortbestand und Übergänge des Abgleichs kommen fertig. Bewertung, Material und Abgleichsplan bleiben am Ort der Daten.",
-    namen: ["bestandszahlen", "charakterWechsel", "merkmalsbestand", "uebergaenge", "verwechslungsmatrix"],
-  },
-];
+export const RECHNUNG_ALTLAST: readonly RechnungsAltlast[] = [];
 
 // ---------------------------------------------------------------------------
 // Die Altlast des Grössenwächters (`adapters/antwortgroesse.test.ts`): lesende Aufrufe,
 // deren Antwort heute noch mit dem Bestand wächst. Die zweite Hälfte der Regel „Die
 // Oberfläche zeigt nur an“ (`adapters/ui/CLAUDE.md`).
 //
-// Gehalten wie die beiden oben: ein Aufruf, der nicht mehr wächst, macht den Test rot (wer
-// abbaut, streicht hier), und neue gehören nicht hinein.
+// **Sie ist leer** seit 2026-12-07: als letzter wuchs `trainingsdaten`, das ganze
+// Trainingsmaterial der Werkbank; die fragt seitdem je Karte nach. Gehalten wie die beiden
+// oben: ein Aufruf, der nicht mehr wächst, macht den Test rot (wer abbaut, streicht hier),
+// und neue gehören nicht hinein. Wer doch einen Eintrag setzen will, begründet in `abbau`,
+// warum die Antwort heute mit dem Bestand wachsen muss und wie sie begrenzt wird.
 // ---------------------------------------------------------------------------
 
 export interface GroessenAltlast {
@@ -83,10 +85,4 @@ export interface GroessenAltlast {
   readonly aufrufe: readonly string[];
 }
 
-export const GROESSE_ALTLAST: readonly GroessenAltlast[] = [
-  {
-    thema: "Training",
-    abbau: "Die Werkbank fragt je Karte nach (`RECHNUNG_ALTLAST`, Training); das Material bleibt am Ort der Daten.",
-    aufrufe: ["trainingsdaten"],
-  },
-];
+export const GROESSE_ALTLAST: readonly GroessenAltlast[] = [];

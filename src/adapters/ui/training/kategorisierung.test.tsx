@@ -20,6 +20,7 @@ vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 import { auswahlWaehlen, frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import { TrainingBereich } from "./TrainingBereich";
 import { sqliteMerkmalskonfigurationRepository as merkmalRepo } from "../../persistence/sqliteMerkmalskonfigurationRepository";
+import i18n from "../../../i18n/i18n";
 
 let db: Database;
 
@@ -353,6 +354,49 @@ describe("2 · Wörter — die Quellen", () => {
     await waitFor(() =>
       expect(within(karteninhalt(KARTEN.woerter)).getByText("sonderposten")).toBeTruthy(),
     );
+  });
+
+  it("holt die Wörter seitenweise — die Zahlen darüber gelten für alle", async () => {
+    // Siebzig verschiedene Empfänger, je zweimal: mehr Wörter, als eine Seite trägt.
+    // Buchstaben statt Ziffern, Ziffern verwirft die Extraktion als Nummer.
+    kategorie("kat-lm", "Lebensmittel");
+    const name = (i: number) => `quor${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`;
+    for (let i = 0; i < 70; i++) {
+      for (const n of [0, 1]) buchung({ id: `w${i}-${n}`, betrag: -500, kategorieId: "kat-lm", gegenpartei: name(i), zweck: "Bon" });
+    }
+    const nutzer = userEvent.setup();
+    rendere(<TrainingBereich />);
+    await oeffne(nutzer, KARTEN.woerter);
+
+    const zeilen = () => within(karteninhalt(KARTEN.woerter)).getAllByRole("row").length - 1;
+    expect(zeilen()).toBe(50);
+    const knopf = within(karteninhalt(KARTEN.woerter)).getByRole("button", { name: i18n.t("weitereLaden.knopf") });
+
+    await nutzer.click(knopf);
+
+    await waitFor(() => expect(zeilen()).toBeGreaterThan(50));
+    // Alle geladen: kein Knopf mehr, der nichts holen kann.
+    expect(within(karteninhalt(KARTEN.woerter)).queryByRole("button", { name: i18n.t("weitereLaden.knopf") })).toBeNull();
+  });
+
+  it("sortiert über alle Wörter, nicht über die geladene Seite", async () => {
+    kategorie("kat-lm", "Lebensmittel");
+    const name = (i: number) => `quor${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`;
+    for (let i = 0; i < 70; i++) {
+      for (const n of [0, 1]) buchung({ id: `w${i}-${n}`, betrag: -500, kategorieId: "kat-lm", gegenpartei: name(i), zweck: "Bon" });
+    }
+    const nutzer = userEvent.setup();
+    rendere(<TrainingBereich />);
+    await oeffne(nutzer, KARTEN.woerter);
+    // Das alphabetisch letzte Wort steht nicht auf der ersten Seite …
+    expect(within(karteninhalt(KARTEN.woerter)).queryByText("quorrc")).toBeNull();
+
+    // … nach zwei Klicks auf „Wort" (auf, ab) steht es oben.
+    const kopf = within(karteninhalt(KARTEN.woerter)).getByRole("columnheader", { name: /Wort/ });
+    await nutzer.click(kopf);
+    await nutzer.click(within(karteninhalt(KARTEN.woerter)).getByRole("columnheader", { name: /Wort/ }));
+
+    await waitFor(() => expect(within(karteninhalt(KARTEN.woerter)).getByText("quorrc")).toBeTruthy());
   });
 
   it("misst auf Anforderung, was jede Quelle beiträgt", async () => {
@@ -719,6 +763,27 @@ describe("4 · Bestand abgleichen", () => {
     await nutzer.click(screen.getByRole("button", { name: /Vorschau rechnen/ }));
 
     await waitFor(() => expect(screen.getByText(/Nichts zu ändern/)).toBeTruthy());
+  });
+
+  it("schreibt nichts, wenn sich der Bestand seit der Vorschau geändert hat — und sagt es", async () => {
+    schieflage();
+    const nutzer = userEvent.setup();
+    rendere(<TrainingBereich />);
+    await oeffne(nutzer, KARTEN.abgleich);
+    await nutzer.click(screen.getByRole("button", { name: /Vorschau rechnen/ }));
+    await waitFor(() => expect(screen.getByText(/3 ×/)).toBeTruthy());
+
+    // Inzwischen setzt jemand eine der drei von Hand um — bestätigt war der alte Plan.
+    db.run("UPDATE ist_buchung SET kategorie_id = 'kat-dro', kategorie_herkunft = 'manuell' WHERE id = 'r0'");
+    await nutzer.click(screen.getByRole("button", { name: /3 Buchungen ändern/ }));
+
+    expect(await screen.findByText(i18n.t("fehler.abgleich.veraltet"))).toBeTruthy();
+    const unveraendert = db.exec("SELECT COUNT(*) FROM ist_buchung WHERE kategorie_id = 'kat-lm'");
+    expect(unveraendert[0].values[0][0]).toBe(2);
+    // Die Vorschau ist weg; wer neu rechnet, sieht den neuen Plan.
+    expect(screen.queryByRole("button", { name: /Buchungen ändern/ })).toBeNull();
+    await nutzer.click(screen.getByRole("button", { name: /Vorschau rechnen/ }));
+    await waitFor(() => expect(screen.getByText(/2 ×/)).toBeTruthy());
   });
 
   it("lässt eine von Hand gesetzte Kategorie stehen und sagt es", async () => {

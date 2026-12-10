@@ -37,11 +37,19 @@ export function Bereich({
   titel,
   register,
   start,
+  onWahl,
 }: {
   titel: string;
   register: readonly RegisterDef[];
   /** Register, das beim Betreten offen ist. Vorgabe: das erste. */
   start?: string;
+  /**
+   * Meldet jeden Wechsel des Registers. Für einen Bereich, der die Nachfrage eines
+   * Registers selbst hält (das Training): gefragt wird, sobald es einmal gezeigt wurde, und
+   * ein Wechsel zurück fragt nicht neu — der Inhalt eines Registers entsteht bei jedem
+   * Wechsel neu und hielte seine Antwort sonst nicht.
+   */
+  onWahl?: (id: string) => void;
 }) {
   const [aktiv, setAktiv] = useState(start ?? register[0]?.id);
   const offen = register.find((r) => r.id === aktiv) ?? register[0];
@@ -50,7 +58,7 @@ export function Bereich({
     <div className="screen">
       <PageHead title={titel} subtitle={offen?.untertitel} />
 
-      <Registerleiste register={register} aktiv={offen?.id} onWahl={setAktiv} stapeln={offen?.stapeln}>
+      <Registerleiste register={register} aktiv={offen?.id} onWahl={(id) => { setAktiv(id); onWahl?.(id); }} stapeln={offen?.stapeln}>
         {offen?.inhalt()}
       </Registerleiste>
     </div>

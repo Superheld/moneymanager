@@ -157,6 +157,15 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     ["inbox", [{ kontoId: "konto-giro", status: "fertig", suche: "e" }, { ab: 1, anzahl: 1 }]],
     ["weggelegte", [{ ab: 0, anzahl: 100 }]],
     ["letzterBelegtag", ["konto-giro"]],
+    // Und seit Leitung 8 die Werkbank des Trainings: Zahlen über das Material, eine Seite der
+    // Wörter (auch gefiltert und sortiert), das Modell ohne Gewichte, die Läufe, der Abgleich.
+    // Die Zeilen hinter einem Verwechslungspaar hängen an einem Training; eigener Test unten.
+    ["merkmalskonfiguration", []],
+    ["trainingsdaten", [{ ausschluesse: [], herkuenfte: ["empGanz", "vwz"] }]],
+    ["wortbestand", [{ suche: "", zustand: "", herkunft: "", mitStandard: false }, null, { ab: 0, anzahl: 50 }]],
+    ["wortbestand", [{ suche: "e", zustand: "genutzt", herkunft: "vwz", mitStandard: true }, { spalte: "belege", richtung: "ab" }, { ab: 5, anzahl: 10 }]],
+    ["laufhistorie", []],
+    ["kategorieAbgleichVorschau", []],
   ];
 
   it.each(LESEND)("%s liefert über die Leitung dasselbe wie direkt", async (name, argumente) => {
@@ -167,7 +176,26 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     const direkt = await Reflect.apply(Reflect.get(dienste, name), undefined, argumente);
     expect(ueberNetz).toEqual(direkt);
     // Nicht leer: der Vergleich zweier leerer Ergebnisse bewiese nichts.
-    if (["konten", "stammdaten", "kontoauszug", "herkunftszeilen", "buchungsdetail", "analyseverlauf", "analysebefunde", "analyseausblick", "vertragszahlungen", "erkennungsprobe", "inbox"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
+    if (["konten", "stammdaten", "kontoauszug", "herkunftszeilen", "buchungsdetail", "analyseverlauf", "analysebefunde", "analyseausblick", "vertragszahlungen", "erkennungsprobe", "inbox", "wortbestand", "merkmalskonfiguration"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
+  });
+
+  it("ein Training über die Leitung, dann die Zeilen hinter seinem häufigsten Paar — dieselben wie direkt", async () => {
+    const token = await angemeldetesGeraet();
+    const { konfiguration } = await dienste.merkmalskonfiguration();
+    const antwort = await aufruf(token, "modellTrainieren", [konfiguration]);
+    expect(antwort.status).toBe(200);
+    const training = dekodieren(await antwort.text()) as Awaited<ReturnType<typeof dienste.modellTrainieren>>;
+    const verwechslung = training.verwechslung;
+    if (!verwechslung?.paare.length) throw new Error("Der Spielstand trägt kein Verwechslungspaar mehr.");
+    const argumente = [verwechslung.laufId, verwechslung.paare[0], { ab: 0, anzahl: 10 }];
+    const zeilen = await aufruf(token, "verwechslungszeilen", argumente);
+    expect(zeilen.status).toBe(200);
+    const ueberNetz = dekodieren(await zeilen.text());
+    expect(ueberNetz).toEqual(await Reflect.apply(dienste.verwechslungszeilen, undefined, argumente));
+    expect((ueberNetz as { treffer: number }).treffer).toBe(verwechslung.paare[0].anzahl);
+    // Ein anderer Lauf: ein Fachfehler mit Code, kein leeres Ergebnis.
+    const fremd = await aufruf(token, "verwechslungszeilen", ["anderer-lauf", verwechslung.paare[0], { ab: 0, anzahl: 10 }]);
+    expect(fremd.status).toBe(422);
   });
 
   it("buchungLaden liefert die Buchung hinter einer Zeile der Monatskarten — dieselbe wie direkt", async () => {
@@ -321,14 +349,14 @@ describe("Ablehnungen", () => {
     expect(b.status).toBe(426);
   });
 
-  it("Version 6 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
-    expect(LEITUNG_VERSION).toBe(7);
+  it("Version 7 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
+    expect(LEITUNG_VERSION).toBe(8);
     const token = await angemeldetesGeraet();
-    for (const alt of ["1", "2", "3", "4", "5", "6"]) {
+    for (const alt of ["1", "2", "3", "4", "5", "6", "7"]) {
       const a = await senden("/api/aufruf/konten", { token, version: alt, koerper: kodieren([]) });
       expect(a.status, alt).toBe(426);
       const koerper = await a.text();
-      expect(JSON.parse(koerper)).toMatchObject({ leitung: 7, angenommen: [7], erhalten: Number(alt) });
+      expect(JSON.parse(koerper)).toMatchObject({ leitung: 8, angenommen: [8], erhalten: Number(alt) });
       expect(versionsfehler(koerper).art).toBe("appZuAlt");
     }
   });
