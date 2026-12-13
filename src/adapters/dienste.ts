@@ -212,11 +212,13 @@ import {
   buchungsbestandLaden,
   dublettenvergleichLaden,
   kontenLaden,
+  kontodetailLaden,
   kontoauszugLaden,
   kontoauszugzeilenLaden,
   type Buchungsbestand,
   type Dublettenvergleich,
   type Kontensicht,
+  type Kontodetail,
   type Kontoauszugsseite,
   type Registerzeile,
   type Registerfilter,
@@ -564,6 +566,18 @@ const STAMMDATEN_DEPS = {
 /** Personen, Konten, Kategorien — samt fertig gerechneter Kontostände. */
 export function stammdaten(): Promise<Stammdaten> {
   return stammdatenLaden(STAMMDATEN_DEPS);
+}
+
+/**
+ * Der Kategorienbaum als blosse Liste — für Auswahlfelder und die Kategorie einer Zeile.
+ *
+ * Nicht `stammdaten()`: das rechnet über den ganzen Buchungsbestand die Kontostände mit. Und
+ * nicht als Feld einer Sicht, die nach jeder Änderung neu kommt: der Baum ändert sich mit
+ * keiner Buchung. Der Kontoauszug holt ihn einmal beim Öffnen (seit Leitung 10; vorher stand
+ * er in `konten`).
+ */
+export function kategorienliste(): Promise<Kategorie[]> {
+  return sqliteKategorieRepository.alle();
 }
 
 export function personAnlegen(eingabe: PersonEingabe, id?: string) {
@@ -1594,9 +1608,14 @@ const KONTEN_DEPS = {
   ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
 };
 
-/** Die Kontoliste mit Stand, Abgleich, Depot und Vormerkungen — was der Kontoauszug beim Öffnen zeigt. */
+/** Die Kontoliste mit Stand und Abgleich — was der Kontoauszug beim Öffnen und nach jeder Änderung zeigt. */
 export function konten(): Promise<Kontensicht> {
   return kontenLaden(KONTEN_DEPS);
+}
+
+/** Vormerkungen und Depot des gewählten Kontos — was der Kontoauszug über die Liste hinaus zeigt. */
+export function kontodetail(kontoId: string): Promise<Kontodetail | null> {
+  return kontodetailLaden(KONTEN_DEPS, kontoId);
 }
 
 /** Das Gebuchte eines Kontos, neueste zuerst, gefiltert über das ganze Register — eine Seite davon. */

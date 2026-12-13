@@ -1,8 +1,9 @@
 // Konten-Sichten — die Kontoliste und der Auszug eines Kontos.
 //
-// **Drei Fragen, drei Use-Cases** (seit 2026-12-07). `kontenLaden` liefert die Kontoliste
-// mit Stand, Abgleich, Depot und Vormerkungen — was der Bildschirm beim Öffnen zeigt.
-// `kontoauszugLaden` liefert das Gebuchte EINES Kontos, neueste zuerst und seitenweise,
+// **Je Frage ein Use-Case** (seit 2026-12-07). `kontenLaden` liefert die Kontoliste mit
+// Stand und ob er gegen den jüngsten Anker stimmt — was der Bildschirm beim Öffnen und nach
+// jeder Änderung zeigt. `kontodetailLaden` liefert Vormerkungen und Depot des gewählten
+// Kontos (seit Leitung 10, vorher für jedes Konto in der Liste). `kontoauszugLaden` liefert das Gebuchte EINES Kontos, neueste zuerst und seitenweise,
 // mit Suche und Filtern über das GANZE Register und dem laufenden Saldo je Zeile.
 // `dublettenvergleichLaden` liefert die beiden Seiten eines Verdachts, wenn jemand ihn
 // öffnet. Bis dahin lieferte `kontenLaden` alle Buchungen, Belege, Läufe, Einordnungen und
@@ -32,9 +33,9 @@ import {
   type Buchungseinordnung,
 } from "./einordnungssicht";
 import {
-  abweichungsfenster,
-  anfangsbestandAusAnker,
   ankerAbweichung,
+  ankerJeKonto,
+  buchungenJeKonto,
   geldFormatieren,
   istSummeKonto,
   juengsterAnker,
@@ -42,12 +43,13 @@ import {
   parseBetrag,
   realerKontostand,
   type Cent,
+  type Depotwert,
   type IstBuchung,
   type Kategorie,
+  type Vertrag,
+  type Vertragszuordnung,
   type Waehrung,
   type Zahlungskonto,
-  type Abweichungsfenster,
-  type Kontostandsanker,
   type Vormerkung,
 } from "../core";
 import { ABRUF_QUELLEN, type ImportLauf, type Umsatz } from "./import";
@@ -58,7 +60,7 @@ import {
 } from "./dubletten/dublettensicht";
 import type { Kontozuordnung } from "./fints/bankzugangPort";
 import { depotJeKonto, depotsLaden, type Depotstand } from "./depot/depotsichten";
-import { vertragsnamenLaden } from "./vertraege/vertragszuordnung";
+import { vertragsbindung } from "./vertraege/vertragszuordnung";
 import type {
   BudgetRepository,
   DepotRepository,
@@ -129,11 +131,11 @@ export interface KontenDeps {
 /**
  * Was der Kontoauszug von einem Depot zeigt: den jüngsten Stand und seine Positionen
  * (`Depotstand`, ohne die Wertreihe — sie wächst mit jedem Stichtag, und der Verlauf
- * steht in der Analyse).
+ * steht in der Analyse). Er kommt erst, wenn das Depot gewählt ist (`kontodetailLaden`).
  */
 export type { Depotstand };
 
-/** Ein Konto in der oberen Liste. */
+/** Ein Konto in der oberen Liste — genau das, was Liste und Kopf des Auszugs zeigen. */
 export interface Kontozeile {
   readonly konto: Zahlungskonto;
   readonly bewegungen: Cent;
@@ -141,117 +143,127 @@ export interface Kontozeile {
   /** Hängt das Konto an einer Bankverbindung? */
   readonly online: boolean;
   /**
-   * Das Depot hinter diesem Konto, sofern eines daran hängt.
+   * Gesetzt, wenn an diesem Konto ein Depot hängt — mit dem zuletzt gemeldeten Wert.
    *
    * Ein Depot-Konto hat keinen eigenen Saldo und keine Buchungen — sein Stand steht in der
    * Wertreihe der Bank. Ohne diese Verbindung zeigte die Kontenansicht dort eine leere
-   * Liste und eine Null, während der Wert eine Tabelle weiter danebenlag.
+   * Liste und eine Null, während der Wert eine Tabelle weiter danebenlag. Die Positionen
+   * stehen nicht hier (seit Leitung 10): sie zeigt nur der Auszug des gewählten Depots, und
+   * der fragt sie nach (`kontodetailLaden`).
    */
-  readonly depot?: Depotstand;
+  readonly depot?: { readonly aktuell?: Depotwert };
   /**
-   * Der jüngste Kontostands-Anker — was zuletzt nachweislich auf dem Konto lag.
-   *
-   * Von der Bank gemeldet oder von Hand gezählt; `undefined` bei einem Konto, für das es
-   * nie eine unabhängige Aussage gab.
-   */
-  readonly anker?: Kontostandsanker;
-  /**
-   * Anker minus App, gerechnet bis zum Stichtag des Ankers. 0 heisst beweisbar
+   * Anker minus App, gerechnet bis zum Stichtag des jüngsten Ankers. 0 heisst beweisbar
    * vollständig; `undefined`, wenn es keinen Anker gibt. Vorzeichen mit Bedeutung:
    * + → es fehlt eine Einnahme, − → eine Ausgabe fehlt oder etwas ist doppelt drin.
+   *
+   * Der Anker selbst, die Lücken zwischen zwei Ankern und der Vorschlag für den
+   * Anfangsbestand standen bis Leitung 10 mit hier, und der Kontoauszug las keines davon:
+   * er zeigt nur, OB der Stand stimmt, und schickt für das Warum in den Abgleich
+   * (`abgleichLaden`, Verwaltung → Konten). Die Lücken waren dabei das Teuerste der ganzen
+   * Liste — je Konto ein Gang über die Buchungen für jedes Paar aufeinanderfolgender Anker,
+   * und mit jedem Abruf kommt ein Anker dazu.
    */
   readonly abweichung?: Cent;
-  /**
-   * Die Zeiträume zwischen zwei Ankern, in denen etwas fehlt — die eigentliche Auskunft.
-   *
-   * Ein einzelner Anker sagt „hier fehlen 600 Euro", diese Liste sagt „zwischen dem
-   * 31.07. und dem 31.08.". Vom Anfangsbestand unabhängig, deshalb auch dann belastbar,
-   * wenn der nur geschätzt ist.
-   */
-  readonly luecken: readonly Abweichungsfenster[];
-  /**
-   * Was der Anfangsbestand sein müsste, damit die Rechnung den jüngsten Anker trifft.
-   *
-   * Der Vorschlag für den einmaligen Abgleich; `undefined` ohne Anker oder wenn es nichts
-   * zu ändern gibt.
-   */
-  readonly anfangsbestandVorschlag?: Cent;
 }
 
 /**
- * Was der Kontoauszug beim Öffnen zeigt: die Konten, und was man zum Bearbeiten einer
- * Zeile nachschlägt (Kategorien, Kontonamen).
+ * Was der Kontoauszug beim Öffnen und nach jeder Änderung zeigt: die Konten mit ihrem Stand.
  *
  * **Keine Buchungsliste, keine Belege, keine Läufe** — die trug sie bis 2026-12-07, damit
- * die Oberfläche selbst das Register rechnete. Das Gebuchte kommt jetzt seitenweise von
+ * die Oberfläche selbst das Register rechnete. Das Gebuchte kommt seitenweise von
  * `kontoauszugLaden`; ein Feld, das „nur kurz" wieder alle Buchungen mitnimmt, baut den Weg
  * zurück (`adapters/schlankeSichten.test.ts` hält sie frei davon).
+ *
+ * **Und seit Leitung 10 auch kein Kategorienbaum, keine Kontonamen, keine Vormerkungen.**
+ * Der Baum ändert sich mit keiner Buchung, ging aber nach jeder Änderung mit der Liste
+ * neu über die Leitung; der Bildschirm holt ihn einmal beim Öffnen (`kategorienliste`).
+ * Die Kontonamen standen schon in den Zeilen. Die Vormerkungen zeigt der Auszug nur für das
+ * gewählte Konto, und dafür fragt er nach (`kontodetailLaden`).
  */
 export interface Kontensicht {
   readonly zeilen: readonly Kontozeile[];
-  readonly kategorien: readonly Kategorie[];
-  readonly kontoNamen: ReadonlyMap<string, string>;
-  /**
-   * Konto-ID → was die Bank kennt und noch nicht gebucht hat.
-   *
-   * Sie stehen ÜBER den Buchungen und nicht darin: eine Vormerkung ist keine Zahlung,
-   * sondern eine Beobachtung mit Verfallsdatum — in ein bis drei Tagen ist sie eine
-   * Buchung, oder sie ist weg. Sie hier mitzuführen ist die Voraussetzung dafür, dass
-   * jemand die Zahl in der Liquiditätsvorschau nachvollziehen kann; eine Zahl, deren
-   * Herkunft man nicht sieht, ist in einer Finanz-App schlimmer als eine fehlende.
-   */
-  readonly vormerkungen: ReadonlyMap<string, readonly Vormerkung[]>;
 }
 
-export async function kontenLaden(deps: KontenDeps): Promise<Kontensicht> {
-  const [konten, buchungen, kategorien, zuordnungen, anker, depotdaten, alleVormerkungen] = await Promise.all([
+export async function kontenLaden(
+  deps: Pick<KontenDeps, "kontoRepo" | "ledger" | "ankerRepo" | "kontozuordnungen" | "depotRepo">,
+): Promise<Kontensicht> {
+  const [konten, buchungen, zuordnungen, anker, depotdaten] = await Promise.all([
     deps.kontoRepo.alle(),
     deps.ledger.alle(),
-    deps.kategorieRepo.alle(),
     deps.kontozuordnungen(),
     deps.ankerRepo.alle(),
     deps.depotRepo ? depotsLaden({ depotRepo: deps.depotRepo }) : Promise.resolve(null),
-    deps.vormerkungRepo?.alle() ?? Promise.resolve<Vormerkung[]>([]),
   ]);
-
-  // Je Konto gebündelt — die Liste kommt flach aus der Datenbank, gelesen wird sie je
-  // Auszug.
-  const vormerkungen = new Map<string, Vormerkung[]>();
-  for (const v of alleVormerkungen) {
-    const liste = vormerkungen.get(v.zahlungskontoId);
-    if (liste) liste.push(v);
-    else vormerkungen.set(v.zahlungskontoId, [v]);
-  }
 
   const zuordnungJeKonto = new Map(zuordnungen.map((z) => [z.zahlungskontoId, z]));
   // Die Verbindung Depot → Konto steht in derselben Zuordnung; eine eigene Spalte braucht
   // es dafür nicht.
   const depots = depotdaten ? depotJeKonto(depotdaten.depots, zuordnungen) : new Map<string, Depotstand>();
+  // Einmal je Konto gebündelt, statt für jedes Konto und jede Rechnung den ganzen Bestand
+  // zu filtern: dieselben Ergebnisse (die Regeln filtern ohnehin nach `kontoId`, siehe
+  // `buchungenJeKonto`), aber ein Gang über die Buchungen statt einem je Konto und Regel.
+  const buchungenJe = buchungenJeKonto(buchungen);
+  const ankerJe = ankerJeKonto(anker);
 
   return {
     zeilen: konten.map((konto): Kontozeile => {
-      const z = zuordnungJeKonto.get(konto.id);
-      const juengster = juengsterAnker(anker, konto.id);
-      const abweichung = juengster ? ankerAbweichung(konto, buchungen, juengster) : undefined;
+      const eigene = buchungenJe.get(konto.id) ?? [];
+      const juengster = juengsterAnker(ankerJe.get(konto.id) ?? [], konto.id);
       const depot = depots.get(konto.id);
       return {
         konto,
-        bewegungen: istSummeKonto(buchungen, konto.id),
-        realerStand: realerKontostand(konto, buchungen),
-        online: !!z,
-        depot: depot ? { depot: depot.depot, aktuell: depot.aktuell, positionen: depot.positionen } : undefined,
-        anker: juengster,
-        abweichung,
-        luecken: abweichungsfenster(buchungen, anker, konto.id),
-        // Nur vorschlagen, wenn es etwas zu ändern gibt — sonst böte die Oberfläche eine
-        // Handlung an, die nichts tut.
-        anfangsbestandVorschlag:
-          juengster && abweichung !== 0 ? anfangsbestandAusAnker(buchungen, juengster) : undefined,
+        bewegungen: istSummeKonto(eigene, konto.id),
+        realerStand: realerKontostand(konto, eigene),
+        online: zuordnungJeKonto.has(konto.id),
+        // Nur gesetzt, wenn es etwas gibt: ein leeres Feld ginge über die Leitung als
+        // eigener Eintrag (`kodierung.ts` trägt `undefined`), an fast jeder Zeile.
+        ...(depot ? { depot: depot.aktuell ? { aktuell: depot.aktuell } : {} } : {}),
+        ...(juengster ? { abweichung: ankerAbweichung(konto, eigene, juengster) } : {}),
       };
     }),
-    kategorien,
-    kontoNamen: new Map(konten.map((k) => [k.id, k.bezeichnung])),
-    vormerkungen,
+  };
+}
+
+/** Was der Kontoauszug zum gewählten Konto über die Liste hinaus zeigt. */
+export interface Kontodetail {
+  /**
+   * Was die Bank kennt und noch nicht gebucht hat.
+   *
+   * Sie stehen ÜBER den Buchungen und nicht darin: eine Vormerkung ist keine Zahlung,
+   * sondern eine Beobachtung mit Verfallsdatum — in ein bis drei Tagen ist sie eine
+   * Buchung, oder sie ist weg. Sie zu zeigen ist die Voraussetzung dafür, dass jemand die
+   * Zahl in der Liquiditätsvorschau nachvollziehen kann; eine Zahl, deren Herkunft man nicht
+   * sieht, ist in einer Finanz-App schlimmer als eine fehlende.
+   */
+  readonly vormerkungen: readonly Vormerkung[];
+  /** Das Depot dieses Kontos mit seinen Positionen — der Auszug eines Depot-Kontos. */
+  readonly depot?: Depotstand;
+}
+
+/**
+ * Vormerkungen und Depot EINES Kontos — wenn es gewählt ist (seit Leitung 10).
+ *
+ * Bis dahin standen beide für jedes Konto in der Kontoliste, die nach jeder Änderung neu
+ * über die Leitung geht, und gezeigt wurde nur, was zum gewählten Konto gehört. `null`,
+ * wenn es das Konto nicht gibt.
+ */
+export async function kontodetailLaden(
+  deps: Pick<KontenDeps, "kontoRepo" | "kontozuordnungen" | "depotRepo" | "vormerkungRepo">,
+  kontoId: string,
+): Promise<Kontodetail | null> {
+  if (typeof kontoId !== "string") throw new Error("Ungültige Frage nach einem Konto");
+  const [konten, zuordnungen, depotdaten, alleVormerkungen] = await Promise.all([
+    deps.kontoRepo.alle(),
+    deps.kontozuordnungen(),
+    deps.depotRepo ? depotsLaden({ depotRepo: deps.depotRepo }) : Promise.resolve(null),
+    deps.vormerkungRepo?.alle() ?? Promise.resolve<Vormerkung[]>([]),
+  ]);
+  if (!konten.some((k) => k.id === kontoId)) return null;
+  const depot = depotdaten ? depotJeKonto(depotdaten.depots, zuordnungen).get(kontoId) : undefined;
+  return {
+    vormerkungen: alleVormerkungen.filter((v) => v.zahlungskontoId === kontoId),
+    ...(depot ? { depot: { depot: depot.depot, aktuell: depot.aktuell, positionen: depot.positionen } } : {}),
   };
 }
 
@@ -487,29 +499,49 @@ interface Registerstand {
   readonly konten: readonly Zahlungskonto[];
   readonly kategorien: readonly Kategorie[];
   readonly kategorieNamen: ReadonlyMap<string, string>;
+  /**
+   * Zuordnungen und Verträge, einmal gelesen: der Vertragsname der Zeilen und die
+   * Einordnung brauchen beide. Bis Leitung 10 las jede ihre eigene Fassung.
+   */
+  readonly vertragszuordnungen: readonly Vertragszuordnung[];
+  readonly vertraege: readonly Vertrag[];
   /** Chronologisch, wie das Register selbst. */
   readonly alle: readonly Zeilenstamm[];
   readonly standHeute: Cent;
 }
 
 async function registerLaden(deps: KontenDeps, kontoId: string, heute: string): Promise<Registerstand | null> {
-  const [konten, buchungen, kategorien, umsaetze, laeufe, freigaben, vertragsnamen] = await Promise.all([
+  const [konten, buchungen, kategorien, umsaetze, laeufe, freigaben, vertragszuordnungen, vertraege] = await Promise.all([
     deps.kontoRepo.alle(),
     deps.ledger.alle(),
     deps.kategorieRepo.alle(),
     deps.umsatzRepo.alle(),
     deps.laufRepo.alle(),
     deps.freigabeRepo.alle(),
-    vertragsnamenLaden(deps.zuordnungRepo, deps.vertragRepo),
+    deps.zuordnungRepo.alle(),
+    deps.vertragRepo.alle(),
   ]);
   const konto = konten.find((k) => k.id === kontoId);
   if (!konto) return null;
 
-  const register = kontoRegister(konto, buchungen, heute);
-  const buchungJeId = new Map(buchungen.map((b) => [b.id, b]));
+  // Nur die Buchungen dieses Kontos: das Register filtert ohnehin nach `kontoId`
+  // (`buchungenJeKonto`).
+  const eigene = buchungen.filter((b) => b.kontoId === kontoId);
+  const register = kontoRegister(konto, eigene, heute);
+  const buchungJeId = new Map(eigene.map((b) => [b.id, b]));
   const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
   const umsatzZuBuchung = belegZuBuchung(umsaetze);
-  const dublettenverdacht = ledgerVerdacht(umsaetze, new Set(buchungen.map((b) => b.id)), freigegebenePaare(freigaben));
+  const vertragsnamen = vertragsbindung(vertragszuordnungen, vertraege).namen;
+  // Das Urteil nur über die Buchungen dieses Kontos (`nurFuer`): dasselbe, als hätte man es
+  // über den ganzen Bestand gerechnet, aber ohne den Paarvergleich der übrigen Konten. Ob
+  // ein Beleg noch eine Buchung hat, fragt es weiter über ALLE Buchungen — ein Beleg kann
+  // auf eine Buchung zeigen, die inzwischen auf einem anderen Konto steht.
+  const dublettenverdacht = ledgerVerdacht(
+    umsaetze,
+    new Set(buchungen.map((b) => b.id)),
+    freigegebenePaare(freigaben),
+    new Set(buchungJeId.keys()),
+  );
   const abrufLaeufe = new Set(laeufe.filter((l) => ABRUF_QUELLEN.has(l.quelle)).map((l) => l.id));
   const ausBankabruf = new Set<string>();
   for (const u of umsaetze) {
@@ -545,7 +577,7 @@ async function registerLaden(deps: KontenDeps, kontoId: string, heute: string): 
       ausBankabruf: ausBankabruf.has(buchung.id),
     }];
   });
-  return { konten, kategorien, kategorieNamen, alle, standHeute: register.standHeute };
+  return { konten, kategorien, kategorieNamen, vertragszuordnungen, vertraege, alle, standHeute: register.standHeute };
 }
 
 /**
@@ -560,15 +592,14 @@ async function einordnen(
   register: Registerstand,
   zeilen: readonly Zeilenstamm[],
 ): Promise<Registerzeile[]> {
-  const [budgets, vertragszuordnungen, vertraege, ruecklagenbestand] = await Promise.all([
+  const [budgets, ruecklagenbestand] = await Promise.all([
     deps.budgetRepo.alle(),
-    deps.zuordnungRepo.alle(),
-    deps.vertragRepo.alle(),
     ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
   ]);
   const einordnungen = einordnungJeBuchung({
     buchungen: zeilen.map((r) => r.buchung),
-    kategorien: [...register.kategorien], budgets, konten: [...register.konten], zuordnungen: vertragszuordnungen, vertraege,
+    kategorien: [...register.kategorien], budgets, konten: [...register.konten],
+    zuordnungen: register.vertragszuordnungen, vertraege: register.vertraege,
     ...ruecklagenbestand,
   });
   return zeilen.map(({ verwendungszweck: _nurFuerDieSuche, ...r }) => ({
@@ -642,7 +673,9 @@ export async function dublettenvergleichLaden(
     deps.laufRepo.alle(),
     deps.freigabeRepo.alle(),
   ]);
-  const verdacht = ledgerVerdacht(umsaetze, new Set(buchungen.map((b) => b.id)), freigegebenePaare(freigaben)).get(istId);
+  // Das Urteil nur für diese eine Buchung (`nurFuer`): dasselbe wie über den Bestand
+  // gerechnet, ohne den Paarvergleich der Konten, auf denen sie keinen Beleg hat.
+  const verdacht = ledgerVerdacht(umsaetze, new Set(buchungen.map((b) => b.id)), freigegebenePaare(freigaben), new Set([istId])).get(istId);
   const buchung = buchungen.find((b) => b.id === istId);
   const zwilling = verdacht?.zwillingIstId ? buchungen.find((b) => b.id === verdacht.zwillingIstId) : undefined;
   if (!verdacht || !buchung || !zwilling) return null;

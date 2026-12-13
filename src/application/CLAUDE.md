@@ -86,7 +86,13 @@ Feld nur einmal: die Buchung (ganz, weil die Sammelbearbeitung sie zurückschrei
 laufenden Saldo, `zukuenftig` und was der Kontoauszug daneben zeigt; den Verwendungszweck
 liest nur die Suche, er bleibt in dieser Schicht. `kontoauszugzeilenLaden` liefert einzelne
 Zeilen, gerechnet wie eine Seite und ohne Filter — für den Bildschirm, der nach dem
-Prüf-Marker nur diese Zeilen ersetzt. `kontenLaden` trägt nur noch die Kontoliste. Den ganzen
+Prüf-Marker nur diese Zeilen ersetzt. `kontenLaden` trägt nur noch die Kontoliste, und seit
+Leitung 10 nur, was sie zeigt; je Konto rechnet es über dessen Buchungen und Anker, einmal
+gebündelt (`buchungenJeKonto`, `ankerJeKonto`) statt je Konto und Regel über den Bestand.
+Vormerkungen und Depot des gewählten Kontos liefert `kontodetailLaden`, Lücken und
+Anfangsbestandsvorschlag der Abgleich. Den Dublettenverdacht rechnet der Kontoauszug nur
+für die Buchungen des Kontos (`ledgerVerdacht` mit `nurFuer`, dasselbe Urteil, siehe
+dort). Den ganzen
 Buchungsbestand gibt es als `buchungsbestandLaden` — für die Werkzeuge unter `/mcp` im
 Prozess des Servers, nicht für die Oberfläche und nicht über die Leitung.
 

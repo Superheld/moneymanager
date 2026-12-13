@@ -65,6 +65,16 @@ Zwei Hälften:
    (Modell, Läufe, Wörter, Verwechslungszeilen, ein Training), müssen gegen den Spielstand
    eine Antwort mit Inhalt liefern — sonst verglichen zwei leere Antworten nichts.
 
+   **Dazu eine feste Obergrenze** (seit 2026-12-13, `ANTWORT_GRENZE`, 8 KiB kodiert, in
+   beiden Spielständen). Nicht zu wachsen reichte nicht: `konten` wuchs nicht und trug
+   trotzdem den ganzen Kategorienbaum, die Vormerkungen aller Konten und je Zeile die
+   Lücken zwischen allen Ankern, nach jeder Änderung neu. Was darüber liegt, steht mit
+   einem Satz Grund in `GROESSE_AUSNAHMEN` (`src/architektur.altlast.ts`); eine Ausnahme,
+   die darunter liegt, ist rot. Die Grenze ist so gewählt, dass Kategorienbaum und
+   Kontoliste zusammen sie reissen — das prüft der Test selbst. Mehrere Ausnahmen tragen den
+   Baum noch ganz neben ihrer Liste; der Weg heraus ist `kategorienliste`, einmal beim
+   Öffnen geholt.
+
    **Wer einen Eintrag in eine der beiden Listen setzen will**, begründet im Feld `abbau`,
    warum die Rechnung heute nicht am Ort der Daten stehen kann (bzw. warum die Antwort mit
    dem Bestand wachsen muss) und wann sich das ändert. Was neu gebaut wird, gehört nicht
@@ -708,6 +718,17 @@ Suche liest ihn. Die Oberfläche prüft das nicht nach, sie rechnet keinen Filte
 gefragte Zeile nicht zurück, lädt sie ganz neu. Geprüft in
 `kontoauszug/gezieltNachladen.test.tsx` und, gegen das volle Neuladen,
 `src/adapters/kontoauszugSeiten.test.ts`.
+
+**Die Kontoliste trägt nur, was die Liste zeigt** (seit Leitung 10): Konto, Bewegungen,
+Stand, `online`, die Abweichung am jüngsten Anker und am Depot-Konto den zuletzt gemeldeten
+Wert. Was nur das GEWÄHLTE Konto betrifft — seine Vormerkungen, die Positionen seines
+Depots —, fragt der Bildschirm mit `kontodetail` nach, beim Kontowechsel und nach jedem
+Neuladen der Liste (ein Abruf bringt neue Vormerkungen). Den Kategorienbaum holt er einmal
+beim Öffnen (`kategorienliste`): keine Handlung hier ändert ihn. Die Namen der Konten
+(Gegenkonto, Zwilling einer Dublette) liest er aus der Liste. Lücken zwischen den Ankern und
+den Vorschlag für den Anfangsbestand trug die Kontoliste bis dahin auch, gezeigt hat sie der
+Kontoauszug nie: sie stehen im Abgleich (`abgleich`). Geprüft gegen die alte Rechnung in
+`src/adapters/kontenliste.test.ts`.
 
 **Der Screen ist so breit wie jeder andere** — und alle sind breiter geworden, siehe unten.
 Ein eigener Deckel für diesen einen Bereich war der erste Versuch und fiel sofort auf: eine

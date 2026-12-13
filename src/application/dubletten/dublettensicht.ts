@@ -99,11 +99,25 @@ export function freigabeAus(a: string, b: string, jetzt: string): Dublettenfreig
  *
  * Je Konto, weil zwei gleiche Beträge auf verschiedenen Konten nie dieselbe Buchung sind
  * — und weil es die Vergleiche kleinhält.
+ *
+ * **`nurFuer`: der Befund nur für diese Buchungen** (seit 2026-12-13). Wer einen Auszug oder
+ * eine Zeile zeigt, braucht das Urteil über die Buchungen DIESES Kontos, nicht über den
+ * Bestand. Verglichen wird dann nur in den Kontogruppen, in denen eine dieser Buchungen
+ * einen Beleg hat — jede Gruppe ganz, in derselben Reihenfolge —, und über die Kontogrenze
+ * nur von diesen Belegen aus; der Index der Quellzeilen bleibt über alle, weil der Zwilling
+ * auf jedem Konto liegen kann. Das Urteil über eine dieser Buchungen ist damit dasselbe wie
+ * ohne die Angabe: jeder Fund, den sie sonst bekäme, entsteht in einer Gruppe mit ihrem
+ * Beleg oder an ihrem Beleg selbst, und die Reihenfolge, in der „der erste Fund gewinnt",
+ * bleibt. Zurück kommen nur diese Buchungen — für die anderen der behaltenen Gruppen fehlte
+ * der Blick über die Kontogrenze. Der Paarvergleich wächst mit dem Quadrat der Zahlungen
+ * gleicher Höhe; ihn für die Konten zu sparen, die niemand ansieht, ist der grösste Teil der
+ * Rechnung eines Kontoauszugs.
  */
 export function ledgerVerdacht(
   umsaetze: readonly Umsatz[],
   gebuchteIds: ReadonlySet<string>,
   freigegeben: ReadonlySet<string> = new Set(),
+  nurFuer?: ReadonlySet<string>,
 ): Map<string, Dublettenverdacht> {
   const jeKonto = new Map<string, Umsatz[]>();
   const verbuchte: Umsatz[] = [];
@@ -120,8 +134,10 @@ export function ledgerVerdacht(
     else jeKonto.set(u.zahlungskontoId, [u]);
   }
 
+  const gefragt = (u: Umsatz) => !nurFuer || nurFuer.has(u.istbuchungId!);
   const raus = new Map<string, Dublettenverdacht>();
   for (const gruppe of jeKonto.values()) {
+    if (nurFuer && !gruppe.some(gefragt)) continue;
     for (const paar of paareImBestand(gruppe)) {
       // NUR über Lauf-Grenzen hinweg. Innerhalb EINES Laufs hat die Dublettenprüfung
       // beim Import schon über genau diese Menge entschieden und beide durchgelassen —
@@ -150,9 +166,11 @@ export function ledgerVerdacht(
   // genau einen Zwilling, weil eine Zeile in der Liste genau eine Pille trägt.
   const jeQuellzeile = quellzeilenIndex(verbuchte);
   for (const u of verbuchte) {
+    if (!gefragt(u)) continue;
     const zwilling = fremdkontoZwilling(u, jeQuellzeile, freigegeben);
     if (zwilling) merke(raus, u.istbuchungId!, zwilling, BEWERTUNG_FREMDKONTO);
   }
+  if (nurFuer) for (const id of raus.keys()) if (!nurFuer.has(id)) raus.delete(id);
   return raus;
 }
 

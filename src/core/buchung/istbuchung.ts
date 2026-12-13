@@ -210,6 +210,29 @@ export interface IstBuchung {
   readonly zuPruefen?: boolean;
 }
 
+/**
+ * Die Buchungen je Konto, in der Reihenfolge der Eingabe — die Menge, über die jede
+ * Rechnung über EIN Konto läuft (`istSummeKonto`, `realerKontostand`, `kontoRegister`, die
+ * Anker in `kontostand.ts`).
+ *
+ * Eine Buchung gehört zu genau dem Konto in ihrem `kontoId`. Eine Umbuchung steht als zwei
+ * Beine da, jedes mit seinem eigenen Konto; das Gegenkonto (`gegenkontoId`) zählt für keine
+ * dieser Rechnungen. Wer einer davon die Liste aus dieser Karte gibt statt des ganzen
+ * Bestands, bekommt deshalb dasselbe Ergebnis — sie filtern ohnehin nach `kontoId` —, nur
+ * ohne den Gang über die Buchungen aller anderen Konten. Bei vielen Konten und einem langen
+ * Bestand ist das der Unterschied zwischen einem Durchlauf und einem je Konto und Rechnung
+ * (`application/kontensichten.ts`, `kontenLaden`).
+ */
+export function buchungenJeKonto(buchungen: readonly IstBuchung[]): Map<string, IstBuchung[]> {
+  const raus = new Map<string, IstBuchung[]>();
+  for (const b of buchungen) {
+    const liste = raus.get(b.kontoId);
+    if (liste) liste.push(b);
+    else raus.set(b.kontoId, [b]);
+  }
+  return raus;
+}
+
 /** Summe der Ist-Buchungen eines Kontos (vorzeichenbehaftet). */
 export function istSummeKonto(buchungen: readonly IstBuchung[], kontoId: string): Cent {
   return buchungen.reduce((s, b) => (b.kontoId === kontoId ? s + b.betrag : s), 0);

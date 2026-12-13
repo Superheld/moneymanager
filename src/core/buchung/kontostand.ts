@@ -66,6 +66,21 @@ export function ankerFuer(
 }
 
 /**
+ * Die Anker je Konto, in der Reihenfolge der Eingabe. Jede Rechnung hier filtert nach
+ * `kontoId`; mit der Liste aus dieser Karte statt aller Anker ergibt sie dasselbe, ohne die
+ * Anker der anderen Konten zu sortieren — wie `buchungenJeKonto` für die Buchungen.
+ */
+export function ankerJeKonto(anker: readonly Kontostandsanker[]): Map<string, Kontostandsanker[]> {
+  const raus = new Map<string, Kontostandsanker[]>();
+  for (const a of anker) {
+    const liste = raus.get(a.kontoId);
+    if (liste) liste.push(a);
+    else raus.set(a.kontoId, [a]);
+  }
+  return raus;
+}
+
+/**
  * Der jüngste Anker bis einschliesslich `bis`.
  *
  * Ohne `bis` der jüngste überhaupt. Liegen an einem Tag zwei Anker (Bank UND Kassensturz),

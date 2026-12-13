@@ -59,12 +59,12 @@ describe("Aufrufe der Leitung", () => {
 describe("Version der Leitung", () => {
   it("ist eine ganze Zahl ab 1, und der Server versteht seine eigene und die vorige", () => {
     expect(Number.isInteger(LEITUNG_VERSION) && LEITUNG_VERSION >= 1).toBe(true);
-    expect(angenommeneVersionen(10)).toEqual([10, 9]);
+    expect(angenommeneVersionen(11)).toEqual([11, 10]);
     // Die erste Version hat keine vorige.
     expect(angenommeneVersionen(1)).toEqual([1]);
   });
 
-  it("Version 2 bis 9 nehmen die vorige NICHT an — die Ausnahmen, je mit Grund in version.ts", () => {
+  it("Version 2 bis 10 nehmen die vorige NICHT an — die Ausnahmen, je mit Grund in version.ts", () => {
     expect(angenommeneVersionen(2)).toEqual([2]);
     expect(angenommeneVersionen(3)).toEqual([3]);
     expect(angenommeneVersionen(4)).toEqual([4]);
@@ -73,6 +73,7 @@ describe("Version der Leitung", () => {
     expect(angenommeneVersionen(7)).toEqual([7]);
     expect(angenommeneVersionen(8)).toEqual([8]);
     expect(angenommeneVersionen(9)).toEqual([9]);
-    // Die Ausnahme gilt nur für sich: die nächste versteht wieder ihre vorige (oben, mit 10).
+    expect(angenommeneVersionen(10)).toEqual([10]);
+    // Die Ausnahme gilt nur für sich: die nächste versteht wieder ihre vorige (oben, mit 11).
   });
 });

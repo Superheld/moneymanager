@@ -278,3 +278,10 @@ davor einfügt. Was sich ändert, ist die Differenz, und genau die will man sehe
 Anker werden **aufgehoben, nicht überschrieben** (ein Stichtag je Herkunft): erst mehrere
 sagen, in welchem ZEITRAUM eine Lücke entstand. `abweichungsfenster` rechnet Anker gegen
 Anker und kommt ohne den Anfangsbestand aus, weil der selbst nur geschätzt ist.
+
+**Jede Rechnung über EIN Konto filtert nach `kontoId`, das Gegenkonto einer Umbuchung zählt
+für keine** — die Umbuchung hat ein Bein je Konto. Wer über mehrere Konten rechnet, bündelt
+deshalb einmal (`buchungenJeKonto`, `ankerJeKonto`) und reicht jedem Konto nur seine
+Liste: dasselbe Ergebnis, ohne den Bestand je Konto und Regel neu zu durchlaufen.
+`abweichungsfenster` wächst mit Ankerpaaren mal Buchungen; ein täglicher Abruf legt je Tag
+einen Anker an.

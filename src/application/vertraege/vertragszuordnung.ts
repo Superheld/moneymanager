@@ -34,6 +34,7 @@ import {
   zuordnungAbgleich,
   type Cent,
   type Regelvorlage,
+  type Vertrag,
   type Vertragszuordnung,
   type Zuordnungsabgleich,
 } from "../../core";
@@ -234,6 +235,17 @@ export async function vertragsbindungLaden(
   vertragRepo: VertragRepository,
 ): Promise<Vertragsbindung> {
   const [zuordnungen, vertraege] = await Promise.all([zuordnungRepo.alle(), vertragRepo.alle()]);
+  return vertragsbindung(zuordnungen, vertraege);
+}
+
+/**
+ * Dasselbe aus schon geladenen Zuordnungen und Verträgen — für einen Leser, der beide
+ * ohnehin braucht (der Kontoauszug für die Einordnung) und sie nicht zweimal lesen soll.
+ */
+export function vertragsbindung(
+  zuordnungen: readonly Vertragszuordnung[],
+  vertraege: readonly Vertrag[],
+): Vertragsbindung {
   const anbieter = new Map(vertraege.map((v) => [v.id, v.anbieter]));
   const namen = new Map<string, string>();
   const vertragIds = new Map<string, string>();
