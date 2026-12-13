@@ -8,7 +8,11 @@
 // Buchung eine andere Einordnung als die Ergebnisrechnung — deshalb lädt jede es hier.
 
 import type { Ruecklage, Ruecklagenzuordnung, Ruecklagenzyklus } from "../../core";
-import type { RuecklagenRepository, RuecklagenzuordnungRepository } from "../ports";
+import type {
+  RuecklagenRepository,
+  RuecklagenzuordnungRepository,
+  RuecklagenzuordnungenNachBuchung,
+} from "../ports";
 
 export interface Ruecklagenbestand {
   /** Die laufenden (`alle()`). */
@@ -28,6 +32,29 @@ export async function ruecklagenbestandLaden(
     ruecklagenRepo.beendete(),
     ruecklagenRepo.ausbuchungen(),
     zuordnungRepo.alle(),
+  ]);
+  return { ruecklagen, beendete, ausbuchungen, ruecklagenzuordnungen };
+}
+
+/**
+ * Derselbe Bestand für die Einordnung EINZELNER Buchungen — die Zuordnungen nur für sie.
+ *
+ * Die Zuständigkeit liest eine Zuordnung allein über die Buchung, zu der sie gehört
+ * (`zustaendigkeit`: Schlüssel Buchung und Anteil), die Rücklagenwahl ebenso
+ * (`ruecklagenwahlJeBuchung`). Wer nur diese Buchungen einordnet, bekommt mit ihren
+ * Zuordnungen dasselbe wie mit allen. Rücklagen und Ausbuchungen bleiben ganz: sie sind
+ * Stammbestand, und eine Ausbuchung nennt die Buchung, die sie trägt, von ihrer Seite aus.
+ */
+export async function ruecklagenbestandZuBuchungenLaden(
+  ruecklagenRepo: RuecklagenRepository,
+  zuordnungRepo: RuecklagenzuordnungenNachBuchung,
+  istbuchungIds: readonly string[],
+): Promise<Ruecklagenbestand> {
+  const [ruecklagen, beendete, ausbuchungen, ruecklagenzuordnungen] = await Promise.all([
+    ruecklagenRepo.alle(),
+    ruecklagenRepo.beendete(),
+    ruecklagenRepo.ausbuchungen(),
+    istbuchungIds.length > 0 ? zuordnungRepo.zuBuchungen(istbuchungIds) : Promise.resolve([]),
   ]);
   return { ruecklagen, beendete, ausbuchungen, ruecklagenzuordnungen };
 }

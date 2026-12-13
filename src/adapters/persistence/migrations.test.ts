@@ -963,6 +963,18 @@ describe("Migration 95 — Passkeys und Eingang eines Geräts", () => {
   });
 });
 
+describe("Migration 97 — Index auf die Beine einer Umbuchung", () => {
+  it("legt den Teilindex an, und die Frage nach einer transfer_id nimmt ihn", () => {
+    const db = new SQL.Database();
+    apply(db);
+    expect(indexExistiert(db, "ix_ist_buchung_transfer")).toBe(true);
+    // Die Frage, wie `nachTransfer` sie stellt: ohne den Index liefe sie über das Ledger.
+    const plan = db.exec("EXPLAIN QUERY PLAN SELECT id FROM ist_buchung WHERE transfer_id = 't1' ORDER BY datum, rowid");
+    expect(JSON.stringify(plan)).toContain("ix_ist_buchung_transfer");
+    db.close();
+  });
+});
+
 describe("Migration 96 — Zeitplan des täglichen Abrufs", () => {
   it("legt die Einstellung mit Vorgabe an (an, 06:00) und lässt nur eine Zeile zu", () => {
     const db = new SQL.Database();

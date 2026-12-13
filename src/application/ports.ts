@@ -140,6 +140,84 @@ export interface ZuordnungenNachBuchung {
   zuBuchungen(istbuchungIds: readonly string[]): Promise<Vertragszuordnung[]>;
 }
 
+// ── Gezielt lesen: was der Kontoauszug und der Buchungsdialog brauchen ───────────────
+//
+// `kontoauszugLaden`, `kontoauszugzeilenLaden` (`kontensichten.ts`) und
+// `buchungsdetailLaden` (`buchungsdetail.ts`) zeigen EIN Konto bzw. EINE Buchung und lasen
+// dafür bis 2026-12-13 alle Buchungen und alle Belege des Bestands. Im Server-Betrieb ist
+// das nach jedem Schreiben ein kalter Lauf über den ganzen Bestand. Dieselbe Regel wie oben:
+// eigene kleine Ports, damit die Attrappen der grossen unverändert bleiben.
+//
+// **Reihenfolge ist Teil des Vertrags.** Wo eine Rechnung „der erste gewinnt" sagt (der
+// laufende Saldo bei gleichem Tag, `belegZuBuchung`, der Paarvergleich der Dubletten), muss
+// die gezielte Abfrage ihre Zeilen in DERSELBEN Reihenfolge liefern wie `alle()`, nur ohne
+// die übrigen. Deshalb sortieren beide mit derselben vollständigen Ordnung (Datum, dann die
+// Reihenfolge des Einfügens), siehe die Umsetzungen.
+
+/** Die Buchungen eines Kontos. */
+export interface BuchungenNachKonto {
+  /** Alle Buchungen dieses Kontos samt Aufteilungen, in der Reihenfolge von `alle()`. */
+  nachKonto(kontoId: string): Promise<IstBuchung[]>;
+}
+
+/** Die Beine einer Umbuchung. */
+export interface BuchungenNachTransfer {
+  /** Alle Buchungen mit dieser `transferId`, in der Reihenfolge von `alle()`. */
+  nachTransfer(transferId: string): Promise<IstBuchung[]>;
+}
+
+/** Ob es Buchungen noch gibt — ohne sie zu laden. */
+export interface BuchungenVorhanden {
+  /** Die Ids aus `ids`, zu denen eine Buchung steht. */
+  vorhandene(ids: readonly string[]): Promise<Set<string>>;
+}
+
+/**
+ * Die Belege, die die Dublettenprüfung über bestimmte Buchungen oder einen Entwurf braucht —
+ * und nicht mehr (`dubletten/dublettensicht.ts`).
+ *
+ * Jede Methode liefert eine TEILMENGE von `UmsatzRepository.alle()`, in dessen Reihenfolge
+ * und jede Zahlung mit allen ihren Belegen. Welche Teilmenge, folgt aus dem, was die Prüfung
+ * über andere Zahlungen liest (die Begründung steht bei `ledgerVerdacht` und
+ * `entwurfVerdacht`):
+ *
+ * - die Zahlungen, von denen aus gefragt wird (alle Stände: auch Name, Herkunft und Lauf einer
+ *   Zeile stehen an ihnen),
+ * - jede Zahlung auf einem Konto, auf dem eine davon liegt, mit einem Betrag, den einer ihrer
+ *   Belege trägt (der Paarvergleich vergleicht je Konto und nur bei exakt gleichem Betrag),
+ * - jede Zahlung, die eine Quellzeile mit einer davon teilt (der Blick über die Kontogrenze).
+ *
+ * Mehr zu liefern wäre nicht falsch (eine Rechnung über eine grössere Teilmenge in derselben
+ * Reihenfolge urteilt gleich), nur teurer; die Attrappen der Tests liefern deshalb `alle()`.
+ */
+export interface BelegeImUmfeld {
+  /**
+   * Für das Urteil über die Buchungen EINES Kontos (`ledgerVerdacht` mit `nurFuer`): die
+   * Zahlungen an seinen Buchungen samt Umfeld. Aus dem Umfeld zählt nur Verbuchtes — anderes
+   * liest `ledgerVerdacht` nicht.
+   */
+  umfeldDesKontos(kontoId: string): Promise<Umsatz[]>;
+  /** Dasselbe für einzelne Buchungen (der Buchungsdialog). */
+  umfeldDerBuchungen(istbuchungIds: readonly string[]): Promise<Umsatz[]>;
+  /**
+   * Für „ist dieser Entwurf schon bekannt?" (`entwurfVerdacht`): der Entwurf, alles auf seinem
+   * Konto und alles mit einer seiner Quellzeilen — in jedem Stand, auch Verworfenes.
+   */
+  umfeldDesEntwurfs(umsatzId: string): Promise<Umsatz[]>;
+}
+
+/** Import-Läufe nach Id. */
+export interface LaeufeNachId {
+  /** Die Läufe mit diesen Ids; was es nicht gibt, fehlt. */
+  nachIds(ids: readonly string[]): Promise<ImportLauf[]>;
+}
+
+/** Die Rücklagen-Zuordnungen einzelner Buchungen. */
+export interface RuecklagenzuordnungenNachBuchung {
+  /** Die Zuordnungen dieser Buchungen, wie `alle()` sie für sie liefert. */
+  zuBuchungen(istbuchungIds: readonly string[]): Promise<Ruecklagenzuordnung[]>;
+}
+
 export interface BudgetRepository {
   alle(): Promise<Budget[]>;
   /** Rührt `betraege` NICHT an — die Reihe hat ihren eigenen Weg. */

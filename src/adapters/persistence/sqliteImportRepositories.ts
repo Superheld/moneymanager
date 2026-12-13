@@ -13,9 +13,11 @@
 
 import type { Charakter } from "../../core";
 import type {
+  BelegeImUmfeld,
   BelegeNachBuchung,
   DublettenfreigabeRepository,
   ImportLaufRepository,
+  LaeufeNachId,
   UmsatzRepository,
 } from "../../application/ports";
 import type { Dublettenfreigabe } from "../../application/dubletten/dublettensicht";
@@ -29,7 +31,7 @@ import type {
 } from "../../application/import";
 import { zusammenfuehren } from "../../application/import";
 import { getDb } from "./db";
-import { platzhalter } from "./sqliteLedgerRepository";
+import { inStuecken, platzhalter } from "./sqliteLedgerRepository";
 import { inTransaktion, type Anweisung } from "./transaktion";
 
 interface LaufZeile {
@@ -46,31 +48,47 @@ interface LaufZeile {
   abgeschnitten: number | null;
 }
 
-export const sqliteImportLaufRepository: ImportLaufRepository = {
+function zuLauf(z: LaufZeile): ImportLauf {
+  return {
+    id: z.id,
+    quelle: z.quelle,
+    zeitpunkt: z.zeitpunkt,
+    dateiname: z.dateiname ?? undefined,
+    eingelesen: z.eingelesen,
+    neu: z.neu,
+    duplikate: z.duplikate,
+    zugangId: z.zugang_id ?? undefined,
+    zahlungskontoId: z.zahlungskonto_id ?? undefined,
+    format: z.format ?? undefined,
+    // Nur setzen, wenn er WIRKLICH steht: `false` überall wäre dasselbe wie
+    // undefined, macht aber jeden Vergleich in Tests unnötig laut.
+    abgeschnitten: z.abgeschnitten ? true : undefined,
+  };
+}
+
+const LAUF_SPALTEN = `id, quelle, zeitpunkt, dateiname, eingelesen, neu, duplikate,
+              zugang_id, zahlungskonto_id, format, abgeschnitten`;
+
+export const sqliteImportLaufRepository: ImportLaufRepository & LaeufeNachId = {
   async alle() {
     const db = await getDb();
-    const zeilen = await db.select<LaufZeile[]>(
-      `SELECT id, quelle, zeitpunkt, dateiname, eingelesen, neu, duplikate,
-              zugang_id, zahlungskonto_id, format, abgeschnitten
-         FROM import_lauf ORDER BY zeitpunkt DESC`,
+    const zeilen = await db.select<LaufZeile[]>(`SELECT ${LAUF_SPALTEN} FROM import_lauf ORDER BY zeitpunkt DESC`);
+    return zeilen.map(zuLauf);
+  },
+  /**
+   * Nur diese Läufe — der Kontoauszug fragt, welche seiner Belege aus einem Bankabruf kamen,
+   * der Buchungsdialog nach dem Lauf einer Zeile. Über den Primärschlüssel; vorher kam jeder
+   * Lauf des Bestands, und mit jedem Abruf kommt einer dazu.
+   */
+  async nachIds(ids) {
+    const db = await getDb();
+    const zeilen = await inStuecken([...new Set(ids)], (stueck) =>
+      db.select<LaufZeile[]>(
+        `SELECT ${LAUF_SPALTEN} FROM import_lauf WHERE id IN (${platzhalter(stueck.length)}) ORDER BY zeitpunkt DESC`,
+        [...stueck],
+      ),
     );
-    return zeilen.map(
-      (z): ImportLauf => ({
-        id: z.id,
-        quelle: z.quelle,
-        zeitpunkt: z.zeitpunkt,
-        dateiname: z.dateiname ?? undefined,
-        eingelesen: z.eingelesen,
-        neu: z.neu,
-        duplikate: z.duplikate,
-        zugangId: z.zugang_id ?? undefined,
-        zahlungskontoId: z.zahlungskonto_id ?? undefined,
-        format: z.format ?? undefined,
-        // Nur setzen, wenn er WIRKLICH steht: `false` überall wäre dasselbe wie
-        // undefined, macht aber jeden Vergleich in Tests unnötig laut.
-        abgeschnitten: z.abgeschnitten ? true : undefined,
-      }),
-    );
+    return zeilen.map(zuLauf);
   },
   async speichern(l: ImportLauf) {
     const db = await getDb();
@@ -315,6 +333,90 @@ const SELECT = `SELECT r.id, r.lauf_id, COALESCE(r.zahlung_id, r.id) AS zahlung_
        LEFT JOIN import_lauf l ON l.id = r.lauf_id`;
 
 /**
+ * Die Ordnung der Zahlungen: nach Buchungstag, bei gleichem Tag in der Reihenfolge, in der
+ * die Belege angelegt wurden.
+ *
+ * Die zweite Stufe stand bis 2026-12-13 nicht da, und SQLite verspricht für Gleichstände
+ * keine Reihenfolge. Gebraucht wird sie, seit es neben `alle()` gezielte Abfragen gibt
+ * (`zuBuchungen`, die Umfelder unten): wo eine Rechnung „der erste gewinnt" sagt
+ * (`belegZuBuchung`, der Paarvergleich der Dubletten, der Zwilling über die Kontogrenze),
+ * muss die gezielte Abfrage dieselbe Zahlung zuerst liefern wie die volle. Ohne die zweite
+ * Stufe hinge das daran, dass zwei Abfragepläne Gleichstände zufällig gleich ordnen.
+ */
+const UMSATZ_ORDNUNG = "ORDER BY r.buchungstag, r.rowid";
+
+/**
+ * Die Zahlungen, deren Id (`COALESCE(zahlung_id, id)`) in der Menge `menge` steht — samt
+ * allen ihren Belegen.
+ *
+ * Ausgeschrieben in die beiden Fälle des `COALESCE`, damit SQLite den Index auf `zahlung_id`
+ * und den Primärschlüssel nimmt statt eines Laufs über alle Belege (wie `zuBuchungen`).
+ */
+function zahlungenIn(menge: string): string {
+  return `(r.zahlung_id IN (SELECT zahlung FROM ${menge})
+       OR (r.zahlung_id IS NULL AND r.id IN (SELECT zahlung FROM ${menge})))`;
+}
+
+/**
+ * Das Umfeld einer Menge von Zahlungen (`start`, eine Abfrage, die Zahlungs-Ids liefert) —
+ * was die Dublettenprüfung über sie braucht (`BelegeImUmfeld` in `application/ports.ts`):
+ *
+ * - `start` selbst, in jedem Stand,
+ * - jede Zahlung auf einem Konto, auf dem eine aus `start` liegt (`gruppen`; über den Index
+ *   auf `umsatz_verarbeitung.zahlungskonto_id`), mit einem Betrag, den ein Beleg aus `start`
+ *   trägt (`betraege`): verglichen wird nur bei exakt gleichem Betrag (`paareImBestand`,
+ *   `ordneZu`), und der Betrag einer Zahlung ist der eines ihrer Belege. Für den Dialog
+ *   (eine Buchung) ist das der Unterschied zwischen einer Handvoll Zahlungen und dem ganzen
+ *   Konto.
+ * - jede Zahlung mit einem Beleg, dessen Quellzeile (Quelle des Laufs und native Id, wie
+ *   `belegSchluessel`) ein Beleg aus `start` trägt (`quellen`; über den Index auf
+ *   `umsatz_roh.native_id`). Eine leere Kennung ist keine (`quellzeilen` in
+ *   `dublettensicht.ts` übergeht sie), ein Beleg ohne Lauf hat die leere Quelle (`zuBeleg`).
+ *
+ * `nurVerbuchtes`: aus dem Umfeld (nicht aus `start`) nur Verbuchtes mit Buchung — mehr liest
+ * `ledgerVerdacht` nicht. Der Entwurf braucht auch Offenes und Verworfenes.
+ */
+function umfeldAbfrage(start: string, nurVerbuchtes: boolean): string {
+  // Das `+` vor den Spalten nimmt SQLite die Indizes auf Stand und Buchung als Einstieg: sonst
+  // wählt es für die Kontogruppe den Index auf `status` — und „verbucht" ist fast der ganze
+  // Bestand, über alle Konten. Der Einstieg soll das Konto sein.
+  const verbucht = nurVerbuchtes ? "AND +v.status = 'verbucht' AND +v.istbuchung_id IS NOT NULL" : "";
+  // MATERIALIZED: jede Teilmenge einmal rechnen. Ohne den Hinweis setzt SQLite `start` an
+  // jeder Stelle, die es nennt, neu ein und fragt den Einstieg mehrmals.
+  return `WITH start(zahlung) AS MATERIALIZED (${start}),
+     gruppen(konto) AS MATERIALIZED (
+       SELECT DISTINCT zahlungskonto_id FROM umsatz_verarbeitung
+        WHERE umsatz_id IN (SELECT zahlung FROM start)),
+     betraege(betrag) AS MATERIALIZED (
+       SELECT DISTINCT r.betrag FROM umsatz_roh r WHERE ${zahlungenIn("start")}),
+     quellen(quelle, kennung) AS MATERIALIZED (
+       SELECT DISTINCT COALESCE(l.quelle, ''), r.native_id
+         FROM umsatz_roh r LEFT JOIN import_lauf l ON l.id = r.lauf_id
+        WHERE ${zahlungenIn("start")}
+          AND r.native_id IS NOT NULL AND r.native_id <> ''),
+     umfeld(zahlung) AS MATERIALIZED (
+       SELECT zahlung FROM start
+       UNION
+       SELECT v.umsatz_id FROM umsatz_verarbeitung v
+        WHERE v.zahlungskonto_id IN (SELECT konto FROM gruppen) ${verbucht}
+          AND EXISTS (SELECT 1 FROM umsatz_roh b
+                       WHERE (b.zahlung_id = v.umsatz_id OR (b.zahlung_id IS NULL AND b.id = v.umsatz_id))
+                         AND b.betrag IN (SELECT betrag FROM betraege))
+       UNION
+       SELECT COALESCE(r.zahlung_id, r.id)
+         FROM umsatz_roh r
+              LEFT JOIN import_lauf l ON l.id = r.lauf_id
+              LEFT JOIN umsatz_verarbeitung v ON v.umsatz_id = COALESCE(r.zahlung_id, r.id)
+        WHERE r.native_id IS NOT NULL
+          AND r.native_id IN (SELECT kennung FROM quellen)
+          AND EXISTS (SELECT 1 FROM quellen q WHERE q.kennung = r.native_id AND q.quelle = COALESCE(l.quelle, ''))
+          ${verbucht})
+  ${SELECT}
+   WHERE ${zahlungenIn("umfeld")}
+   ${UMSATZ_ORDNUNG}`;
+}
+
+/**
  * Wann der Verarbeitungsstand zuletzt angefasst wurde.
  *
  * Die Uhr steht im Adapter, nicht im Kern — der Kern kennt keine (CLAUDE.md). Ein Import
@@ -387,7 +489,7 @@ function standAnweisung(u: Umsatz, jetzt: string): Anweisung {
   };
 }
 
-export const sqliteUmsatzRepository: UmsatzRepository & BelegeNachBuchung = {
+export const sqliteUmsatzRepository: UmsatzRepository & BelegeNachBuchung & BelegeImUmfeld = {
   /**
    * Legt eine Importzeile an: Beleg UND Verarbeitungsstand, in EINER Transaktion.
    *
@@ -441,7 +543,7 @@ export const sqliteUmsatzRepository: UmsatzRepository & BelegeNachBuchung = {
   },
   async alle() {
     const db = await getDb();
-    const zeilen = await db.select<UmsatzZeile[]>(`${SELECT} ORDER BY r.buchungstag`);
+    const zeilen = await db.select<UmsatzZeile[]>(`${SELECT} ${UMSATZ_ORDNUNG}`);
     return zuUmsaetze(zeilen);
   },
   async nachLauf(laufId: string) {
@@ -453,7 +555,7 @@ export const sqliteUmsatzRepository: UmsatzRepository & BelegeNachBuchung = {
     const zeilen = await db.select<UmsatzZeile[]>(
       `${SELECT} WHERE COALESCE(r.zahlung_id, r.id) IN
          (SELECT COALESCE(zahlung_id, id) FROM umsatz_roh WHERE lauf_id = $1)
-       ORDER BY r.buchungstag`,
+       ${UMSATZ_ORDNUNG}`,
       [laufId],
     );
     return zuUmsaetze(zeilen);
@@ -461,7 +563,7 @@ export const sqliteUmsatzRepository: UmsatzRepository & BelegeNachBuchung = {
   async offene() {
     const db = await getDb();
     const zeilen = await db.select<UmsatzZeile[]>(
-      `${SELECT} WHERE COALESCE(v.status, 'neu') = 'neu' ORDER BY r.buchungstag`,
+      `${SELECT} WHERE COALESCE(v.status, 'neu') = 'neu' ${UMSATZ_ORDNUNG}`,
     );
     return zuUmsaetze(zeilen);
   },
@@ -493,9 +595,49 @@ export const sqliteUmsatzRepository: UmsatzRepository & BelegeNachBuchung = {
        ${SELECT}
         WHERE r.zahlung_id IN (SELECT umsatz_id FROM z)
            OR (r.zahlung_id IS NULL AND r.id IN (SELECT umsatz_id FROM z))
-        ORDER BY r.buchungstag`,
+        ${UMSATZ_ORDNUNG}`,
       [...istbuchungIds],
     );
+    return zuUmsaetze(zeilen);
+  },
+  /**
+   * Die Belege an den Buchungen eines Kontos samt dem Umfeld, das die Dublettenprüfung über
+   * sie braucht — für den Kontoauszug. Der Einstieg geht über den Index auf
+   * `ist_buchung.konto_id` und den auf `umsatz_verarbeitung.istbuchung_id`.
+   */
+  async umfeldDesKontos(kontoId) {
+    const db = await getDb();
+    const zeilen = await db.select<UmsatzZeile[]>(
+      umfeldAbfrage(
+        `SELECT umsatz_id FROM umsatz_verarbeitung
+          WHERE istbuchung_id IN (SELECT id FROM ist_buchung WHERE konto_id = $1)`,
+        true,
+      ),
+      [kontoId],
+    );
+    return zuUmsaetze(zeilen);
+  },
+  /**
+   * Dasselbe für einzelne Buchungen — für den Buchungsdialog. Die Liste ist kurz (eine
+   * Buchung); in Stücke geteilt wäre die Reihenfolge über die Stücke hinweg verloren.
+   */
+  async umfeldDerBuchungen(istbuchungIds) {
+    if (istbuchungIds.length === 0) return [];
+    const db = await getDb();
+    const zeilen = await db.select<UmsatzZeile[]>(
+      umfeldAbfrage(
+        `SELECT umsatz_id FROM umsatz_verarbeitung
+          WHERE istbuchung_id IN (${platzhalter(istbuchungIds.length)})`,
+        true,
+      ),
+      [...istbuchungIds],
+    );
+    return zuUmsaetze(zeilen);
+  },
+  /** Der Entwurf und sein Umfeld in jedem Stand — für „ist das schon bekannt?". */
+  async umfeldDesEntwurfs(umsatzId) {
+    const db = await getDb();
+    const zeilen = await db.select<UmsatzZeile[]>(umfeldAbfrage("SELECT $1", false), [umsatzId]);
     return zuUmsaetze(zeilen);
   },
   /** An welcher Buchung die Zahlung gerade hängt — der Stand vor einem Speichern. */

@@ -2927,4 +2927,17 @@ export const MIGRATIONS: Migration[] = [
        )`,
     ],
   },
+  {
+    version: 97, // Index auf ist_buchung.transfer_id: der Buchungsdialog fragt die Beine einer Umbuchung gezielt
+    sql: [
+      // Der Buchungsdialog zeigt zu einem Bein einer Umbuchung das Gegenbein und nimmt beim
+      // Loeschen die Belege aller Beine mit. Bis 2026-12-13 las er dafuer das ganze Ledger und
+      // suchte die `transfer_id` darin; jetzt fragt er nach ihr (`nachTransfer`), und ohne
+      // Index waere das wieder ein Lauf ueber jede Buchung. Ein TEILindex: die meisten
+      // Buchungen sind keine Umbuchung und tragen keine `transfer_id`; die Frage
+      // `transfer_id = $1` schliesst NULL ohnehin aus, damit nimmt SQLite den Teilindex.
+      // Nur ein Index, keine Daten: wiederholbar und ohne Folgen fuer den Bestand.
+      `CREATE INDEX IF NOT EXISTS ix_ist_buchung_transfer ON ist_buchung (transfer_id) WHERE transfer_id IS NOT NULL`,
+    ],
+  },
 ];

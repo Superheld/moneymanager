@@ -1,7 +1,13 @@
 // SQLite-Implementierung des Ledger-Ports (ADR-0002) — das app-seitige Ist-Journal.
 
 import type { Aufteilung, Charakter, IstBuchung, IstQuelle, Kategorieherkunft } from "../../core";
-import type { BuchungenNachId, LedgerPort } from "../../application/ports";
+import type {
+  BuchungenNachId,
+  BuchungenNachKonto,
+  BuchungenNachTransfer,
+  BuchungenVorhanden,
+  LedgerPort,
+} from "../../application/ports";
 import { getDb } from "./db";
 import { inTransaktion, type Anweisung } from "./transaktion";
 
@@ -161,6 +167,40 @@ export function platzhalter(anzahl: number): string {
   return Array.from({ length: anzahl }, (_, i) => `$${i + 1}`).join(", ");
 }
 
+/**
+ * Ids in Stücken abfragen — für Listen, deren Länge von aussen oder vom Bestand kommt.
+ *
+ * Eine Abfrage trägt nur begrenzt viele Platzhalter (je nach Bau von SQLite fast 1000 oder
+ * gut 32000), und eine Seite des Kontoauszugs oder die Buchungen eines Kontos können darüber
+ * liegen. Nur für Antworten, deren Reihenfolge nichts bedeutet: jedes Stück ist für sich
+ * sortiert, die Stücke hintereinander nicht.
+ */
+export async function inStuecken<T>(
+  ids: readonly string[],
+  abfrage: (stueck: readonly string[]) => Promise<T[]>,
+): Promise<T[]> {
+  const STUECK = 500;
+  const raus: T[] = [];
+  for (let i = 0; i < ids.length; i += STUECK) raus.push(...(await abfrage(ids.slice(i, i + STUECK))));
+  return raus;
+}
+
+/**
+ * Die Ordnung des Ledgers: nach Datum, bei gleichem Datum in der Reihenfolge des Einfügens.
+ *
+ * Die zweite Stufe stand bis 2026-12-13 nicht da, und SQLite verspricht für Gleichstände
+ * keine Reihenfolge. Gebraucht wird sie, seit es neben `alle()` gezielte Abfragen gibt
+ * (`nachKonto`, `nachTransfer`): der laufende Saldo des Kontoauszugs zählt Buchungen eines
+ * Tages in der Reihenfolge, in der sie kommen, und der Auszug muss mit der gezielten Abfrage
+ * dieselben Salden zeigen wie mit der vollen. Ohne die zweite Stufe hinge das daran, dass
+ * zwei verschiedene Abfragepläne Gleichstände zufällig gleich ordnen.
+ */
+const LEDGER_ORDNUNG = "ORDER BY datum, rowid";
+
+const SPALTEN = `id, datum, betrag, konto_id, kategorie_id, kategorie_herkunft, charakter,
+                quelle, notiz, transfer_id, gegenkonto_id, roh_hash, zu_pruefen,
+                budgetrelevant`;
+
 /** Zeilen und Aufteilungen zu Buchungen — dieselbe Abbildung für `alle` und `nachIds`. */
 function zuBuchungen(zeilen: readonly Zeile[], teile: readonly AufteilungZeile[]): IstBuchung[] {
   const teileJeBuchung = new Map<string, Aufteilung[]>();
@@ -197,18 +237,17 @@ function zuBuchungen(zeilen: readonly Zeile[], teile: readonly AufteilungZeile[]
   );
 }
 
-export const sqliteLedgerRepository: LedgerPort & BuchungenNachId = {
+export const sqliteLedgerRepository: LedgerPort &
+  BuchungenNachId &
+  BuchungenNachKonto &
+  BuchungenNachTransfer &
+  BuchungenVorhanden = {
   async alle() {
     const db = await getDb();
     // Aufteilungen in EINER Abfrage mitziehen statt je Buchung nachzuladen — bei 5000+
     // Buchungen wäre das sonst ein N+1 über die gesamte Ledger-Ladung.
     const [zeilen, teile] = await Promise.all([
-      db.select<Zeile[]>(
-        `SELECT id, datum, betrag, konto_id, kategorie_id, kategorie_herkunft, charakter,
-                quelle, notiz, transfer_id, gegenkonto_id, roh_hash, zu_pruefen,
-                budgetrelevant
-           FROM ist_buchung ORDER BY datum`,
-      ),
+      db.select<Zeile[]>(`SELECT ${SPALTEN} FROM ist_buchung ${LEDGER_ORDNUNG}`),
       db.select<AufteilungZeile[]>(
         `SELECT id, istbuchung_id, kategorie_id, betrag, notiz
            FROM ist_buchung_aufteilung ORDER BY rowid`,
@@ -228,13 +267,7 @@ export const sqliteLedgerRepository: LedgerPort & BuchungenNachId = {
     const db = await getDb();
     const liste = platzhalter(ids.length);
     const [zeilen, teile] = await Promise.all([
-      db.select<Zeile[]>(
-        `SELECT id, datum, betrag, konto_id, kategorie_id, kategorie_herkunft, charakter,
-                quelle, notiz, transfer_id, gegenkonto_id, roh_hash, zu_pruefen,
-                budgetrelevant
-           FROM ist_buchung WHERE id IN (${liste}) ORDER BY datum`,
-        [...ids],
-      ),
+      db.select<Zeile[]>(`SELECT ${SPALTEN} FROM ist_buchung WHERE id IN (${liste}) ${LEDGER_ORDNUNG}`, [...ids]),
       db.select<AufteilungZeile[]>(
         `SELECT id, istbuchung_id, kategorie_id, betrag, notiz
            FROM ist_buchung_aufteilung WHERE istbuchung_id IN (${liste}) ORDER BY rowid`,
@@ -242,6 +275,55 @@ export const sqliteLedgerRepository: LedgerPort & BuchungenNachId = {
       ),
     ]);
     return zuBuchungen(zeilen, teile);
+  },
+  /**
+   * Die Buchungen EINES Kontos — für den Kontoauszug, der den laufenden Saldo über alle
+   * Buchungen des Kontos rechnet und keine eines anderen braucht. Über den Index auf
+   * `konto_id` (`ix_ist_buchung_konto`), die Aufteilungen über ihren auf `istbuchung_id`.
+   */
+  async nachKonto(kontoId) {
+    const db = await getDb();
+    const [zeilen, teile] = await Promise.all([
+      db.select<Zeile[]>(`SELECT ${SPALTEN} FROM ist_buchung WHERE konto_id = $1 ${LEDGER_ORDNUNG}`, [kontoId]),
+      db.select<AufteilungZeile[]>(
+        `SELECT id, istbuchung_id, kategorie_id, betrag, notiz
+           FROM ist_buchung_aufteilung
+          WHERE istbuchung_id IN (SELECT id FROM ist_buchung WHERE konto_id = $1)
+          ORDER BY rowid`,
+        [kontoId],
+      ),
+    ]);
+    return zuBuchungen(zeilen, teile);
+  },
+  /**
+   * Die Beine einer Umbuchung — für den Buchungsdialog (Gegenbuchung, Belege beim Löschen).
+   * Über den Index auf `transfer_id` (Migration 97); ohne ihn lief die Frage über das Ledger.
+   */
+  async nachTransfer(transferId) {
+    const db = await getDb();
+    const [zeilen, teile] = await Promise.all([
+      db.select<Zeile[]>(`SELECT ${SPALTEN} FROM ist_buchung WHERE transfer_id = $1 ${LEDGER_ORDNUNG}`, [transferId]),
+      db.select<AufteilungZeile[]>(
+        `SELECT id, istbuchung_id, kategorie_id, betrag, notiz
+           FROM ist_buchung_aufteilung
+          WHERE istbuchung_id IN (SELECT id FROM ist_buchung WHERE transfer_id = $1)
+          ORDER BY rowid`,
+        [transferId],
+      ),
+    ]);
+    return zuBuchungen(zeilen, teile);
+  },
+  /**
+   * Welche dieser Buchungen es noch gibt — die Dublettenprüfung fragt das für jeden Beleg,
+   * dessen Buchung sie zählen will (`ledgerVerdacht`, `gebuchteIds`). Nur die Ids über den
+   * Primärschlüssel; vorher kam dafür das ganze Ledger samt Aufteilungen.
+   */
+  async vorhandene(ids) {
+    const db = await getDb();
+    const zeilen = await inStuecken([...new Set(ids)], (stueck) =>
+      db.select<{ id: string }[]>(`SELECT id FROM ist_buchung WHERE id IN (${platzhalter(stueck.length)})`, [...stueck]),
+    );
+    return new Set(zeilen.map((z) => z.id));
   },
   async speichern(b: IstBuchung) {
     const db = await getDb();
