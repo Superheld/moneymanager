@@ -175,6 +175,7 @@ brauchen nichts über dem Abruf. Was beide zeigen, die Herkunft der Zeilen eines
 | Liste, die unter einer Zeile aufklappt | `Aufklapptabelle`; nur die Fläche: `Aufklappflaeche`; Höhe: `aufklappen.ts` |
 | Buchungen unter einer Auswertung (Budget, Kategorie) | `Buchungsliste` (auf `Aufklapptabelle`), Zeilen als `Buchungszeile` aus `application`; `null` heisst „wird geholt"; begrenzt der Use-Case, als `ausschnitt` mit Trefferzahl und Summe aller |
 | Etwas erst holen, wenn es gezeigt wird (Monat, Aufklappen, Dialog) | `useNachladen` — Ladezustand, jüngste Frage gewinnt, Fehler gemeldet; mit `behalten` bleibt die alte Antwort bis zur neuen stehen (unten, „Laden") |
+| Wissen, was ein Schreibaufruf geändert hat | `useAenderung` (`bausteine/aenderungen.ts`) — hört jede Änderungsmeldung, lokal wie über die Leitung; speichert nichts |
 | Eine Liste, die mit dem Bestand wächst (Kontoauszug, Herkunft, Zahlungen eines Vertrags) | `useSeitenweise` — neueste zuerst, Seite für Seite, Filter am Ort der Daten; darunter `WeitereLaden` (unten, „Laden") |
 | Abschnitt im Dialog, auf- und zuklappbar | `Klappblock` |
 | Karte(n), die nur schmal einklappen | `SchmalKlappblock` (auf `Klappblock`) |
@@ -515,8 +516,11 @@ nicht. Speichert er und schliesst, fragt er seine Sicht NICHT mehr neu — die s
 niemand. Der Knopf bleibt gesperrt (`laeuft`), bis Schreiben und Nachladen des Bildschirms
 fertig sind, und ein Ref fängt den zweiten Klick im selben Augenblick ab: bis Leitung 9
 schrieb ein Doppeltipp im Server-Betrieb zweimal und lud alles zweimal. Der Rückruf
-`onGeaendert` sagt, was sich geändert hat (`Buchungsaenderung`, oben beim Kontoauszug);
-ein Bildschirm, der das nicht braucht, lädt wie bisher alles. Die Gegenseiten einer
+`onGeaendert` sagt nur, DASS sich etwas geändert hat, und ist freiwillig: was sich geändert
+hat, meldet der Schreibaufruf selbst (unten beim Kontoauszug, „Nach einer Änderung"). Bis
+Leitung 11 schätzte der Dialog es (`Buchungsaenderung`) — eine Schätzung aus der Oberfläche,
+die beim nächsten neuen Feld danebenliegt. Der Kontoauszug hört der Meldung zu und gibt
+keinen Rückruf; die übrigen Bildschirme laden damit wie bisher alles. Die Gegenseiten einer
 Umbuchung fragt er eigens, wenn er die Wahl zeigt:
 `gegenbeinkandidaten` im Entwurf (je gewähltem Konto), `paarungskandidaten` im
 `ZurUmbuchungModal` — beide nach Nähe sortiert und mit Obergrenze. Geprüft gegen die
@@ -700,24 +704,34 @@ Seite (`useSeitenweise`, `WeitereLaden`). Vier Dinge daran sind Entscheidung:
   kann auf einer Seite stehen, die nicht geladen ist, oder auf einem anderen Konto. Den
   Löschschutz trägt jede Zeile (`ausBankabruf`).
 
-Nach einer Änderung (Kategorie, Löschen, Sammeldialog) holt der Bildschirm so viele Zeilen
-neu, wie geladen waren — er springt nicht auf die erste Seite zurück. Geprüft in
-`kontoauszug/weitereLaden.test.tsx` und, gegen die Rechnung von vorher,
-`src/adapters/kontoauszugSeiten.test.ts`.
+**Nach einer Änderung holt jeder Teil nur, was die Änderungsmeldung an ihm ändern kann**
+(seit Leitung 11). Jeder Schreibaufruf meldet, welche Buchungen auf welchen Konten er
+berührt hat, wie weit die Änderung reicht (`zeile`, `einordnung`, `lage`) und welche übrigen
+Bereiche (`application/aenderungsmeldung.ts`); der Bildschirm hört über
+`bausteine/aenderungen.ts` zu, gleich ob er selbst, der Buchungsdialog, die Sammelbearbeitung
+oder der Abruf geschrieben hat (`nachMeldung` in `KontenScreen.tsx`):
 
-**Betrifft eine Änderung nur Zeilen selbst, ersetzt er nur diese** (seit Leitung 9). Der
-Rückruf des Buchungsdialogs sagt, was sich geändert hat (`bausteine/buchungsaenderung.ts`):
-nur der Prüf-Marker bestimmter Buchungen (`zeilen`) oder mehr (`bestand`, die Vorgabe). Bei
-`zeilen` fragt der Bildschirm `kontoauszugzeilen` (Konto, Kennungen) und setzt die Antwort
-an ihre Stelle (`useSeitenweise.ersetzen`); Kontoliste, Stand, Belegung, Trefferzahl und die
-übrigen Zeilen bleiben stehen. Der Grund: im Server-Betrieb kostete das volle Neuladen
-Sekunden für eine Handlung, die nichts davon ändert. Warum nur der Prüf-Marker: `zeilen`
-darf nur melden, wer kein Feld schreibt, das ein Saldo, eine Summe, ein Filter, eine
-Trefferzahl oder eine Reihenfolge liest — die Notiz etwa ist der Name der Zeile, und die
-Suche liest ihn. Die Oberfläche prüft das nicht nach, sie rechnet keinen Filter; kommt eine
-gefragte Zeile nicht zurück, lädt sie ganz neu. Geprüft in
-`kontoauszug/gezieltNachladen.test.tsx` und, gegen das volle Neuladen,
-`src/adapters/kontoauszugSeiten.test.ts`.
+- **Der Auszug**: nur einzelne Zeilen (Kategorie, Notiz, Vertrag, Prüf-Marker, Rücklage) —
+  er fragt genau sie mit `kontoauszugzeilen` unter seinem Filter nach, samt Kopf
+  (`useSeitenweise.abgleichen`); eine Zeile, die nicht mehr passt, fällt heraus. Betrag,
+  Datum, Konto, eine neue oder gelöschte Buchung (`lage`) oder ein geänderter Bereich, aus
+  dem jede Zeile etwas zeigt (Kategorien, Verträge, Rücklagen, Budgets, Konten) — er lädt so
+  viele Zeilen neu, wie geladen waren, und springt nicht auf die erste Seite zurück.
+- **Die Kontoliste** (`konten`) nur, wenn sich ein Stand verschoben haben kann: `lage` auf
+  irgendeinem Konto, oder Konten, Abruf und Depot.
+- **Die Belegung** (`kontobelegung`) ab `einordnung` — sie rechnet, wem das Geld gehört, und
+  dafür zählen Kategorie, Vertrag und Rücklage einer Buchung — und bei Rücklagen, Budgets,
+  Verträgen, Kategorien, Konten.
+- **Die Vertragsliste** nur bei Verträgen.
+
+Der Grund: im Server-Betrieb kostete das volle Neuladen nach jeder Kategorie Sekunden. Bis
+Leitung 11 lud jede Handlung alles, ausser dem Prüf-Marker, den der Dialog selbst als klein
+einstufte; die Notiz etwa lud ganz, weil die Suche sie liest. Jetzt entscheidet das nicht
+die Oberfläche, sondern die Antwort auf die Nachfrage: `kontoauszugzeilen` filtert am Ort
+der Daten mit derselben Regel wie eine Seite. Geprüft in
+`kontoauszug/gezieltNachladen.test.tsx` (welche Aufrufe nach welcher Handlung gehen, auch
+zwei Schreibaufrufe zugleich), `kontoauszug/weitereLaden.test.tsx` und, gegen das volle
+Neuladen, `src/adapters/kontoauszugSeiten.test.ts`.
 
 **Die Kontoliste trägt nur, was die Liste zeigt** (seit Leitung 10): Konto, Bewegungen,
 Stand, `online`, die Abweichung am jüngsten Anker und am Depot-Konto den zuletzt gemeldeten

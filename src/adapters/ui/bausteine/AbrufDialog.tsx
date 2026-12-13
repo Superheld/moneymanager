@@ -34,7 +34,11 @@ export function AbrufDialog({
   zugangId: vorgewaehlt,
 }: {
   onClose: () => void;
-  onFertig: () => void;
+  /**
+   * Nach einem gelungenen Abruf. Wer der Änderungsmeldung zuhört (`bausteine/aenderungen.ts`),
+   * braucht ihn nicht: der Abruf meldet selbst, dass sich alles geändert haben kann.
+   */
+  onFertig?: () => void;
   /**
    * Welcher Zugang gewählt ist, wenn der Aufrufer es schon weiss — die Übersicht öffnet
    * den Dialog aus der Zeile eines bestimmten Zugangs. Ohne die Angabe der erste.
@@ -110,7 +114,7 @@ export function AbrufDialog({
       );
       setBefunde(ergebnis);
       setPin("");
-      onFertig();
+      onFertig?.();
     } catch (e) {
       setFehler(fehlerNachricht(t, e));
     } finally {

@@ -357,32 +357,47 @@ describe("Der Auszug in Seiten", () => {
 });
 
 /**
- * Einzelne Zeilen nach einer Änderung, die nur sie betrifft (seit Leitung 9). Dass sie
- * dieselben sind wie aus einer Seite, prüft `adapters/kontoauszugSeiten.test.ts` gegen den
- * Spielstand; hier die Form der Antwort.
+ * Einzelne Zeilen nach einer Änderung, die nur sie betrifft (seit Leitung 9, mit Filter und
+ * Kopf seit Leitung 11). Dass sie dieselben sind wie aus einer Seite, prüft
+ * `adapters/kontoauszugSeiten.test.ts` gegen den Spielstand; hier die Form der Antwort.
  */
 describe("kontoauszugzeilenLaden", () => {
   function drei(): IstBuchung[] {
     return ["z0", "z1", "z2"].map((id, i) => buchung({ id, datum: `2026-08-0${i + 1}`, betrag: -100 * (i + 1), notiz: `Ohlert ${i}` }));
   }
 
-  it("liefert in der Reihenfolge der Frage, mit laufendem Saldo und Einordnung wie die Seite", async () => {
+  it("liefert in der Reihenfolge der Treffer, mit Stelle, laufendem Saldo und Einordnung wie die Seite", async () => {
     const d = deps(drei(), []);
     const seite = await auszug(d);
-    const zeilen = await kontoauszugzeilenLaden(d, "giro", ["z0", "z2"], "2026-08-20");
-    expect(zeilen).toEqual([seite.find((r) => r.buchung.id === "z0"), seite.find((r) => r.buchung.id === "z2")]);
+    const antwort = await kontoauszugzeilenLaden(d, "giro", ["z0", "z2"], OHNE_FILTER, "2026-08-20");
+    // Neueste zuerst: z2 steht an Stelle 0, z0 an Stelle 2.
+    expect(antwort!.zeilen).toEqual([
+      { zeile: seite.find((r) => r.buchung.id === "z2"), stelle: 0 },
+      { zeile: seite.find((r) => r.buchung.id === "z0"), stelle: 2 },
+    ]);
+  });
+
+  it("nimmt den Filter: eine Zeile, die nicht passt, fehlt, und Stelle und Kopf zählen nur Treffer", async () => {
+    const d = deps(drei(), []);
+    const filter = { ...OHNE_FILTER, suche: "ohlert 0" };
+    const antwort = await kontoauszugzeilenLaden(d, "giro", ["z0", "z1"], filter, "2026-08-20");
+    const seite = await kontoauszugLaden(d, "giro", filter, { ab: 0, anzahl: 10 }, "2026-08-20");
+    expect(antwort!.zeilen.map((z) => [z.zeile.buchung.id, z.stelle])).toEqual([["z0", 0]]);
+    const { zeilen: _z, ab: _ab, ...kopf } = seite!;
+    expect(antwort!.kopf).toEqual(kopf);
+    expect(antwort!.kopf.treffer).toBe(1);
   });
 
   it("lässt weg, was es auf diesem Konto nicht gibt", async () => {
     const d = deps(drei(), []);
-    expect((await kontoauszugzeilenLaden(d, "giro", ["z1", "weg"], "2026-08-20")).map((r) => r.buchung.id)).toEqual(["z1"]);
-    expect(await kontoauszugzeilenLaden(d, "anderes", ["z1"], "2026-08-20")).toEqual([]);
+    expect((await kontoauszugzeilenLaden(d, "giro", ["z1", "weg"], OHNE_FILTER, "2026-08-20"))!.zeilen.map((z) => z.zeile.buchung.id)).toEqual(["z1"]);
+    expect(await kontoauszugzeilenLaden(d, "anderes", ["z1"], OHNE_FILTER, "2026-08-20")).toBeNull();
   });
 
   it("weist eine Frage ab, die keine Liste von Kennungen ist", async () => {
     const d = deps(drei(), []);
-    await expect(kontoauszugzeilenLaden(d, "giro", "z1" as unknown as string[], "2026-08-20")).rejects.toThrow();
-    await expect(kontoauszugzeilenLaden(d, "giro", [1] as unknown as string[], "2026-08-20")).rejects.toThrow();
+    await expect(kontoauszugzeilenLaden(d, "giro", "z1" as unknown as string[], OHNE_FILTER, "2026-08-20")).rejects.toThrow();
+    await expect(kontoauszugzeilenLaden(d, "giro", [1] as unknown as string[], OHNE_FILTER, "2026-08-20")).rejects.toThrow();
   });
 });
 

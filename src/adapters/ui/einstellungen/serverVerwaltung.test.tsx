@@ -21,7 +21,7 @@ vi.mock("../bausteine/neuladen", () => ({ oberflaecheNeuLaden: vi.fn() }));
 import { frischeDb, pluginApi, registerWaehlen, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import { STANDARD_EINSTELLUNGEN } from "../../../application";
 import { betriebSetzen } from "../../dienstzugang";
-import { kodieren } from "../../leitung/kodierung";
+import { aufrufantwort } from "../../../testwerkzeug/leitungsattrappe";
 import { sqliteEinstellungenRepository } from "../../persistence/sqliteEinstellungenRepository";
 import i18n from "../../../i18n/i18n";
 import { EinstellungenScreen } from "./EinstellungenScreen";
@@ -54,7 +54,7 @@ const GERAETE = [
 ];
 
 /** Was die Leitung neben der Verwaltung antwortet: die Oberfläche fragt dort ihre Einstellungen. */
-const leitungsAntwort = () => new Response(kodieren(STANDARD_EINSTELLUNGEN), { status: 200 });
+const leitungsAntwort = () => aufrufantwort(STANDARD_EINSTELLUNGEN);
 
 interface Aufruf {
   aktion: string;

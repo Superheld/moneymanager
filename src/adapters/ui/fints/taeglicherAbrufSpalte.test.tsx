@@ -18,7 +18,8 @@ vi.mock("../bausteine/neuladen", () => ({ oberflaecheNeuLaden: vi.fn() }));
 import { frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import { STANDARD_EINSTELLUNGEN, type Bankzugang } from "../../../application";
 import { betriebSetzen } from "../../dienstzugang";
-import { dekodieren, kodieren } from "../../leitung/kodierung";
+import { dekodieren } from "../../leitung/kodierung";
+import { aufrufantwort } from "../../../testwerkzeug/leitungsattrappe";
 import i18n from "../../../i18n/i18n";
 import { BankzugaengeScreen } from "./BankzugaengeScreen";
 
@@ -41,14 +42,14 @@ function leitung(zugaenge: Bankzugang[]) {
   const gespeichert: Bankzugang[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (eingabe, init) => {
     const u = String(eingabe);
-    if (u.includes("/api/aufruf/bankzugaenge")) return new Response(kodieren(zugaenge), { status: 200 });
-    if (u.includes("/api/aufruf/kontozuordnungen")) return new Response(kodieren([]), { status: 200 });
+    if (u.includes("/api/aufruf/bankzugaenge")) return aufrufantwort(zugaenge);
+    if (u.includes("/api/aufruf/kontozuordnungen")) return aufrufantwort([]);
     if (u.includes("/api/aufruf/bankzugangSpeichern")) {
       const args = dekodieren(String((init as RequestInit).body)) as [Bankzugang];
       gespeichert.push(args[0]);
-      return new Response(kodieren(undefined), { status: 200 });
+      return aufrufantwort(undefined);
     }
-    return new Response(kodieren(STANDARD_EINSTELLUNGEN), { status: 200 });
+    return aufrufantwort(STANDARD_EINSTELLUNGEN);
   });
   return gespeichert;
 }

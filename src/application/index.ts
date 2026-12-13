@@ -238,7 +238,9 @@ export {
   type Dublettenvergleich,
   type Kontensicht,
   type Kontodetail,
+  type Kontoauszugskopf,
   type Kontoauszugsseite,
+  type Kontoauszugszeilen,
   type Kontozeile,
   type Registerfilter,
   type Registerkategorie,
@@ -247,6 +249,20 @@ export {
   type Vergleichsseite,
   type KontenDeps,
 } from "./kontensichten";
+export {
+  AENDERUNGSBEREICHE,
+  ALLES_GEAENDERT,
+  KEINE_AENDERUNG,
+  betrifft,
+  buchungslisteBetroffen,
+  hoehereReichweite,
+  meldungenVereinen,
+  type Abhaengigkeit,
+  type Aenderungsbereich,
+  type Aenderungsmeldung,
+  type Listenbetroffenheit,
+  type Reichweite,
+} from "./aenderungsmeldung";
 export {
   inboxLaden,
   inboxRestVerwerfen,

@@ -1,10 +1,12 @@
 // Welche Aufrufe der Leitung schreiben.
 //
-// Zwei Wächter brauchen dieselbe Einteilung: der Grössenwächter misst nur, was liest
-// (`adapters/antwortgroesse.test.ts`), und der Wächter über die Pflege der Verträge muss
-// jeden Schreibweg einordnen (`adapters/vertragspflege.test.ts`). Stünde die Liste in
-// beiden, liefen sie auseinander — ein neuer Aufruf, in einem eingeteilt und im anderen
-// vergessen, fiele nur dem einen auf. Was liest, steht samt Argumenten beim
+// Drei Wächter brauchen dieselbe Einteilung: der Grössenwächter misst nur, was liest
+// (`adapters/antwortgroesse.test.ts`), der Wächter über die Pflege der Verträge muss
+// jeden Schreibweg einordnen (`adapters/vertragspflege.test.ts`), und der Wächter über die
+// Änderungsmeldung fährt jeden Schreibweg und vergleicht seine Meldung mit dem Bestand
+// vorher und nachher (`adapters/aenderungsmeldung.test.ts`). Stünde die Liste in jedem,
+// liefen sie auseinander — ein neuer Aufruf, in einem eingeteilt und im anderen vergessen,
+// fiele nur dem einen auf. Was liest, steht samt Argumenten beim
 // Grössenwächter, weil nur er sie braucht; jeder Name aus `ERLAUBT` steht in genau einer
 // der beiden Listen (dort geprüft). Wie ein Schreibweg die Verträge pflegt, steht
 // daneben (`VERTRAGSPFLEGE`), weil es eine Eigenschaft des Wegs ist und nicht des Tests.

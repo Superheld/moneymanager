@@ -14,6 +14,7 @@
 // sich ersetzen. Ein Fenster im Browser (Handy) benutzt sie mit `cookie: true`: dann gibt
 // es kein Token in JavaScript, der Browser schickt das Cookie des Servers selbst mit.
 
+import type { Aenderungsmeldung } from "../../application";
 import { dekodieren, kodieren } from "./kodierung";
 import { sitzungsKopf, sitzungVergessen } from "./sitzungsspeicher";
 import { KOPF_LEITUNG, LEITUNG_VERSION } from "./version";
@@ -153,6 +154,21 @@ export function versionsfehler(text: string): LeitungFehler {
  * Aufruf es geliefert hätte.
  */
 export async function aufrufen(verbindung: Verbindung, name: string, argumente: readonly unknown[]): Promise<unknown> {
+  return (await aufrufenMitMeldung(verbindung, name, argumente)).ergebnis;
+}
+
+/** Was ein Aufruf über die Leitung zurückbringt (seit Leitung 11). */
+export interface Aufrufantwort {
+  readonly ergebnis: unknown;
+  /** Was ein Schreibaufruf geändert hat (`application/aenderungsmeldung.ts`); `null` bei einem lesenden. */
+  readonly aenderung: Aenderungsmeldung | null;
+}
+
+/**
+ * Wie `aufrufen`, samt der Änderungsmeldung, die der Server dem Ergebnis beilegt — die Tür
+ * verteilt sie an die Oberfläche wie eine lokale (`weiche.ts`).
+ */
+export async function aufrufenMitMeldung(verbindung: Verbindung, name: string, argumente: readonly unknown[]): Promise<Aufrufantwort> {
   if (!verbindung.token && !verbindung.cookie) throw new LeitungFehler("nichtAngemeldet");
   let koerper: string;
   try {
@@ -168,7 +184,17 @@ export async function aufrufen(verbindung: Verbindung, name: string, argumente: 
     koerper,
     verbindung.token ? { authorization: `Bearer ${verbindung.token}` } : {},
   );
-  return antwortAuswerten(status, text);
+  const umschlag = antwortAuswerten(status, text) as Partial<Aufrufantwort> | null;
+  // Ein Umschlag ohne beide Felder kommt nicht von dieser Leitung (oder von einer älteren —
+  // die hätte die Version schon abgewiesen).
+  if (!umschlag || typeof umschlag !== "object" || !("ergebnis" in umschlag) || !("aenderung" in umschlag)) {
+    throw new LeitungFehler("antwort", status);
+  }
+  const aenderung = umschlag.aenderung;
+  if (aenderung !== null && (typeof aenderung !== "object" || !Array.isArray(aenderung.bereiche))) {
+    throw new LeitungFehler("antwort", status);
+  }
+  return { ergebnis: umschlag.ergebnis, aenderung: aenderung ?? null };
 }
 
 /**

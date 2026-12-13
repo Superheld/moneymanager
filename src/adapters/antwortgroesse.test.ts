@@ -193,7 +193,7 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   kategorienliste: () => [],
   // Die erste Seite: eine Seite, egal wie lange das Konto schon gebucht ist.
   kontoauszug: () => ["konto-giro", AUSZUG_FILTER, SEITE, HEUTE],
-  kontoauszugzeilen: (k) => [k.buchung.kontoId, [k.buchung.id], HEUTE],
+  kontoauszugzeilen: (k) => [k.buchung.kontoId, [k.buchung.id], AUSZUG_FILTER, HEUTE],
   // Der Spielstand hat keinen Verdacht zwischen zwei GEBUCHTEN Zeilen (seine Zwillinge
   // liegen im Eingang), die Antwort ist hier also leer. Sie trägt höchstens zwei Seiten,
   // egal wie gross der Bestand ist; dass sie die richtigen trägt, prüft

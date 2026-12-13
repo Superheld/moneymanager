@@ -85,8 +85,11 @@ beim Nachladen heisst, steht dort. Eine Zeile (`Registerzeile`) trägt seit Leit
 Feld nur einmal: die Buchung (ganz, weil die Sammelbearbeitung sie zurückschreibt), den
 laufenden Saldo, `zukuenftig` und was der Kontoauszug daneben zeigt; den Verwendungszweck
 liest nur die Suche, er bleibt in dieser Schicht. `kontoauszugzeilenLaden` liefert einzelne
-Zeilen, gerechnet wie eine Seite und ohne Filter — für den Bildschirm, der nach dem
-Prüf-Marker nur diese Zeilen ersetzt. `kontenLaden` trägt nur noch die Kontoliste, und seit
+Zeilen unter dem Filter des Bildschirms, je mit ihrer Stelle unter den Treffern, und den Kopf
+der Liste (seit Leitung 11) — für den Bildschirm, der nach einer Änderung an Zeilen nur diese
+austauscht. Der Filter kommt mit, damit die Oberfläche nicht selbst entscheidet, ob eine
+Zeile nach der neuen Kategorie oder Notiz noch passt; Seite und Zeilen rechnen Treffer und
+Kopf mit denselben Funktionen (`trefferVon`, `kopfVon`). `kontenLaden` trägt nur noch die Kontoliste, und seit
 Leitung 10 nur, was sie zeigt; je Konto rechnet es über dessen Buchungen und Anker, einmal
 gebündelt (`buchungenJeKonto`, `ankerJeKonto`) statt je Konto und Regel über den Bestand.
 Vormerkungen und Depot des gewählten Kontos liefert `kontodetailLaden`, Lücken und
@@ -167,6 +170,22 @@ Wortbestands, Filter und Sortierung geprüft, weil sie im Server-Betrieb von aus
 `Pruefbefund` des jüngsten Trainings). Der Abgleich liefert `abgleichsvorschau` mit einer
 Kennung über den Inhalt des Plans (`planKennung`); `abgleichUebernehmen` rechnet den Plan neu
 und schreibt nur, wenn die Kennung noch stimmt.
+
+## Die Änderungsmeldung
+
+**Jeder Schreibaufruf sagt, was er geändert hat** (seit Leitung 11,
+`aenderungsmeldung.ts`): die Buchungen und ihre Konten, wie weit die Änderung an ihnen reicht
+(`zeile` < `einordnung` < `lage`) und die übrigen Bereiche, benannt nach der Rangfolge. Dazu
+`betrifft` und `buchungslisteBetroffen`, mit denen ein Bildschirm die Meldung gegen das hält,
+was er zeigt. Hier liegen nur Form und Vergleich, beides wertfrei — **entstehen** tut die
+Meldung am Ort der Daten, in `adapters/dienste.ts` an den Ports, über die ein Weg schreibt
+(`adapters/aenderungen.ts`). Ein Use-Case muss dafür nichts zurückgeben, und die
+Rückgabewerte der Schreibaufrufe bleiben, wie sie waren.
+
+Warum eine Stufe statt einer Liste von Feldern: kein Bildschirm braucht mehr, um zu
+entscheiden, ob er neu fragt, und eine Meldung mit jedem Feld wäre eine zweite Fassung des
+Bestands über die Leitung. Ob eine geänderte Zeile noch zu einem Filter passt, sagt sie
+bewusst nicht — das entscheidet, wer filtert.
 
 ## Ports
 

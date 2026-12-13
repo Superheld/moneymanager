@@ -19,6 +19,7 @@ const neuladen = vi.hoisted(() => ({ aufgerufen: vi.fn() }));
 vi.mock("../bausteine/neuladen", () => ({ oberflaecheNeuLaden: neuladen.aufgerufen }));
 
 import { frischeDb, pluginApi, registerWaehlen, rendere, sqlLaden } from "../../../testwerkzeug/harness";
+import { aufrufantwort } from "../../../testwerkzeug/leitungsattrappe";
 import { EinstellungenScreen } from "./EinstellungenScreen";
 import { betriebSetzen } from "../../dienstzugang";
 import { sqliteEinstellungenRepository } from "../../persistence/sqliteEinstellungenRepository";
@@ -52,7 +53,7 @@ function serverAttrappe(freigegeben: () => boolean) {
     if (url.endsWith("/api/anmelden")) {
       return new Response(JSON.stringify({ token: TOKEN, freigabecode: "ABC-DEF", wartezeitMinuten: 60 }), { status: 201 });
     }
-    return freigegeben() ? new Response("null", { status: 200 }) : new Response('{"fehler":"nicht angemeldet"}', { status: 401 });
+    return freigegeben() ? aufrufantwort(null) : new Response('{"fehler":"nicht angemeldet"}', { status: 401 });
   });
 }
 

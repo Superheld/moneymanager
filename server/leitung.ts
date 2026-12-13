@@ -26,6 +26,7 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import * as dienste from "../src/adapters/dienste";
+import { meldungZu } from "../src/adapters/aenderungen";
 import { FachlicherFehler } from "../src/application/index";
 import { istAusgeschlossen, istErlaubt } from "../src/adapters/leitung/aufrufe";
 import { dekodieren, fehlerKodieren, kodieren, KodierungsFehler } from "../src/adapters/leitung/kodierung";
@@ -332,9 +333,20 @@ async function aufrufBehandeln(
     const aufruf = geschnitten(db, name) ?? Reflect.get(dienste, name);
     if (typeof aufruf !== "function") throw new Error(`Aufruf ${name} ist keine Funktion.`);
     const start = performance.now();
-    const { ergebnis, lesenMs } = await mitLesezeit(async () => (await Reflect.apply(aufruf, undefined, argumente)) as unknown);
+    // Das Versprechen selbst wird gebraucht, nicht nur sein Wert: an ihm hängt die
+    // Änderungsmeldung des Aufrufs (`adapters/aenderungen.ts`). Zwei Geräte, die
+    // gleichzeitig schreiben, haben je ihr eigenes — ihre Meldungen mischen sich nicht.
+    let versprechen: unknown;
+    const { ergebnis, lesenMs } = await mitLesezeit(async () => {
+      versprechen = Reflect.apply(aufruf, undefined, argumente);
+      return (await versprechen) as unknown;
+    });
+    // Seit Leitung 11 ein Umschlag: das Ergebnis und, bei einem Schreibaufruf, was er
+    // geändert hat. Das Fenster bekommt die Meldung damit auf demselben Weg wie die App
+    // lokal, ohne dass sich der Rückgabewert eines Schreibaufrufs ändert.
+    const aenderung = (await meldungZu(name, versprechen)) ?? null;
     const gerechnet = performance.now();
-    const text = kodieren(ergebnis);
+    const text = kodieren({ ergebnis, aenderung });
     const kodiert = performance.now();
     senden(antwort, 200, text);
     aufrufMessen(name, { rechnenMs: gerechnet - start, lesenMs, kodierenMs: kodiert - gerechnet, bytes: Buffer.byteLength(text) }, optionen.messschwelle ?? MESSSCHWELLE_VORGABE);

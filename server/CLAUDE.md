@@ -139,8 +139,9 @@ Drei Wege, alle nur `POST`, alle mit dem Kopf `x-mm-leitung` (die Version, s. u.
   an und gibt `token` und `freigabecode` zurück. Das Token tut nichts, bis der Betreiber
   freigibt.
 - `POST /api/aufruf/<name>` mit `Authorization: Bearer <token>` (Desktop-App) oder dem Cookie
-  des Fensters — der Körper ist die Argumentliste des Aufrufs, die Antwort sein Ergebnis,
-  beides in der Kodierung unten.
+  des Fensters — der Körper ist die Argumentliste des Aufrufs, die Antwort seit Version 11 ein
+  Umschlag `{ergebnis, aenderung}`, beides in der Kodierung unten (zum Umschlag „Die
+  Änderungsmeldung“ unten).
 - `POST /api/abmelden` — löscht das Cookie dieses Browsers (siehe „Das Fenster“).
 
 `GET /health` bleibt offen und ohne Zahlen aus dem Bestand; er meldet zusätzlich `leitung`.
@@ -282,7 +283,32 @@ Abweichung am jüngsten Anker und am Depot-Konto den zuletzt gemeldeten Wert; ne
 `kontodetail` (ein Konto: Vormerkungen, Depot mit Positionen) und `kategorienliste` (der
 Baum allein). Ein Gerät mit Version 9 läse Kategorien und Vormerkungen aus `konten`, die es
 nicht mehr gibt, und bekommt 426. Version 9 stand in keiner ausgelieferten Fassung.
-Ab Version 11 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
+
+**Version 11 nimmt die vorige ebenso NICHT an — die zehnte Ausnahme, am 2026-12-13.** Jede
+200 auf `/api/aufruf` trägt seit ihr einen Umschlag mit der Änderungsmeldung (nächster
+Absatz), und `kontoauszugzeilen` nimmt den Filter des Bildschirms (Konto, Kennungen, Filter,
+Tag) und liefert die passenden Zeilen mit ihrer Stelle unter den Treffern samt Kopf statt
+einer Liste. Ein Gerät mit Version 10 läse den Umschlag als Ergebnis, und jede Ansicht bräche
+ab; es bekommt 426. Version 10 stand in keiner ausgelieferten Fassung.
+Ab Version 12 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
+
+**Die Änderungsmeldung im Umschlag** (seit Version 11). Der Server legt jedem Ergebnis bei,
+was der Aufruf geändert hat (`application/aenderungsmeldung.ts`; `null` bei einem lesenden).
+Sie entsteht am Ort der Daten: `adapters/dienste.ts` schreibt an den Ports mit, was ein Weg
+berührt, und hängt die Meldung an das Versprechen des Aufrufs (`meldungZu` in
+`adapters/aenderungen.ts`); `leitung.ts` liest sie dort, wie die Tür der Desktop-App lokal.
+Gründe, je einer:
+
+- **Ein Umschlag statt eines geänderten Rückgabewerts:** die Use-Cases und ihre Aufrufer
+  bleiben, wie sie sind, und lokal und über die Leitung gilt dieselbe Form.
+- **Am Versprechen, nicht in einer Variable des Prozesses:** zwei Aufrufe, die nebeneinander
+  laufen (zwei Geräte, oder ein Gerät mit zwei Anfragen), vermischen ihre Meldungen nicht.
+  `server/leitung.test.ts` vergleicht die Meldung über das Netz mit der im Prozess.
+- **Der Client verteilt sie vor dem Ergebnis** (`leitung/weiche.ts`) an EINEN Empfänger der
+  Oberfläche (`dienstzugang.ts`, `beiAenderung`); die Oberfläche fragt danach nur neu, was die
+  Meldung betrifft. Gespeichert wird sie nirgends — kein Bestand auf dem Gerät, kein Abgleich.
+- **Ein Abrufauftrag hat keinen Umschlag** (`/api/abruf/*`): nach `fertig` gilt die Meldung,
+  die der Weg je Name trägt (beim Abruf „alles kann sich geändert haben“).
 
 **Anmeldung per Gerätetoken, Freigabe am Server.** Der Server hat keinen Nutzer, der sich
 ausweist, und Tailscale sagt nur, wer den Port erreicht, nicht wozu. Ein Gerät meldet sich

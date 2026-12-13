@@ -20,6 +20,8 @@
 // Token, Schalter) und der Zustand „nicht erreichbar".
 
 import * as dienste from "./dienste";
+import { meldungZu } from "./aenderungen";
+import type { Aenderungsmeldung } from "../application";
 import { abmelden as leitungAbmelden, anmelden as leitungAnmelden, aufrufen, LeitungFehler } from "./leitung/client";
 import {
   passkeyEinrichten,
@@ -50,6 +52,12 @@ import {
 
 let aktuellerBetrieb: Betrieb = { art: "lokal" };
 const stoerungsHoerer = new Set<(fehler: LeitungFehler) => void>();
+/**
+ * Wer wissen will, was ein Schreibaufruf geändert hat. Angemeldet wird hier genau EIN
+ * Baustein (`ui/bausteine/aenderungen.ts`), der an die Bildschirme weiterreicht; er speichert
+ * keine Antworten, er verteilt nur Meldungen.
+ */
+const aenderungsHoerer = new Set<(meldung: Aenderungsmeldung) => void>();
 
 /**
  * Setzt den Betrieb für diese Sitzung. Die App ruft das einmal nach dem Entsperren, mit
@@ -80,6 +88,15 @@ export function beiLeitungsstoerung(hoerer: (fehler: LeitungFehler) => void): ()
   return () => void stoerungsHoerer.delete(hoerer);
 }
 
+/**
+ * Meldet sich für die Änderungsmeldungen an: nach jedem gelungenen Schreibaufruf, lokal wie
+ * über die Leitung, mit dem, was er geändert hat. Gibt die Abmeldung zurück.
+ */
+export function beiAenderung(hoerer: (meldung: Aenderungsmeldung) => void): () => void {
+  aenderungsHoerer.add(hoerer);
+  return () => void aenderungsHoerer.delete(hoerer);
+}
+
 export { LeitungFehler } from "./leitung/client";
 export { PasskeyFehler } from "./leitung/passkey";
 export type { PasskeyZustand } from "./leitung/passkey";
@@ -90,6 +107,8 @@ export { NichtImServerbetrieb } from "./leitung/serverbetrieb";
 const weiche = weicheBauen(() => dienste, {
   betrieb: () => aktuellerBetrieb,
   beiStoerung: (fehler) => stoerungsHoerer.forEach((h) => h(fehler)),
+  meldung: meldungZu,
+  beiAenderung: (meldung) => aenderungsHoerer.forEach((h) => h(meldung)),
 });
 
 // --- Die Tür: jeder Export von dienste.ts ------------------------------------

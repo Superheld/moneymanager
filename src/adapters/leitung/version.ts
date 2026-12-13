@@ -98,8 +98,17 @@
 // trägt eine Zeile Konto, Bewegungen, Stand, `online`, die Abweichung am jüngsten Anker und
 // am Depot-Konto den zuletzt gemeldeten Wert. Neu sind `kontodetail` (ein Konto:
 // Vormerkungen, Depot mit Positionen) und `kategorienliste` (der Baum allein).
+//
+// **Version 11 (2026-12-13): jede Antwort ist ein Umschlag mit der Änderungsmeldung.** Der
+// Körper einer 200 auf `/api/aufruf` ist `{ ergebnis, aenderung }`: das Ergebnis wie bisher
+// und, bei einem Schreibaufruf, was er geändert hat (`application/aenderungsmeldung.ts`),
+// sonst `null`. So bekommt das Fenster die Meldung auf demselben Weg wie die App lokal, ohne
+// dass sich der Rückgabewert eines Schreibaufrufs ändert. Dazu fragt `kontoauszugzeilen`
+// mit dem Filter des Bildschirms (Konto, Kennungen, Filter, Tag) und liefert die passenden
+// Zeilen mit ihrer Stelle unter den Treffern samt dem Kopf der Liste, statt einer blossen
+// Liste von Zeilen.
 
-export const LEITUNG_VERSION = 10;
+export const LEITUNG_VERSION = 11;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
@@ -161,8 +170,12 @@ export const KOPF_SITZUNG = "x-mm-sitzung";
  *   zweiten Weg zu behalten. Ein Gerät der Version 9 läse Kategorien und Vormerkungen aus
  *   `konten`, die es nicht mehr gibt, und der Kontoauszug bräche ab; es meldet „App zu alt".
  *   Version 9 stand in keiner ausgelieferten Fassung.
+ * - **11** (2026-12-13, aus demselben Grund wie 3): die vorige Form zu bedienen hiesse, jede
+ *   Antwort in zwei Formen zu senden, mit Umschlag und ohne, und `kontoauszugzeilen` mit und
+ *   ohne Filter. Ein Gerät der Version 10 läse den Umschlag als Ergebnis und jede Ansicht
+ *   bräche ab; es meldet „App zu alt". Version 10 stand in keiner ausgelieferten Fassung.
  */
-const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10]);
+const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und — ausser oben — die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {
