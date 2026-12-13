@@ -313,7 +313,7 @@ describe("Bankzugänge über die Leitung", () => {
     benutzer: "benutzer-2",
     ...extra,
   });
-  const lesen = async (token: string) => dekodieren(await (await aufruf("bankzugaenge", token)).text()) as { id: string; bezeichnung: string; token?: string }[];
+  const lesen = async (token: string) => (dekodieren(await (await aufruf("bankzugaenge", token)).text()) as { ergebnis: unknown }).ergebnis as { id: string; bezeichnung: string; token?: string }[];
 
   it("legt einen Zugang an, liest ihn ohne Ausweis und löscht ihn", async () => {
     const v = await geraet("Gerät", false); // die Leitung kennt keine Abstufung

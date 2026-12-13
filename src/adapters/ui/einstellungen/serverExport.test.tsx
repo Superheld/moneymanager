@@ -30,7 +30,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { frischeDb, pluginApi, registerWaehlen, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import { STANDARD_EINSTELLUNGEN } from "../../../application";
 import { betriebSetzen } from "../../dienstzugang";
-import { kodieren } from "../../leitung/kodierung";
+import { aufrufantwort } from "../../../testwerkzeug/leitungsattrappe";
 import { sqliteEinstellungenRepository } from "../../persistence/sqliteEinstellungenRepository";
 import i18n from "../../../i18n/i18n";
 import { EinstellungenScreen } from "./EinstellungenScreen";
@@ -64,9 +64,9 @@ function server(rechte: string[], export_: (k: Record<string, unknown>) => Respo
     if (aktion === "") {
       // Die Leitung: im Server-Betrieb kommen Experimente und Stammdaten vom Server.
       const name = String(eingabe).split("/api/aufruf/")[1];
-      if (name === "experimente") return new Response(kodieren({ export: true }), { status: 200 });
-      if (name === "stammdaten") return new Response(kodieren({ personen: [], konten: [], kategorien: [], kontostaende: [] }), { status: 200 });
-      return new Response(kodieren(STANDARD_EINSTELLUNGEN), { status: 200 });
+      if (name === "experimente") return aufrufantwort({ export: true });
+      if (name === "stammdaten") return aufrufantwort({ personen: [], konten: [], kategorien: [], kontostaende: [] });
+      return aufrufantwort(STANDARD_EINSTELLUNGEN);
     }
     const koerper = JSON.parse(String((init as RequestInit).body ?? "{}")) as Record<string, unknown>;
     aufrufe.push({ aktion, koerper });

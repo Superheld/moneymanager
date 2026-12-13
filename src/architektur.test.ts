@@ -666,6 +666,9 @@ const SERVER = resolve(SRC, "..", "server");
 const SERVER_DARF = [
   /^adapters\/persistence\/[^/]+$/,
   /^adapters\/dienste$/,
+  // Die Änderungsmeldung eines Aufrufs (`meldungZu`): der Server legt sie dem Ergebnis bei,
+  // damit das Fenster dieselbe Meldung bekommt wie die App lokal — aus derselben Tabelle.
+  /^adapters\/aenderungen$/,
   // Die Leitung: Kodierung, Version und die Liste der Aufrufe. Client und Server benutzen
   // dieselben Dateien, damit es keine zweite Fassung gibt, die auseinanderläuft.
   /^adapters\/leitung\/[^/]+$/,
@@ -876,6 +879,10 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
   // Was nur ansteht und nicht anwächst: die Vormerkungen sind, was die Bank noch nicht
   // gebucht hat, keine Geschichte.
   ansteht: ["vormerkungslast"],
+  // Eine Änderungsmeldung gegen das halten, wovon ein Teil des Bildschirms abhängt
+  // (`application/aenderungsmeldung.ts`): entscheidet nur, OB er neu fragt — gerechnet wird
+  // dabei nichts aus dem Bestand, die Meldung kam fertig vom Ort der Daten.
+  meldung: ["betrifft", "buchungslisteBetroffen"],
 };
 
 const ANWENDUNG = join(SRC, "application");

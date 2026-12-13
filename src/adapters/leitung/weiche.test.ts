@@ -2,7 +2,7 @@
 // und es gibt nie einen stillen Rückfall.
 
 import { describe, expect, it, vi } from "vitest";
-import { FachlicherFehler } from "../../application";
+import { FachlicherFehler, KEINE_AENDERUNG, type Aenderungsmeldung } from "../../application";
 import { aufrufen, LeitungFehler } from "./client";
 import { dekodieren, fehlerKodieren, kodieren } from "./kodierung";
 import { NichtImServerbetrieb } from "./serverbetrieb";
@@ -16,7 +16,12 @@ function antwort(status: number, text: string): Response {
   return new Response(text, { status });
 }
 
-function bauen(betrieb: Betrieb, fetchen: typeof fetch) {
+/** Die Antwort eines Aufrufs über die Leitung, im Umschlag (seit Leitung 11). */
+function imUmschlag(ergebnis: unknown, aenderung: Aenderungsmeldung | null = null): Response {
+  return antwort(200, kodieren({ ergebnis, aenderung }));
+}
+
+function bauen(betrieb: Betrieb, fetchen: typeof fetch, meldung?: (name: string, versprechen: unknown) => Promise<Aenderungsmeldung> | null) {
   const lokal = {
     budgetuebersicht: vi.fn(async (am: string) => `lokal:${am}`),
     zugangsstand: vi.fn(async () => "lokal-zugang"),
@@ -26,13 +31,16 @@ function bauen(betrieb: Betrieb, fetchen: typeof fetch) {
     abrufAdapterFuer: vi.fn(() => "lokaler-adapter"),
   };
   const stoerungen: LeitungFehler[] = [];
+  const gehoert: Aenderungsmeldung[] = [];
   const weiche = weicheBauen(() => lokal, {
     betrieb: () => betrieb,
     fetch: fetchen,
     beiStoerung: (f) => stoerungen.push(f),
     auftrag: { intervallMs: 1 },
+    meldung,
+    beiAenderung: (m) => gehoert.push(m),
   });
-  return { lokal, weiche, stoerungen };
+  return { lokal, weiche, stoerungen, gehoert };
 }
 
 describe("Weiche", () => {
@@ -46,7 +54,7 @@ describe("Weiche", () => {
   });
 
   it("Server: schickt Name, Token, Version und kodierte Argumente und gibt das dekodierte Ergebnis zurück", async () => {
-    const fetchen = vi.fn(async () => antwort(200, kodieren({ summe: 5, monate: new Map([["2026-12", 1n]]) })));
+    const fetchen = vi.fn(async () => imUmschlag({ summe: 5, monate: new Map([["2026-12", 1n]]) }));
     const { weiche, lokal } = bauen(SERVER, fetchen as unknown as typeof fetch);
     const ergebnis = await weiche("budgetuebersicht")("2026-12");
     expect(ergebnis).toEqual({ summe: 5, monate: new Map([["2026-12", 1n]]) });
@@ -98,7 +106,7 @@ describe("Weiche", () => {
   });
 
   it("Server: ein Adapter als Argument ist nicht da; die Bankzugänge gehen zum Server", async () => {
-    const netz = vi.fn(async () => antwort(200, kodieren(["fern-bank"])));
+    const netz = vi.fn(async () => imUmschlag(["fern-bank"]));
     const { weiche, lokal } = bauen(SERVER, netz as unknown as typeof fetch);
     await expect((weiche("abrufAdapterFuer") as unknown as (a: string) => unknown)("fints")).rejects.toBeInstanceOf(NichtImServerbetrieb);
     expect(lokal.abrufAdapterFuer).not.toHaveBeenCalled();
@@ -148,6 +156,13 @@ describe("Weiche", () => {
     expect(await mit(200)("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
   });
 
+  it("eine Antwort ohne Umschlag ist unlesbar — sie kommt nicht von dieser Leitung", async () => {
+    const mit = (text: string) => bauen(SERVER, (async () => antwort(200, text)) as unknown as typeof fetch).weiche;
+    expect(await mit(kodieren("nackt"))("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
+    expect(await mit(kodieren({ ergebnis: 1 }))("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
+    expect(await mit(kodieren({ ergebnis: 1, aenderung: "alles" }))("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
+  });
+
   it("ein Zeitlimit zählt als Netz", async () => {
     const haengt = ((_u: string, init: RequestInit) =>
       new Promise((_ok, nein) => init.signal?.addEventListener("abort", () => nein(new Error("abgebrochen"))))) as unknown as typeof fetch;
@@ -167,7 +182,7 @@ describe("Weiche im Fenster", () => {
   const FENSTER: Betrieb = { art: "fenster", adresse: "http://127.0.0.1:9" };
 
   it("schickt das Cookie des eigenen Ursprungs und kein Token; nie lokal", async () => {
-    const fetchen = vi.fn(async () => antwort(200, kodieren("vom-server")));
+    const fetchen = vi.fn(async () => imUmschlag("vom-server"));
     const { weiche, lokal } = bauen(FENSTER, fetchen as unknown as typeof fetch);
     expect(await weiche("budgetuebersicht")("2026-12")).toBe("vom-server");
     expect(lokal.budgetuebersicht).not.toHaveBeenCalled();
@@ -222,5 +237,89 @@ describe("Client: Anmelden und Abmelden mit Cookie", () => {
     await abmelden({ adresse: "http://127.0.0.1:9", cookie: true, fetch: gut as unknown as typeof fetch });
     expect((gut.mock.calls[0] as unknown as [string])[0]).toBe("http://127.0.0.1:9/api/abmelden");
     await expect(abmelden({ adresse: "http://127.0.0.1:9", cookie: true, fetch: (async () => antwort(500, "{}")) as unknown as typeof fetch })).rejects.toMatchObject({ art: "server" });
+  });
+});
+
+/**
+ * Die Änderungsmeldung (seit Leitung 11): lokal hängt sie am Versprechen des Aufrufs
+ * (`meldung`), über die Leitung kommt sie im Umschlag — beide Male verteilt die Weiche sie,
+ * BEVOR der Aufrufer das Ergebnis bekommt, und das Ergebnis selbst bleibt, wie es war.
+ */
+describe("Weiche: die Änderungsmeldung", () => {
+  const meldungFuer = (id: string): Aenderungsmeldung => ({ buchungen: [id], konten: ["k"], reichweite: "zeile", bereiche: [] });
+
+  it("Server: verteilt die Meldung aus dem Umschlag vor dem Ergebnis; ein Lesen bringt keine", async () => {
+    const m = meldungFuer("b1");
+    const antworten = [imUmschlag("geschrieben", m), imUmschlag("gelesen", null)];
+    const { weiche, gehoert } = bauen(SERVER, (async () => antworten.shift()!) as unknown as typeof fetch);
+    const ergebnis = await weiche("budgetuebersicht")("x");
+    expect(ergebnis).toBe("geschrieben");
+    expect(gehoert).toEqual([m]);
+    expect(await weiche("budgetuebersicht")("y")).toBe("gelesen");
+    expect(gehoert).toEqual([m]);
+  });
+
+  it("lokal: zwei Aufrufe zugleich, jeder bekommt seine eigene Meldung — auch wenn der spätere zuerst fertig ist", async () => {
+    const vermerkt = new WeakMap<object, Promise<Aenderungsmeldung>>();
+    const { weiche, lokal, gehoert } = bauen({ art: "lokal" }, vi.fn() as unknown as typeof fetch, (_name, p) => (p && typeof p === "object" ? vermerkt.get(p) ?? null : null));
+    let fertigA!: () => void;
+    lokal.budgetuebersicht.mockImplementationOnce((am: string) => {
+      const p = new Promise<string>((r) => (fertigA = () => r(`lokal:${am}`)));
+      vermerkt.set(p, Promise.resolve(meldungFuer(am)));
+      return p;
+    });
+    lokal.budgetuebersicht.mockImplementationOnce((am: string) => {
+      const p = Promise.resolve(`lokal:${am}`);
+      vermerkt.set(p, Promise.resolve(meldungFuer(am)));
+      return p;
+    });
+    const a = weiche("budgetuebersicht")("a");
+    const b = weiche("budgetuebersicht")("b");
+    expect(await b).toBe("lokal:b");
+    expect(gehoert).toEqual([meldungFuer("b")]);
+    fertigA();
+    expect(await a).toBe("lokal:a");
+    expect(gehoert).toEqual([meldungFuer("b"), meldungFuer("a")]);
+  });
+
+  it("lokal: ein gescheiterter Aufruf meldet nichts; ein Hörer, der wirft, nimmt das Ergebnis nicht weg", async () => {
+    const vermerkt = new WeakMap<object, Promise<Aenderungsmeldung>>();
+    const gehoert: Aenderungsmeldung[] = [];
+    const lokal = {
+      schreiben: vi.fn((gelingt: boolean) => {
+        const p = gelingt ? Promise.resolve("ok") : Promise.reject(new Error("nein"));
+        vermerkt.set(p, Promise.resolve(meldungFuer("x")));
+        return p;
+      }),
+    };
+    const weiche = weicheBauen(() => lokal, {
+      betrieb: () => ({ art: "lokal" }),
+      meldung: (_n, p) => (p && typeof p === "object" ? vermerkt.get(p) ?? null : null),
+      beiAenderung: (m) => {
+        gehoert.push(m);
+        throw new Error("Hörer kaputt");
+      },
+    });
+    await expect(weiche("schreiben")(false)).rejects.toThrow("nein");
+    expect(gehoert).toEqual([]);
+    expect(await weiche("schreiben")(true)).toBe("ok");
+    expect(gehoert).toEqual([meldungFuer("x")]);
+  });
+
+  it("Server: ein Abrufauftrag bringt keinen Umschlag — es gilt, was der Weg je Name meldet", async () => {
+    const netz = vi.fn(async (u: string) => {
+      const aktion = u.split("/api/abruf/")[1]!;
+      if (aktion === "starten") return antwort(200, kodieren({ auftrag: "a1" }));
+      return antwort(200, kodieren({ art: "abruf", zugangId: "z", gestartetVon: "x", zustand: "fertig", ergebnis: { konten: [], depots: [] } }));
+    });
+    const gefragt: unknown[][] = [];
+    const { weiche, gehoert } = bauen(SERVER, netz as unknown as typeof fetch, (name, p) => {
+      gefragt.push([name, p]);
+      return Promise.resolve(KEINE_AENDERUNG);
+    });
+    const zugang = { id: "z", bezeichnung: "B", art: "fints", url: "https://x.invalid", blz: "99999900", benutzer: "u" };
+    await (weiche("bankAbrufen") as unknown as (...a: unknown[]) => Promise<unknown>)(zugang, "", vi.fn(), "2026-12-06");
+    expect(gefragt).toEqual([["bankAbrufen", undefined]]);
+    expect(gehoert).toEqual([KEINE_AENDERUNG]);
   });
 });

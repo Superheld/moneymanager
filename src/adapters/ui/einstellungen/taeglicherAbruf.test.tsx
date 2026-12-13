@@ -18,7 +18,7 @@ vi.mock("../bausteine/neuladen", () => ({ oberflaecheNeuLaden: vi.fn() }));
 import { frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import { STANDARD_EINSTELLUNGEN } from "../../../application";
 import { betriebSetzen } from "../../dienstzugang";
-import { kodieren } from "../../leitung/kodierung";
+import { aufrufantwort } from "../../../testwerkzeug/leitungsattrappe";
 import i18n from "../../../i18n/i18n";
 import { TaeglicherAbrufFrage } from "../bausteine/TaeglicherAbrufFrage";
 import { TaeglicherAbrufKarte } from "./TaeglicherAbrufKarte";
@@ -57,7 +57,7 @@ function zeitplanserver() {
   const aufrufe: Aufruf[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (eingabe, init) => {
     const u = String(eingabe);
-    if (!u.includes("/api/verwaltung/")) return new Response(kodieren(STANDARD_EINSTELLUNGEN), { status: 200 });
+    if (!u.includes("/api/verwaltung/")) return aufrufantwort(STANDARD_EINSTELLUNGEN);
     const aktion = u.split("/api/verwaltung/")[1]!;
     const k = JSON.parse(String((init as RequestInit).body ?? "{}")) as Record<string, unknown>;
     aufrufe.push({ aktion, koerper: k });

@@ -34,6 +34,10 @@ import { geldFarbe } from "../bausteine/geldFarbe";
 // Eine Seite des Vergleichs kommt fertig aus `dublettenvergleichLaden` (`Vergleichsseite`):
 // der Zwilling kann auf einer nicht geladenen Seite des Auszugs stehen oder auf einem
 // anderen Konto, und die Oberfläche hat keinen Bestand mehr, in dem sie ihn suchen könnte.
+//
+// Einen Rückruf „geändert" gibt es nicht: was die Entscheidung geändert hat (beide Zeilen, die
+// Zahl der Verdachtsfälle), meldet der Schreibaufruf selbst, und der Kontoauszug hört zu
+// (`bausteine/aenderungen.ts`).
 
 /** Ein Feld im Vergleich. `wert` liefert leer, wenn es die Angabe nicht gibt. */
 interface Feld {
@@ -49,14 +53,12 @@ export function DublettenVergleich({
   rechts,
   verdacht,
   onClose,
-  onGeaendert,
 }: {
   links: Vergleichsseite;
   rechts: Vergleichsseite;
   /** Warum die beiden als verdächtig gelten — der Grund gehört neben den Vergleich. */
   verdacht?: Dublettenverdacht;
   onClose: () => void;
-  onGeaendert: () => void | Promise<void>;
 }) {
   const { t } = useTranslation();
   const geld = useGeld();
@@ -102,7 +104,6 @@ export function DublettenVergleich({
     try {
       if (istBankzeile(seite)) await bankzeileVerwerfen(seite.buchung.id);
       else await buchungLoeschen(seite.buchung.id);
-      await onGeaendert();
       onClose();
     } catch (e) {
       setFehler(fehlerNachricht(t, e));
@@ -116,7 +117,6 @@ export function DublettenVergleich({
     setBusy(true);
     try {
       await dublettenFreigeben(links.umsatz.id, rechts.umsatz.id);
-      await onGeaendert();
       onClose();
     } catch (e) {
       setFehler(fehlerNachricht(t, e));

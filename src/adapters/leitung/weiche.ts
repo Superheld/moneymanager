@@ -9,8 +9,9 @@
 // der alte — ein Wechsel mitten in einer Sitzung liesse Ergebnisse aus zwei Beständen in
 // einem Screen zusammenkommen.
 
+import type { Aenderungsmeldung } from "../../application";
 import { abrufAufruf, type AuftragOptionen } from "./abrufclient";
-import { aufrufen, LeitungFehler, type Verbindung } from "./client";
+import { aufrufenMitMeldung, LeitungFehler, type Verbindung } from "./client";
 import { NichtImServerbetrieb, seiteImFenster, seiteImServerbetrieb } from "./serverbetrieb";
 
 export type Betrieb =
@@ -30,6 +31,19 @@ export interface WeicheOptionen {
   readonly fetch?: Verbindung["fetch"];
   /** Für Abrufaufträge: wie oft der Stand abgefragt wird (Tests setzen es klein). */
   readonly auftrag?: AuftragOptionen;
+  /**
+   * Die Änderungsmeldung eines Aufrufs, der hier im Prozess lief (`meldungZu` in
+   * `adapters/aenderungen.ts`, am Versprechen des Aufrufs) — und eines Abrufauftrags, der
+   * keine mitbringt (dann ohne Versprechen: es gilt, was der Weg je Name meldet).
+   * Hereingereicht, damit die Weiche die Tabelle der Schreibwege nicht kennen muss.
+   */
+  readonly meldung?: (name: string, versprechen: unknown) => Promise<Aenderungsmeldung> | null;
+  /**
+   * Bekommt die Meldung jedes Schreibaufrufs, der gelungen ist — lokal oder über die
+   * Leitung derselbe Weg. Gerufen, BEVOR der Aufrufer das Ergebnis bekommt: wer danach
+   * liest, liest schon gegen eine Oberfläche, die vom Schreiben weiss.
+   */
+  readonly beiAenderung?: (meldung: Aenderungsmeldung) => void;
 }
 
 type Aufrufbar = (...argumente: never[]) => unknown;
@@ -45,7 +59,13 @@ export function weicheBauen<T extends Record<string, unknown>>(lokal: () => T, o
       const seite = betrieb.art === "lokal" ? "lokal" : betrieb.art === "fenster" ? seiteImFenster(name) : seiteImServerbetrieb(name);
       if (seite === "lokal") {
         // Zur Aufrufzeit nachgeschlagen (nicht beim Bauen): ein ersetzter Export (Test) gilt sofort.
-        return Reflect.apply(lokal()[name] as Aufrufbar, undefined, argumente);
+        const ergebnis = Reflect.apply(lokal()[name] as Aufrufbar, undefined, argumente);
+        const meldung = optionen.beiAenderung ? optionen.meldung?.(name, ergebnis) : null;
+        if (!meldung || !(ergebnis instanceof Promise)) return ergebnis;
+        return ergebnis.then(async (wert: unknown) => {
+          verteilen(await meldung);
+          return wert;
+        });
       }
       if (seite === "nichtDa") return Promise.reject(new NichtImServerbetrieb(name));
       if (betrieb.art === "lokal") throw new Error("unerreichbar"); // schon oben ausgeschlossen
@@ -56,8 +76,15 @@ export function weicheBauen<T extends Record<string, unknown>>(lokal: () => T, o
       // Ein Abruf ist ein Auftrag mit Rückfragen (`seiteImServerbetrieb`: „auftrag“), kein Aufruf mit Antwort.
       const ausfuehrung =
         seite === "auftrag"
-          ? abrufAufruf(verbindung, name as "bankAbrufen" | "bankzugangPruefen", argumente, optionen.auftrag)
-          : aufrufen(verbindung, name, argumente);
+          ? abrufAufruf(verbindung, name as "bankAbrufen" | "bankzugangPruefen", argumente, optionen.auftrag).then(async (ergebnis) => {
+            const meldung = optionen.meldung?.(name, undefined);
+            if (meldung) verteilen(await meldung);
+            return ergebnis;
+          })
+          : aufrufenMitMeldung(verbindung, name, argumente).then(({ ergebnis, aenderung }) => {
+            if (aenderung) verteilen(aenderung);
+            return ergebnis;
+          });
       return ausfuehrung.catch(
         (fehler: unknown) => {
           // Gemeldet wird, was nur der Server-Zustand erklärt; ein FachlicherFehler ist die
@@ -71,4 +98,14 @@ export function weicheBauen<T extends Record<string, unknown>>(lokal: () => T, o
     };
     return aufruf as unknown as T[K];
   };
+
+  function verteilen(meldung: Aenderungsmeldung): void {
+    // Ein Hörer, der scheitert, macht das Schreiben nicht ungeschehen; sein Bildschirm
+    // zeigt den eigenen Fehler beim Nachladen.
+    try {
+      optionen.beiAenderung?.(meldung);
+    } catch {
+      // bewusst still: siehe oben
+    }
+  }
 }

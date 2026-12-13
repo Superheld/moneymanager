@@ -22,6 +22,7 @@ import type { Bankzugang } from "../../../application";
 import { betriebSetzen } from "../../dienstzugang";
 import * as dienste from "../../dienste";
 import { dekodieren, fehlerKodieren, kodieren } from "../../leitung/kodierung";
+import { imUmschlag } from "../../../testwerkzeug/leitungsattrappe";
 import { FachlicherFehler } from "../../../application";
 import { sqliteBankzugangRepository } from "../../persistence/sqliteBankzugangRepositories";
 import { frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
@@ -49,9 +50,10 @@ const ZUGANG: Bankzugang = { id: "z1", bezeichnung: "Kesselmann Bank", art: "fin
  */
 async function aufrufBeantworten(pfad: string, koerper: unknown): Promise<Response | null> {
   if (!pfad.startsWith("/api/aufruf/")) return null;
-  const aufruf = (dienste as unknown as Record<string, unknown>)[decodeURIComponent(pfad.replace("/api/aufruf/", ""))];
+  const name = decodeURIComponent(pfad.replace("/api/aufruf/", ""));
+  const aufruf = (dienste as unknown as Record<string, unknown>)[name];
   if (typeof aufruf !== "function") return new Response("{}", { status: 404 });
-  return new Response(kodieren(await Reflect.apply(aufruf, undefined, koerper as unknown[])), { status: 200 });
+  return imUmschlag(name, aufruf as (...a: never[]) => unknown, koerper as unknown[]);
 }
 
 /** Ein Server, der einen Abruf mit einer TAN-Frage führt. */

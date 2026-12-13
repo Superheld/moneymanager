@@ -12,6 +12,7 @@
 import { vi } from "vitest";
 import { FachlicherFehler } from "../application";
 import { dekodieren, fehlerKodieren, kodieren } from "../adapters/leitung/kodierung";
+import { meldungZu } from "../adapters/aenderungen";
 
 export function leitungsattrappe(dienste: Record<string, unknown>) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (eingabe, init) => {
@@ -20,10 +21,26 @@ export function leitungsattrappe(dienste: Record<string, unknown>) {
     if (typeof aufruf !== "function") return new Response('{"fehler":"unbekannter Aufruf"}', { status: 404 });
     try {
       const argumente = dekodieren(String(init?.body ?? "[]")) as unknown[];
-      return new Response(kodieren(await Reflect.apply(aufruf, undefined, argumente)), { status: 200 });
+      return await imUmschlag(name, aufruf as (...a: never[]) => unknown, argumente);
     } catch (e) {
       if (e instanceof FachlicherFehler) return new Response(`{"fehler":${fehlerKodieren(e)}}`, { status: 422 });
       return new Response('{"fehler":"Interner Fehler"}', { status: 500 });
     }
   });
+}
+
+/**
+ * Führt einen Aufruf aus und antwortet im Umschlag wie der echte Server (`server/leitung.ts`,
+ * seit Leitung 11): das Ergebnis und die Änderungsmeldung, die am Versprechen des Aufrufs hängt.
+ */
+export async function imUmschlag(name: string, aufruf: (...a: never[]) => unknown, argumente: unknown[]): Promise<Response> {
+  const versprechen = Reflect.apply(aufruf, undefined, argumente);
+  const ergebnis = await versprechen;
+  const aenderung = (await meldungZu(name, versprechen)) ?? null;
+  return new Response(kodieren({ ergebnis, aenderung }), { status: 200 });
+}
+
+/** Eine fest gespielte Antwort auf `/api/aufruf/…` im Umschlag — ohne Meldung, wie bei einem Lesen. */
+export function aufrufantwort(ergebnis: unknown): Response {
+  return new Response(kodieren({ ergebnis, aenderung: null }), { status: 200 });
 }

@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as dienste from "../src/adapters/dienste";
-import { FachlicherFehler } from "../src/application/index";
+import { FachlicherFehler, type Aenderungsmeldung } from "../src/application/index";
+import { meldungZu } from "../src/adapters/aenderungen";
 import { dekodieren, kodieren } from "../src/adapters/leitung/kodierung";
 import { KOPF_LEITUNG, LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import { versionsfehler } from "../src/adapters/leitung/client";
@@ -90,7 +91,21 @@ async function aufruf(token: string, name: string, argumente: unknown[] = []): P
   return senden(`/api/aufruf/${name}`, { token, koerper: kodieren(argumente) });
 }
 
+/** Der Umschlag einer Antwort (seit Leitung 11): das Ergebnis und die Änderungsmeldung. */
+async function umschlag(antwort: Response): Promise<{ ergebnis: unknown; aenderung: Aenderungsmeldung | null }> {
+  const u = dekodieren(await antwort.text()) as { ergebnis: unknown; aenderung: Aenderungsmeldung | null };
+  expect(Object.keys(u).sort()).toEqual(["aenderung", "ergebnis"]);
+  return u;
+}
+
+/** Nur das Ergebnis einer Antwort. */
+async function ergebnis(antwort: Response): Promise<unknown> {
+  return (await umschlag(antwort)).ergebnis;
+}
+
 const heute = "2026-12-06";
+/** Die Notiz vor dem Fall „Notiz aus der Sammelbearbeitung", zum Zurücksetzen. */
+let urNotiz: string | undefined;
 
 /** Der Filter des Kontoauszugs, wie ihn die Oberfläche ohne Eingabe schickt. */
 const AUSZUG_FILTER: Parameters<typeof dienste.kontoauszug>[1] = { suche: "", art: "alle", kategorie: "alle", nurDubletten: false, waehrung: { code: "EUR", skala: 2 }, locale: "de-DE" };
@@ -133,7 +148,8 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     ["kontoauszug", ["konto-giro", AUSZUG_FILTER, { ab: 0, anzahl: 100 }, heute]],
     ["kontoauszug", ["konto-giro", { ...AUSZUG_FILTER, suche: "a", art: "ausgaben" }, { ab: 100, anzahl: 50 }, heute]],
     // Seit Leitung 9 einzelne Zeilen davon, nach einer Änderung, die nur sie betrifft.
-    ["kontoauszugzeilen", ["konto-giro", ["buchung-0001", "buchung-0002"], heute]],
+    // Seit Leitung 11 unter dem Filter des Bildschirms, samt Kopf und Stelle je Zeile.
+    ["kontoauszugzeilen", ["konto-giro", ["buchung-0001", "buchung-0002"], AUSZUG_FILTER, heute]],
     ["herkunftszeilen", ["konto-giro", { status: "alle" }, { ab: 0, anzahl: 100 }]],
     ["herkunftslaeufe", ["konto-giro", undefined, { ab: 0, anzahl: 50 }]],
     // Der Spielstand hat keinen Verdacht zwischen zwei gebuchten Zeilen; geprüft wird hier
@@ -178,9 +194,11 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     const token = await angemeldetesGeraet();
     const antwort = await aufruf(token, name, argumente);
     expect(antwort.status).toBe(200);
-    const ueberNetz = dekodieren(await antwort.text());
+    const { ergebnis: ueberNetz, aenderung } = await umschlag(antwort);
     const direkt = await Reflect.apply(Reflect.get(dienste, name), undefined, argumente);
     expect(ueberNetz).toEqual(direkt);
+    // Ein Lesen meldet keine Änderung.
+    expect(aenderung).toBeNull();
     // Nicht leer: der Vergleich zweier leerer Ergebnisse bewiese nichts.
     if (["konten", "stammdaten", "kontoauszug", "kontoauszugzeilen", "herkunftszeilen", "buchungsdetail", "analyseverlauf", "analysebefunde", "analyseausblick", "vertragszahlungen", "erkennungsprobe", "inbox", "wortbestand", "merkmalskonfiguration"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
   });
@@ -190,13 +208,13 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     const { konfiguration } = await dienste.merkmalskonfiguration();
     const antwort = await aufruf(token, "modellTrainieren", [konfiguration]);
     expect(antwort.status).toBe(200);
-    const training = dekodieren(await antwort.text()) as Awaited<ReturnType<typeof dienste.modellTrainieren>>;
+    const training = (await ergebnis(antwort)) as Awaited<ReturnType<typeof dienste.modellTrainieren>>;
     const verwechslung = training.verwechslung;
     if (!verwechslung?.paare.length) throw new Error("Der Spielstand trägt kein Verwechslungspaar mehr.");
     const argumente = [verwechslung.laufId, verwechslung.paare[0], { ab: 0, anzahl: 10 }];
     const zeilen = await aufruf(token, "verwechslungszeilen", argumente);
     expect(zeilen.status).toBe(200);
-    const ueberNetz = dekodieren(await zeilen.text());
+    const ueberNetz = await ergebnis(zeilen);
     expect(ueberNetz).toEqual(await Reflect.apply(dienste.verwechslungszeilen, undefined, argumente));
     expect((ueberNetz as { treffer: number }).treffer).toBe(verwechslung.paare[0].anzahl);
     // Ein anderer Lauf: ein Fachfehler mit Code, kein leeres Ergebnis.
@@ -211,24 +229,78 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     expect(istId, "der Spielstand nennt in den Monatskarten keine Buchung").toBeDefined();
     const antwort = await aufruf(token, "buchungLaden", [istId]);
     expect(antwort.status).toBe(200);
-    const ueberNetz = dekodieren(await antwort.text());
+    const ueberNetz = await ergebnis(antwort);
     expect(ueberNetz).toEqual(await dienste.buchungLaden(istId!));
     expect(ueberNetz).toMatchObject({ id: istId });
   });
 
   it("ein schreibender Aufruf ist danach lesend sichtbar", async () => {
     const token = await angemeldetesGeraet();
-    const vorher = dekodieren(await (await aufruf(token, "stammdaten")).text()) as Awaited<ReturnType<typeof dienste.stammdaten>>;
+    const vorher = (await ergebnis(await aufruf(token, "stammdaten"))) as Awaited<ReturnType<typeof dienste.stammdaten>>;
     expect(vorher.personen.map((p) => p.id)).not.toContain("person-ueber-leitung");
 
     const antwort = await aufruf(token, "personAnlegen", [{ name: "Ohlertine Brandt" }, "person-ueber-leitung"]);
     expect(antwort.status).toBe(200);
-    expect(dekodieren(await antwort.text())).toMatchObject({ id: "person-ueber-leitung", name: "Ohlertine Brandt" });
+    const { ergebnis: angelegt, aenderung } = await umschlag(antwort);
+    expect(angelegt).toMatchObject({ id: "person-ueber-leitung", name: "Ohlertine Brandt" });
+    expect(aenderung).toEqual({ buchungen: [], konten: [], reichweite: null, bereiche: ["stammdaten"] });
 
-    const nachher = dekodieren(await (await aufruf(token, "stammdaten")).text()) as Awaited<ReturnType<typeof dienste.stammdaten>>;
+    const nachher = (await ergebnis(await aufruf(token, "stammdaten"))) as Awaited<ReturnType<typeof dienste.stammdaten>>;
     expect(nachher.personen.map((p) => p.id)).toContain("person-ueber-leitung");
     // Und es steht wirklich im Bestand, nicht nur in einer Antwort.
     expect((await dienste.stammdaten()).personen.map((p) => p.id)).toContain("person-ueber-leitung");
+  });
+
+  /**
+   * Die Änderungsmeldung (seit Leitung 11) ist über die Leitung dieselbe wie im Prozess: jeder
+   * Fall läuft erst lokal (Meldung über `meldungZu`, wie die Tür sie liest), wird zurückgesetzt
+   * und läuft dann über das Netz. Dieselbe Änderung, dieselbe Meldung — Buchungen, Konten,
+   * Reichweite und Bereiche.
+   */
+  it.each([
+    {
+      fall: "Prüf-Marker (nur die Zeile)",
+      name: "pruefmarkerSetzen",
+      argumente: async (): Promise<unknown[]> => ["buchung-0001", true],
+      zurueck: async (): Promise<void> => void (await dienste.pruefmarkerSetzen("buchung-0001", false)),
+    },
+    {
+      fall: "Notiz aus der Sammelbearbeitung (nur die Zeile)",
+      name: "buchungenSammelbearbeiten",
+      argumente: async (): Promise<unknown[]> => [[(await dienste.buchungLaden("buchung-0002"))!], { notiz: "Brunnmeier Probe" }, (await dienste.kategorienliste())],
+      zurueck: async (): Promise<void> => {
+        const vorher = (await dienste.buchungLaden("buchung-0002"))!;
+        await dienste.buchungBearbeiten(vorher, { datum: vorher.datum, betrag: vorher.betrag, charakter: vorher.charakter, kategorieId: vorher.kategorieId, notiz: urNotiz });
+      },
+    },
+    {
+      fall: "Betrag im Buchungsdialog (Saldo und Reihenfolge)",
+      name: "buchungBearbeiten",
+      argumente: async (): Promise<unknown[]> => {
+        const b = (await dienste.buchungLaden("buchung-0003"))!;
+        return [b, { datum: b.datum, betrag: b.betrag - 100, charakter: b.charakter, kategorieId: b.kategorieId, notiz: b.notiz }];
+      },
+      zurueck: async (): Promise<void> => {
+        const b = (await dienste.buchungLaden("buchung-0003"))!;
+        await dienste.buchungBearbeiten(b, { datum: b.datum, betrag: b.betrag + 100, charakter: b.charakter, kategorieId: b.kategorieId, notiz: b.notiz });
+      },
+    },
+  ])("$fall: dieselbe Meldung über die Leitung wie im Prozess", async ({ name, argumente, zurueck }) => {
+    const token = await angemeldetesGeraet();
+    await dienste.pruefmarkerSetzen("buchung-0001", false);
+    urNotiz = (await dienste.buchungLaden("buchung-0002"))!.notiz;
+
+    const versprechen = Reflect.apply(Reflect.get(dienste, name), undefined, await argumente()) as Promise<unknown>;
+    await versprechen;
+    const lokal = await meldungZu(name, versprechen);
+    await zurueck();
+
+    const antwort = await aufruf(token, name, await argumente());
+    expect(antwort.status).toBe(200);
+    const { aenderung } = await umschlag(antwort);
+    expect(lokal).not.toBeNull();
+    expect(lokal!.reichweite).not.toBeNull();
+    expect(aenderung).toEqual(lokal);
   });
 
   it("ein teurer Aufruf steht mit Dauer und Grösse im Protokoll, nie mit Argumenten oder Inhalt", async () => {
@@ -355,14 +427,14 @@ describe("Ablehnungen", () => {
     expect(b.status).toBe(426);
   });
 
-  it("Version 9 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
-    expect(LEITUNG_VERSION).toBe(10);
+  it("Version 10 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
+    expect(LEITUNG_VERSION).toBe(11);
     const token = await angemeldetesGeraet();
-    for (const alt of ["1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
+    for (const alt of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]) {
       const a = await senden("/api/aufruf/konten", { token, version: alt, koerper: kodieren([]) });
       expect(a.status, alt).toBe(426);
       const koerper = await a.text();
-      expect(JSON.parse(koerper)).toMatchObject({ leitung: 10, angenommen: [10], erhalten: Number(alt) });
+      expect(JSON.parse(koerper)).toMatchObject({ leitung: 11, angenommen: [11], erhalten: Number(alt) });
       expect(versionsfehler(koerper).art).toBe("appZuAlt");
     }
   });

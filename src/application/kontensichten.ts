@@ -396,12 +396,13 @@ export interface Registerkategorie {
   readonly name: string;
 }
 
-/** Ein Ausschnitt des Kontoauszugs — und was die Filterleiste und der Kopf dazu brauchen. */
-export interface Kontoauszugsseite {
-  /** Die Zeilen der Seite, neueste zuerst, jede mit ihrem laufenden Saldo. */
-  readonly zeilen: readonly Registerzeile[];
-  /** Ab der wievielten Zeile der Treffer diese Seite beginnt. */
-  readonly ab: number;
+/**
+ * Was für die ganze gefilterte Liste gilt, nicht für eine Zeile: Trefferzahl, Stand, Zahl der
+ * Verdachtsfälle, die Kategorien der Filterleiste. Eine Seite trägt es, und die Nachfrage nach
+ * einzelnen Zeilen auch (`Kontoauszugszeilen`) — eine Kategorie zu setzen, kann die Trefferzahl
+ * und die Auswahl der Filterleiste ändern, ohne dass eine Seite neu geholt wird.
+ */
+export interface Kontoauszugskopf {
   /** Wie viele Zeilen des Registers zum Filter passen — über alle Seiten. */
   readonly treffer: number;
   /**
@@ -419,6 +420,29 @@ export interface Kontoauszugsseite {
    * Register sieht.
    */
   readonly kategorien: readonly Registerkategorie[];
+}
+
+/** Ein Ausschnitt des Kontoauszugs — und was die Filterleiste und der Kopf dazu brauchen. */
+export interface Kontoauszugsseite extends Kontoauszugskopf {
+  /** Die Zeilen der Seite, neueste zuerst, jede mit ihrem laufenden Saldo. */
+  readonly zeilen: readonly Registerzeile[];
+  /** Ab der wievielten Zeile der Treffer diese Seite beginnt. */
+  readonly ab: number;
+}
+
+/**
+ * Bestimmte Zeilen des Kontoauszugs unter dem Filter des Bildschirms — die Antwort, mit der er
+ * nach einer Änderung an diesen Zeilen nur sie austauscht (`kontoauszugzeilenLaden`).
+ */
+export interface Kontoauszugszeilen {
+  /**
+   * Die gefragten Zeilen, die zum Filter passen, je mit ihrer Stelle unter den Treffern
+   * (neueste zuerst, ab 0). Eine gefragte Zeile, die fehlt, passt nicht (mehr) oder steht
+   * nicht auf diesem Konto.
+   */
+  readonly zeilen: readonly { readonly zeile: Registerzeile; readonly stelle: number }[];
+  /** Was danach für die ganze Liste gilt. */
+  readonly kopf: Kontoauszugskopf;
 }
 
 /**
@@ -445,21 +469,37 @@ export async function kontoauszugLaden(
   if (!register) return null;
   const { alle, kategorieNamen } = register;
 
-  const passt = registerfilter(filter);
-  // Neueste zuerst: wer einen Auszug öffnet, sucht fast immer etwas Junges. Das Register
-  // selbst ist chronologisch, weil der laufende Saldo vom Anfangsbestand her läuft.
-  const treffer = alle.filter(passt).reverse();
+  const treffer = trefferVon(alle, filter);
   const ausschnitt = treffer.slice(seite.ab, seite.ab + seite.anzahl);
-
-  const imRegister = new Set<string>();
-  for (const r of alle) if (r.buchung.kategorieId) imRegister.add(r.buchung.kategorieId);
-
   return {
     zeilen: await einordnen(deps, register, ausschnitt),
     ab: seite.ab,
+    ...kopfVon(alle, treffer, register.standHeute, kategorieNamen),
+  };
+}
+
+/**
+ * Die Zeilen des Registers, die zum Filter passen — neueste zuerst: wer einen Auszug öffnet,
+ * sucht fast immer etwas Junges. Das Register selbst ist chronologisch, weil der laufende
+ * Saldo vom Anfangsbestand her läuft.
+ */
+function trefferVon(alle: readonly Zeilenstamm[], filter: Registerfilter): Zeilenstamm[] {
+  return alle.filter(registerfilter(filter)).reverse();
+}
+
+/** Was für die ganze gefilterte Liste gilt — eine Seite und die Nachfrage nach Zeilen rechnen es gleich. */
+function kopfVon(
+  alle: readonly Zeilenstamm[],
+  treffer: readonly Zeilenstamm[],
+  standHeute: Cent,
+  kategorieNamen: ReadonlyMap<string, string>,
+): Kontoauszugskopf {
+  const imRegister = new Set<string>();
+  for (const r of alle) if (r.buchung.kategorieId) imRegister.add(r.buchung.kategorieId);
+  return {
     treffer: treffer.length,
     gebucht: alle.length,
-    standHeute: register.standHeute,
+    standHeute,
     dublettenAnzahl: alle.filter((r) => r.dublette).length,
     kategorien: [...imRegister]
       .map((id) => ({ id, name: kategorieNamen.get(id) ?? "?" }))
@@ -468,44 +508,54 @@ export async function kontoauszugLaden(
 }
 
 /**
- * Bestimmte Zeilen des Kontoauszugs, gerechnet wie in `kontoauszugLaden` — nach einer
- * Änderung, die nur diese Zeilen selbst betrifft (seit Leitung 9).
+ * Bestimmte Zeilen des Kontoauszugs unter dem Filter des Bildschirms, gerechnet wie in
+ * `kontoauszugLaden` — nach einer Änderung, die nur diese Zeilen betrifft (Leitung 9, mit
+ * Filter und Kopf seit Leitung 11).
  *
- * Wofür: der Prüf-Marker ändert an einer Zeile genau ein Feld, und keines, das Saldo,
- * Stand, Treffer oder Reihenfolge des Auszugs liest. Bis dahin holte der Bildschirm danach
- * die Kontoliste und alle geladenen Seiten neu — im Server-Betrieb zwei der teuersten
- * Aufrufe, für eine Zeile. Jetzt fragt er nach genau dieser Zeile und ersetzt sie
- * (`useSeitenweise.ersetzen`). Welche Änderungen dazu zählen, entscheidet der Bildschirm
- * (`bausteine/buchungsaenderung.ts`); hier wird nur gerechnet.
+ * Wofür: eine Kategorie, eine Notiz, ein Vertrag, die Rücklage einer Buchung oder der
+ * Prüf-Marker ändern eine Zeile, aber weder Saldo noch Reihenfolge des Auszugs
+ * (`Reichweite` in `aenderungsmeldung.ts`). Bis dahin holte der Bildschirm danach die
+ * Kontoliste und alle geladenen Seiten neu — im Server-Betrieb zwei der teuersten Aufrufe, für
+ * eine Zeile. Jetzt fragt er nach genau diesen Zeilen und tauscht sie aus
+ * (`useSeitenweise.abgleichen`).
+ *
+ * **Der Filter kommt mit, damit die Oberfläche nichts nachrechnet.** Eine Kategorie zu setzen,
+ * kann eine Zeile aus dem Filter nehmen (oder hinein), die Notiz ist der Name, den die Suche
+ * liest. Ob eine Zeile noch passt, entscheidet deshalb diese Funktion mit derselben Regel wie
+ * eine Seite: eine gefragte Zeile, die nicht zurückkommt, passt nicht mehr. Und der Kopf kommt
+ * mit, weil sich Trefferzahl, Verdachtsfälle und die Kategorien der Filterleiste dabei ändern
+ * können. Die Stelle jeder Zeile unter den Treffern sagt dem Bildschirm, ob eine Zeile, die
+ * neu in den Filter kam, in den geladenen Teil gehört.
  *
  * Gerechnet wird über das ganze Register, nicht über die eine Buchung: der laufende Saldo,
- * der Dublettenverdacht und der Name hängen an Buchungen und Belegen daneben, und die
- * Zeile soll dieselbe sein, die ein volles Neuladen brächte (`kontoauszugSeiten.test.ts`).
- * Kein Filter: ob die Zeile noch passt, ist nicht die Frage — eine Änderung, nach der sie
- * herausfallen könnte, lädt ganz neu.
+ * der Dublettenverdacht und der Name hängen an Buchungen und Belegen daneben, und die Zeile
+ * soll dieselbe sein, die ein volles Neuladen brächte (`kontoauszugSeiten.test.ts`).
  *
- * Geliefert wird in der Reihenfolge der Frage, was es auf diesem Konto gibt; eine Kennung,
- * die dort nicht (mehr) steht, fehlt in der Antwort. Die Antwort wächst mit der Frage,
- * nicht mit dem Bestand.
+ * Geliefert wird in der Reihenfolge der Treffer; eine Kennung, die nicht auf diesem Konto
+ * steht, fehlt. Die Antwort wächst mit der Frage, nicht mit dem Bestand. `null`, wenn es das
+ * Konto nicht gibt.
  */
 export async function kontoauszugzeilenLaden(
   deps: KontenDeps,
   kontoId: string,
   istIds: readonly string[],
+  filter: Registerfilter,
   heute: string,
-): Promise<readonly Registerzeile[]> {
+): Promise<Kontoauszugszeilen | null> {
   // Kommt im Server-Betrieb von aussen; eine Liste aus Kennungen und sonst nichts.
   if (!Array.isArray(istIds) || istIds.some((id) => typeof id !== "string")) {
     throw new Error("Ungültige Frage nach Zeilen des Kontoauszugs");
   }
   const register = await registerLaden(deps, kontoId, heute);
-  if (!register) return [];
-  const jeId = new Map(register.alle.map((r) => [r.buchung.id, r]));
-  const gefragt = istIds.flatMap((id) => {
-    const r = jeId.get(id);
-    return r ? [r] : [];
-  });
-  return einordnen(deps, register, gefragt);
+  if (!register) return null;
+  const gefragt = new Set(istIds);
+  const treffer = trefferVon(register.alle, filter);
+  const passende = treffer.flatMap((r, stelle) => (gefragt.has(r.buchung.id) ? [{ r, stelle }] : []));
+  const eingeordnet = await einordnen(deps, register, passende.map((p) => p.r));
+  return {
+    zeilen: eingeordnet.map((zeile, i) => ({ zeile, stelle: passende[i].stelle })),
+    kopf: kopfVon(register.alle, treffer, register.standHeute, register.kategorieNamen),
+  };
 }
 
 /** Das ganze Register eines Kontos, jede Zeile ohne Einordnung — was Seite und Zeilen teilen. */

@@ -103,7 +103,6 @@ import { DublettenBlock, FreigabeHinweis } from "./DublettenBlock";
 import { VertragsBlock, type VertragsBindung } from "./VertragsBlock";
 import { Kaestchen } from "./Kaestchen";
 import { fehlerMelden } from "./Meldungen";
-import { BESTAND_GEAENDERT, nurZeilen, type Buchungsaenderung } from "./buchungsaenderung";
 
 // Feste Leerwerte statt `new Set()`/`[]` im Aufruf: sonst bekäme das Formular bei jedem
 // Render eine neue Referenz, obwohl sich nichts geändert hat.
@@ -928,10 +927,12 @@ function BuchungFormular({
  *  • `vorgabe` — eine neue von Hand anlegen, vorbelegt mit Konto und Tag der Stelle, von
  *    der aus geöffnet wurde.
  *
- * `onGeaendert` wird gerufen, wenn sich in der Datenbank etwas geändert hat, und sagt WAS
- * (`Buchungsaenderung`): nur der Prüf-Marker einer Zeile, oder mehr. Der aufrufende Screen
- * lädt danach nach, was er dafür braucht — der Kontoauszug ersetzt bei einem Prüf-Marker nur
- * die Zeile, alle anderen laden wie bisher neu. Gerufen wird je Handlung GENAU einmal.
+ * `onGeaendert` wird gerufen, wenn sich in der Datenbank etwas geändert hat — je Handlung
+ * GENAU einmal, und es sagt nicht, was. Das sagt die Änderungsmeldung des Schreibaufrufs,
+ * vom Ort der Daten (`aenderungen.ts`); bis Leitung 11 schätzte der Dialog es selbst
+ * (`Buchungsaenderung`), und eine Schätzung aus der Oberfläche liegt beim nächsten neuen Feld
+ * daneben. Wer der Meldung zuhört (der Kontoauszug), braucht den Rückruf nicht; die übrigen
+ * Bildschirme laden damit wie bisher ganz neu.
  * `onClose` schließt ohne Änderung; im Entwurfs-Fall heißt das ausdrücklich: es ist NICHTS
  * passiert.
  */
@@ -948,19 +949,19 @@ export function BuchungDetail(props: {
    */
   ausBankabruf?: boolean;
   onClose: () => void;
-  onGeaendert: (aenderung: Buchungsaenderung) => void | Promise<void>;
+  onGeaendert?: () => void | Promise<void>;
 } | {
   buchung?: undefined;
   entwurf: Umsatz;
   vorgabe?: undefined;
   onClose: () => void;
-  onGeaendert: (aenderung: Buchungsaenderung) => void | Promise<void>;
+  onGeaendert?: () => void | Promise<void>;
 } | {
   buchung?: undefined;
   entwurf?: undefined;
   vorgabe: { kontoId: string; datum: string };
   onClose: () => void;
-  onGeaendert: (aenderung: Buchungsaenderung) => void | Promise<void>;
+  onGeaendert?: () => void | Promise<void>;
 }) {
   const { buchung, entwurf, vorgabe, onClose, onGeaendert } = props;
   const ausBankabruf = "ausBankabruf" in props ? props.ausBankabruf : false;
@@ -1081,7 +1082,7 @@ export function BuchungDetail(props: {
       await buchungLoeschen(aktuelle.id);
       await umsaetzeZuruecksetzen(belege);
     }
-    await onGeaendert(BESTAND_GEAENDERT);
+    await onGeaendert?.();
     onClose();
   }
 
@@ -1090,7 +1091,7 @@ export function BuchungDetail(props: {
    *
    * Danach nur die Buchung selbst neu, nicht die ganze Sicht des Dialogs: der Marker ändert
    * weder Einordnung noch Dublette noch die Auswahlen der Maske, und das Kästchen liest die
-   * gezeigte Buchung. Dem Bildschirm darunter sagt der Rückruf dasselbe (`nurZeilen`).
+   * gezeigte Buchung.
    */
   async function pruefmarkerUmschalten(vorgemerkt: boolean) {
     if (!aktuelle) return;
@@ -1099,7 +1100,7 @@ export function BuchungDetail(props: {
       await pruefmarkerSetzen(id, vorgemerkt);
       const frisch = await buchungLaden(id);
       if (frisch) setAktuelle((b) => (b && b.id === frisch.id ? frisch : b));
-      await onGeaendert(nurZeilen([id]));
+      await onGeaendert?.();
     } catch (e) {
       fehlerMelden(e);
     }
@@ -1108,7 +1109,7 @@ export function BuchungDetail(props: {
   /** Nach einem Schritt IM Dialog: die eigene Sicht neu, und der Bildschirm darunter. */
   async function nachAenderung() {
     await laden();
-    await onGeaendert(BESTAND_GEAENDERT);
+    await onGeaendert?.();
   }
 
 
@@ -1197,7 +1198,7 @@ export function BuchungDetail(props: {
       onClose={onClose}
       // Nicht `nachAenderung`: der Dialog schliesst gleich, seine eigene Sicht neu zu holen
       // (`buchungsdetail`) hiesse, eine Antwort zu bestellen, die niemand mehr sieht.
-      onSaved={async () => { await onGeaendert(BESTAND_GEAENDERT); onClose(); }}
+      onSaved={async () => { await onGeaendert?.(); onClose(); }}
       onDelete={entfernen}
       ausBankabruf={ausBankabruf}
       onlineKonten={onlineKonten}

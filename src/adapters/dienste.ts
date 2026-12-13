@@ -65,7 +65,17 @@ import { sqliteTrainingslaufRepository } from "./persistence/sqliteTrainingslauf
 import { abgleichUebernehmen, abgleichVorschau, abgleichsvorschau, type Abgleichsvorschau } from "../application/klassifikator/kategorieAbgleich";
 import type { Merkmalskonfiguration, Merkmalsherkunft } from "../core";
 import { buchungenPflegen, GEZIELT_HOECHSTENS, vertraegePflegen } from "../application/vertraege/vertragszuordnung";
-import type { LedgerPort, UmsatzRepository } from "../application/ports";
+import type {
+  BelegeNachBuchung,
+  BuchungenNachId,
+  DublettenfreigabeRepository,
+  LedgerPort,
+  RuecklagenzuordnungRepository,
+  UmsatzRepository,
+  VertragszuordnungRepository,
+  ZuordnungenNachBuchung,
+} from "../application/ports";
+import { Aenderungsmitschrift, gemeldetVermerken } from "./aenderungen";
 import { umbuchungenErkennen } from "../application/buchung/umbuchungenErkennen";
 import { kategorisierungsquellen } from "../application/klassifikator/kategorisierungsquellen";
 import { importUebernehmen as importUebernehmenUseCase } from "../application/importUebernehmen";
@@ -220,7 +230,7 @@ import {
   type Kontensicht,
   type Kontodetail,
   type Kontoauszugsseite,
-  type Registerzeile,
+  type Kontoauszugszeilen,
   type Registerfilter,
   type Seitenwahl,
 } from "../application/kontensichten";
@@ -697,7 +707,7 @@ export function kontoloeschung(id: string): Promise<Kontoloeschung> {
 export function kontoVollstaendigLoeschen(id: string): Promise<void> {
   // Gepflegt, weil das Gegenbein einer Umbuchung auf einem anderen Konto seinen Weg
   // verliert — und damit seinen Umbuchungsvertrag.
-  return danachPflegen(kontoVollstaendigLoeschenUseCase(
+  return danachPflegen(() => kontoVollstaendigLoeschenUseCase(
     { kontoRepo: sqliteZahlungskontoRepository, port: sqliteKontoentfernen },
     id,
   ));
@@ -908,15 +918,15 @@ export function ruecklageRateLoeschen(id: string, abMonat: string): Promise<void
  * Entscheidung lösen (`ruecklageZuordnen`).
  */
 export function ruecklageZuordnen(eingabe: RuecklagenzuordnenEingabe) {
-  return ruecklageZuordnenUseCase(
+  return gemeldet((m) => ruecklageZuordnenUseCase(
     {
-      ledger: sqliteLedgerRepository,
+      ledger: m.ledger,
       kategorieRepo: sqliteKategorieRepository,
       ruecklagenRepo: sqliteRuecklagenRepository,
-      ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
+      ruecklagenzuordnungRepo: m.ruecklagenzuordnungRepo,
     },
     eingabe,
-  );
+  ));
 }
 
 /**
@@ -931,7 +941,7 @@ export function ruecklageAusbuchen(
   r: Parameters<typeof ruecklageAusbuchenUseCase>[2],
   eingabe: AusbuchenEingabe,
 ) {
-  return ruecklageAusbuchenUseCase(sqliteRuecklagenRepository, sqliteLedgerRepository, r, eingabe);
+  return gemeldet((m) => ruecklageAusbuchenUseCase(sqliteRuecklagenRepository, m.ledger, r, eingabe));
 }
 
 export function ruecklageLoeschen(id: string) {
@@ -1053,14 +1063,19 @@ const VERTRAG_DEPS = {
  * über alle Bereiche orchestriert (`abrufAusfuehren`). Scheitert das Schreiben, wird hier
  * nicht gepflegt: was halb geschah, holt der nächste volle Lauf mit — spätestens der Start.
  */
-async function danachPflegen<T>(schreiben: Promise<T>): Promise<T> {
-  const ergebnis = await schreiben;
-  await vertraegePflegen(vertragspflegeDeps);
-  return ergebnis;
+function danachPflegen<T>(schreiben: (m: Mitschrift) => Promise<T>): Promise<T> {
+  return gemeldet(async (m) => {
+    const ergebnis = await schreiben(m);
+    await vertraegePflegen(m.pflegeDeps);
+    return ergebnis;
+  });
 }
 
 /**
  * Was ein Schreibweg an Buchungen berührt hat — mitgeschrieben an den Ports, die er bekommt.
+ * Zwei Leser: die Pflege der Verträge (`beruehrt`, jede Buchung, die er anfasst) und die
+ * Änderungsmeldung (`meldung`, nur was sich wirklich geändert hat, samt Konto und Reichweite,
+ * `aenderungen.ts`).
  *
  * Mitgeschrieben statt vom Use-Case gemeldet: ein Weg ändert oft mehr als die Zeile, um die
  * es geht (Paaren und Lösen fassen das Gegenbein an, Löschen nimmt bei einer Umbuchung
@@ -1068,38 +1083,122 @@ async function danachPflegen<T>(schreiben: Promise<T>): Promise<T> {
  * Umbau genau diese zweite Zeile. Am Port sieht man jede.
  */
 interface Mitschrift {
-  readonly ledger: LedgerPort;
-  readonly umsatzRepo: UmsatzRepository;
+  readonly ledger: LedgerPort & BuchungenNachId;
+  readonly umsatzRepo: UmsatzRepository & BelegeNachBuchung;
+  readonly zuordnungRepo: VertragszuordnungRepository & ZuordnungenNachBuchung;
+  readonly ruecklagenzuordnungRepo: RuecklagenzuordnungRepository;
+  readonly freigabeRepo: DublettenfreigabeRepository;
+  /** Die Pflege der Verträge über diese Ports: was sie an Zuordnungen ändert, steht in der Meldung. */
+  readonly pflegeDeps: typeof vertragspflegeDeps;
+  /** Jede Buchung, die der Weg angefasst hat — was die Pflege danach ansieht. */
+  readonly beruehrt: ReadonlySet<string>;
   /** Buchungen, die der Weg ausdrücklich nennt (eine Zuordnung, die an die Regel zurückgeht). */
   betroffen(ids: readonly string[]): void;
+  readonly meldung: Aenderungsmitschrift;
 }
 
-function mitschreiben(buchungen: Set<string>): Mitschrift {
-  // Über der Grenze pflegt die Pflege ohnehin voll; dann muss niemand mehr nachsehen, an
-  // welcher Buchung ein Beleg hing (eine Abfrage je Beleg, bei einem Stapel ganz umsonst).
-  const voll = () => buchungen.size > GEZIELT_HOECHSTENS;
+function mitschreiben(meldung: Aenderungsmitschrift): Mitschrift {
+  const buchungen = new Set<string>();
+  // Über der Grenze pflegt die Pflege ohnehin voll, und die Meldung sagt „alle"; dann muss
+  // niemand mehr nachsehen, an welcher Buchung ein Beleg hing oder wie eine Buchung vorher
+  // aussah (eine Abfrage je Zeile, bei einem Stapel ganz umsonst).
+  const nachsehen = () => buchungen.size <= GEZIELT_HOECHSTENS || meldung.einzeln;
   const merken = (id: string | undefined) => { if (id) buchungen.add(id); };
-  /** Die Buchung, an der ein Beleg VOR dem Schreiben hängt — der neue Stand sagt sie nicht immer. */
-  const bisher = async (umsatzId: string) => { if (!voll()) merken(await sqliteUmsatzRepository.buchungVon(umsatzId)); };
-  return {
-    ledger: {
-      alle: () => sqliteLedgerRepository.alle(),
-      // Gemerkt VOR dem Schreiben: scheitert es halb, wird trotzdem gepflegt, was schon geschah.
-      async speichern(b) { merken(b.id); await sqliteLedgerRepository.speichern(b); },
-      async loeschen(id) { merken(id); await sqliteLedgerRepository.loeschen(id); },
-    },
-    umsatzRepo: {
-      ...sqliteUmsatzRepository,
-      async anlegen(u) { merken(u.istbuchungId); await sqliteUmsatzRepository.anlegen(u); },
-      async anlegenViele(umsaetze) { for (const u of umsaetze) merken(u.istbuchungId); await sqliteUmsatzRepository.anlegenViele(umsaetze); },
-      // Wer einen Beleg zurücksetzt, löst ihn von seiner Buchung: die steht danach ohne
-      // Empfänger da, und nur der Stand VORHER nennt sie.
-      async speichern(u) { await bisher(u.id); merken(u.istbuchungId); await sqliteUmsatzRepository.speichern(u); },
-      async belegAnhaengen(zahlungId, beleg) { await bisher(zahlungId); await sqliteUmsatzRepository.belegAnhaengen(zahlungId, beleg); },
-      async loeschen(id) { await bisher(id); await sqliteUmsatzRepository.loeschen(id); },
-    },
-    betroffen(ids) { for (const id of ids) merken(id); },
+  /** Die Buchung vor dem Schreiben — wie weit eine Änderung reicht, sagt nur der Vergleich. */
+  const vorher = async (id: string) => (meldung.einzeln ? (await sqliteLedgerRepository.nachIds([id]))[0] : undefined);
+  /**
+   * Ein Beleg an einer gebuchten Zeile hat sich geändert. Er trägt den Dublettenvergleich, und
+   * der urteilt über PAARE: ändert sich der Beleg einer Zeile, kann die Markierung einer anderen
+   * auf demselben Konto kommen oder gehen. Deshalb die ganze Liste des Kontos (`lage`), nicht
+   * nur die Zeile.
+   */
+  const belegGeaendert = (buchungId: string | undefined) => {
+    merken(buchungId);
+    meldung.bereich("import");
+    if (buchungId) meldung.buchung(buchungId, "lage");
   };
+  /** Die Buchung, an der ein Beleg VOR dem Schreiben hängt — der neue Stand sagt sie nicht immer. */
+  const bisher = async (umsatzId: string) => {
+    meldung.bereich("import");
+    if (nachsehen()) belegGeaendert(await sqliteUmsatzRepository.buchungVon(umsatzId));
+    else meldung.allesGeaendert();
+  };
+  const ledger: Mitschrift["ledger"] = {
+    alle: () => sqliteLedgerRepository.alle(),
+    nachIds: (ids) => sqliteLedgerRepository.nachIds(ids),
+    // Gemerkt VOR dem Schreiben: scheitert es halb, wird trotzdem gepflegt, was schon geschah.
+    async speichern(b) {
+      merken(b.id);
+      const alt = await vorher(b.id);
+      await sqliteLedgerRepository.speichern(b);
+      meldung.schritt(alt, b);
+    },
+    async loeschen(id) {
+      merken(id);
+      const alt = await vorher(id);
+      await sqliteLedgerRepository.loeschen(id);
+      // Ohne den Stand vorher (über der Grenze) ist das Konto unbekannt — die Meldung sagt dann ohnehin „alle".
+      if (alt) meldung.schritt(alt, undefined);
+      else if (!meldung.einzeln) meldung.allesGeaendert();
+    },
+  };
+  const umsatzRepo: Mitschrift["umsatzRepo"] = {
+    ...sqliteUmsatzRepository,
+    async anlegen(u) { belegGeaendert(u.istbuchungId); await sqliteUmsatzRepository.anlegen(u); },
+    async anlegenViele(umsaetze) { for (const u of umsaetze) belegGeaendert(u.istbuchungId); await sqliteUmsatzRepository.anlegenViele(umsaetze); },
+    // Wer einen Beleg zurücksetzt, löst ihn von seiner Buchung: die steht danach ohne
+    // Empfänger da, und nur der Stand VORHER nennt sie.
+    async speichern(u) { await bisher(u.id); belegGeaendert(u.istbuchungId); await sqliteUmsatzRepository.speichern(u); },
+    async belegAnhaengen(zahlungId, beleg) { await bisher(zahlungId); await sqliteUmsatzRepository.belegAnhaengen(zahlungId, beleg); },
+    async loeschen(id) { await bisher(id); await sqliteUmsatzRepository.loeschen(id); },
+  };
+  // Eine Zuordnung zu einem Vertrag oder einer Rücklage ändert, wohin eine Buchung zählt.
+  const zuordnungRepo: Mitschrift["zuordnungRepo"] = {
+    ...sqliteVertragszuordnungRepository,
+    async speichern(z) { await sqliteVertragszuordnungRepository.speichern(z); meldung.buchung(z.istbuchungId, "einordnung"); },
+    async loeschen(id) { await sqliteVertragszuordnungRepository.loeschen(id); meldung.buchung(id, "einordnung"); },
+  };
+  return {
+    ledger,
+    umsatzRepo,
+    zuordnungRepo,
+    ruecklagenzuordnungRepo: {
+      ...sqliteRuecklagenzuordnungRepository,
+      async setzen(z) { await sqliteRuecklagenzuordnungRepository.setzen(z); meldung.buchung(z.istbuchungId, "einordnung"); },
+      async entfernen(id, kategorieId) { await sqliteRuecklagenzuordnungRepository.entfernen(id, kategorieId); meldung.buchung(id, "einordnung"); },
+    },
+    // Eine Freigabe hängt zwischen zwei Belegen; betroffen sind ihre Buchungen.
+    freigabeRepo: {
+      ...sqliteDublettenfreigabeRepository,
+      async speichern(f) { await sqliteDublettenfreigabeRepository.speichern(f); await bisher(f.umsatzA); await bisher(f.umsatzB); },
+      async entfernen(a, b) { await sqliteDublettenfreigabeRepository.entfernen(a, b); await bisher(a); await bisher(b); },
+    },
+    pflegeDeps: { ...vertragspflegeDeps, ledger, umsatzRepo, zuordnungRepo },
+    beruehrt: buchungen,
+    betroffen(ids) { for (const id of ids) merken(id); },
+    meldung,
+  };
+}
+
+/**
+ * Führt einen Schreibweg mit einer frischen Mitschrift aus und hängt seine Änderungsmeldung
+ * an das Versprechen, das er zurückgibt (`aenderungen.ts`, `meldungZu`). Jeder Weg, der
+ * Buchungen ändern kann, läuft hier hindurch; das Versprechen geht unverändert an den
+ * Aufrufer, damit die Tür und der Server die Meldung daran finden.
+ */
+function gemeldet<T>(schreiben: (m: Mitschrift) => Promise<T>): Promise<T> {
+  const meldung = new Aenderungsmitschrift(GEZIELT_HOECHSTENS);
+  const m = mitschreiben(meldung);
+  let fertig: () => void = () => undefined;
+  const ende = new Promise<void>((r) => { fertig = r; });
+  // Auch nach einem Fehler: was bis dahin geschah, steht in der Mitschrift.
+  const versprechen = (async () => schreiben(m))().finally(() => fertig());
+  return gemeldetVermerken(versprechen, ende.then(() => meldung.meldung(kontenVon)));
+}
+
+/** Die Konten zu Buchungen, die es (noch) gibt. */
+async function kontenVon(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  return new Map((await sqliteLedgerRepository.nachIds(ids)).map((b) => [b.id, b.kontoId]));
 }
 
 /**
@@ -1117,23 +1216,27 @@ function mitschreiben(buchungen: Set<string>): Mitschrift {
  * Fehler geht weiter. Anders als beim vollen Weg holt ein späterer gezielter Lauf eine
  * halb geschriebene Buchung nicht mit, wenn er sie nicht selbst berührt.
  */
-async function danachGezieltPflegen<T>(schreiben: (m: Mitschrift) => Promise<T>): Promise<T> {
-  const buchungen = new Set<string>();
-  let ergebnis: T;
-  try {
-    ergebnis = await schreiben(mitschreiben(buchungen));
-  } catch (fehler) {
-    // Der Fehler des Schreibens ist die Auskunft; einer der Pflege danach verdeckte sie.
-    await betroffenePflegen(buchungen).catch(() => undefined);
-    throw fehler;
-  }
-  await betroffenePflegen(buchungen);
-  return ergebnis;
+function danachGezieltPflegen<T>(schreiben: (m: Mitschrift) => Promise<T>): Promise<T> {
+  return gemeldet(async (m) => {
+    let ergebnis: T;
+    try {
+      ergebnis = await schreiben(m);
+    } catch (fehler) {
+      // Der Fehler des Schreibens ist die Auskunft; einer der Pflege danach verdeckte sie.
+      await betroffenePflegen(m).catch(() => undefined);
+      throw fehler;
+    }
+    await betroffenePflegen(m);
+    return ergebnis;
+  });
 }
 
-async function betroffenePflegen(buchungen: ReadonlySet<string>): Promise<void> {
-  if (buchungen.size > GEZIELT_HOECHSTENS) await vertraegePflegen(vertragspflegeDeps);
-  else await buchungenPflegen(vertragspflegeDeps, [...buchungen]);
+async function betroffenePflegen(m: Mitschrift): Promise<void> {
+  if (m.beruehrt.size > GEZIELT_HOECHSTENS) {
+    // Der volle Lauf zieht auch fehlende Erkennungsregeln nach.
+    m.meldung.bereich("vertraege");
+    await vertraegePflegen(m.pflegeDeps);
+  } else await buchungenPflegen(m.pflegeDeps, [...m.beruehrt]);
 }
 
 /** Die Verträge samt abgeleiteten Terminen, Zahlungen und Kennzahlen. */
@@ -1164,22 +1267,22 @@ export function merkmalsvorschlag(vertragId: string): Promise<Merkmalsvorschlag>
   return merkmalsvorschlagLaden(VERTRAG_DEPS, vertragId);
 }
 
-/** Die Zuordnungsseite, die beim Anlegen/Ändern eines Vertrags mitgezogen wird. */
-const VERTRAG_ZUORDNUNG = {
+/** Die Zuordnungsseite, die beim Anlegen/Ändern eines Vertrags mitgezogen wird — über die Mitschrift. */
+const vertragZuordnung = (m: Mitschrift) => ({
   erkennungRepo: sqliteVertragserkennungRepository,
-  zuordnungRepo: sqliteVertragszuordnungRepository,
-};
+  zuordnungRepo: m.zuordnungRepo,
+});
 
 export function vertragAnlegen(eingabe: VertragEingabe) {
-  return danachPflegen(vertragAnlegenUseCase(sqliteVertragRepository, eingabe, VERTRAG_ZUORDNUNG));
+  return danachPflegen((m) => vertragAnlegenUseCase(sqliteVertragRepository, eingabe, vertragZuordnung(m)));
 }
 
 export function vertragAktualisieren(id: string, eingabe: VertragEingabe) {
-  return danachPflegen(vertragAktualisierenUseCase(sqliteVertragRepository, id, eingabe, VERTRAG_ZUORDNUNG));
+  return danachPflegen((m) => vertragAktualisierenUseCase(sqliteVertragRepository, id, eingabe, vertragZuordnung(m)));
 }
 
 export function vertragLoeschen(id: string) {
-  return danachPflegen(vertragLoeschenUseCase(sqliteVertragRepository, id, VERTRAG_ZUORDNUNG));
+  return danachPflegen((m) => vertragLoeschenUseCase(sqliteVertragRepository, id, vertragZuordnung(m)));
 }
 
 export function vertragsvorschlagIgnorieren(schluessel: string) {
@@ -1194,15 +1297,15 @@ export function vertragsvorschlagIgnorieren(schluessel: string) {
  * auswertet.
  */
 export function vertragskategorieUebertragen(vertragId: string) {
-  return vertragskategorieUebertragenUseCase(
+  return gemeldet((m) => vertragskategorieUebertragenUseCase(
     {
-      ledger: sqliteLedgerRepository,
-      zuordnungRepo: sqliteVertragszuordnungRepository,
+      ledger: m.ledger,
+      zuordnungRepo: m.zuordnungRepo,
       vertragRepo: sqliteVertragRepository,
       kategorieRepo: sqliteKategorieRepository,
     },
     vertragId,
-  );
+  ));
 }
 
 /**
@@ -1222,7 +1325,7 @@ export function vertragserkennungen() {
 }
 
 export function vertragserkennungSpeichern(regel: Parameters<typeof sqliteVertragserkennungRepository.speichern>[0]) {
-  return danachPflegen(sqliteVertragserkennungRepository.speichern(regel));
+  return danachPflegen(() => sqliteVertragserkennungRepository.speichern(regel));
 }
 
 
@@ -1253,7 +1356,7 @@ export function importUebernehmen(auftrag: UebernahmeEingabe): Promise<Uebernahm
   // Gepflegt wird auch hier, obwohl der Import nichts bucht: ein neuer Beleg kann an eine
   // Buchung gehen, die es schon gibt (mehrere Belege je Zahlung), und bringt dann einen
   // Empfänger mit, an dem eine Regel greift.
-  return danachPflegen(importUebernehmenUseCase(auftrag, {
+  return danachPflegen(() => importUebernehmenUseCase(auftrag, {
     // Die Quellen der Kategorisierungs-Kette, dieselben wie beim Training (unten).
     ...KETTE,
     kontoRepo: sqliteZahlungskontoRepository,
@@ -1283,8 +1386,8 @@ export function weggelegte(seite: Seitenwahl): Promise<Weggelegtseite> {
  * Seiten. Derselbe Weg wie `umsaetzeBuchen`; welche Zeilen dazugehören, entscheidet die
  * Inbox selbst (`inboxzeilen`).
  */
-export async function inboxVerbuchen() {
-  return umsaetzeBuchen(await inboxzeilen(INBOX_DEPS));
+export function inboxVerbuchen() {
+  return danachGezieltPflegen(async (m) => umsaetzeBuchenMit(m, await inboxzeilen(INBOX_DEPS), {}));
 }
 
 /** Legt weg, was in der Inbox zum Filter passt und keine Kategorie hat. */
@@ -1318,30 +1421,36 @@ export function umsaetzeSammelVerwerfen(umsaetze: readonly Umsatz[]) {
  * gerade jemand selbst über das Gegenbein, und die Automatik käme ihm zuvor — sein
  * Paaren scheiterte danach mit „schon gepaart".
  */
-export async function umsaetzeBuchen(
+export function umsaetzeBuchen(
   umsaetze: readonly Umsatz[],
   optionen: { readonly umbuchungenErkennen?: boolean } = {},
 ) {
   // Gezielt über die frischen Buchungen und was das Paaren an Gegenbeinen anfasst; ein
   // Stapel über `GEZIELT_HOECHSTENS` pflegt voll (`danachGezieltPflegen`).
-  return danachGezieltPflegen(async (m) => {
-    const ergebnis = await umsaetzeVerbuchen(umsaetze, {
+  return danachGezieltPflegen((m) => umsaetzeBuchenMit(m, umsaetze, optionen));
+}
+
+async function umsaetzeBuchenMit(
+  m: Mitschrift,
+  umsaetze: readonly Umsatz[],
+  optionen: { readonly umbuchungenErkennen?: boolean },
+) {
+  const ergebnis = await umsaetzeVerbuchen(umsaetze, {
+    ledgerRepo: m.ledger,
+    umsatzRepo: m.umsatzRepo,
+    id: () => crypto.randomUUID(),
+  });
+  // Bewusst HIER und nicht in `umsaetzeVerbuchen`: der Use-Case schreibt Fakten ins
+  // Ledger, die Zuordnung ist eine Interpretation darüber. Die Umbuchungen zuerst, damit
+  // der Abgleich einen Umbuchungsvertrag an der fertigen Umschichtung erkennt.
+  if (optionen.umbuchungenErkennen !== false) {
+    await umbuchungenErkennen({ umsatzIds: umsaetze.map((u) => u.id) }, {
       ledgerRepo: m.ledger,
       umsatzRepo: m.umsatzRepo,
-      id: () => crypto.randomUUID(),
+      kontoRepo: sqliteZahlungskontoRepository,
     });
-    // Bewusst HIER und nicht in `umsaetzeVerbuchen`: der Use-Case schreibt Fakten ins
-    // Ledger, die Zuordnung ist eine Interpretation darüber. Die Umbuchungen zuerst, damit
-    // der Abgleich einen Umbuchungsvertrag an der fertigen Umschichtung erkennt.
-    if (optionen.umbuchungenErkennen !== false) {
-      await umbuchungenErkennen({ umsatzIds: umsaetze.map((u) => u.id) }, {
-        ledgerRepo: m.ledger,
-        umsatzRepo: m.umsatzRepo,
-        kontoRepo: sqliteZahlungskontoRepository,
-      });
-    }
-    return ergebnis;
-  });
+  }
+  return ergebnis;
 }
 
 
@@ -1565,7 +1674,7 @@ export async function kategorieAbgleichVorschau(): Promise<Abgleichsvorschau> {
 
 /** Schreibt den Plan, den die Vorschau mit dieser Kennung zeigte — oder nichts, wenn er sich geändert hat. */
 export function kategorieAbgleichAnwenden(kennung: string): Promise<number> {
-  return abgleichUebernehmen(sqliteLedgerRepository, sqliteUmsatzRepository, KETTE, kennung);
+  return gemeldet((m) => abgleichUebernehmen(m.ledger, m.umsatzRepo, KETTE, kennung));
 }
 
 /** Was das Modell an EINER Buchung sieht — die Antwort auf „warum diese Kategorie?". */
@@ -1629,11 +1738,17 @@ export function kontoauszug(
 }
 
 /**
- * Bestimmte Zeilen des Kontoauszugs, gerechnet wie eine Seite — nach einer Änderung, die nur
- * diese Zeilen selbst betrifft (Prüf-Marker), statt Kontoliste und Seiten neu zu holen.
+ * Bestimmte Zeilen des Kontoauszugs unter dem Filter des Bildschirms, gerechnet wie eine
+ * Seite, samt dem Kopf der Liste — nach einer Änderung, die nur diese Zeilen betrifft, statt
+ * Kontoliste und Seiten neu zu holen.
  */
-export function kontoauszugzeilen(kontoId: string, istIds: readonly string[], heute: string): Promise<readonly Registerzeile[]> {
-  return kontoauszugzeilenLaden(KONTEN_DEPS, kontoId, istIds, heute);
+export function kontoauszugzeilen(
+  kontoId: string,
+  istIds: readonly string[],
+  filter: Registerfilter,
+  heute: string,
+): Promise<Kontoauszugszeilen | null> {
+  return kontoauszugzeilenLaden(KONTEN_DEPS, kontoId, istIds, filter, heute);
 }
 
 /** Die beiden Seiten eines Dublettenverdachts, wenn jemand ihn öffnet. */
@@ -1664,16 +1779,21 @@ export function kontostandFesthalten(eingabe: { kontoId: string; datum: string; 
 
 /** Den Anfangsbestand einmalig auf den jüngsten Anker ausrichten. */
 export function anfangsbestandAbgleichen(kontoId: string) {
-  return anfangsbestandAbgleichenUseCase(ANKER_DEPS, kontoId);
+  // Der Anfangsbestand trägt jeden laufenden Saldo des Kontos — die ganze Liste verschiebt sich.
+  return gemeldet(async (m) => {
+    const ergebnis = await anfangsbestandAbgleichenUseCase(ANKER_DEPS, kontoId);
+    m.meldung.konto(kontoId, "lage");
+    return ergebnis;
+  });
 }
 
 /** „Diese beiden sind NICHT dasselbe" — und der Weg zurück. */
 export function dublettenFreigeben(umsatzA: string, umsatzB: string) {
-  return dublettenFreigebenUseCase(sqliteDublettenfreigabeRepository, umsatzA, umsatzB);
+  return gemeldet((m) => dublettenFreigebenUseCase(m.freigabeRepo, umsatzA, umsatzB));
 }
 
 export function dublettenFreigabeAufheben(umsatzA: string, umsatzB: string) {
-  return dublettenFreigabeAufhebenUseCase(sqliteDublettenfreigabeRepository, umsatzA, umsatzB);
+  return gemeldet((m) => dublettenFreigabeAufhebenUseCase(m.freigabeRepo, umsatzA, umsatzB));
 }
 
 export function umbuchungErfassen(eingabe: Parameters<typeof umbuchungErfassenUseCase>[1]) {
@@ -1687,7 +1807,7 @@ export function buchungenSammelbearbeiten(
   aenderung: SammelAenderung,
   kategorien: readonly Kategorie[],
 ) {
-  return buchungenSammelbearbeitenUseCase(sqliteLedgerRepository, buchungen, aenderung, kategorien);
+  return gemeldet((m) => buchungenSammelbearbeitenUseCase(m.ledger, buchungen, aenderung, kategorien));
 }
 
 export function buchungenLoeschen(
@@ -1792,7 +1912,7 @@ export function buchungLoeschen(id: string) {
 
 /** Setzt den „noch ansehen"-Marker einer Buchung oder nimmt ihn weg. */
 export function pruefmarkerSetzen(istbuchungId: string, vorgemerkt: boolean) {
-  return pruefmarkerSetzenUseCase(sqliteLedgerRepository, istbuchungId, vorgemerkt);
+  return gemeldet((m) => pruefmarkerSetzenUseCase(m.ledger, istbuchungId, vorgemerkt));
 }
 
 export function umbuchungLoeschen(transferId: string) {
@@ -1822,17 +1942,19 @@ export function buchungenPaaren(a: IstBuchung, b: IstBuchung) {
   return danachGezieltPflegen((m) => buchungenPaarenUseCase(m.ledger, a, b));
 }
 
-export async function gegenbeinErzeugen(buchung: IstBuchung, kontoId: string) {
-  // Die Online-Konten werden hier frisch geholt und nicht vom Aufrufer mitgegeben: der
-  // Dialog kann seit Minuten offen sein, und eine inzwischen angelegte Bankverbindung
-  // soll sofort greifen.
-  const zuordnungen = await sqliteKontozuordnungRepository.alle();
-  return danachGezieltPflegen((m) => gegenbeinErzeugenUseCase(
-    m.ledger,
-    buchung,
-    kontoId,
-    new Set(zuordnungen.map((z) => z.zahlungskontoId)),
-  ));
+export function gegenbeinErzeugen(buchung: IstBuchung, kontoId: string) {
+  return danachGezieltPflegen(async (m) => {
+    // Die Online-Konten werden hier frisch geholt und nicht vom Aufrufer mitgegeben: der
+    // Dialog kann seit Minuten offen sein, und eine inzwischen angelegte Bankverbindung
+    // soll sofort greifen.
+    const zuordnungen = await sqliteKontozuordnungRepository.alle();
+    return gegenbeinErzeugenUseCase(
+      m.ledger,
+      buchung,
+      kontoId,
+      new Set(zuordnungen.map((z) => z.zahlungskontoId)),
+    );
+  });
 }
 
 export function umbuchungsBeinBearbeiten(buchung: IstBuchung, eingabe: Parameters<typeof umbuchungsBeinBearbeitenUseCase>[2]) {
@@ -1840,7 +1962,7 @@ export function umbuchungsBeinBearbeiten(buchung: IstBuchung, eingabe: Parameter
 }
 
 export function vertragZuordnenVonHand(istbuchungId: string, vertragId: string | null) {
-  return zuordnungVonHandUseCase(sqliteVertragszuordnungRepository, istbuchungId, vertragId);
+  return gemeldet((m) => zuordnungVonHandUseCase(m.zuordnungRepo, istbuchungId, vertragId));
 }
 
 /** Dieselbe Entscheidung für viele Buchungen — der zweite Weg ins Belegset. */
@@ -1849,14 +1971,14 @@ export function vertraegeSammelZuordnen(istbuchungIds: readonly string[], ziel: 
   // beiden anderen Ziele machen sie zur Handarbeit, die der Abgleich überspringt.
   return danachGezieltPflegen((m) => {
     m.betroffen(istbuchungIds);
-    return zuordnungenVonHandUseCase(sqliteVertragszuordnungRepository, istbuchungIds, ziel);
+    return zuordnungenVonHandUseCase(m.zuordnungRepo, istbuchungIds, ziel);
   });
 }
 
 export function vertragZuordnungZuruecksetzen(istbuchungId: string) {
   return danachGezieltPflegen((m) => {
     m.betroffen([istbuchungId]);
-    return zuordnungZuruecksetzenUseCase(sqliteVertragszuordnungRepository, istbuchungId);
+    return zuordnungZuruecksetzenUseCase(m.zuordnungRepo, istbuchungId);
   });
 }
 
@@ -1907,7 +2029,7 @@ import {
  * direkt schreibt.
  */
 export function appStarten(): Promise<void> {
-  return danachPflegen(appBootstrap(sqliteKategorieRepository));
+  return danachPflegen(() => appBootstrap(sqliteKategorieRepository));
 }
 
 export function zugangsstand(): Promise<Zugangsstand> {

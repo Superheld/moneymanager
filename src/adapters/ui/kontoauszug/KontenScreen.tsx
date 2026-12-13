@@ -12,16 +12,22 @@
 // i18n + Mehrwährung (ADR-0004): alle sichtbaren Strings über t()/<Trans>, alles Geld über
 // useGeld() (Parse bei Eingabe, Format + Symbol bei Anzeige).
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  buchungslisteBetroffen,
+  betrifft,
   istGeteilt,
+  type Abhaengigkeit,
+  type Aenderungsbereich,
+  type Aenderungsmeldung,
   type Dublettenvergleich,
   type IstBuchung,
   type Kategorie,
   type Belegungssicht,
   type Kontensicht,
   type Kontoauszugsseite,
+  type Kontoauszugszeilen,
   type Registerzeile,
   type Vertrag,
 } from "../../../application";
@@ -47,7 +53,6 @@ import { UmbuchungModal } from "./UmbuchungModal";
 import { useRegisterfilter } from "./useRegisterfilter";
 import { useSammelauswahl } from "../bausteine/useSammelauswahl";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
-import { nurZeilen, type Buchungsaenderung } from "../bausteine/buchungsaenderung";
 import { DublettenVergleich } from "./DublettenVergleich";
 import { SammelDialog } from "./SammelDialog";
 import { AbrufDialog } from "../bausteine/AbrufDialog";
@@ -71,9 +76,29 @@ import { SchmalKlappblock } from "../bausteine/SchmalKlappblock";
 import { useSeitenweise } from "../bausteine/useSeitenweise";
 import { WeitereLaden } from "../bausteine/WeitereLaden";
 import { useNachladen } from "../bausteine/useNachladen";
+import { useAenderung } from "../bausteine/aenderungen";
 
 /** Stabil leer, damit die abgeleiteten Werte nicht bei jedem Render neu entstehen. */
 const KEINE_ZEILEN: readonly Registerzeile[] = [];
+
+// Wovon die Teile dieses Bildschirms abhängen — gegen die Änderungsmeldung jedes
+// Schreibaufrufs gehalten (`useAenderung`), statt nach jeder Handlung alles neu zu holen.
+//
+// - Die Kontoliste zeigt Stände: sie hängt an Betrag, Datum und Konto jeder Buchung (`lage`),
+//   am Anfangsbestand und an dem, was Abruf und Depot dazuschreiben. Eine Kategorie lässt sie
+//   stehen.
+// - Die Belegung rechnet, wem das Geld gehört: dafür zählt auch die Einordnung — Kategorie,
+//   Vertrag, Rücklage einer Buchung —, und was Rücklagen, Budgets und Verträge selbst sind.
+// - Die Vertragsliste steht in der Sammelbearbeitung zur Auswahl.
+// - Der Auszug zeigt an jeder Zeile Namen von Kategorie und Vertrag und die Einordnung: ändert
+//   sich einer dieser Bereiche, kann jede Zeile anders aussehen.
+const KONTEN_HAENGEN_AN: Abhaengigkeit = { buchungen: { konten: "alle", ab: "lage" }, bereiche: ["konten", "fints", "depot"] };
+const BELEGUNG_HAENGT_AN: Abhaengigkeit = {
+  buchungen: { konten: "alle", ab: "einordnung" },
+  bereiche: ["konten", "kategorien", "vertraege", "ruecklagen", "budgets"],
+};
+const VERTRAEGE_HAENGEN_AN: Abhaengigkeit = { bereiche: ["vertraege"] };
+const AUSZUG_HAENGT_AN: readonly Aenderungsbereich[] = ["konten", "kategorien", "vertraege", "ruecklagen", "budgets"];
 
 const ART_OPTS = [
   { v: "alle", k: "konten.artAlle" },
@@ -127,26 +152,28 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
   // fertig (`kontoauszug`): Name, Kategorie und Einordnung stehen schon an der Zeile, es
   // gibt nichts mehr, das kurz gegen eine leere Liste rechnen könnte.
   //
-  // Das gemerkte Konto nur beim Öffnen: nach einer Änderung ist längst eines gewählt, und
-  // keine Änderung an Buchungen verstellt, welches man zuletzt offen hatte.
-  async function kontenNeuLaden({ mitGemerktem }: { mitGemerktem: boolean }) {
+  // Nur beim Öffnen; danach fragt jeder Teil für sich neu, wenn eine Änderungsmeldung ihn
+  // betrifft (`nachMeldung` unten).
+  async function oeffnen() {
     // Zusammen laden: die Vertragsliste steht in der Sammelbearbeitung neben den
     // Kategorien, und gestaffelt gesetzt waere ihr Auswahlfeld beim ersten Render leer.
     //
     // Der Kategorienbaum nur beim Öffnen: keine Handlung hier legt eine Kategorie an oder
     // benennt sie um, und bis Leitung 10 kam er mit der Kontoliste nach jeder Änderung neu.
+    const vorher = { ...anfragen.current };
     const [s, v, gemerkt, bel, kat] = await Promise.all([
       kontenLaden(),
       vertragsliste(),
-      mitGemerktem ? letztesKonto() : Promise.resolve(""),
+      letztesKonto(),
       // Ohne Belegung steht der Auszug trotzdem da — gemeldet wird es aber.
       kontobelegung(heute).catch((e) => { fehlerMelden(e); return null; }),
-      mitGemerktem ? kategorienliste() : Promise.resolve(null),
+      kategorienliste(),
     ]);
-    setSicht(s);
-    setBelegung(bel);
-    setVertraege([...v]);
-    if (kat) setKategorien(kat);
+    // Kam inzwischen eine Meldung und mit ihr eine frischere Antwort, gilt die.
+    if (vorher.konten === anfragen.current.konten) setSicht(s);
+    if (vorher.belegung === anfragen.current.belegung) setBelegung(bel);
+    if (vorher.vertraege === anfragen.current.vertraege) setVertraege([...v]);
+    setKategorien(kat);
     // Ein bereits gewaehltes Konto behaelt den Vorrang vor dem gemerkten: wer waehrend des
     // Ladens schon geklickt hat, soll nicht zurueckgesetzt werden. Und beide gelten nur,
     // solange es das Konto noch gibt — sonst das erste.
@@ -156,40 +183,15 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
     });
   }
   useEffect(() => {
-    kontenNeuLaden({ mitGemerktem: true });
+    void oeffnen();
   }, []);
 
-  /**
-   * Nach einer Änderung: die Kontoliste (Stand, Abgleich) und das Gebuchte, so weit es
-   * geladen war — wer weit unten eine Kategorie setzt, bleibt dort.
-   */
-  async function laden() {
-    await Promise.all([kontenNeuLaden({ mitGemerktem: false }), auszug.neuLaden()]);
+  /** Je Teil die Nummer der jüngsten Frage — eine ältere Antwort, die später kommt, setzt nichts. */
+  const anfragen = useRef({ konten: 0, belegung: 0, vertraege: 0 });
+  function neuFragen<T>(teil: keyof typeof anfragen.current, frage: () => Promise<T>, setzen: (wert: T) => void) {
+    const nummer = ++anfragen.current[teil];
+    frage().then((wert) => { if (nummer === anfragen.current[teil]) setzen(wert); }, fehlerMelden);
   }
-
-  /**
-   * Nach einer Änderung: so viel nachladen, wie sie betrifft (`Buchungsaenderung`).
-   *
-   * Betrifft sie nur bestimmte Zeilen selbst (der Prüf-Marker), holt der Bildschirm genau
-   * diese Zeilen fertig gerechnet und setzt sie an ihre Stelle — Kontoliste, Stand,
-   * Trefferzahl und die übrigen Zeilen bleiben stehen. Bis dahin lud jede Änderung beides
-   * ganz neu, im Server-Betrieb Sekunden für eine Handlung von Millisekunden. Alles andere
-   * lädt weiter ganz neu (`laden`).
-   *
-   * Eine solche Änderung lässt die Zeile im Filter, wo sie war: sie berührt kein Feld, nach
-   * dem gefiltert oder sortiert wird — das ist die Bedingung, unter der ein Weg `zeilen`
-   * meldet. Kommt eine gefragte Zeile trotzdem nicht zurück (sie steht nicht mehr auf
-   * diesem Konto, jemand anderes hat sie inzwischen verschoben oder gelöscht), stimmt die
-   * Annahme nicht, und der Bildschirm lädt ganz neu, statt eine Zeile stehen zu lassen,
-   * die es so nicht mehr gibt.
-   */
-  async function nachAenderung(aenderung: Buchungsaenderung) {
-    if (aenderung.umfang !== "zeilen" || !aktiv || aktivZeile?.depot) return laden();
-    const neu = await kontoauszugzeilen(aktiv.id, aenderung.istIds, heute);
-    if (neu.length < aenderung.istIds.length) return laden();
-    auszug.ersetzen(neu);
-  }
-
 
   const kontozeilen = sicht?.zeilen ?? [];
   const hatBindung = [...(belegung?.jeKonto.values() ?? [])].some((b) => b.gebunden > 0);
@@ -228,16 +230,9 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
    * rechnete daraus selbst Register, Filter und Seiten; im Server-Betrieb ging dabei bei
    * jedem Öffnen der ganze Bestand über die Leitung. Ein Depot-Konto hat kein Gebuchtes.
    */
+  const registerfilter = { suche: sucheGefragt, art: artFilter, kategorie: katFilter, nurDubletten, waehrung: geld.waehrung, locale: geld.locale };
   const auszug = useSeitenweise<Registerzeile, Kontoauszugsseite>(
-    aktiv && !aktivZeile?.depot
-      ? (seite) =>
-          kontoauszug(
-            aktiv.id,
-            { suche: sucheGefragt, art: artFilter, kategorie: katFilter, nurDubletten, waehrung: geld.waehrung, locale: geld.locale },
-            seite,
-            heute,
-          )
-      : null,
+    aktiv && !aktivZeile?.depot ? (seite) => kontoauszug(aktiv.id, registerfilter, seite, heute) : null,
     {
       schluessel: aktivId,
       filter: [sucheGefragt, artFilter, katFilter, nurDubletten, geld.waehrung.code, geld.locale, !!aktivZeile?.depot],
@@ -245,6 +240,39 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
     },
   );
   const seite = auszug.stand;
+
+  /**
+   * Nach jedem Schreibaufruf, gleich von wo (Liste, Buchungsdialog, Sammelbearbeitung,
+   * Abruf): jeder Teil fragt neu, was die Meldung an ihm ändern kann — sonst nichts.
+   *
+   * Der Auszug unterscheidet dreierlei (`buchungslisteBetroffen`): nichts auf diesem Konto;
+   * nur einzelne Zeilen (eine Kategorie, eine Notiz, ein Vertrag) — dann fragt er genau sie
+   * unter dem Filter nach, samt Kopf (`abgleichen`), und eine Zeile, die nicht mehr passt,
+   * fällt heraus; oder die Liste selbst kann sich verschoben haben (Betrag, Datum, eine neue
+   * oder gelöschte Buchung) — dann lädt er so viel neu, wie geladen war. Bis Leitung 11 lud
+   * jede Handlung Kontoliste, Belegung und Auszug ganz, ausser beim Prüf-Marker, den der
+   * Dialog als einzigen selbst als klein einstufte.
+   */
+  function nachMeldung(m: Aenderungsmeldung) {
+    if (betrifft(m, KONTEN_HAENGEN_AN)) {
+      neuFragen("konten", kontenLaden, (s) => {
+        setSicht(s);
+        // Ein gelöschtes Konto kann nicht gewählt bleiben.
+        setAktivIdRoh((id) => (s.zeilen.some((z) => z.konto.id === id) ? id : s.zeilen[0]?.konto.id ?? ""));
+      });
+    }
+    if (betrifft(m, BELEGUNG_HAENGT_AN)) neuFragen("belegung", () => kontobelegung(heute), setBelegung);
+    if (betrifft(m, VERTRAEGE_HAENGEN_AN)) neuFragen("vertraege", vertragsliste, (v) => setVertraege([...v]));
+    if (!aktiv || aktivZeile?.depot) return;
+    const betroffen = buchungslisteBetroffen(m, aktiv.id, AUSZUG_HAENGT_AN);
+    if (betroffen.art === "ganz") void auszug.neuLaden();
+    if (betroffen.art === "zeilen") {
+      const kontoId = aktiv.id;
+      void auszug.abgleichen(betroffen.buchungen, (ids): Promise<Kontoauszugszeilen | null> =>
+        kontoauszugzeilen(kontoId, [...ids], registerfilter, heute));
+    }
+  }
+  useAenderung(nachMeldung);
   const gebuchtGefiltert = seite?.zeilen ?? KEINE_ZEILEN;
   const dublettenAnzahl = seite?.dublettenAnzahl ?? 0;
   /**
@@ -278,7 +306,6 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
     setFehler(null);
     try {
       await buchungenSammelbearbeiten([b], { kategorieId: kategorieId || null }, [...kategorien]);
-      await laden();
     } catch (e) {
       setFehler(fehlerNachricht(t, e));
     }
@@ -300,13 +327,12 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
   }
 
   /**
-   * Die Pille „prüfen" nimmt den Marker weg. Danach nur diese Zeile neu (`nachAenderung`):
-   * der Marker ändert nichts, was gerechnet, gefiltert oder sortiert wird.
+   * Die Pille „prüfen" nimmt den Marker weg. Was danach neu kommt, sagt die Meldung
+   * (`nachMeldung`): der Marker ändert nur die Zeile selbst.
    */
   async function pruefmarkerWeg(istId: string) {
     try {
       await pruefmarkerSetzen(istId, false);
-      await nachAenderung(nurZeilen([istId]));
     } catch (e) {
       fehlerMelden(e);
     }
@@ -488,10 +514,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
 
 
       {abruf && (
-        <AbrufDialog
-          onClose={() => setAbruf(false)}
-          onFertig={() => void laden()}
-        />
+        <AbrufDialog onClose={() => setAbruf(false)} />
       )}
 
       {/* Ein Depot-Konto bekommt den Bestand statt des Auszugs: es hat keine Bewegungen,
@@ -961,7 +984,6 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
         <BuchungDetail
           vorgabe={{ kontoId: aktiv.id, datum: heute }}
           onClose={() => setBuchenOffen(false)}
-          onGeaendert={nachAenderung}
         />
       )}
 
@@ -973,7 +995,6 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
           // und wird schlicht gelöscht.
           ausBankabruf={ausBankabruf.has(editBuchung.id)}
           onClose={() => setEditBuchung(null)}
-          onGeaendert={nachAenderung}
         />
       )}
 
@@ -983,7 +1004,6 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
           rechts={vergleich.rechts}
           verdacht={vergleich.verdacht}
           onClose={() => setVergleich(null)}
-          onGeaendert={laden}
         />
       )}
 
@@ -994,7 +1014,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
           vertraege={vertraege}
           gesperrteIds={ausBankabruf}
           onClose={() => setSammelOffen(false)}
-          onGeaendert={async () => { sammel.leeren(); await laden(); }}
+          onGeaendert={() => sammel.leeren()}
         />
       )}
 
@@ -1004,7 +1024,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
           vonId={aktivId}
           heute={heute}
           onClose={() => setUmbuchenOffen(false)}
-          onSaved={async () => { setUmbuchenOffen(false); await laden(); }}
+          onSaved={() => setUmbuchenOffen(false)}
         />
       )}
     </div>

@@ -15,9 +15,7 @@ Baustein, sondern ein Teil dieses Screens.
 
 **Die Teile eines Bausteins liegen bei ihm**, auch wenn nur er sie benutzt: der
 Buchungsdialog (`BuchungDetail`) samt `VertragsBlock`, `RuecklagenwahlBlock`,
-`Optionsgruppe` und den übrigen Teilen — auch `buchungsaenderung.ts`, die Auskunft seines
-Rückrufs `onGeaendert`, was sich geändert hat (nur Zeilen oder der Bestand; welche Wege
-was melden und warum, steht im Kopf der Datei). In `buchung/` zurückgelassen, hätten sie dort
+`Optionsgruppe` und den übrigen Teilen. In `buchung/` zurückgelassen, hätten sie dort
 weiter Verträge und Rücklagen gekannt, die über der Buchung liegen; Grund und Teileliste
 in `../CLAUDE.md` unter „Der Buchungsdialog liegt in Teilen".
 
@@ -355,15 +353,40 @@ deshalb ein Baustein, und der Knopf darunter ein zweiter:
   zweimal käme.
 - **`neuLaden` holt so viele Zeilen, wie geladen sind**, in einem Aufruf — nach einer
   Änderung bleibt die Liste, wo man war.
-- **`ersetzen` setzt frisch geholte Zeilen an ihre Stelle** (seit Leitung 9, braucht
-  `zeilenId`), ohne neu zu laden: Trefferzahl, Stand und die übrigen Zeilen bleiben. Ob eine
-  Änderung so klein ist, entscheidet der Aufrufer — der Baustein rechnet nichts nach, und
-  eine Zeile, die nicht geladen war, kommt nicht hinzu. Der Kontoauszug nutzt es nach dem
-  Prüf-Marker (`../CLAUDE.md`, „Der Kontoauszug steht in zwei Karten").
+- **`abgleichen` fragt einzelne Zeilen nach und setzt sie an ihre Stelle** (seit Leitung 11,
+  braucht `zeilenId`), ohne neu zu laden. Der Aufrufer reicht die Kennungen und die Frage
+  herein (beim Kontoauszug `kontoauszugzeilen` mit seinem Filter); die Antwort nennt die
+  Zeilen, die zum Filter passen, mit ihrer Stelle unter den Treffern, und den Kopf. Was
+  zurückkommt, ersetzt die geladene Fassung, eine gefragte Zeile, die fehlt, fällt heraus,
+  der Kopf ersetzt dieselben Felder des Stands. Ob eine Zeile passt, sagt die Antwort; der
+  Baustein rechnet nichts nach. Ganz neu lädt er nur, wenn eine Zeile NEU in den Filter kam
+  und in den geladenen Teil gehört (einsortieren hiesse, die Reihenfolge selbst zu kennen),
+  wenn gerade eine Seite läuft (eine ältere Antwort zu flicken, hiesse raten) oder wenn die
+  Liste nicht mehr da ist. Zwei Abgleiche laufen nacheinander, damit die spätere Antwort
+  nicht von der früheren überschrieben wird. Bis Leitung 11 hiess das `ersetzen`, ohne Filter
+  und ohne Kopf — es taugte nur für den Prüf-Marker, der nichts ändert, wonach gefiltert wird.
 - **Die jüngste Frage gewinnt, ein Fehler wird gemeldet**, wie bei `useNachladen`.
 - **`WeitereLaden` steht nur da, wenn es mehr gibt**, mit „n von m geladen" daneben: wer
   sonst ans Ende scrollt, hielte die letzte Zeile für die älteste. Eigener Namensraum
   (`weitereLaden.*`), weil zwei Bereiche ihn zeigen.
+
+## `aenderungen.ts` — hören, was ein Schreibaufruf geändert hat
+
+`useAenderung` meldet einen Bildschirm für die Änderungsmeldungen an
+(`application/aenderungsmeldung.ts`), die die Tür nach jedem gelungenen Schreibaufruf
+verteilt (`dienstzugang.ts`, `beiAenderung`) — lokal wie über die Leitung derselbe Weg. Ein
+Baustein, weil jeder Bildschirm, der gezielt nachladen will, dieselbe Anmeldung braucht, und
+weil es genau EINE Stelle geben soll, an der die Oberfläche Meldungen empfängt. **Heute
+benutzt ihn nur der Kontoauszug** — eine Ausnahme von der gemessenen Regel oben, bewusst:
+läge der Empfänger in `kontoauszug/`, baute sich der zweite Bildschirm, der gezielt
+nachlädt, einen zweiten, und die Tür verteilte an zwei Stellen. Die Ausnahme fällt weg,
+sobald ein zweiter Bereich zuhört.
+
+**Er speichert nichts**: keine Meldung, keine Antwort, kein Ergebnis eines anderen
+Bildschirms. Die Entscheidung des Eigentümers für das Fenster („kein Bestand auf dem Gerät,
+kein Abgleich") gilt auch für den Arbeitsspeicher: ein Zwischenspeicher, den Meldungen
+pflegen, wäre ein Abgleich im Kleinen. Ein Bildschirm, der nicht offen ist, verpasst die
+Meldung und lädt beim Öffnen ohnehin frisch.
 
 ## `Aufklapptabelle` und `Klappblock` — zwei Arten aufzuklappen
 

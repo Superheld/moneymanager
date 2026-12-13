@@ -122,7 +122,8 @@ einen Anteil trägt, Budget oder Rücklage —, `core/fortschreibung.ts`, die Fo
 Monats, die Budget und Rücklage beide schreiben, und `buchungsdetail.ts` mit
 `einordnungssicht.ts`, was der Buchungsdialog über Verträge, Rücklagen und Budgets liest,
 `importUebernehmen.ts`, das einen Dateiimport übernimmt und ihm dafür die
-Kategorisierungskette hereinreicht, `core/liquiditaet.ts`, das Kontostand gegen die Last
+Kategorisierungskette hereinreicht, `aenderungsmeldung.ts`, die Form, in der jeder
+Schreibaufruf sagt, was er in welchen Bereichen geändert hat, `core/liquiditaet.ts`, das Kontostand gegen die Last
 der Budgets vorausrechnet, und die Sichten des Kontoauszugs, `kontensichten.ts`,
 `herkunftsicht.ts` und `kontobelegung.ts` der Anwendung, und `inboxsicht.ts`, die
 Review-Inbox mit Dublettenverdacht und der Begründung eines Vorschlags) —
