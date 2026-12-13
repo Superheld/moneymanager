@@ -119,6 +119,14 @@ Das tut jetzt jeder Schreibweg, der ändert, was eine Zuordnung entscheidet
 Ein Use-Case, der lädt, hat keinen Grund, vorher etwas in Ordnung zu bringen: was er
 vorfindet, hat der letzte Schreibweg hinterlassen.
 
+**Und ein Schreibweg an einzelnen Buchungen pflegt nur sie** (seit 2026-12-13,
+`buchungenPflegen`): dieselbe Regel wie der volle Lauf, nur über die Buchungen, die er
+berührt hat, gelesen über kleine Ports nach Id (`BuchungenNachId`, `BelegeNachBuchung`,
+`ZuordnungenNachBuchung` in `ports.ts`) statt über `alle()`. Der Anlass ist der Server: dort
+liest ein voller Lauf nach jedem Schreiben den ganzen Bestand kalt. Warum gezielt dasselbe
+ergibt und welche Wege voll bleiben, steht in `src/core/vertraege/CLAUDE.md`, „Wann
+gepflegt wird".
+
 **Die Verträge fragen seit 2026-12-07 nach, was aufgeht** (`vertraege/vertragssichten.ts`,
 Abschnitt „Die Nachfragen des Bildschirms"): `vertragszahlungenLaden` und
 `zuordnungsvorschlaegeLaden` für einen Vertrag und eine Seite, `erkennungsprobeLaden` für eine

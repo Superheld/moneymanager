@@ -64,7 +64,8 @@ import {
 import { sqliteTrainingslaufRepository } from "./persistence/sqliteTrainingslaufRepository";
 import { abgleichUebernehmen, abgleichVorschau, abgleichsvorschau, type Abgleichsvorschau } from "../application/klassifikator/kategorieAbgleich";
 import type { Merkmalskonfiguration, Merkmalsherkunft } from "../core";
-import { vertraegePflegen } from "../application/vertraege/vertragszuordnung";
+import { buchungenPflegen, GEZIELT_HOECHSTENS, vertraegePflegen } from "../application/vertraege/vertragszuordnung";
+import type { LedgerPort, UmsatzRepository } from "../application/ports";
 import { umbuchungenErkennen } from "../application/buchung/umbuchungenErkennen";
 import { kategorisierungsquellen } from "../application/klassifikator/kategorisierungsquellen";
 import { importUebernehmen as importUebernehmenUseCase } from "../application/importUebernehmen";
@@ -1020,26 +1021,103 @@ const VERTRAG_DEPS = {
 };
 
 /**
- * Schreibt, und bringt danach Erkennungen und Zuordnungen der Verträge auf Stand.
+ * Schreibt, und bringt danach Erkennungen und Zuordnungen der Verträge auf Stand — VOLL,
+ * über den ganzen Bestand.
  *
- * Um jeden Schreibweg, der ändert, was eine Zuordnung entscheidet: eine Buchung (Datum,
- * Betrag, Konto, Charakter, Gegenkonto), ihr Beleg (Empfänger, Zweck, Gläubiger-ID), ein
- * Vertrag, seine Zahlung oder seine Regel, eine Zuordnung, die an die Regel zurückgeht.
- * Was nur Kategorie, Notiz, Prüfmarke oder eine Handzuordnung schreibt, braucht sie
- * nicht — eine Handzuordnung überspringt der Abgleich ohnehin. Die Einteilung jedes
- * Schreibwegs steht in `vertragspflege.test.ts` und ist dort je Weg geprüft; im Zweifel
- * pflegt ein Weg einmal zu viel, das kostet einen Lauf, der nichts schreibt.
+ * Um jeden Schreibweg, der ändert, was eine Zuordnung entscheidet, und dabei mehr als
+ * einzelne Buchungen trifft: ein Vertrag, seine Zahlung oder seine Regel (sie können jede
+ * Buchung betreffen), ein Dateiimport, das Löschen eines ganzen Kontos, der Start. Wege,
+ * die nur einzelne Buchungen ändern, pflegen gezielt (`danachGezieltPflegen`). Was nur
+ * Kategorie, Notiz, Prüfmarke oder eine Handzuordnung schreibt, braucht keine Pflege — eine
+ * Handzuordnung überspringt der Abgleich ohnehin. Die Einteilung jedes Schreibwegs steht in
+ * `testwerkzeug/schreibwege.ts` und ist in `vertragspflege.test.ts` je Weg geprüft.
  *
  * Hier und nicht im Use-Case, weil die Use-Cases der Buchung unter den Verträgen liegen
  * (Rangfolge) und sie nicht kennen dürfen; der Bankabruf pflegt selbst, weil er schon
- * über alle Bereiche orchestriert (`abrufAusfuehren`). Scheitert das Schreiben, wird nicht
- * gepflegt — es hat sich dann nichts geändert, das eine Pflege bräuchte, oder nur ein
- * Teil, und den holt der nächste Schreibweg mit.
+ * über alle Bereiche orchestriert (`abrufAusfuehren`). Scheitert das Schreiben, wird hier
+ * nicht gepflegt: was halb geschah, holt der nächste volle Lauf mit — spätestens der Start.
  */
 async function danachPflegen<T>(schreiben: Promise<T>): Promise<T> {
   const ergebnis = await schreiben;
   await vertraegePflegen(vertragspflegeDeps);
   return ergebnis;
+}
+
+/**
+ * Was ein Schreibweg an Buchungen berührt hat — mitgeschrieben an den Ports, die er bekommt.
+ *
+ * Mitgeschrieben statt vom Use-Case gemeldet: ein Weg ändert oft mehr als die Zeile, um die
+ * es geht (Paaren und Lösen fassen das Gegenbein an, Löschen nimmt bei einer Umbuchung
+ * beide Beine), und eine Liste, die jeder Use-Case selbst führt, vergässe beim nächsten
+ * Umbau genau diese zweite Zeile. Am Port sieht man jede.
+ */
+interface Mitschrift {
+  readonly ledger: LedgerPort;
+  readonly umsatzRepo: UmsatzRepository;
+  /** Buchungen, die der Weg ausdrücklich nennt (eine Zuordnung, die an die Regel zurückgeht). */
+  betroffen(ids: readonly string[]): void;
+}
+
+function mitschreiben(buchungen: Set<string>): Mitschrift {
+  // Über der Grenze pflegt die Pflege ohnehin voll; dann muss niemand mehr nachsehen, an
+  // welcher Buchung ein Beleg hing (eine Abfrage je Beleg, bei einem Stapel ganz umsonst).
+  const voll = () => buchungen.size > GEZIELT_HOECHSTENS;
+  const merken = (id: string | undefined) => { if (id) buchungen.add(id); };
+  /** Die Buchung, an der ein Beleg VOR dem Schreiben hängt — der neue Stand sagt sie nicht immer. */
+  const bisher = async (umsatzId: string) => { if (!voll()) merken(await sqliteUmsatzRepository.buchungVon(umsatzId)); };
+  return {
+    ledger: {
+      alle: () => sqliteLedgerRepository.alle(),
+      // Gemerkt VOR dem Schreiben: scheitert es halb, wird trotzdem gepflegt, was schon geschah.
+      async speichern(b) { merken(b.id); await sqliteLedgerRepository.speichern(b); },
+      async loeschen(id) { merken(id); await sqliteLedgerRepository.loeschen(id); },
+    },
+    umsatzRepo: {
+      ...sqliteUmsatzRepository,
+      async anlegen(u) { merken(u.istbuchungId); await sqliteUmsatzRepository.anlegen(u); },
+      async anlegenViele(umsaetze) { for (const u of umsaetze) merken(u.istbuchungId); await sqliteUmsatzRepository.anlegenViele(umsaetze); },
+      // Wer einen Beleg zurücksetzt, löst ihn von seiner Buchung: die steht danach ohne
+      // Empfänger da, und nur der Stand VORHER nennt sie.
+      async speichern(u) { await bisher(u.id); merken(u.istbuchungId); await sqliteUmsatzRepository.speichern(u); },
+      async belegAnhaengen(zahlungId, beleg) { await bisher(zahlungId); await sqliteUmsatzRepository.belegAnhaengen(zahlungId, beleg); },
+      async loeschen(id) { await bisher(id); await sqliteUmsatzRepository.loeschen(id); },
+    },
+    betroffen(ids) { for (const id of ids) merken(id); },
+  };
+}
+
+/**
+ * Schreibt, und pflegt danach nur die Buchungen, die der Weg berührt hat
+ * (`buchungenPflegen`) — für jeden Schreibweg, der nur einzelne Buchungen ändert.
+ *
+ * Warum gezielt: der volle Lauf liest den ganzen Bestand und gleicht jede Buchung ab, und
+ * im Server-Betrieb liest er kalt, weil ein Schreiben den Lesespeicher leert. Das Speichern
+ * EINER Buchung wartete damit auf einen Lauf über alle. Gezielt ist dasselbe Ergebnis, weil
+ * die Zuordnung einer Buchung an keiner anderen hängt (Begründung an `buchungenPflegen`,
+ * Beweis gegen den vollen Lauf in `vertragspflegeGezielt.test.ts`). Über
+ * `GEZIELT_HOECHSTENS` Buchungen (ein grosser Stapel aus dem Eingang) läuft er voll.
+ *
+ * Scheitert das Schreiben, wird trotzdem gepflegt, was es bis dahin berührt hat, und der
+ * Fehler geht weiter. Anders als beim vollen Weg holt ein späterer gezielter Lauf eine
+ * halb geschriebene Buchung nicht mit, wenn er sie nicht selbst berührt.
+ */
+async function danachGezieltPflegen<T>(schreiben: (m: Mitschrift) => Promise<T>): Promise<T> {
+  const buchungen = new Set<string>();
+  let ergebnis: T;
+  try {
+    ergebnis = await schreiben(mitschreiben(buchungen));
+  } catch (fehler) {
+    // Der Fehler des Schreibens ist die Auskunft; einer der Pflege danach verdeckte sie.
+    await betroffenePflegen(buchungen).catch(() => undefined);
+    throw fehler;
+  }
+  await betroffenePflegen(buchungen);
+  return ergebnis;
+}
+
+async function betroffenePflegen(buchungen: ReadonlySet<string>): Promise<void> {
+  if (buchungen.size > GEZIELT_HOECHSTENS) await vertraegePflegen(vertragspflegeDeps);
+  else await buchungenPflegen(vertragspflegeDeps, [...buchungen]);
 }
 
 /** Die Verträge samt abgeleiteten Terminen, Zahlungen und Kennzahlen. */
@@ -1196,13 +1274,13 @@ export async function inboxVerbuchen() {
 /** Legt weg, was in der Inbox zum Filter passt und keine Kategorie hat. */
 export function inboxRestVerwerfen(filter: Inboxfilter): Promise<number> {
   // Gepflegt wie `umsatzSpeichern`, über das dieser Weg bis 2026-12-07 Zeile für Zeile lief.
-  return danachPflegen(inboxRestVerwerfenUseCase(INBOX_DEPS, filter));
+  return danachGezieltPflegen((m) => inboxRestVerwerfenUseCase({ ...INBOX_DEPS, umsatzRepo: m.umsatzRepo }, filter));
 }
 
 export function umsatzSpeichern(u: Umsatz): Promise<void> {
   // Ein Beleg, der zurückgeholt oder verworfen wird, kann den Empfänger seiner Buchung
   // mitnehmen — dann trifft eine Regel nicht mehr, oder eine andere.
-  return danachPflegen(sqliteUmsatzRepository.speichern(u));
+  return danachGezieltPflegen((m) => m.umsatzRepo.speichern(u));
 }
 
 export function umsaetzeSammelKategorisieren(
@@ -1228,23 +1306,26 @@ export async function umsaetzeBuchen(
   umsaetze: readonly Umsatz[],
   optionen: { readonly umbuchungenErkennen?: boolean } = {},
 ) {
-  const ergebnis = await umsaetzeVerbuchen(umsaetze, {
-    ledgerRepo: sqliteLedgerRepository,
-    umsatzRepo: sqliteUmsatzRepository,
-    id: () => crypto.randomUUID(),
-  });
-  // Bewusst HIER und nicht in `umsaetzeVerbuchen`: der Use-Case schreibt Fakten ins
-  // Ledger, die Zuordnung ist eine Interpretation darüber. Die Umbuchungen zuerst, damit
-  // der Abgleich einen Umbuchungsvertrag an der fertigen Umschichtung erkennt.
-  if (optionen.umbuchungenErkennen !== false) {
-    await umbuchungenErkennen({ umsatzIds: umsaetze.map((u) => u.id) }, {
-      ledgerRepo: sqliteLedgerRepository,
-      umsatzRepo: sqliteUmsatzRepository,
-      kontoRepo: sqliteZahlungskontoRepository,
+  // Gezielt über die frischen Buchungen und was das Paaren an Gegenbeinen anfasst; ein
+  // Stapel über `GEZIELT_HOECHSTENS` pflegt voll (`danachGezieltPflegen`).
+  return danachGezieltPflegen(async (m) => {
+    const ergebnis = await umsaetzeVerbuchen(umsaetze, {
+      ledgerRepo: m.ledger,
+      umsatzRepo: m.umsatzRepo,
+      id: () => crypto.randomUUID(),
     });
-  }
-  await vertraegePflegen(vertragspflegeDeps);
-  return ergebnis;
+    // Bewusst HIER und nicht in `umsaetzeVerbuchen`: der Use-Case schreibt Fakten ins
+    // Ledger, die Zuordnung ist eine Interpretation darüber. Die Umbuchungen zuerst, damit
+    // der Abgleich einen Umbuchungsvertrag an der fertigen Umschichtung erkennt.
+    if (optionen.umbuchungenErkennen !== false) {
+      await umbuchungenErkennen({ umsatzIds: umsaetze.map((u) => u.id) }, {
+        ledgerRepo: m.ledger,
+        umsatzRepo: m.umsatzRepo,
+        kontoRepo: sqliteZahlungskontoRepository,
+      });
+    }
+    return ergebnis;
+  });
 }
 
 
@@ -1567,7 +1648,7 @@ export function dublettenFreigabeAufheben(umsatzA: string, umsatzB: string) {
 }
 
 export function umbuchungErfassen(eingabe: Parameters<typeof umbuchungErfassenUseCase>[1]) {
-  return danachPflegen(umbuchungErfassenUseCase(sqliteLedgerRepository, eingabe));
+  return danachGezieltPflegen((m) => umbuchungErfassenUseCase(m.ledger, eingabe));
 }
 
 
@@ -1584,8 +1665,8 @@ export function buchungenLoeschen(
   buchungen: readonly IstBuchung[],
   gesperrteIds: ReadonlySet<string>,
 ) {
-  return danachPflegen(buchungenLoeschenUseCase(
-    sqliteLedgerRepository, buchungen, gesperrteIds, sqliteUmsatzRepository,
+  return danachGezieltPflegen((m) => buchungenLoeschenUseCase(
+    m.ledger, buchungen, gesperrteIds, m.umsatzRepo,
   ));
 }
 
@@ -1657,24 +1738,27 @@ export function paarungskandidaten(istId: string): Promise<readonly Paarungskand
 }
 
 /** Eine Buchung von Hand anlegen und nachsehen, ob sie das Gegenbein einer Umbuchung ist. */
-export async function buchungErfassen(eingabe: BuchungEingabe) {
-  const buchung = await buchungErfassenUseCase(sqliteLedgerRepository, eingabe);
-  await umbuchungenErkennen({ buchungIds: [buchung.id] }, {
-    ledgerRepo: sqliteLedgerRepository,
-    umsatzRepo: sqliteUmsatzRepository,
-    kontoRepo: sqliteZahlungskontoRepository,
+export function buchungErfassen(eingabe: BuchungEingabe) {
+  return danachGezieltPflegen(async (m) => {
+    const buchung = await buchungErfassenUseCase(m.ledger, eingabe);
+    await umbuchungenErkennen({ buchungIds: [buchung.id] }, {
+      ledgerRepo: m.ledger,
+      umsatzRepo: m.umsatzRepo,
+      kontoRepo: sqliteZahlungskontoRepository,
+    });
+    // Gepflegt nach dem Paaren: erst als Umschichtung trifft die Buchung einen
+    // Umbuchungsvertrag. Das Gegenbein, das dabei seinen Weg bekommt, steht mit in der
+    // Mitschrift.
+    return buchung;
   });
-  // Nach dem Paaren: erst als Umschichtung trifft die Buchung einen Umbuchungsvertrag.
-  await vertraegePflegen(vertragspflegeDeps);
-  return buchung;
 }
 
 export function buchungBearbeiten(buchung: IstBuchung, eingabe: Parameters<typeof buchungBearbeitenUseCase>[2]) {
-  return danachPflegen(buchungBearbeitenUseCase(sqliteLedgerRepository, buchung, eingabe));
+  return danachGezieltPflegen((m) => buchungBearbeitenUseCase(m.ledger, buchung, eingabe));
 }
 
 export function buchungLoeschen(id: string) {
-  return danachPflegen(buchungLoeschenUseCase(sqliteLedgerRepository, id));
+  return danachGezieltPflegen((m) => buchungLoeschenUseCase(m.ledger, id));
 }
 
 /** Setzt den „noch ansehen"-Marker einer Buchung oder nimmt ihn weg. */
@@ -1683,7 +1767,7 @@ export function pruefmarkerSetzen(istbuchungId: string, vorgemerkt: boolean) {
 }
 
 export function umbuchungLoeschen(transferId: string) {
-  return danachPflegen(umbuchungLoeschenUseCase(sqliteLedgerRepository, transferId));
+  return danachGezieltPflegen((m) => umbuchungLoeschenUseCase(m.ledger, transferId));
 }
 
 /**
@@ -1691,22 +1775,22 @@ export function umbuchungLoeschen(transferId: string) {
  * sie damit nicht zurück. Der Gegenweg zum Löschen einer Datei-Zeile.
  */
 export function bankzeileVerwerfen(istbuchungId: string) {
-  return danachPflegen(bankzeileVerwerfenUseCase(
-    { ledger: sqliteLedgerRepository, umsatzRepo: sqliteUmsatzRepository },
+  return danachGezieltPflegen((m) => bankzeileVerwerfenUseCase(
+    { ledger: m.ledger, umsatzRepo: m.umsatzRepo },
     istbuchungId,
   ));
 }
 
 export function buchungSplitten(buchung: IstBuchung, teile: Parameters<typeof buchungSplittenUseCase>[2]) {
-  return danachPflegen(buchungSplittenUseCase(sqliteLedgerRepository, buchung, teile));
+  return danachGezieltPflegen((m) => buchungSplittenUseCase(m.ledger, buchung, teile));
 }
 
 export function splitAufheben(buchung: IstBuchung) {
-  return danachPflegen(splitAufhebenUseCase(sqliteLedgerRepository, buchung));
+  return danachGezieltPflegen((m) => splitAufhebenUseCase(m.ledger, buchung));
 }
 
 export function buchungenPaaren(a: IstBuchung, b: IstBuchung) {
-  return danachPflegen(buchungenPaarenUseCase(sqliteLedgerRepository, a, b));
+  return danachGezieltPflegen((m) => buchungenPaarenUseCase(m.ledger, a, b));
 }
 
 export async function gegenbeinErzeugen(buchung: IstBuchung, kontoId: string) {
@@ -1714,8 +1798,8 @@ export async function gegenbeinErzeugen(buchung: IstBuchung, kontoId: string) {
   // Dialog kann seit Minuten offen sein, und eine inzwischen angelegte Bankverbindung
   // soll sofort greifen.
   const zuordnungen = await sqliteKontozuordnungRepository.alle();
-  return danachPflegen(gegenbeinErzeugenUseCase(
-    sqliteLedgerRepository,
+  return danachGezieltPflegen((m) => gegenbeinErzeugenUseCase(
+    m.ledger,
     buchung,
     kontoId,
     new Set(zuordnungen.map((z) => z.zahlungskontoId)),
@@ -1723,7 +1807,7 @@ export async function gegenbeinErzeugen(buchung: IstBuchung, kontoId: string) {
 }
 
 export function umbuchungsBeinBearbeiten(buchung: IstBuchung, eingabe: Parameters<typeof umbuchungsBeinBearbeitenUseCase>[2]) {
-  return danachPflegen(umbuchungsBeinBearbeitenUseCase(sqliteLedgerRepository, buchung, eingabe));
+  return danachGezieltPflegen((m) => umbuchungsBeinBearbeitenUseCase(m.ledger, buchung, eingabe));
 }
 
 export function vertragZuordnenVonHand(istbuchungId: string, vertragId: string | null) {
@@ -1732,15 +1816,23 @@ export function vertragZuordnenVonHand(istbuchungId: string, vertragId: string |
 
 /** Dieselbe Entscheidung für viele Buchungen — der zweite Weg ins Belegset. */
 export function vertraegeSammelZuordnen(istbuchungIds: readonly string[], ziel: Sammelziel) {
-  return danachPflegen(zuordnungenVonHandUseCase(sqliteVertragszuordnungRepository, istbuchungIds, ziel));
+  // Gezielt über genau diese Buchungen: nur `automatik` gibt sie an die Regel zurück, die
+  // beiden anderen Ziele machen sie zur Handarbeit, die der Abgleich überspringt.
+  return danachGezieltPflegen((m) => {
+    m.betroffen(istbuchungIds);
+    return zuordnungenVonHandUseCase(sqliteVertragszuordnungRepository, istbuchungIds, ziel);
+  });
 }
 
 export function vertragZuordnungZuruecksetzen(istbuchungId: string) {
-  return danachPflegen(zuordnungZuruecksetzenUseCase(sqliteVertragszuordnungRepository, istbuchungId));
+  return danachGezieltPflegen((m) => {
+    m.betroffen([istbuchungId]);
+    return zuordnungZuruecksetzenUseCase(sqliteVertragszuordnungRepository, istbuchungId);
+  });
 }
 
 export function paarungLoesen(transferId: string) {
-  return danachPflegen(paarungLoesenUseCase(sqliteLedgerRepository, transferId));
+  return danachGezieltPflegen((m) => paarungLoesenUseCase(m.ledger, transferId));
 }
 
 /** Was mit dieser Buchung geschah — und ob sich etwas davon zurücknehmen lässt. */
@@ -1750,7 +1842,7 @@ export function buchungshistorie(aktuell: IstBuchung) {
 
 /** Zurück auf den Stand bei der Entstehung. Wirft, wenn der Weg verschlossen ist. */
 export function buchungZuruecksetzen(aktuell: IstBuchung) {
-  return danachPflegen(buchungZuruecksetzenUseCase(sqliteLedgerRepository, sqliteJournalRepository, aktuell));
+  return danachGezieltPflegen((m) => buchungZuruecksetzenUseCase(m.ledger, sqliteJournalRepository, aktuell));
 }
 
 // --- Zugang: einrichten, entsperren, sperren ------------------------------------

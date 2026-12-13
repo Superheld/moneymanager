@@ -1,7 +1,7 @@
 // SQLite-Implementierung des Ledger-Ports (ADR-0002) — das app-seitige Ist-Journal.
 
 import type { Aufteilung, Charakter, IstBuchung, IstQuelle, Kategorieherkunft } from "../../core";
-import type { LedgerPort } from "../../application/ports";
+import type { BuchungenNachId, LedgerPort } from "../../application/ports";
 import { getDb } from "./db";
 import { inTransaktion, type Anweisung } from "./transaktion";
 
@@ -156,7 +156,48 @@ export function journalAnweisung(
   ];
 }
 
-export const sqliteLedgerRepository: LedgerPort = {
+/** `$1, $2, …` für eine Liste von Werten — die Platzhalter der Naht. */
+export function platzhalter(anzahl: number): string {
+  return Array.from({ length: anzahl }, (_, i) => `$${i + 1}`).join(", ");
+}
+
+/** Zeilen und Aufteilungen zu Buchungen — dieselbe Abbildung für `alle` und `nachIds`. */
+function zuBuchungen(zeilen: readonly Zeile[], teile: readonly AufteilungZeile[]): IstBuchung[] {
+  const teileJeBuchung = new Map<string, Aufteilung[]>();
+  for (const t of teile) {
+    const liste = teileJeBuchung.get(t.istbuchung_id) ?? [];
+    liste.push({ kategorieId: t.kategorie_id, betrag: t.betrag, notiz: t.notiz ?? undefined });
+    teileJeBuchung.set(t.istbuchung_id, liste);
+  }
+
+  return zeilen.map(
+    (z): IstBuchung => ({
+      aufteilungen: teileJeBuchung.get(z.id),
+      id: z.id,
+      datum: z.datum,
+      betrag: z.betrag,
+      kontoId: z.konto_id,
+      kategorieId: z.kategorie_id ?? undefined,
+      kategorieHerkunft: (z.kategorie_herkunft as Kategorieherkunft | null) ?? undefined,
+      charakter: z.charakter as Charakter,
+      quelle: z.quelle as IstQuelle,
+      notiz: z.notiz ?? undefined,
+      transferId: z.transfer_id ?? undefined,
+      gegenkontoId: z.gegenkonto_id ?? undefined,
+      rohHash: z.roh_hash ?? undefined,
+      // Nur setzen, wenn er WIRKLICH steht: `zuPruefen: false` überall wäre dasselbe
+      // wie undefined, macht aber jeden Objektvergleich in Tests und jeden Diff
+      // unnötig laut.
+      zuPruefen: z.zu_pruefen ? true : undefined,
+      // Dieselbe Zurückhaltung wie darüber, nur andersherum: die Spalte steht auf 1,
+      // solange niemand etwas anderes gesagt hat, und `budgetrelevant: true` an jeder
+      // Buchung wäre dasselbe wie undefined — nur lauter.
+      budgetrelevant: z.budgetrelevant === 0 ? false : undefined,
+    }),
+  );
+}
+
+export const sqliteLedgerRepository: LedgerPort & BuchungenNachId = {
   async alle() {
     const db = await getDb();
     // Aufteilungen in EINER Abfrage mitziehen statt je Buchung nachzuladen — bei 5000+
@@ -173,39 +214,34 @@ export const sqliteLedgerRepository: LedgerPort = {
            FROM ist_buchung_aufteilung ORDER BY rowid`,
       ),
     ]);
-
-    const teileJeBuchung = new Map<string, Aufteilung[]>();
-    for (const t of teile) {
-      const liste = teileJeBuchung.get(t.istbuchung_id) ?? [];
-      liste.push({ kategorieId: t.kategorie_id, betrag: t.betrag, notiz: t.notiz ?? undefined });
-      teileJeBuchung.set(t.istbuchung_id, liste);
-    }
-
-    return zeilen.map(
-      (z): IstBuchung => ({
-        aufteilungen: teileJeBuchung.get(z.id),
-        id: z.id,
-        datum: z.datum,
-        betrag: z.betrag,
-        kontoId: z.konto_id,
-        kategorieId: z.kategorie_id ?? undefined,
-        kategorieHerkunft: (z.kategorie_herkunft as Kategorieherkunft | null) ?? undefined,
-        charakter: z.charakter as Charakter,
-        quelle: z.quelle as IstQuelle,
-        notiz: z.notiz ?? undefined,
-        transferId: z.transfer_id ?? undefined,
-        gegenkontoId: z.gegenkonto_id ?? undefined,
-        rohHash: z.roh_hash ?? undefined,
-        // Nur setzen, wenn er WIRKLICH steht: `zuPruefen: false` überall wäre dasselbe
-        // wie undefined, macht aber jeden Objektvergleich in Tests und jeden Diff
-        // unnötig laut.
-        zuPruefen: z.zu_pruefen ? true : undefined,
-        // Dieselbe Zurückhaltung wie darüber, nur andersherum: die Spalte steht auf 1,
-        // solange niemand etwas anderes gesagt hat, und `budgetrelevant: true` an jeder
-        // Buchung wäre dasselbe wie undefined — nur lauter.
-        budgetrelevant: z.budgetrelevant === 0 ? false : undefined,
-      }),
-    );
+    return zuBuchungen(zeilen, teile);
+  },
+  /**
+   * Nur diese Buchungen — für die Pflege der Verträge nach einem Schreibweg, der nur sie
+   * geändert hat (`buchungenPflegen`). Über den Primärschlüssel und den Index der
+   * Aufteilungen, kein Lauf über das Ledger. Die Liste ist kurz (ab `GEZIELT_HOECHSTENS`
+   * nimmt die Pflege den vollen Weg), ein `IN` bleibt damit weit unter jeder Grenze für
+   * Platzhalter.
+   */
+  async nachIds(ids) {
+    if (ids.length === 0) return [];
+    const db = await getDb();
+    const liste = platzhalter(ids.length);
+    const [zeilen, teile] = await Promise.all([
+      db.select<Zeile[]>(
+        `SELECT id, datum, betrag, konto_id, kategorie_id, kategorie_herkunft, charakter,
+                quelle, notiz, transfer_id, gegenkonto_id, roh_hash, zu_pruefen,
+                budgetrelevant
+           FROM ist_buchung WHERE id IN (${liste}) ORDER BY datum`,
+        [...ids],
+      ),
+      db.select<AufteilungZeile[]>(
+        `SELECT id, istbuchung_id, kategorie_id, betrag, notiz
+           FROM ist_buchung_aufteilung WHERE istbuchung_id IN (${liste}) ORDER BY rowid`,
+        [...ids],
+      ),
+    ]);
+    return zuBuchungen(zeilen, teile);
   },
   async speichern(b: IstBuchung) {
     const db = await getDb();

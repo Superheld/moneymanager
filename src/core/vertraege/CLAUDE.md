@@ -121,8 +121,9 @@ Deltas, `manuell` bleibt). Zusammen heissen sie `vertraegePflegen`
 **Seit 2026-12-07 laufen sie nach jedem Schreibweg, der ändert, was eine Zuordnung
 entscheidet** — eine Buchung (Datum, Betrag, Konto, Charakter, Gegenkonto), ihr Beleg, ein
 Vertrag samt Zahlung, seine Regel, eine Zuordnung, die an die Regel zurückgeht — und beim
-Start der App. Gebunden wird das in `adapters/dienste.ts` (`danachPflegen`), der Bankabruf
-pflegt im Use-Case (`abrufAusfuehren`). Bis dahin liefen beide am Anfang von
+Start der App. Gebunden wird das in `adapters/dienste.ts` (`danachPflegen` voll,
+`danachGezieltPflegen` für einzelne Buchungen), der Bankabruf pflegt im Use-Case
+(`abrufAusfuehren`, voll). Bis dahin liefen beide am Anfang von
 `vertraegeLaden`, und das hatte zwei Folgen: ein Lesen schrieb, sobald es etwas zu tun
 gab, und las dafür bei jedem Öffnen den Bestand zusätzlich durch; und eine neue Buchung
 stand in allen anderen Bereichen erst an ihrem Vertrag, wenn jemand die Verträge geöffnet
@@ -132,11 +133,31 @@ Was dazu gehört:
 
 - **Lesen schreibt nicht.** `vertraegeLaden` und jede andere Sicht lesen nur; geprüft in
   `adapters/vertragspflege.test.ts` an jeder Tabelle.
-- **Jeder Schreibweg ist eingeteilt**: er pflegt, er pflegt im Use-Case, oder er braucht es
-  nicht — mit Grund (Kategorie, Notiz, Prüfmarke, Handzuordnung …). Ob er pflegt, zählt der
-  Test, und je Weg, der pflegt, gibt es einen Fall, nach dem eine zweite Pflege nichts mehr
-  findet. Ein neuer Schreibweg ist rot, bis er eingeteilt ist. Im Zweifel pflegt ein Weg
-  einmal zu viel; das kostet einen Lauf über den Bestand, der nichts schreibt.
+- **Jeder Schreibweg ist eingeteilt**: er pflegt gezielt, voll, im Use-Case, oder er
+  braucht es nicht — mit Grund (Kategorie, Notiz, Prüfmarke, Handzuordnung …). Die Art
+  steht in `testwerkzeug/schreibwege.ts` (`VERTRAGSPFLEGE`), gezählt wird sie im Test, und je
+  Weg, der pflegt, gibt es einen Fall, nach dem ein voller Lauf nichts mehr findet. Ein
+  neuer Schreibweg ist rot, bis er eingeteilt ist.
+- **Gezielt, wo nur einzelne Buchungen sich ändern** (seit 2026-12-13, `buchungenPflegen`):
+  Buchung bearbeiten, teilen, löschen, zurücksetzen, die Wege der Umbuchung, ein Beleg,
+  eine Zuordnung, die an die Regel zurückgeht, das Verbuchen aus dem Eingang. Gelesen und
+  abgeglichen werden nur diese Buchungen, nicht der Bestand. Das ist kein Näherungsweg,
+  sondern derselbe: **die Zuordnung einer Buchung hängt an ihrer eigenen Spur, den Regeln
+  und ihrer bisherigen Zuordnung, an keiner anderen Buchung.** Das Fälligkeitsfenster prüft
+  ihr Datum gegen ein festes Fenster, die Umbuchungsregel ihren Termin gegen die
+  Fälligkeiten der Regel; „eine Zahlung je Periode" gibt es nicht, also verdrängt keine
+  Buchung eine andere. Welche Buchungen ein Weg berührt, schreibt `dienste.ts` an Ledger und
+  Belegen mit (`danachGezieltPflegen`) — so kommt das Gegenbein beim Paaren mit, ohne dass
+  jeder Use-Case seine Liste führt. Wer eine Regel einführt, die über mehrere Buchungen
+  urteilt, macht den gezielten Weg falsch und muss ihn hier zurücknehmen.
+- **Voll, wo mehr als einzelne Buchungen betroffen sein können**: ein Vertrag, seine
+  Zahlung oder seine Regel (sie können jede Buchung treffen), ein Dateiimport, das Löschen
+  eines ganzen Kontos, der Start — und ein Stapel über `GEZIELT_HOECHSTENS` Buchungen. Nur
+  der volle Lauf zieht Regeln nach: einen Vertrag ohne Regel hinterlässt nur ein Weg an
+  Verträgen, und der pflegt voll.
+- **Scheitert ein gezielter Weg mittendrin**, wird trotzdem gepflegt, was er bis dahin
+  berührt hat. Ein späterer gezielter Lauf holt eine halb geschriebene Buchung nicht mit;
+  der volle (spätestens beim Start) schon.
 - **Der Start der App heilt.** Ein Bestand aus einer Fassung, die erst beim Öffnen pflegte,
   ein Bestand nach einer Migration und der Spielstand (er schreibt Zuordnungen direkt)
   sind nach `appStarten` gepflegt.
