@@ -44,7 +44,6 @@ import {
   type Cent,
   type IstBuchung,
   type Kategorie,
-  type RegisterZeile,
   type Waehrung,
   type Zahlungskonto,
   type Abweichungsfenster,
@@ -256,11 +255,28 @@ export async function kontenLaden(deps: KontenDeps): Promise<Kontensicht> {
   };
 }
 
-/** Eine Registerzeile mit dem, woran man sie in der Liste wiedererkennt. */
+/**
+ * Eine Zeile des Kontoauszugs mit dem, woran man sie in der Liste wiedererkennt.
+ *
+ * **Sie trägt, was die Liste zeigt, und jedes Feld nur einmal** (seit Leitung 9). Bis dahin
+ * stand neben der Buchung noch die ganze Registerzeile des Kerns (`RegisterZeile`): Datum,
+ * Betrag, Kategorie, Quelle, Gegenkonto und Kennung zum zweiten Mal, dazu ein Charakter und
+ * eine Bezeichnung, die die Liste nicht las, und der Verwendungszweck, den nur die Suche am
+ * Ort der Daten braucht. Im Server-Betrieb ging das je Zeile über die Leitung. Was das
+ * Register über die Buchung hinaus weiss, sind genau zwei Dinge: der laufende Saldo und ob
+ * der Buchungstag noch vor uns liegt.
+ *
+ * Die Buchung bleibt ganz, auch mit Feldern, die die Liste nicht zeigt (`rohHash`,
+ * `kategorieHerkunft` …): der Sammelweg schreibt die Buchungen zurück, die der Bildschirm
+ * ihm gibt (`buchungenSammelbearbeiten`), und eine gekürzte verlöre dabei diese Felder.
+ */
 export interface Registerzeile {
-  readonly zeile: RegisterZeile;
-  /** Die dahinterliegende Buchung, falls die Zeile gebucht ist. */
-  readonly buchung?: IstBuchung;
+  /** Die Buchung hinter der Zeile — jede Zeile des Gebuchten hat eine (`kontoRegister`). */
+  readonly buchung: IstBuchung;
+  /** Laufender Saldo NACH dieser Zeile, über das ganze Register des Kontos gerechnet. */
+  readonly saldo: Cent;
+  /** Gebucht, aber der Buchungstag liegt nach `heute` (siehe `RegisterZeile.zukuenftig`). */
+  readonly zukuenftig: boolean;
   /**
    * Anzeigename. Die eigene Notiz gewinnt gegen den Empfänger aus dem Import — sonst
    * wäre eine von Hand vergebene Bezeichnung („Urlaub Norwegen") in der Liste unsichtbar,
@@ -268,7 +284,6 @@ export interface Registerzeile {
    * Detail unter „Herkunft" und wird hier nur überlagert.
    */
   readonly bezeichnung: string;
-  readonly verwendungszweck: string;
   readonly kategorieName: string;
   /**
    * Gesetzt, wenn dieselbe Zahlung womöglich ein zweites Mal im Konto steht.
@@ -312,6 +327,14 @@ export interface Registerzeile {
    * Abruf zurück (siehe Kopf).
    */
   readonly ausBankabruf: boolean;
+}
+
+/**
+ * Eine Zeile vor der Einordnung, mit dem, was nur die Suche braucht. Bleibt in dieser
+ * Datei: der Verwendungszweck geht nicht mit hinaus (siehe `Registerzeile`).
+ */
+interface Zeilenstamm extends Omit<Registerzeile, "einordnung"> {
+  readonly verwendungszweck: string;
 }
 
 /** Welche Art von Zeilen der Auszug zeigt. Eine Umbuchung ist weder Einnahme noch Ausgabe. */
@@ -392,6 +415,84 @@ export async function kontoauszugLaden(
   heute: string,
 ): Promise<Kontoauszugsseite | null> {
   seitePruefen(seite);
+  const register = await registerLaden(deps, kontoId, heute);
+  if (!register) return null;
+  const { alle, kategorieNamen } = register;
+
+  const passt = registerfilter(filter);
+  // Neueste zuerst: wer einen Auszug öffnet, sucht fast immer etwas Junges. Das Register
+  // selbst ist chronologisch, weil der laufende Saldo vom Anfangsbestand her läuft.
+  const treffer = alle.filter(passt).reverse();
+  const ausschnitt = treffer.slice(seite.ab, seite.ab + seite.anzahl);
+
+  const imRegister = new Set<string>();
+  for (const r of alle) if (r.buchung.kategorieId) imRegister.add(r.buchung.kategorieId);
+
+  return {
+    zeilen: await einordnen(deps, register, ausschnitt),
+    ab: seite.ab,
+    treffer: treffer.length,
+    gebucht: alle.length,
+    standHeute: register.standHeute,
+    dublettenAnzahl: alle.filter((r) => r.dublette).length,
+    kategorien: [...imRegister]
+      .map((id) => ({ id, name: kategorieNamen.get(id) ?? "?" }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+
+/**
+ * Bestimmte Zeilen des Kontoauszugs, gerechnet wie in `kontoauszugLaden` — nach einer
+ * Änderung, die nur diese Zeilen selbst betrifft (seit Leitung 9).
+ *
+ * Wofür: der Prüf-Marker ändert an einer Zeile genau ein Feld, und keines, das Saldo,
+ * Stand, Treffer oder Reihenfolge des Auszugs liest. Bis dahin holte der Bildschirm danach
+ * die Kontoliste und alle geladenen Seiten neu — im Server-Betrieb zwei der teuersten
+ * Aufrufe, für eine Zeile. Jetzt fragt er nach genau dieser Zeile und ersetzt sie
+ * (`useSeitenweise.ersetzen`). Welche Änderungen dazu zählen, entscheidet der Bildschirm
+ * (`bausteine/buchungsaenderung.ts`); hier wird nur gerechnet.
+ *
+ * Gerechnet wird über das ganze Register, nicht über die eine Buchung: der laufende Saldo,
+ * der Dublettenverdacht und der Name hängen an Buchungen und Belegen daneben, und die
+ * Zeile soll dieselbe sein, die ein volles Neuladen brächte (`kontoauszugSeiten.test.ts`).
+ * Kein Filter: ob die Zeile noch passt, ist nicht die Frage — eine Änderung, nach der sie
+ * herausfallen könnte, lädt ganz neu.
+ *
+ * Geliefert wird in der Reihenfolge der Frage, was es auf diesem Konto gibt; eine Kennung,
+ * die dort nicht (mehr) steht, fehlt in der Antwort. Die Antwort wächst mit der Frage,
+ * nicht mit dem Bestand.
+ */
+export async function kontoauszugzeilenLaden(
+  deps: KontenDeps,
+  kontoId: string,
+  istIds: readonly string[],
+  heute: string,
+): Promise<readonly Registerzeile[]> {
+  // Kommt im Server-Betrieb von aussen; eine Liste aus Kennungen und sonst nichts.
+  if (!Array.isArray(istIds) || istIds.some((id) => typeof id !== "string")) {
+    throw new Error("Ungültige Frage nach Zeilen des Kontoauszugs");
+  }
+  const register = await registerLaden(deps, kontoId, heute);
+  if (!register) return [];
+  const jeId = new Map(register.alle.map((r) => [r.buchung.id, r]));
+  const gefragt = istIds.flatMap((id) => {
+    const r = jeId.get(id);
+    return r ? [r] : [];
+  });
+  return einordnen(deps, register, gefragt);
+}
+
+/** Das ganze Register eines Kontos, jede Zeile ohne Einordnung — was Seite und Zeilen teilen. */
+interface Registerstand {
+  readonly konten: readonly Zahlungskonto[];
+  readonly kategorien: readonly Kategorie[];
+  readonly kategorieNamen: ReadonlyMap<string, string>;
+  /** Chronologisch, wie das Register selbst. */
+  readonly alle: readonly Zeilenstamm[];
+  readonly standHeute: Cent;
+}
+
+async function registerLaden(deps: KontenDeps, kontoId: string, heute: string): Promise<Registerstand | null> {
   const [konten, buchungen, kategorien, umsaetze, laeufe, freigaben, vertragsnamen] = await Promise.all([
     deps.kontoRepo.alle(),
     deps.ledger.alle(),
@@ -417,36 +518,48 @@ export async function kontoauszugLaden(
 
   // Erst jede Zeile ohne Einordnung: Suche und Filter brauchen sie nicht, und sie für die
   // ganze Liste zu rechnen kostete, was nur die Seite braucht.
-  const alle = register.gebucht.map((zeile): Omit<Registerzeile, "einordnung"> => {
+  const alle = register.gebucht.flatMap((zeile): Zeilenstamm[] => {
+    // Jede Zeile des Gebuchten kommt aus einer Buchung dieses Kontos (`kontoRegister`).
     const buchung = zeile.istId ? buchungJeId.get(zeile.istId) : undefined;
-    const umsatz = zeile.istId ? umsatzZuBuchung.get(zeile.istId) : undefined;
-    return {
-      zeile,
+    if (!buchung) return [];
+    const umsatz = umsatzZuBuchung.get(buchung.id);
+    const dublette = dublettenverdacht.get(buchung.id);
+    const vertragsname = vertragsnamen.get(buchung.id);
+    return [{
       buchung,
+      saldo: zeile.saldo,
+      zukuenftig: !!zeile.zukuenftig,
       // Dieselbe Namensregel wie in jeder Buchungsliste (`buchungsname`: Notiz →
-      // Empfänger → Verwendungszweck). Nur hier gibt es danach noch eine Stufe: eine
-      // Zeile ohne Buchung trägt den Namen aus dem Register. „Buchung" ist Füllwort aus
-      // dem Register und zählt als leer.
+      // Empfänger → Verwendungszweck). Nur hier gibt es danach noch eine Stufe: der Name
+      // aus dem Register („Umbuchung" bei einem Bein ohne Notiz). „Buchung" ist Füllwort
+      // aus dem Register und zählt als leer.
       bezeichnung:
-        buchungsname(buchung?.notiz, umsatz) ||
+        buchungsname(buchung.notiz, umsatz) ||
         (zeile.bezeichnung && zeile.bezeichnung !== "Buchung" ? zeile.bezeichnung : ""),
       verwendungszweck: umsatz?.verwendungszweck ?? "",
-      kategorieName: zeile.kategorieId ? kategorieNamen.get(zeile.kategorieId) ?? "" : "",
-      dublette: zeile.istId ? dublettenverdacht.get(zeile.istId) : undefined,
-      vertragsname: zeile.istId ? vertragsnamen.get(zeile.istId) : undefined,
-      ausBankabruf: !!zeile.istId && ausBankabruf.has(zeile.istId),
-    };
+      kategorieName: buchung.kategorieId ? kategorieNamen.get(buchung.kategorieId) ?? "" : "",
+      // Nur gesetzt, wenn es etwas gibt: ein leeres Feld ginge über die Leitung als eigener
+      // Eintrag (`kodierung.ts` trägt `undefined`), an fast jeder Zeile.
+      ...(dublette ? { dublette } : {}),
+      ...(vertragsname ? { vertragsname } : {}),
+      ausBankabruf: ausBankabruf.has(buchung.id),
+    }];
   });
+  return { konten, kategorien, kategorieNamen, alle, standHeute: register.standHeute };
+}
 
-  const passt = registerfilter(filter);
-  // Neueste zuerst: wer einen Auszug öffnet, sucht fast immer etwas Junges. Das Register
-  // selbst ist chronologisch, weil der laufende Saldo vom Anfangsbestand her läuft.
-  const treffer = alle.filter(passt).reverse();
-  const ausschnitt = treffer.slice(seite.ab, seite.ab + seite.anzahl);
-
-  // Die Einordnung nur für die Seite. Sie hängt an der einzelnen Buchung und am
-  // Stammbestand (Kategorien, Budgets, Verträge, Rücklagen), nie an anderen Buchungen —
-  // für die Seite gerechnet ist sie dieselbe wie für den ganzen Bestand.
+/**
+ * Gibt den Zeilen ihre Einordnung — und lässt dabei weg, was nur die Suche brauchte.
+ *
+ * Die Einordnung nur für die gelieferten Zeilen. Sie hängt an der einzelnen Buchung und am
+ * Stammbestand (Kategorien, Budgets, Verträge, Rücklagen), nie an anderen Buchungen — für
+ * eine Seite oder eine Zeile gerechnet ist sie dieselbe wie für den ganzen Bestand.
+ */
+async function einordnen(
+  deps: KontenDeps,
+  register: Registerstand,
+  zeilen: readonly Zeilenstamm[],
+): Promise<Registerzeile[]> {
   const [budgets, vertragszuordnungen, vertraege, ruecklagenbestand] = await Promise.all([
     deps.budgetRepo.alle(),
     deps.zuordnungRepo.alle(),
@@ -454,32 +567,21 @@ export async function kontoauszugLaden(
     ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
   ]);
   const einordnungen = einordnungJeBuchung({
-    buchungen: ausschnitt.flatMap((r) => (r.buchung ? [r.buchung] : [])),
-    kategorien, budgets, konten, zuordnungen: vertragszuordnungen, vertraege,
+    buchungen: zeilen.map((r) => r.buchung),
+    kategorien: [...register.kategorien], budgets, konten: [...register.konten], zuordnungen: vertragszuordnungen, vertraege,
     ...ruecklagenbestand,
   });
-
-  const imRegister = new Set<string>();
-  for (const r of alle) if (r.zeile.kategorieId) imRegister.add(r.zeile.kategorieId);
-
-  return {
-    zeilen: ausschnitt.map((r) => ({ ...r, einordnung: einordnungVon(einordnungen, r.zeile.istId) })),
-    ab: seite.ab,
-    treffer: treffer.length,
-    gebucht: alle.length,
-    standHeute: register.standHeute,
-    dublettenAnzahl: alle.filter((r) => r.dublette).length,
-    kategorien: [...imRegister]
-      .map((id) => ({ id, name: kategorieNamen.get(id) ?? "?" }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-  };
+  return zeilen.map(({ verwendungszweck: _nurFuerDieSuche, ...r }) => ({
+    ...r,
+    einordnung: einordnungVon(einordnungen, r.buchung.id),
+  }));
 }
 
 /**
  * Passt eine Zeile zum Filter? Dieselben vier Fragen, die bis 2026-12-07 die Oberfläche
  * selbst stellte (`useRegisterfilter`), in derselben Reihenfolge.
  */
-function registerfilter(f: Registerfilter): (r: Omit<Registerzeile, "einordnung">) => boolean {
+function registerfilter(f: Registerfilter): (r: Zeilenstamm) => boolean {
   const q = f.suche.trim().toLowerCase();
   // „12,50" soll die Zeile über 12,50 € finden, egal ob sie ein Zu- oder Abfluss ist.
   // Zwei Wege nebeneinander, weil beide gebraucht werden: der geparste Betrag trifft
@@ -487,7 +589,7 @@ function registerfilter(f: Registerfilter): (r: Omit<Registerzeile, "einordnung"
   // („1.2" findet 1.234,56). Nur der Text allein hätte „12" nie auf 12,00 gebracht.
   const qBetrag = f.suche.trim() ? parseBetrag(f.suche.trim(), f.waehrung) : null;
   return (r) => {
-    const z = r.zeile;
+    const z = r.buchung;
     if (f.nurDubletten && !r.dublette) return false;
     if (f.kategorie === "__ohne" ? !!z.kategorieId : f.kategorie !== "alle" && z.kategorieId !== f.kategorie) return false;
     if (f.art === "umbuchung" && !z.gegenkontoId) return false;

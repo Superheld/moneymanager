@@ -230,6 +230,7 @@ export {
 export {
   kontenLaden,
   kontoauszugLaden,
+  kontoauszugzeilenLaden,
   dublettenvergleichLaden,
   ABRUF_QUELLEN,
   type Artfilter,

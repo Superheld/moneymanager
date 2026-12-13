@@ -235,6 +235,7 @@ export const kategorieAbgleichAnwenden = weiche("kategorieAbgleichAnwenden");
 export const merkmaleZuBuchung = weiche("merkmaleZuBuchung");
 export const konten = weiche("konten");
 export const kontoauszug = weiche("kontoauszug");
+export const kontoauszugzeilen = weiche("kontoauszugzeilen");
 export const dublettenvergleich = weiche("dublettenvergleich");
 export const buchungsbestand = weiche("buchungsbestand");
 export const kontostandFesthalten = weiche("kontostandFesthalten");

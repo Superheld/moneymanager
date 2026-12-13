@@ -9,6 +9,7 @@ import {
   dublettenvergleichLaden,
   kontenLaden,
   kontoauszugLaden,
+  kontoauszugzeilenLaden,
   type KontenDeps,
   type Registerfilter,
   type Registerzeile,
@@ -96,7 +97,7 @@ async function auszug(d: KontenDeps, filter: Partial<Registerfilter> = {}): Prom
 
 /** Der Dublettenverdacht je Buchung, wie er an den Zeilen des Auszugs steht. */
 async function verdacht(d: KontenDeps): Promise<Map<string, Dublettenverdacht>> {
-  return new Map((await auszug(d)).flatMap((r) => (r.dublette && r.zeile.istId ? [[r.zeile.istId, r.dublette] as const] : [])));
+  return new Map((await auszug(d)).flatMap((r) => (r.dublette ? [[r.buchung.id, r.dublette] as const] : [])));
 }
 
 /** Dieselbe Zahlung, einmal aus der Datei und einmal von der Bank. */
@@ -286,7 +287,7 @@ describe("Der Auszug in Seiten", () => {
 
   it("liefert die neuesten zuerst, eine Seite und die Zahl aller Treffer", async () => {
     const seite = await kontoauszugLaden(deps(zehn(), []), "giro", OHNE_FILTER, { ab: 0, anzahl: 4 }, "2026-08-20");
-    expect(seite!.zeilen.map((r) => r.zeile.istId)).toEqual(["b9", "b8", "b7", "b6"]);
+    expect(seite!.zeilen.map((r) => r.buchung.id)).toEqual(["b9", "b8", "b7", "b6"]);
     expect(seite!.treffer).toBe(10);
     expect(seite!.gebucht).toBe(10);
   });
@@ -297,20 +298,20 @@ describe("Der Auszug in Seiten", () => {
     const folge = await kontoauszugLaden(d, "giro", OHNE_FILTER, { ab: 4, anzahl: 4 }, "2026-08-20");
     expect(folge!.zeilen).toEqual(ganz.slice(4, 8));
     // Die jüngste Zeile trägt den Stand von heute.
-    expect(ganz[0].zeile.saldo).toBe(folge!.standHeute);
+    expect(ganz[0].saldo).toBe(folge!.standHeute);
   });
 
   it("sucht über alle Zeilen, nicht nur über die erste Seite", async () => {
     const seite = await kontoauszugLaden(deps(zehn(), []), "giro", { ...OHNE_FILTER, suche: "varnhorn" }, { ab: 0, anzahl: 2 }, "2026-08-20");
     expect(seite!.treffer).toBe(4);
-    expect(seite!.zeilen.map((r) => r.zeile.istId)).toEqual(["b9", "b6"]);
+    expect(seite!.zeilen.map((r) => r.buchung.id)).toEqual(["b9", "b6"]);
     // Ohne Filter bleibt die Zahl des ganzen Registers: der leere Zustand hängt an ihr.
     expect(seite!.gebucht).toBe(10);
   });
 
   it("filtert nach Art über alle Zeilen", async () => {
     const seite = await kontoauszugLaden(deps(zehn(), []), "giro", { ...OHNE_FILTER, art: "einnahmen" }, { ab: 0, anzahl: 100 }, "2026-08-20");
-    expect(seite!.zeilen.every((r) => r.zeile.betrag > 0)).toBe(true);
+    expect(seite!.zeilen.every((r) => r.buchung.betrag > 0)).toBe(true);
     expect(seite!.treffer).toBe(5);
   });
 
@@ -327,9 +328,50 @@ describe("Der Auszug in Seiten", () => {
     const zeilen = await auszug(
       deps([buchung({ id: "b-datei" }), buchung({ id: "b-bank" })], [AUS_DATEI, AUS_BANK]),
     );
-    const ausBank = new Map(zeilen.map((r) => [r.zeile.istId, r.ausBankabruf]));
+    const ausBank = new Map(zeilen.map((r) => [r.buchung.id, r.ausBankabruf]));
     expect(ausBank.get("b-bank")).toBe(true);
     expect(ausBank.get("b-datei")).toBe(false);
+  });
+
+  it("trägt den Verwendungszweck nicht hinaus — die Suche findet ihn trotzdem", async () => {
+    const zeilen = await auszug(deps([buchung({ id: "b-datei", notiz: undefined })], [AUS_DATEI]));
+    expect(Object.keys(zeilen[0])).not.toContain("verwendungszweck");
+    expect(Object.keys(zeilen[0])).not.toContain("zeile");
+    const seite = await kontoauszugLaden(
+      deps([buchung({ id: "b-datei", notiz: undefined })], [AUS_DATEI]),
+      "giro", { ...OHNE_FILTER, suche: "musterstadt" }, { ab: 0, anzahl: 10 }, "2026-08-20",
+    );
+    expect(seite!.treffer).toBe(1);
+  });
+});
+
+/**
+ * Einzelne Zeilen nach einer Änderung, die nur sie betrifft (seit Leitung 9). Dass sie
+ * dieselben sind wie aus einer Seite, prüft `adapters/kontoauszugSeiten.test.ts` gegen den
+ * Spielstand; hier die Form der Antwort.
+ */
+describe("kontoauszugzeilenLaden", () => {
+  function drei(): IstBuchung[] {
+    return ["z0", "z1", "z2"].map((id, i) => buchung({ id, datum: `2026-08-0${i + 1}`, betrag: -100 * (i + 1), notiz: `Ohlert ${i}` }));
+  }
+
+  it("liefert in der Reihenfolge der Frage, mit laufendem Saldo und Einordnung wie die Seite", async () => {
+    const d = deps(drei(), []);
+    const seite = await auszug(d);
+    const zeilen = await kontoauszugzeilenLaden(d, "giro", ["z0", "z2"], "2026-08-20");
+    expect(zeilen).toEqual([seite.find((r) => r.buchung.id === "z0"), seite.find((r) => r.buchung.id === "z2")]);
+  });
+
+  it("lässt weg, was es auf diesem Konto nicht gibt", async () => {
+    const d = deps(drei(), []);
+    expect((await kontoauszugzeilenLaden(d, "giro", ["z1", "weg"], "2026-08-20")).map((r) => r.buchung.id)).toEqual(["z1"]);
+    expect(await kontoauszugzeilenLaden(d, "anderes", ["z1"], "2026-08-20")).toEqual([]);
+  });
+
+  it("weist eine Frage ab, die keine Liste von Kennungen ist", async () => {
+    const d = deps(drei(), []);
+    await expect(kontoauszugzeilenLaden(d, "giro", "z1" as unknown as string[], "2026-08-20")).rejects.toThrow();
+    await expect(kontoauszugzeilenLaden(d, "giro", [1] as unknown as string[], "2026-08-20")).rejects.toThrow();
   });
 });
 

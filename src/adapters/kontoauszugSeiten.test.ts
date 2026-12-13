@@ -12,6 +12,11 @@
 //    Inhalt, Reihenfolge und laufender Saldo müssen gleich sein — für die erste Seite,
 //    eine Folgeseite, die Suche und jeden Filter.
 // 2. **Der Wächter:** die Kontensicht trägt keine Buchungsliste mehr.
+// 3. **Seit Leitung 9 jedes Feld einmal.** Die Zeile trägt die Registerzeile des Kerns nicht
+//    mehr neben der Buchung, und den Verwendungszweck nicht mehr hinaus. Die Referenz baut
+//    weiter die alte Form; `alsZeile` zeigt, dass beim Kürzen nichts verloren ging, was die
+//    Liste las. Und `kontoauszugzeilen` (einzelne Zeilen nach einer Änderung) liefert
+//    dieselbe Zeile wie die Seite.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
@@ -32,7 +37,7 @@ import {
   sqliteImportLaufRepository,
   sqliteUmsatzRepository,
 } from "./persistence/sqliteImportRepositories";
-import { kontoRegister, geldFormatieren, parseBetrag, type Zahlungskonto } from "../core";
+import { kontoRegister, geldFormatieren, parseBetrag, type IstBuchung, type RegisterZeile, type Zahlungskonto } from "../core";
 import { ABRUF_QUELLEN } from "../application/import";
 import { belegZuBuchung } from "../application/buchung/belegZuBuchung";
 import { buchungsname } from "../application/buchung/buchungszeile";
@@ -69,6 +74,25 @@ beforeEach(() => {
   halter.setzen(pluginApi(db));
 });
 
+/** Die Zeile, wie sie bis Leitung 9 über die Leitung ging: Registerzeile des Kerns UND Buchung. */
+interface AlteZeile extends Omit<Registerzeile, "buchung" | "saldo" | "zukuenftig"> {
+  readonly zeile: RegisterZeile;
+  readonly buchung?: IstBuchung;
+  readonly verwendungszweck: string;
+}
+
+/**
+ * Die alte Zeile in der Form von heute. Was wegfiel, stand doppelt (an der Buchung) oder
+ * las die Liste nicht — das prüft diese Funktion mit, statt es anzunehmen.
+ */
+function alsZeile(r: AlteZeile): Registerzeile {
+  const { zeile, buchung, verwendungszweck: _nurFuerDieSuche, ...rest } = r;
+  if (!buchung) throw new Error(`Zeile ohne Buchung: ${zeile.istId}`);
+  expect({ datum: zeile.datum, betrag: zeile.betrag, kategorieId: zeile.kategorieId, istId: zeile.istId, quelle: zeile.quelle, transferId: zeile.transferId, gegenkontoId: zeile.gegenkontoId, charakter: zeile.charakter })
+    .toEqual({ datum: buchung.datum, betrag: buchung.betrag, kategorieId: buchung.kategorieId, istId: buchung.id, quelle: buchung.quelle, transferId: buchung.transferId, gegenkontoId: buchung.gegenkontoId, charakter: buchung.charakter });
+  return { ...rest, buchung, saldo: zeile.saldo, zukuenftig: !!zeile.zukuenftig };
+}
+
 /**
  * Das Register eines Kontos, wie die Oberfläche es bis 2026-12-07 sah: die Kontensicht
  * (`kontenLaden`) mit allen Buchungen, Belegen, Dublettenurteilen, Vertragsnamen und
@@ -99,7 +123,7 @@ async function altesRegister(konto: Zahlungskonto) {
   const register = kontoRegister(konto, buchungen, HEUTE);
   const buchungJeId = new Map(buchungen.map((b) => [b.id, b]));
   const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
-  const gebucht = register.gebucht.map((zeile): Registerzeile => {
+  const gebucht = register.gebucht.map((zeile): AlteZeile => {
     const buchung = zeile.istId ? buchungJeId.get(zeile.istId) : undefined;
     const umsatz = zeile.istId ? umsatzZuBuchung.get(zeile.istId) : undefined;
     return {
@@ -124,7 +148,7 @@ async function altesRegister(konto: Zahlungskonto) {
 function alterFilter(f: Registerfilter) {
   const q = f.suche.trim().toLowerCase();
   const qBetrag = f.suche.trim() ? parseBetrag(f.suche.trim(), f.waehrung) : null;
-  return (r: Registerzeile) => {
+  return (r: AlteZeile) => {
     const z = r.zeile;
     if (f.nurDubletten && !r.dublette) return false;
     if (f.kategorie === "__ohne" ? !!z.kategorieId : f.kategorie !== "alle" && z.kategorieId !== f.kategorie) return false;
@@ -155,7 +179,7 @@ async function gleich(kontoId: string, filter: Partial<Registerfilter>, ab: numb
   const neu = await dienste.kontoauszug(kontoId, f, { ab, anzahl }, HEUTE);
 
   expect(neu).not.toBeNull();
-  expect(neu!.zeilen).toEqual(altGefiltert.slice(ab, ab + anzahl));
+  expect(neu!.zeilen).toEqual(altGefiltert.slice(ab, ab + anzahl).map(alsZeile));
   expect(neu!.treffer).toBe(altGefiltert.length);
   expect(neu!.gebucht).toBe(alt.gebucht.length);
   expect(neu!.standHeute).toBe(alt.standHeute);
@@ -182,8 +206,8 @@ describe("kontoauszug liefert dieselben Zeilen wie Kontensicht und Register vorh
     // Die jüngste Zeile der Folgeseite trägt den Saldo VOR der ältesten der ersten Seite:
     // er läuft über das ganze Register und fängt nicht je Seite neu an.
     const erste = (await dienste.kontoauszug("konto-giro", OHNE_FILTER, { ab: 0, anzahl: 100 }, HEUTE))!;
-    const aelteste = erste.zeilen[erste.zeilen.length - 1].zeile;
-    expect(neu.zeilen[0].zeile.saldo).toBe(aelteste.saldo - aelteste.betrag);
+    const aelteste = erste.zeilen[erste.zeilen.length - 1];
+    expect(neu.zeilen[0].saldo).toBe(aelteste.saldo - aelteste.buchung.betrag);
   });
 
   it("die letzte, angeschnittene Seite", async () => {
@@ -227,6 +251,58 @@ describe("kontoauszug liefert dieselben Zeilen wie Kontensicht und Register vorh
 
   it("ein unbekanntes Konto gibt es nicht", async () => {
     expect(await dienste.kontoauszug("weg", OHNE_FILTER, { ab: 0, anzahl: 10 }, HEUTE)).toBeNull();
+  });
+});
+
+/**
+ * Einzelne Zeilen nach einer Änderung, die nur sie betrifft (seit Leitung 9): der Bildschirm
+ * ersetzt sie, statt Kontoliste und Seiten neu zu holen. Sie müssen GENAU die Zeilen sein,
+ * die ein volles Neuladen brächte — sonst stünde nach dem Ersetzen etwas anderes da als
+ * nach dem nächsten Öffnen.
+ */
+describe("kontoauszugzeilen liefert dieselbe Zeile wie das volle Neuladen", () => {
+  /** Alle Zeilen eines Kontos aus der Seite, nach Kennung. */
+  async function ganzeSeite(kontoId: string) {
+    const seite = (await dienste.kontoauszug(kontoId, OHNE_FILTER, { ab: 0, anzahl: 10_000 }, HEUTE))!;
+    return new Map(seite.zeilen.map((r) => [r.buchung.id, r]));
+  }
+
+  it("für Zeilen von der ersten und einer späteren Seite, jedes Konto", async () => {
+    for (const k of await sqliteZahlungskontoRepository.alle()) {
+      const alle = await ganzeSeite(k.id);
+      const ids = [...alle.keys()];
+      if (ids.length === 0) continue;
+      // Die jüngste, eine aus der Mitte (weit hinter der ersten Seite) und die älteste.
+      const gefragt = [...new Set([ids[0], ids[Math.floor(ids.length / 2)], ids[ids.length - 1]])];
+      const zeilen = await dienste.kontoauszugzeilen(k.id, gefragt, HEUTE);
+      expect(zeilen, k.id).toEqual(gefragt.map((id) => alle.get(id)));
+    }
+  });
+
+  it("nach dem Wegnehmen des Prüf-Markers — und nichts sonst an der Seite ändert sich", async () => {
+    const vorher = await dienste.kontoauszug("konto-giro", OHNE_FILTER, { ab: 0, anzahl: 200 }, HEUTE);
+    const markiert = vorher!.zeilen.find((r) => r.buchung.zuPruefen);
+    // Der Spielstand trägt markierte Zeilen (Bankabruf); sonst bewiese der Fall nichts.
+    expect(markiert).toBeDefined();
+    const id = markiert!.buchung.id;
+
+    await dienste.pruefmarkerSetzen(id, false);
+    const [ersetzt] = await dienste.kontoauszugzeilen("konto-giro", [id], HEUTE);
+    const nachher = await dienste.kontoauszug("konto-giro", OHNE_FILTER, { ab: 0, anzahl: 200 }, HEUTE);
+
+    expect(ersetzt.buchung.zuPruefen).toBeUndefined();
+    expect(ersetzt).toEqual(nachher!.zeilen.find((r) => r.buchung.id === id));
+    // Die Annahme hinter dem Ersetzen: dieselbe Seite, dieselben Zahlen, nur die eine Zeile neu.
+    expect(nachher!.zeilen.map((r) => (r.buchung.id === id ? ersetzt : r))).toEqual(nachher!.zeilen);
+    expect(nachher!.zeilen.map((r) => (r.buchung.id === id ? markiert : r))).toEqual(vorher!.zeilen);
+    expect({ ...nachher!, zeilen: [] }).toEqual({ ...vorher!, zeilen: [] });
+  });
+
+  it("lässt weg, was auf dem Konto nicht steht", async () => {
+    const alle = await ganzeSeite("konto-giro");
+    const eine = [...alle.keys()][0];
+    expect(await dienste.kontoauszugzeilen("konto-giro", [eine, "weg"], HEUTE)).toEqual([alle.get(eine)]);
+    expect(await dienste.kontoauszugzeilen("weg", [eine], HEUTE)).toEqual([]);
   });
 });
 

@@ -260,7 +260,17 @@ Kennung, rechnet den Plan am Ort der Daten neu und schreibt nichts, wenn er inzw
 anderer ist. Ein Gerät mit Version 7 läse an
 `trainingsdaten` Felder, die es nicht mehr gibt, und bekommt 426. Version 7 stand in keiner
 ausgelieferten Fassung.
-Ab Version 9 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
+
+**Version 9 nimmt die vorige ebenso NICHT an — die achte Ausnahme, am 2026-12-13, aus
+demselben Grund.** Der Kontoauszug lud nach jeder Änderung Kontoliste und alle geladenen
+Seiten neu, auch wenn nur der Prüf-Marker einer Zeile weg war, und jede Zeile trug neben der
+Buchung die Registerzeile des Kerns mit denselben Feldern noch einmal, dazu den
+Verwendungszweck, den nur die Suche am Ort der Daten braucht. Jetzt trägt eine Zeile von
+`kontoauszug` die Buchung, `saldo` und `zukuenftig`, und `kontoauszugzeilen` (Konto,
+Kennungen, Tag) liefert einzelne Zeilen, gerechnet wie eine Seite — der Bildschirm ersetzt
+damit nach dem Prüf-Marker eine Zeile. Ein Gerät mit Version 8 läse an jeder Zeile `zeile`,
+das es nicht mehr gibt, und bekommt 426. Version 8 stand in keiner ausgelieferten Fassung.
+Ab Version 10 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
 
 **Anmeldung per Gerätetoken, Freigabe am Server.** Der Server hat keinen Nutzer, der sich
 ausweist, und Tailscale sagt nur, wer den Port erreicht, nicht wozu. Ein Gerät meldet sich
