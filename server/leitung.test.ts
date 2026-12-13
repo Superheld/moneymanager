@@ -128,6 +128,8 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     // Und seit Leitung 3 der Kontoauszug und die Herkunft der Zeilen, je Konto und seitenweise.
     ["kontoauszug", ["konto-giro", AUSZUG_FILTER, { ab: 0, anzahl: 100 }, heute]],
     ["kontoauszug", ["konto-giro", { ...AUSZUG_FILTER, suche: "a", art: "ausgaben" }, { ab: 100, anzahl: 50 }, heute]],
+    // Seit Leitung 9 einzelne Zeilen davon, nach einer Änderung, die nur sie betrifft.
+    ["kontoauszugzeilen", ["konto-giro", ["buchung-0001", "buchung-0002"], heute]],
     ["herkunftszeilen", ["konto-giro", { status: "alle" }, { ab: 0, anzahl: 100 }]],
     ["herkunftslaeufe", ["konto-giro", undefined, { ab: 0, anzahl: 50 }]],
     // Der Spielstand hat keinen Verdacht zwischen zwei gebuchten Zeilen; geprüft wird hier
@@ -176,7 +178,7 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     const direkt = await Reflect.apply(Reflect.get(dienste, name), undefined, argumente);
     expect(ueberNetz).toEqual(direkt);
     // Nicht leer: der Vergleich zweier leerer Ergebnisse bewiese nichts.
-    if (["konten", "stammdaten", "kontoauszug", "herkunftszeilen", "buchungsdetail", "analyseverlauf", "analysebefunde", "analyseausblick", "vertragszahlungen", "erkennungsprobe", "inbox", "wortbestand", "merkmalskonfiguration"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
+    if (["konten", "stammdaten", "kontoauszug", "kontoauszugzeilen", "herkunftszeilen", "buchungsdetail", "analyseverlauf", "analysebefunde", "analyseausblick", "vertragszahlungen", "erkennungsprobe", "inbox", "wortbestand", "merkmalskonfiguration"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
   });
 
   it("ein Training über die Leitung, dann die Zeilen hinter seinem häufigsten Paar — dieselben wie direkt", async () => {
@@ -349,14 +351,14 @@ describe("Ablehnungen", () => {
     expect(b.status).toBe(426);
   });
 
-  it("Version 7 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
-    expect(LEITUNG_VERSION).toBe(8);
+  it("Version 8 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
+    expect(LEITUNG_VERSION).toBe(9);
     const token = await angemeldetesGeraet();
-    for (const alt of ["1", "2", "3", "4", "5", "6", "7"]) {
+    for (const alt of ["1", "2", "3", "4", "5", "6", "7", "8"]) {
       const a = await senden("/api/aufruf/konten", { token, version: alt, koerper: kodieren([]) });
       expect(a.status, alt).toBe(426);
       const koerper = await a.text();
-      expect(JSON.parse(koerper)).toMatchObject({ leitung: 8, angenommen: [8], erhalten: Number(alt) });
+      expect(JSON.parse(koerper)).toMatchObject({ leitung: 9, angenommen: [9], erhalten: Number(alt) });
       expect(versionsfehler(koerper).art).toBe("appZuAlt");
     }
   });

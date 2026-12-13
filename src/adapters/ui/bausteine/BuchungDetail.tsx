@@ -102,6 +102,8 @@ import { Richtungswahl } from "./Richtungswahl";
 import { DublettenBlock, FreigabeHinweis } from "./DublettenBlock";
 import { VertragsBlock, type VertragsBindung } from "./VertragsBlock";
 import { Kaestchen } from "./Kaestchen";
+import { fehlerMelden } from "./Meldungen";
+import { BESTAND_GEAENDERT, nurZeilen, type Buchungsaenderung } from "./buchungsaenderung";
 
 // Feste Leerwerte statt `new Set()`/`[]` im Aufruf: sonst bekäme das Formular bei jedem
 // Render eine neue Referenz, obwohl sich nichts geändert hat.
@@ -222,7 +224,8 @@ interface FormularProps {
 
   // ── Wege, die von hier ausgehen ─────────────────────────────────────────────────────
   onClose: () => void;
-  onSaved: () => void;
+  /** Nach dem Speichern — der Knopf bleibt gesperrt, bis das Nachladen fertig ist. */
+  onSaved: () => Promise<void>;
   onDelete: () => void | Promise<void>;
   onPruefmarker: (vorgemerkt: boolean) => Promise<void>;
   onZurUmbuchung: () => void;
@@ -308,6 +311,17 @@ function BuchungFormular({
   const [notiz, setNotiz] = useState(buchung?.notiz ?? "");
   const [fehler, setFehler] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /**
+   * Läuft schon ein Speichern? Ein Ref neben `busy`, weil der Zustand erst beim nächsten
+   * Zeichnen ankommt: ein zweiter Tipp im selben Augenblick (Doppeltipp, Enter und Klick)
+   * sähe `busy` noch falsch und schriebe ein zweites Mal.
+   *
+   * Bis Leitung 9 sperrte nichts den Knopf: `busy` änderte nur die Beschriftung im Entwurf,
+   * und `onSaved` lief ohne `await` — der Knopf war schon nach dem Schreiben wieder frei,
+   * während Nachladen und Schliessen noch liefen. Im Server-Betrieb dauert das Sekunden, und
+   * wer dann noch einmal tippte, schrieb dieselbe Änderung zweimal und lud alles zweimal.
+   */
+  const laeuft = useRef(false);
   const gepaart = !!buchung?.transferId;
   /** Das Bein einer Umbuchung, das das Konto verlässt — nur dieses trägt einen Vertrag. */
   const abgehendesBein = !!buchung && buchung.betrag < 0;
@@ -371,6 +385,8 @@ function BuchungFormular({
   }
 
   async function speichern() {
+    if (laeuft.current) return;
+    laeuft.current = true;
     setFehler(null);
     setBusy(true);
     try {
@@ -423,10 +439,11 @@ function BuchungFormular({
           await umsatzSpeichern({ ...umsatz, zahlungskontoId: kontoId });
         }
       }
-      onSaved();
+      await onSaved();
     } catch (e) {
       setFehler(fehlerNachricht(t, e));
     } finally {
+      laeuft.current = false;
       setBusy(false);
     }
   }
@@ -439,15 +456,17 @@ function BuchungFormular({
    * kommt nicht hinein, obwohl die Bank ihn meldet — danach weicht der Stand ab.
    */
   async function verwerfenEntwurf() {
-    if (!entwurf) return;
+    if (!entwurf || laeuft.current) return;
+    laeuft.current = true;
     setFehler(null);
     setBusy(true);
     try {
       await umsatzSpeichern(dublette ? alsDuplikat(entwurf) : verwerfen(entwurf));
-      onSaved();
+      await onSaved();
     } catch (e) {
       setFehler(fehlerNachricht(t, e));
     } finally {
+      laeuft.current = false;
       setBusy(false);
     }
   }
@@ -478,12 +497,12 @@ function BuchungFormular({
       onClose={onClose}
       footer={
         <>
-          <Button variant="primary" onClick={speichern}>
+          <Button variant="primary" laeuft={busy} onClick={speichern}>
             {istEntwurf ? (busy ? t("konten.entwurf.laeuft") : t("konten.entwurf.uebernehmen")) : t("konten.speichern")}
           </Button>
           <Button variant="link" onClick={onClose}>{t("konten.abbrechen")}</Button>
           {istEntwurf && (
-            <Button variant="link" style={{ marginLeft: "auto" }} onClick={() => verwerfenEntwurf()}>
+            <Button variant="link" style={{ marginLeft: "auto" }} disabled={busy} onClick={() => verwerfenEntwurf()}>
               {t(dublette ? "konten.neue.schonGebucht" : "konten.entwurf.verwerfen")}
             </Button>
           )}
@@ -909,9 +928,12 @@ function BuchungFormular({
  *  • `vorgabe` — eine neue von Hand anlegen, vorbelegt mit Konto und Tag der Stelle, von
  *    der aus geöffnet wurde.
  *
- * `onGeaendert` wird gerufen, wenn sich in der Datenbank etwas geändert hat — der
- * aufrufende Screen lädt dann seine eigenen Daten neu. `onClose` schließt ohne Änderung;
- * im Entwurfs-Fall heißt das ausdrücklich: es ist NICHTS passiert.
+ * `onGeaendert` wird gerufen, wenn sich in der Datenbank etwas geändert hat, und sagt WAS
+ * (`Buchungsaenderung`): nur der Prüf-Marker einer Zeile, oder mehr. Der aufrufende Screen
+ * lädt danach nach, was er dafür braucht — der Kontoauszug ersetzt bei einem Prüf-Marker nur
+ * die Zeile, alle anderen laden wie bisher neu. Gerufen wird je Handlung GENAU einmal.
+ * `onClose` schließt ohne Änderung; im Entwurfs-Fall heißt das ausdrücklich: es ist NICHTS
+ * passiert.
  */
 export function BuchungDetail(props: {
   buchung: IstBuchung;
@@ -926,19 +948,19 @@ export function BuchungDetail(props: {
    */
   ausBankabruf?: boolean;
   onClose: () => void;
-  onGeaendert: () => void | Promise<void>;
+  onGeaendert: (aenderung: Buchungsaenderung) => void | Promise<void>;
 } | {
   buchung?: undefined;
   entwurf: Umsatz;
   vorgabe?: undefined;
   onClose: () => void;
-  onGeaendert: () => void | Promise<void>;
+  onGeaendert: (aenderung: Buchungsaenderung) => void | Promise<void>;
 } | {
   buchung?: undefined;
   entwurf?: undefined;
   vorgabe: { kontoId: string; datum: string };
   onClose: () => void;
-  onGeaendert: () => void | Promise<void>;
+  onGeaendert: (aenderung: Buchungsaenderung) => void | Promise<void>;
 }) {
   const { buchung, entwurf, vorgabe, onClose, onGeaendert } = props;
   const ausBankabruf = "ausBankabruf" in props ? props.ausBankabruf : false;
@@ -1059,20 +1081,34 @@ export function BuchungDetail(props: {
       await buchungLoeschen(aktuelle.id);
       await umsaetzeZuruecksetzen(belege);
     }
-    await onGeaendert();
+    await onGeaendert(BESTAND_GEAENDERT);
     onClose();
   }
 
-  /** Setzt den „noch ansehen"-Marker oder nimmt ihn weg — sofort, ohne Speichern. */
+  /**
+   * Setzt den „noch ansehen"-Marker oder nimmt ihn weg — sofort, ohne Speichern.
+   *
+   * Danach nur die Buchung selbst neu, nicht die ganze Sicht des Dialogs: der Marker ändert
+   * weder Einordnung noch Dublette noch die Auswahlen der Maske, und das Kästchen liest die
+   * gezeigte Buchung. Dem Bildschirm darunter sagt der Rückruf dasselbe (`nurZeilen`).
+   */
   async function pruefmarkerUmschalten(vorgemerkt: boolean) {
     if (!aktuelle) return;
-    await pruefmarkerSetzen(aktuelle.id, vorgemerkt);
-    await nachAenderung();
+    const id = aktuelle.id;
+    try {
+      await pruefmarkerSetzen(id, vorgemerkt);
+      const frisch = await buchungLaden(id);
+      if (frisch) setAktuelle((b) => (b && b.id === frisch.id ? frisch : b));
+      await onGeaendert(nurZeilen([id]));
+    } catch (e) {
+      fehlerMelden(e);
+    }
   }
 
+  /** Nach einem Schritt IM Dialog: die eigene Sicht neu, und der Bildschirm darunter. */
   async function nachAenderung() {
     await laden();
-    await onGeaendert();
+    await onGeaendert(BESTAND_GEAENDERT);
   }
 
 
@@ -1159,7 +1195,9 @@ export function BuchungDetail(props: {
           : undefined
       }
       onClose={onClose}
-      onSaved={async () => { await nachAenderung(); onClose(); }}
+      // Nicht `nachAenderung`: der Dialog schliesst gleich, seine eigene Sicht neu zu holen
+      // (`buchungsdetail`) hiesse, eine Antwort zu bestellen, die niemand mehr sieht.
+      onSaved={async () => { await onGeaendert(BESTAND_GEAENDERT); onClose(); }}
       onDelete={entfernen}
       ausBankabruf={ausBankabruf}
       onlineKonten={onlineKonten}

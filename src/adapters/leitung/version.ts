@@ -78,8 +78,18 @@
 // `kategorieAbgleichAnwenden` nimmt nur noch die Kennung. Neu sind `wortbestand` (Filter,
 // Sortierung, Seite) für die Liste der Wörter und `verwechslungszeilen` (Lauf, Paar, Seite)
 // für die Zeilen hinter einem Verwechslungspaar.
+//
+// **Version 9 (2026-12-13): der Kontoauszug lädt nach einer Änderung nur, was sie betrifft.**
+// Eine Zeile von `kontoauszug` trug bis dahin neben der Buchung die ganze Registerzeile des
+// Kerns — Datum, Betrag, Kategorie, Quelle, Gegenkonto und Kennung zum zweiten Mal, dazu
+// Charakter und Bezeichnung, die die Liste nicht las — und den Verwendungszweck, den nur die
+// Suche am Ort der Daten braucht. Jetzt trägt sie die Buchung, den laufenden Saldo
+// (`saldo`) und `zukuenftig`, die Buchung ist Pflicht, und ein leerer Dublettenverdacht oder
+// Vertragsname fehlt, statt als `undefined` mitzugehen. Neu ist `kontoauszugzeilen` (Konto,
+// Kennungen, Tag): einzelne Zeilen, gerechnet wie eine Seite — nach dem Prüf-Marker ersetzt
+// der Bildschirm damit eine Zeile, statt Kontoliste und Seiten neu zu holen.
 
-export const LEITUNG_VERSION = 8;
+export const LEITUNG_VERSION = 9;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
@@ -131,8 +141,13 @@ export const KOPF_SITZUNG = "x-mm-sitzung";
  *   die es nicht mehr gibt, und schickte zum Übernehmen einen Plan statt einer Kennung; es
  *   meldet „App zu alt". Version 7 entstand am selben Tag und stand in keiner
  *   ausgelieferten Fassung.
+ * - **9** (2026-12-13, aus demselben Grund wie 3): die vorige Form zu bedienen hiesse, jede
+ *   Zeile des Kontoauszugs in zwei Formen zu bauen — mit der Registerzeile des Kerns für
+ *   Geräte der Version 8, ohne für die neuen. Ein Gerät der Version 8 läse an jeder Zeile
+ *   `zeile`, das es nicht mehr gibt, und der Kontoauszug bliebe leer stehen; es meldet „App
+ *   zu alt". Version 8 stand in keiner ausgelieferten Fassung.
  */
-const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7, 8]);
+const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7, 8, 9]);
 
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und — ausser oben — die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {

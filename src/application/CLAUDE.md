@@ -81,7 +81,12 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 `herkunftszeilenLaden`, `herkunftslaeufeLaden`): gefiltert und gerechnet wird über alle
 Zeilen des Kontos, auch der laufende Saldo, und zurück kommt ein Ausschnitt mit der Zahl
 aller Treffer. Die Seitenwahl (`seitenwahl.ts`) zählt Positionen, keine Schlüssel; was das
-beim Nachladen heisst, steht dort. `kontenLaden` trägt nur noch die Kontoliste. Den ganzen
+beim Nachladen heisst, steht dort. Eine Zeile (`Registerzeile`) trägt seit Leitung 9 jedes
+Feld nur einmal: die Buchung (ganz, weil die Sammelbearbeitung sie zurückschreibt), den
+laufenden Saldo, `zukuenftig` und was der Kontoauszug daneben zeigt; den Verwendungszweck
+liest nur die Suche, er bleibt in dieser Schicht. `kontoauszugzeilenLaden` liefert einzelne
+Zeilen, gerechnet wie eine Seite und ohne Filter — für den Bildschirm, der nach dem
+Prüf-Marker nur diese Zeilen ersetzt. `kontenLaden` trägt nur noch die Kontoliste. Den ganzen
 Buchungsbestand gibt es als `buchungsbestandLaden` — für die Werkzeuge unter `/mcp` im
 Prozess des Servers, nicht für die Oberfläche und nicht über die Leitung.
 

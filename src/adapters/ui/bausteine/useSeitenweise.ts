@@ -20,6 +20,12 @@
 //   war, und nicht auf die erste Seite zurückspringen.
 // - **Die jüngste Frage gewinnt**, und ein Fehler wird gemeldet (`fehlerMelden`), wie bei
 //   `useNachladen`.
+// - **Eine Zeile ersetzen, ohne neu zu laden** (seit Leitung 9). Nach einer Änderung, die
+//   nur bestimmte Zeilen selbst betrifft und weder Treffer noch Reihenfolge noch Saldo (der
+//   Prüf-Marker), holt der Aufrufer genau diese Zeilen fertig gerechnet und setzt sie hier
+//   an ihre Stelle (`ersetzen`). Alles andere an der Antwort — Trefferzahl, Stand, die
+//   übrigen Zeilen — bleibt, wie es war; das ist der Zweck. Ob eine Änderung so klein ist,
+//   entscheidet der Aufrufer, nicht dieser Baustein: er rechnet nichts nach.
 
 import { useEffect, useRef, useState } from "react";
 import type { Seitenwahl } from "../../../application";
@@ -44,6 +50,11 @@ export interface Seitenweise<Z, S extends Ausschnitt<Z>> {
   readonly weitereLaden: () => void;
   /** Dieselben Zeilen neu holen, so viele wie geladen sind — nach einer Änderung. */
   readonly neuLaden: () => Promise<void>;
+  /**
+   * Geladene Zeilen durch ihre frisch geholte Fassung ersetzen, erkannt an `zeilenId`. Eine
+   * Zeile, die nicht geladen ist, kommt nicht hinzu: was nicht dastand, hat niemand geändert.
+   */
+  readonly ersetzen: (zeilen: readonly Z[]) => void;
 }
 
 export function useSeitenweise<Z, S extends Ausschnitt<Z>>(
@@ -118,5 +129,18 @@ export function useSeitenweise<Z, S extends Ausschnitt<Z>>(
       });
     },
     neuLaden: () => holen({ ab: 0, anzahl: Math.max(anzahl, standRef.current?.zeilen.length ?? 0) }, (_alt, neu) => neu),
+    ersetzen: (zeilen) => {
+      // Ohne Kennung gibt es nichts, woran eine Zeile ihre Stelle fände.
+      if (!zeilenId) throw new Error("useSeitenweise: ersetzen braucht zeilenId");
+      const neu = new Map<string, Z>();
+      for (const z of zeilen) {
+        const id = zeilenId(z);
+        if (id !== undefined) neu.set(id, z);
+      }
+      setStand((alt) => {
+        if (!alt) return alt;
+        return { ...alt, zeilen: alt.zeilen.map((z) => { const id = zeilenId(z); return (id !== undefined && neu.get(id)) || z; }) };
+      });
+    },
   };
 }

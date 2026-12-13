@@ -28,6 +28,7 @@ import {
   kontobelegung,
   konten as kontenLaden,
   kontoauszug,
+  kontoauszugzeilen,
   letztesKonto,
   letztesKontoMerken,
   pruefmarkerSetzen,
@@ -41,6 +42,7 @@ import { UmbuchungModal } from "./UmbuchungModal";
 import { useRegisterfilter } from "./useRegisterfilter";
 import { useSammelauswahl } from "../bausteine/useSammelauswahl";
 import { BuchungDetail } from "../bausteine/BuchungDetail";
+import { nurZeilen, type Buchungsaenderung } from "../bausteine/buchungsaenderung";
 import { DublettenVergleich } from "./DublettenVergleich";
 import { SammelDialog } from "./SammelDialog";
 import { AbrufDialog } from "../bausteine/AbrufDialog";
@@ -117,13 +119,16 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
   // EIN Ladevorgang, EIN setState für die Kontoliste. Das Gebuchte kommt getrennt und
   // fertig (`kontoauszug`): Name, Kategorie und Einordnung stehen schon an der Zeile, es
   // gibt nichts mehr, das kurz gegen eine leere Liste rechnen könnte.
-  async function kontenNeuLaden() {
+  //
+  // Das gemerkte Konto nur beim Öffnen: nach einer Änderung ist längst eines gewählt, und
+  // keine Änderung an Buchungen verstellt, welches man zuletzt offen hatte.
+  async function kontenNeuLaden({ mitGemerktem }: { mitGemerktem: boolean }) {
     // Zusammen laden: die Vertragsliste steht in der Sammelbearbeitung neben den
     // Kategorien, und gestaffelt gesetzt waere ihr Auswahlfeld beim ersten Render leer.
     const [s, v, gemerkt, bel] = await Promise.all([
       kontenLaden(),
       vertragsliste(),
-      letztesKonto(),
+      mitGemerktem ? letztesKonto() : Promise.resolve(""),
       // Ohne Belegung steht der Auszug trotzdem da — gemeldet wird es aber.
       kontobelegung(heute).catch((e) => { fehlerMelden(e); return null; }),
     ]);
@@ -139,7 +144,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
     });
   }
   useEffect(() => {
-    kontenNeuLaden();
+    kontenNeuLaden({ mitGemerktem: true });
   }, []);
 
   /**
@@ -147,7 +152,30 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
    * geladen war — wer weit unten eine Kategorie setzt, bleibt dort.
    */
   async function laden() {
-    await Promise.all([kontenNeuLaden(), auszug.neuLaden()]);
+    await Promise.all([kontenNeuLaden({ mitGemerktem: false }), auszug.neuLaden()]);
+  }
+
+  /**
+   * Nach einer Änderung: so viel nachladen, wie sie betrifft (`Buchungsaenderung`).
+   *
+   * Betrifft sie nur bestimmte Zeilen selbst (der Prüf-Marker), holt der Bildschirm genau
+   * diese Zeilen fertig gerechnet und setzt sie an ihre Stelle — Kontoliste, Stand,
+   * Trefferzahl und die übrigen Zeilen bleiben stehen. Bis dahin lud jede Änderung beides
+   * ganz neu, im Server-Betrieb Sekunden für eine Handlung von Millisekunden. Alles andere
+   * lädt weiter ganz neu (`laden`).
+   *
+   * Eine solche Änderung lässt die Zeile im Filter, wo sie war: sie berührt kein Feld, nach
+   * dem gefiltert oder sortiert wird — das ist die Bedingung, unter der ein Weg `zeilen`
+   * meldet. Kommt eine gefragte Zeile trotzdem nicht zurück (sie steht nicht mehr auf
+   * diesem Konto, jemand anderes hat sie inzwischen verschoben oder gelöscht), stimmt die
+   * Annahme nicht, und der Bildschirm lädt ganz neu, statt eine Zeile stehen zu lassen,
+   * die es so nicht mehr gibt.
+   */
+  async function nachAenderung(aenderung: Buchungsaenderung) {
+    if (aenderung.umfang !== "zeilen" || !aktiv || aktivZeile?.depot) return laden();
+    const neu = await kontoauszugzeilen(aktiv.id, aenderung.istIds, heute);
+    if (neu.length < aenderung.istIds.length) return laden();
+    auszug.ersetzen(neu);
   }
 
 
@@ -193,7 +221,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
     {
       schluessel: aktivId,
       filter: [sucheGefragt, artFilter, katFilter, nurDubletten, geld.waehrung.code, geld.locale, !!aktivZeile?.depot],
-      zeilenId: (r) => r.zeile.istId,
+      zeilenId: (r) => r.buchung.id,
     },
   );
   const seite = auszug.stand;
@@ -251,11 +279,24 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
     }
   }
 
+  /**
+   * Die Pille „prüfen" nimmt den Marker weg. Danach nur diese Zeile neu (`nachAenderung`):
+   * der Marker ändert nichts, was gerechnet, gefiltert oder sortiert wird.
+   */
+  async function pruefmarkerWeg(istId: string) {
+    try {
+      await pruefmarkerSetzen(istId, false);
+      await nachAenderung(nurZeilen([istId]));
+    } catch (e) {
+      fehlerMelden(e);
+    }
+  }
+
   // Markieren für die Sammelbearbeitung — über die GELADENEN Treffer des Filters (siehe
   // `useSammelauswahl`, auch zum Ausdünnen beim Filterwechsel). Was noch nicht geladen ist,
   // hat niemand vor sich; die Aktionsleiste sagt das.
   const alleIds = useMemo(
-    () => gebuchtGefiltert.map((r) => r.zeile.istId).filter((x): x is string => !!x),
+    () => gebuchtGefiltert.map((r) => r.buchung.id),
     [gebuchtGefiltert],
   );
   const sammel = useSammelauswahl(alleIds);
@@ -269,7 +310,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
 
   /** Die markierten Zeilen als echte Buchungen — nur die, die es noch gibt. */
   const gewaehlteBuchungen = useMemo(
-    () => gebuchtGefiltert.flatMap((r) => (r.buchung && sammel.auswahl.has(r.buchung.id) ? [r.buchung] : [])),
+    () => gebuchtGefiltert.flatMap((r) => (sammel.auswahl.has(r.buchung.id) ? [r.buchung] : [])),
     [gebuchtGefiltert, sammel.auswahl],
   );
   /**
@@ -277,7 +318,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
    * Sammeldialogs. Die Herkunft steht fertig an jeder Zeile (`ausBankabruf`).
    */
   const ausBankabruf = useMemo(
-    () => new Set(gebuchtGefiltert.flatMap((r) => (r.ausBankabruf && r.zeile.istId ? [r.zeile.istId] : []))),
+    () => new Set(gebuchtGefiltert.flatMap((r) => (r.ausBankabruf ? [r.buchung.id] : []))),
     [gebuchtGefiltert],
   );
 
@@ -707,17 +748,16 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
                         />
                       ),
                       sortable: false,
-                      render: (r: Registerzeile) =>
-                        r.zeile.istId ? (
-                          <Kaestchen
-                            an={sammel.istGewaehlt(r.zeile.istId)}
-                            label={t("konten.sammel.zeileWaehlen")}
-                            aufAendern={() => sammel.umschalten(r.zeile.istId!)}
-                          />
-                        ) : null,
+                      render: (r: Registerzeile) => (
+                        <Kaestchen
+                          an={sammel.istGewaehlt(r.buchung.id)}
+                          label={t("konten.sammel.zeileWaehlen")}
+                          aufAendern={() => sammel.umschalten(r.buchung.id)}
+                        />
+                      ),
                     }]
                   : []),
-                { key: "datum", label: t("konten.spalteDatum"), render: (r) => datum.mitJahr(r.zeile.datum) },
+                { key: "datum", label: t("konten.spalteDatum"), render: (r) => datum.mitJahr(r.buchung.datum) },
                 {
                   // Nicht umbrechen (flexWrap): eine zweizeilige Zeile macht die Liste
                   // unruhig, und die Spalten daneben springen von Zeile zu Zeile. Der
@@ -729,28 +769,27 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
                   render: (r) => (
                     <span title={r.bezeichnung} style={{ display: "inline-flex", alignItems: "center", gap: 7, flexWrap: "nowrap", maxWidth: "100%" }}>
                       <span className="zeilenname" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.bezeichnung}</span>
-                      {r.zeile.gegenkontoId && <span className="hinweis" style={{ whiteSpace: "nowrap" }}>{r.zeile.betrag < 0 ? "→" : "←"} {kontoName.get(r.zeile.gegenkontoId) ?? "?"}</span>}
+                      {r.buchung.gegenkontoId && <span className="hinweis" style={{ whiteSpace: "nowrap" }}>{r.buchung.betrag < 0 ? "→" : "←"} {kontoName.get(r.buchung.gegenkontoId) ?? "?"}</span>}
                       {/* Der Prüf-Marker steht VOR den anderen Pillen: die übrigen sagen,
                           was eine Zeile IST, dieser sagt, was noch zu tun ist. Klick nimmt
                           ihn weg — dafür ist er ein Knopf und kein Etikett.
                           Warnfarbe und Imperativ, weil er eine AUFFORDERUNG ist; grün und
                           „erledigt" lasen sich als Haken und damit als das Gegenteil. */}
-                      {r.buchung?.zuPruefen && (
+                      {r.buchung.zuPruefen && (
                         <BaseButton
                           type="button"
                           aria-label={t("konten.pruefenWeg")}
                           title={t("konten.pruefenWeg")}
                           style={{ flex: "0 0 auto", display: "inline-flex", background: "none", border: 0, padding: 0, cursor: "pointer" }}
-                          onClick={async (e) => {
+                          onClick={(e) => {
                             e.stopPropagation();
-                            await pruefmarkerSetzen(r.buchung!.id, false);
-                            await laden();
+                            void pruefmarkerWeg(r.buchung.id);
                           }}
                         >
                           <Pill variant="warn">{t("konten.pillZuPruefen")}</Pill>
                         </BaseButton>
                       )}
-                      {!r.zeile.gegenkontoId && r.zeile.quelle === "manuell" && <Pill variant="neutral">{t("konten.pillManuell")}</Pill>}
+                      {!r.buchung.gegenkontoId && r.buchung.quelle === "manuell" && <Pill variant="neutral">{t("konten.pillManuell")}</Pill>}
                       {/* Gehört die Zeile zu einem Vertrag, steht der Anbieter dran.
                           Der NAME und nicht bloss „Vertrag": dass es einer ist, sieht man
                           an der Pille ohnehin — WELCHER, ist die Auskunft, für die man
@@ -784,7 +823,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
                             t("konten.dubletten.zwilling", { datum: r.dublette.zwillingDatum }),
                             // Nur wenn der Zwilling woanders liegt — sonst wäre es eine
                             // Zeile, die bei jeder Dublette dasselbe sagt.
-                            ...(r.buchung && r.dublette.zwillingKontoId !== r.buchung.kontoId
+                            ...(r.dublette.zwillingKontoId !== r.buchung.kontoId
                               ? [t("konten.dubletten.anderesKonto", { konto: kontoName.get(r.dublette.zwillingKontoId) ?? "?" })]
                               : []),
                             t("konten.vergleich.oeffnen"),
@@ -793,7 +832,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
                             // Die Zeile selbst öffnet das Detail — der Vergleich ist eine
                             // eigene Frage und darf sie nicht mitauslösen.
                             e.stopPropagation();
-                            if (r.buchung && r.dublette) void vergleichOeffnen(r.buchung);
+                            if (r.dublette) void vergleichOeffnen(r.buchung);
                           }}
                         >
                           <Pill variant="warn">
@@ -806,7 +845,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
                 },
                 {
                   key: "kat", label: t("konten.spalteKategorie"), maxWidth: 180,
-                  sortValue: (r) => (r.zeile.gegenkontoId ? "" : r.kategorieName),
+                  sortValue: (r) => (r.buchung.gegenkontoId ? "" : r.kategorieName),
                   // Die Kategorie ist hier ÄNDERBAR, nicht nur abzulesen.
                   //
                   // Sie ist die Angabe, die nach einem Import am häufigsten nicht stimmt,
@@ -832,21 +871,19 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
                     // unter „Einordnung", zusammen mit jeder anderen Art. Beide zu zeigen
                     // hiesse, dasselbe Wort zweimal nebeneinander zu schreiben — und kein
                     // Strich, weil der „noch einzusortieren" sagte, wo nichts fehlt.
-                    r.zeile.gegenkontoId
+                    r.buchung.gegenkontoId
                       ? null
-                      : r.buchung && istGeteilt(r.buchung)
+                      : istGeteilt(r.buchung)
                         ? <Pill variant="neutral">{t("konten.split.pille")}</Pill>
-                        : r.buchung
-                          ? (
-                              <CategoryPicker
-                                kompakt
-                                ariaLabel={t("konten.spalteKategorie")}
-                                kategorien={[...kategorien]}
-                                value={r.zeile.kategorieId ?? ""}
-                                onChange={(id) => void kategorieZuweisen(r.buchung!, id)}
-                              />
-                            )
-                          : r.kategorieName || "—",
+                        : (
+                            <CategoryPicker
+                              kompakt
+                              ariaLabel={t("konten.spalteKategorie")}
+                              kategorien={[...kategorien]}
+                              value={r.buchung.kategorieId ?? ""}
+                              onChange={(id) => void kategorieZuweisen(r.buchung, id)}
+                            />
+                          ),
                 },
                 {
                   // Was die Zeile kaufmännisch IST — eine eigene Spalte neben der Kategorie
@@ -865,23 +902,23 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
                   sortValue: (r) => r.einordnung.map((e) => einordnungsText(t, e)).join(" "),
                   render: (r) => <EinordnungsPillen einordnung={r.einordnung} />,
                 },
-                { key: "betrag", label: `${t("konten.spalteBetrag")} ${geld.symbol}`, align: "right", sortValue: (r) => r.zeile.betrag, render: (r) => <span className="num" style={{ fontWeight: 700, color: geldFarbe(r.zeile.betrag) }}>{geld.format(r.zeile.betrag, { mitVorzeichen: true })}</span> },
-                { key: "saldo", label: `${t("konten.spalteSaldo")} ${geld.symbol}`, align: "right", sortValue: (r) => r.zeile.saldo, render: (r) => geld.format(r.zeile.saldo) },
+                { key: "betrag", label: `${t("konten.spalteBetrag")} ${geld.symbol}`, align: "right", sortValue: (r) => r.buchung.betrag, render: (r) => <span className="num" style={{ fontWeight: 700, color: geldFarbe(r.buchung.betrag) }}>{geld.format(r.buchung.betrag, { mitVorzeichen: true })}</span> },
+                { key: "saldo", label: `${t("konten.spalteSaldo")} ${geld.symbol}`, align: "right", sortValue: (r) => r.saldo, render: (r) => geld.format(r.saldo) },
                 {
                   key: "_a", label: "", align: "right", sortable: false,
-                  render: (r) => <IconButton icon="bearbeiten" label={t("konten.bearbeiten")} onClick={() => r.buchung && setEditBuchung(r.buchung)} />,
+                  render: (r) => <IconButton icon="bearbeiten" label={t("konten.bearbeiten")} onClick={() => setEditBuchung(r.buchung)} />,
                 },
               ]}
               rows={[...gebuchtGefiltert]}
               // Die ganze Zeile öffnet die Buchung, wie in jeder anderen Tabelle. Bis
               // 2026-11-12 tat das nur der Stift am Ende — die Zeile sah klickbar aus und
-              // war es nicht. Eine Zeile ohne Buchung (Rest aus einem Abruf) bleibt Text.
-              onRowClick={(r) => r.buchung && setEditBuchung(r.buchung)}
+              // war es nicht.
+              onRowClick={(r) => setEditBuchung(r.buchung)}
               // Gebucht, aber der Buchungstag liegt noch vor uns: die Bank fuehrt die
               // Zeile bereits im Saldo, passiert ist sie noch nicht. Sie steht deshalb
               // hier oben und nicht unter „geplant" — gedaempft, damit man den
               // Unterschied sieht, statt sich spaeter ueber sie zu wundern.
-              rowStyle={(r: Registerzeile) => (r.zeile.zukuenftig ? { opacity: 0.55 } : undefined)}
+              rowStyle={(r: Registerzeile) => (r.zukuenftig ? { opacity: 0.55 } : undefined)}
             />
             <WeitereLaden geladen={gebuchtGefiltert.length} gesamt={seite.treffer} laedt={auszug.laedt} onLaden={auszug.weitereLaden} />
             </>
@@ -904,7 +941,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
         <BuchungDetail
           vorgabe={{ kontoId: aktiv.id, datum: heute }}
           onClose={() => setBuchenOffen(false)}
-          onGeaendert={laden}
+          onGeaendert={nachAenderung}
         />
       )}
 
@@ -916,7 +953,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
           // und wird schlicht gelöscht.
           ausBankabruf={ausBankabruf.has(editBuchung.id)}
           onClose={() => setEditBuchung(null)}
-          onGeaendert={laden}
+          onGeaendert={nachAenderung}
         />
       )}
 

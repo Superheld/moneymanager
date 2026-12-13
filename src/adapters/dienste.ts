@@ -213,10 +213,12 @@ import {
   dublettenvergleichLaden,
   kontenLaden,
   kontoauszugLaden,
+  kontoauszugzeilenLaden,
   type Buchungsbestand,
   type Dublettenvergleich,
   type Kontensicht,
   type Kontoauszugsseite,
+  type Registerzeile,
   type Registerfilter,
   type Seitenwahl,
 } from "../application/kontensichten";
@@ -1605,6 +1607,14 @@ export function kontoauszug(
   heute: string,
 ): Promise<Kontoauszugsseite | null> {
   return kontoauszugLaden(KONTEN_DEPS, kontoId, filter, seite, heute);
+}
+
+/**
+ * Bestimmte Zeilen des Kontoauszugs, gerechnet wie eine Seite — nach einer Änderung, die nur
+ * diese Zeilen selbst betrifft (Prüf-Marker), statt Kontoliste und Seiten neu zu holen.
+ */
+export function kontoauszugzeilen(kontoId: string, istIds: readonly string[], heute: string): Promise<readonly Registerzeile[]> {
+  return kontoauszugzeilenLaden(KONTEN_DEPS, kontoId, istIds, heute);
 }
 
 /** Die beiden Seiten eines Dublettenverdachts, wenn jemand ihn öffnet. */

@@ -501,7 +501,13 @@ Auswahlen der Maske (Konten, Kategorien, Verträge, welche Konten an einer Bank 
 Bis dahin kam der ganze Bestand, und der Dialog suchte sich die Zeile selbst heraus. Neu
 gefragt wird bei jedem Wechsel der Zeile (Gegenbuchung, Zwilling) und nach jeder Änderung;
 bis die Antwort da ist, gelten die Auswahlen der vorigen weiter, die Angaben zur Zeile
-nicht. Die Gegenseiten einer Umbuchung fragt er eigens, wenn er die Wahl zeigt:
+nicht. Speichert er und schliesst, fragt er seine Sicht NICHT mehr neu — die sähe
+niemand. Der Knopf bleibt gesperrt (`laeuft`), bis Schreiben und Nachladen des Bildschirms
+fertig sind, und ein Ref fängt den zweiten Klick im selben Augenblick ab: bis Leitung 9
+schrieb ein Doppeltipp im Server-Betrieb zweimal und lud alles zweimal. Der Rückruf
+`onGeaendert` sagt, was sich geändert hat (`Buchungsaenderung`, oben beim Kontoauszug);
+ein Bildschirm, der das nicht braucht, lädt wie bisher alles. Die Gegenseiten einer
+Umbuchung fragt er eigens, wenn er die Wahl zeigt:
 `gegenbeinkandidaten` im Entwurf (je gewähltem Konto), `paarungskandidaten` im
 `ZurUmbuchungModal` — beide nach Nähe sortiert und mit Obergrenze. Geprüft gegen die
 Rechnung von vorher in `src/adapters/buchungsdialog.test.ts`.
@@ -687,6 +693,20 @@ Seite (`useSeitenweise`, `WeitereLaden`). Vier Dinge daran sind Entscheidung:
 Nach einer Änderung (Kategorie, Löschen, Sammeldialog) holt der Bildschirm so viele Zeilen
 neu, wie geladen waren — er springt nicht auf die erste Seite zurück. Geprüft in
 `kontoauszug/weitereLaden.test.tsx` und, gegen die Rechnung von vorher,
+`src/adapters/kontoauszugSeiten.test.ts`.
+
+**Betrifft eine Änderung nur Zeilen selbst, ersetzt er nur diese** (seit Leitung 9). Der
+Rückruf des Buchungsdialogs sagt, was sich geändert hat (`bausteine/buchungsaenderung.ts`):
+nur der Prüf-Marker bestimmter Buchungen (`zeilen`) oder mehr (`bestand`, die Vorgabe). Bei
+`zeilen` fragt der Bildschirm `kontoauszugzeilen` (Konto, Kennungen) und setzt die Antwort
+an ihre Stelle (`useSeitenweise.ersetzen`); Kontoliste, Stand, Belegung, Trefferzahl und die
+übrigen Zeilen bleiben stehen. Der Grund: im Server-Betrieb kostete das volle Neuladen
+Sekunden für eine Handlung, die nichts davon ändert. Warum nur der Prüf-Marker: `zeilen`
+darf nur melden, wer kein Feld schreibt, das ein Saldo, eine Summe, ein Filter, eine
+Trefferzahl oder eine Reihenfolge liest — die Notiz etwa ist der Name der Zeile, und die
+Suche liest ihn. Die Oberfläche prüft das nicht nach, sie rechnet keinen Filter; kommt eine
+gefragte Zeile nicht zurück, lädt sie ganz neu. Geprüft in
+`kontoauszug/gezieltNachladen.test.tsx` und, gegen das volle Neuladen,
 `src/adapters/kontoauszugSeiten.test.ts`.
 
 **Der Screen ist so breit wie jeder andere** — und alle sind breiter geworden, siehe unten.
