@@ -391,9 +391,9 @@ describe("gezielt gelesen ergibt dasselbe wie über den ganzen Bestand", () => {
       // Dazu eine unbekannte Kennung und eine Buchung eines anderen Kontos: beide fehlen.
       const fremde = alle.find((b) => b.kontoId !== k.id)!.id;
       const frage = [...ids, "weg", fremde];
-      const g = await kontoauszugzeilenLaden(gezielteDeps(), k.id, frage, HEUTE);
-      expect(g, k.id).toEqual(await kontoauszugzeilenLaden(volleDeps(), k.id, frage, HEUTE));
-      expect(g.length).toBe(ids.length);
+      const g = await kontoauszugzeilenLaden(gezielteDeps(), k.id, frage, OHNE_FILTER, HEUTE);
+      expect(g, k.id).toEqual(await kontoauszugzeilenLaden(volleDeps(), k.id, frage, OHNE_FILTER, HEUTE));
+      expect(g?.zeilen.length).toBe(ids.length);
     }
   });
 
@@ -461,7 +461,7 @@ describe("die drei Use-Cases lesen den Bestand nicht mehr ganz", () => {
     const faelle: [string, (d: KontenDeps & BuchungsdetailDeps) => Promise<unknown>][] = [
       ["kontoauszug", (d) => kontoauszugLaden(d, "konto-giro", OHNE_FILTER, { ab: 0, anzahl: 50 }, HEUTE)],
       ["kontoauszug, nur Dubletten", (d) => kontoauszugLaden(d, "konto-giro", { ...OHNE_FILTER, nurDubletten: true }, { ab: 0, anzahl: 50 }, HEUTE)],
-      ["kontoauszugzeilen", (d) => kontoauszugzeilenLaden(d, "konto-giro", ["gz-l1", "gz-q-giro"], HEUTE)],
+      ["kontoauszugzeilen", (d) => kontoauszugzeilenLaden(d, "konto-giro", ["gz-l1", "gz-q-giro"], OHNE_FILTER, HEUTE)],
       ["buchungsdetail, Buchung", (d) => buchungsdetailLaden(d, { istId: "gz-q-giro" })],
       ["buchungsdetail, Umbuchung", async (d) => buchungsdetailLaden(d, { istId: (await sqliteLedgerRepository.alle()).find((b) => b.transferId)!.id })],
       ["buchungsdetail, Entwurf", (d) => buchungsdetailLaden(d, { umsatzId: "u-gz-e" })],
