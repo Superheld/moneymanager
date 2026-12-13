@@ -407,7 +407,7 @@ describe("dublettenvergleichLaden", () => {
 describe("kontenLaden", () => {
   it("liefert Konten mit Stand, aber keine Buchungsliste", async () => {
     const sicht = await kontenLaden(deps([buchung({ id: "b1", betrag: -700 })], []));
-    expect(Object.keys(sicht).sort()).toEqual(["kategorien", "kontoNamen", "vormerkungen", "zeilen"]);
+    expect(Object.keys(sicht)).toEqual(["zeilen"]);
     expect(sicht.zeilen[0].realerStand).toBe(-700);
   });
 });

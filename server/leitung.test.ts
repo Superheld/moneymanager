@@ -102,6 +102,10 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     ["budgetuebersicht", [heute]],
     ["einrichtung", [heute]],
     ["konten", []],
+    // Seit Leitung 10 fragt der Kontoauszug Vormerkungen und Depot des gewählten Kontos und
+    // den Kategorienbaum eigens nach, statt sie in `konten` für alle mitzubekommen.
+    ["kontodetail", ["konto-giro"]],
+    ["kategorienliste", []],
     ["ruecklagen", [heute]],
     ["stammdaten", []],
     ["vertraege", [heute]],
@@ -351,14 +355,14 @@ describe("Ablehnungen", () => {
     expect(b.status).toBe(426);
   });
 
-  it("Version 8 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
-    expect(LEITUNG_VERSION).toBe(9);
+  it("Version 9 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
+    expect(LEITUNG_VERSION).toBe(10);
     const token = await angemeldetesGeraet();
-    for (const alt of ["1", "2", "3", "4", "5", "6", "7", "8"]) {
+    for (const alt of ["1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
       const a = await senden("/api/aufruf/konten", { token, version: alt, koerper: kodieren([]) });
       expect(a.status, alt).toBe(426);
       const koerper = await a.text();
-      expect(JSON.parse(koerper)).toMatchObject({ leitung: 9, angenommen: [9], erhalten: Number(alt) });
+      expect(JSON.parse(koerper)).toMatchObject({ leitung: 10, angenommen: [10], erhalten: Number(alt) });
       expect(versionsfehler(koerper).art).toBe("appZuAlt");
     }
   });

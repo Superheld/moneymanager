@@ -229,6 +229,7 @@ export {
 } from "./buchung/abgleichsicht";
 export {
   kontenLaden,
+  kontodetailLaden,
   kontoauszugLaden,
   kontoauszugzeilenLaden,
   dublettenvergleichLaden,
@@ -236,6 +237,7 @@ export {
   type Artfilter,
   type Dublettenvergleich,
   type Kontensicht,
+  type Kontodetail,
   type Kontoauszugsseite,
   type Kontozeile,
   type Registerfilter,

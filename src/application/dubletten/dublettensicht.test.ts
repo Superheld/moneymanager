@@ -208,3 +208,40 @@ describe("fremdkontoZwilling — dieselbe Quellzeile auf zwei Konten", () => {
     expect(entwurfVerdacht(entwurf, [AUF_GIRO])?.zwillingKontoId).toBe("giro");
   });
 });
+
+describe("ledgerVerdacht mit nurFuer — das Urteil über die Buchungen eines Kontos", () => {
+  // Der Kontoauszug fragt seit 2026-12-13 nur nach den Buchungen des gezeigten Kontos. Das
+  // Urteil über sie muss dasselbe sein wie über den ganzen Bestand — auch über die
+  // Kontogrenze und wenn auf dem eigenen Konto ein stärkerer Fund vorgeht.
+  const AUF_GIRO = mitBeleg(umsatz({ id: "u-g1", zahlungskontoId: "giro", istbuchungId: "b-g1" }), "finanzguru", "q-7");
+  const ZWEITE_AUF_GIRO = umsatz({ id: "u-g2", zahlungskontoId: "giro", istbuchungId: "b-g2", laufId: "l-zwei", rohHash: "h-g2" });
+  const AUF_BAR = mitBeleg(umsatz({ id: "u-b1", zahlungskontoId: "bar", istbuchungId: "b-b1", laufId: "l-drei" }), "finanzguru", "q-7");
+  // Ein Paar nur auf einem dritten Konto: es darf das Urteil über die anderen nicht berühren.
+  const SPAR_1 = umsatz({ id: "u-s1", zahlungskontoId: "spar", istbuchungId: "b-s1", betrag: -2210, laufId: "l-eins" });
+  const SPAR_2 = umsatz({ id: "u-s2", zahlungskontoId: "spar", istbuchungId: "b-s2", betrag: -2210, laufId: "l-vier", rohHash: "h-s2" });
+  const ALLE = [AUF_GIRO, ZWEITE_AUF_GIRO, AUF_BAR, SPAR_1, SPAR_2];
+  const GEBUCHT = new Set(ALLE.map((u) => u.istbuchungId!));
+
+  it("liefert für die gefragten Buchungen dasselbe wie ohne die Angabe, und nur für sie", () => {
+    const ganz = ledgerVerdacht(ALLE, GEBUCHT);
+    // Die Probe sieht etwas: Fund auf dem Konto, Fund über die Grenze, Fund auf dem dritten Konto.
+    expect(ganz.get("b-g1")?.zwillingUmsatzId).toBe("u-g2");
+    expect(ganz.get("b-b1")?.zwillingKontoId).toBe("giro");
+    expect(ganz.get("b-s1")?.zwillingUmsatzId).toBe("u-s2");
+    for (const gefragt of [["b-g1", "b-g2"], ["b-b1"], ["b-s1", "b-s2"], ["b-g1"]]) {
+      const teil = ledgerVerdacht(ALLE, GEBUCHT, new Set(), new Set(gefragt));
+      expect([...teil.keys()].sort(), gefragt.join()).toEqual(gefragt.filter((id) => ganz.has(id)).sort());
+      for (const id of gefragt) expect(teil.get(id), id).toEqual(ganz.get(id));
+    }
+  });
+
+  it("achtet auch dann auf die Freigabe", () => {
+    const frei = freigegebenePaare([freigabeAus("u-g1", "u-g2", "2026-09-07T10:00:00.000Z")]);
+    const ganz = ledgerVerdacht(ALLE, GEBUCHT, frei);
+    const teil = ledgerVerdacht(ALLE, GEBUCHT, frei, new Set(["b-g1", "b-g2"]));
+    // Ohne den Fund auf dem eigenen Konto bleibt der über die Grenze.
+    expect(teil.get("b-g1")?.zwillingKontoId).toBe("bar");
+    expect(teil.get("b-g1")).toEqual(ganz.get("b-g1"));
+    expect(teil.has("b-g2")).toBe(false);
+  });
+});

@@ -373,8 +373,9 @@ describe("herkunftszeilen und herkunftslaeufe liefern, was der Herkunftsbereich 
 describe("Der Wächter", () => {
   it("die Kontensicht trägt keine Buchungen, Belege und Läufe mehr", async () => {
     const sicht = await dienste.konten();
-    expect(Object.keys(sicht).sort()).toEqual(["kategorien", "kontoNamen", "vormerkungen", "zeilen"]);
-    // Auch das Depot an einer Kontozeile trägt keine ganze Wertreihe.
-    for (const z of sicht.zeilen) if (z.depot) expect(Object.keys(z.depot)).not.toContain("reihe");
+    // Seit Leitung 10 nur noch die Zeilen; was dazu kommt, steht in `kontenliste.test.ts`.
+    expect(Object.keys(sicht)).toEqual(["zeilen"]);
+    // Und das Depot an einer Kontozeile trägt nur den zuletzt gemeldeten Wert.
+    for (const z of sicht.zeilen) if (z.depot) expect(Object.keys(z.depot).every((k) => k === "aktuell")).toBe(true);
   });
 });

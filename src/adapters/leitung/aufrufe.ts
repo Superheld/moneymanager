@@ -45,6 +45,8 @@ export const ERLAUBT: readonly string[] = [
   "konfigurationPlan",
   "konfigurationImport",
   "stammdaten",
+  // Der Kategorienbaum allein, für Auswahlfelder (seit Leitung 10; vorher stand er in `konten`).
+  "kategorienliste",
   "personAnlegen",
   "kontoAnlegen",
   "bereichskontenLaden",
@@ -166,6 +168,8 @@ export const ERLAUBT: readonly string[] = [
   "kategorieAbgleichAnwenden",
   "merkmaleZuBuchung",
   "konten",
+  // Seit Leitung 10: Vormerkungen und Depot des gewählten Kontos, vorher in `konten` für jedes.
+  "kontodetail",
   // Was der Kontoauszug nachfragt, statt aus einer mitgeschickten Sicht selbst zu rechnen
   // (seit Leitung 3): das Gebuchte eines Kontos seitenweise, der Vergleich eines Verdachts.
   "kontoauszug",

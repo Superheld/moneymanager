@@ -12,6 +12,14 @@
 // wie sie über die Leitung ginge (`kodieren`). Wächst sie um mehr als die Toleranz, ist er
 // rot — es sei denn, er steht in `GROESSE_ALTLAST` (`architektur.altlast.ts`).
 //
+// **Und eine feste Obergrenze** (seit 2026-12-13, `ANTWORT_GRENZE`). Nicht zu wachsen
+// reicht nicht: `konten` wuchs nicht und trug trotzdem den ganzen Kategorienbaum, nach
+// jeder Änderung neu, neben der Liste, die sich geändert hatte. Jede lesende Antwort bleibt
+// deshalb in beiden Beständen unter der Grenze, ausser sie steht mit einem Satz Grund in
+// `GROESSE_AUSNAHMEN` (`architektur.altlast.ts`); eine Ausnahme, die darunter liegt, ist rot.
+// Die Grenze ist so gewählt, dass Kategorienbaum und Kontoliste zusammen darüber liegen —
+// das prüft der Test selbst, sonst hielte sie nichts auf.
+//
 // **Welche Aufrufe.** Jeder Name aus `ERLAUBT` (`leitung/aufrufe.ts`) steht unten entweder
 // als lesend (mit Argumenten gegen den Spielstand) oder als schreibend. Ein neuer Aufruf
 // macht den Test rot, bis er eingeteilt ist; sonst entginge er der Messung still.
@@ -25,7 +33,7 @@ import { pluginApi } from "../testwerkzeug/harness";
 import * as dienste from "./dienste";
 import { kodieren } from "./leitung/kodierung";
 import { ERLAUBT } from "./leitung/aufrufe";
-import { GROESSE_ALTLAST } from "../architektur.altlast";
+import { GROESSE_ALTLAST, GROESSE_AUSNAHMEN } from "../architektur.altlast";
 import { SCHREIBEND } from "../testwerkzeug/schreibwege";
 import type { IstBuchung, Merkmalskonfiguration, Vertragserkennung } from "../application";
 import type { Umsatz } from "../application/import";
@@ -51,6 +59,14 @@ const MESSUNG = { kurz: 18, lang: 54 };
  * Fensters.
  */
 const TOLERANZ = { anteil: 0.1, bytes: 1024 };
+
+/**
+ * Die feste Obergrenze einer lesenden Antwort, kodiert, in beiden Beständen: 8 KiB. Darunter
+ * passt eine Liste, wie ein Bildschirm sie beim Öffnen zeigt, oder der Kategorienbaum
+ * allein — beide zusammen nicht (geprüft unten). Wer darüber liegt, steht in
+ * `GROESSE_AUSNAHMEN` oder fragt nach, was er erst auf eine Handlung zeigt.
+ */
+const ANTWORT_GRENZE = 8 * 1024;
 
 /** Was ein lesender Aufruf an Argumenten braucht, aus dem gerade eingespielten Bestand. */
 interface Kontext {
@@ -171,6 +187,10 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   // Eine Frage über EINE Zahlung; die Felder sind erfunden, die Antwort hängt am Modell.
   merkmaleZuBuchung: () => [{ gegenpartei: "Kesselmann", verwendungszweck: "Probe", betrag: -1200 }],
   konten: () => [],
+  // Was nur das gewählte Konto betrifft (seit Leitung 10): Vormerkungen, Depot.
+  kontodetail: () => ["konto-giro"],
+  // Der Kategorienbaum allein, für die Auswahlfelder des Kontoauszugs (seit Leitung 10).
+  kategorienliste: () => [],
   // Die erste Seite: eine Seite, egal wie lange das Konto schon gebucht ist.
   kontoauszug: () => ["konto-giro", AUSZUG_FILTER, SEITE, HEUTE],
   kontoauszugzeilen: (k) => [k.buchung.kontoId, [k.buchung.id], HEUTE],
@@ -305,6 +325,31 @@ describe("Die Grösse der Antworten", () => {
       .filter((n) => !geduldet.has(n) && waechstZuViel(kurz.get(n)!, lang.get(n)!))
       .map((n) => `${n}: ${kurz.get(n)} → ${lang.get(n)} Bytes`);
     expect(zuGross).toEqual([]);
+  });
+
+  it("die Grenze hält etwas auf: Kategorienbaum und Kontoliste zusammen liegen darüber", () => {
+    // Die Form von `konten` bis Leitung 10, nur mit den beiden Teilen, die es heute getrennt gibt.
+    expect(kurz.get("kategorienliste")!).toBeGreaterThan(ANTWORT_GRENZE / 2);
+    expect(kurz.get("kategorienliste")! + kurz.get("konten")!).toBeGreaterThan(ANTWORT_GRENZE);
+    // Und jede für sich darunter — sonst hätte der Umbau nichts gebracht.
+    expect(kurz.get("kategorienliste")!).toBeLessThanOrEqual(ANTWORT_GRENZE);
+    expect(lang.get("konten")!).toBeLessThanOrEqual(ANTWORT_GRENZE);
+  });
+
+  it("keine lesende Antwort liegt über der Grenze, ausser den Ausnahmen", () => {
+    const ausgenommen = new Set(GROESSE_AUSNAHMEN.map((a) => a.aufruf));
+    const zuGross = Object.keys(LESEND)
+      .filter((n) => !ausgenommen.has(n) && Math.max(kurz.get(n)!, lang.get(n)!) > ANTWORT_GRENZE)
+      .map((n) => `${n}: ${kurz.get(n)} / ${lang.get(n)} Bytes`);
+    expect(zuGross, "zu gross: nachfragen statt mitschicken, oder mit Grund in GROESSE_AUSNAHMEN").toEqual([]);
+  });
+
+  it("die Ausnahmen liegen wirklich darüber, je einmal und mit Grund", () => {
+    const alle = GROESSE_AUSNAHMEN.map((a) => a.aufruf);
+    expect(alle.filter((n, i) => alle.indexOf(n) !== i)).toEqual([]);
+    expect(alle.filter((n) => !(n in LESEND))).toEqual([]);
+    expect(alle.filter((n) => Math.max(kurz.get(n)!, lang.get(n)!) <= ANTWORT_GRENZE), "liegt darunter: aus GROESSE_AUSNAHMEN streichen").toEqual([]);
+    for (const a of GROESSE_AUSNAHMEN) expect(a.warum.length, a.aufruf).toBeGreaterThan(30);
   });
 
   it("die Altlast enthält nur, was wirklich noch wächst, und jeden Aufruf einmal", () => {

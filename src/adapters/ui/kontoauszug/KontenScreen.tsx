@@ -5,7 +5,9 @@
 //
 // Das Register kommt seit 2026-12-07 seitenweise und neueste zuerst (`kontoauszug`),
 // gefiltert am Ort der Daten; die Kontoliste (`konten`) trägt keine Buchung mehr. Warum,
-// steht in `../CLAUDE.md` unter „Der Kontoauszug steht in zwei Karten".
+// steht in `../CLAUDE.md` unter „Der Kontoauszug steht in zwei Karten". Seit Leitung 10
+// trägt sie nur, was die Liste zeigt: Vormerkungen und Depot des GEWÄHLTEN Kontos kommen aus
+// `kontodetail`, der Kategorienbaum einmal beim Öffnen aus `kategorienliste`.
 //
 // i18n + Mehrwährung (ADR-0004): alle sichtbaren Strings über t()/<Trans>, alles Geld über
 // useGeld() (Parse bei Eingabe, Format + Symbol bei Anzeige).
@@ -16,6 +18,7 @@ import {
   istGeteilt,
   type Dublettenvergleich,
   type IstBuchung,
+  type Kategorie,
   type Belegungssicht,
   type Kontensicht,
   type Kontoauszugsseite,
@@ -25,8 +28,10 @@ import {
 import {
   buchungenSammelbearbeiten,
   dublettenvergleich,
+  kategorienliste,
   kontobelegung,
   konten as kontenLaden,
+  kontodetail,
   kontoauszug,
   kontoauszugzeilen,
   letztesKonto,
@@ -65,9 +70,9 @@ import { useSchmal } from "../bausteine/useSchmal";
 import { SchmalKlappblock } from "../bausteine/SchmalKlappblock";
 import { useSeitenweise } from "../bausteine/useSeitenweise";
 import { WeitereLaden } from "../bausteine/WeitereLaden";
+import { useNachladen } from "../bausteine/useNachladen";
 
 /** Stabil leer, damit die abgeleiteten Werte nicht bei jedem Render neu entstehen. */
-const LEERE_NAMEN: ReadonlyMap<string, string> = new Map();
 const KEINE_ZEILEN: readonly Registerzeile[] = [];
 
 const ART_OPTS = [
@@ -98,6 +103,8 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
   /** Die Sammelbearbeitung (Dialog) über die markierten Zeilen — siehe `useSammelauswahl`. */
   const [sammelOffen, setSammelOffen] = useState(false);
   const [vertraege, setVertraege] = useState<Vertrag[]>([]);
+  /** Der Kategorienbaum — einmal beim Öffnen, keine Änderung hier verändert ihn. */
+  const [kategorien, setKategorien] = useState<readonly Kategorie[]>([]);
   const [abruf, setAbruf] = useState(false);
   /** Wem das Geld auf jedem Konto gehört — aus derselben Rechnung wie die Rücklagen-Deckung. */
   const [belegung, setBelegung] = useState<Belegungssicht | null>(null);
@@ -125,16 +132,21 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
   async function kontenNeuLaden({ mitGemerktem }: { mitGemerktem: boolean }) {
     // Zusammen laden: die Vertragsliste steht in der Sammelbearbeitung neben den
     // Kategorien, und gestaffelt gesetzt waere ihr Auswahlfeld beim ersten Render leer.
-    const [s, v, gemerkt, bel] = await Promise.all([
+    //
+    // Der Kategorienbaum nur beim Öffnen: keine Handlung hier legt eine Kategorie an oder
+    // benennt sie um, und bis Leitung 10 kam er mit der Kontoliste nach jeder Änderung neu.
+    const [s, v, gemerkt, bel, kat] = await Promise.all([
       kontenLaden(),
       vertragsliste(),
       mitGemerktem ? letztesKonto() : Promise.resolve(""),
       // Ohne Belegung steht der Auszug trotzdem da — gemeldet wird es aber.
       kontobelegung(heute).catch((e) => { fehlerMelden(e); return null; }),
+      mitGemerktem ? kategorienliste() : Promise.resolve(null),
     ]);
     setSicht(s);
     setBelegung(bel);
     setVertraege([...v]);
+    if (kat) setKategorien(kat);
     // Ein bereits gewaehltes Konto behaelt den Vorrang vor dem gemerkten: wer waehrend des
     // Ladens schon geklickt hat, soll nicht zurueckgesetzt werden. Und beide gelten nur,
     // solange es das Konto noch gibt — sonst das erste.
@@ -181,10 +193,18 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
 
   const kontozeilen = sicht?.zeilen ?? [];
   const hatBindung = [...(belegung?.jeKonto.values() ?? [])].some((b) => b.gebunden > 0);
-  const kategorien = sicht?.kategorien ?? [];
-  const kontoName = sicht?.kontoNamen ?? LEERE_NAMEN;
+  /** Name je Konto, für das Gegenkonto einer Umbuchung und den Zwilling einer Dublette. */
+  const kontoName = useMemo(() => new Map(kontozeilen.map((z) => [z.konto.id, z.konto.bezeichnung])), [kontozeilen]);
   const aktivZeile = kontozeilen.find((z) => z.konto.id === aktivId);
   const aktiv = aktivZeile?.konto;
+  /**
+   * Was nur das gewählte Konto betrifft: seine Vormerkungen, am Depot-Konto die Positionen.
+   * Bis Leitung 10 kam beides für JEDES Konto mit der Kontoliste. Neu gefragt beim
+   * Kontowechsel und nach jedem Neuladen der Liste (`sicht` ist dann ein neues Objekt),
+   * weil ein Abruf neue Vormerkungen bringt.
+   */
+  const detail = useNachladen(aktiv ? () => kontodetail(aktiv.id) : null, [aktiv?.id, sicht]);
+  const depotstand = detail.wert?.depot;
   /**
    * Konten ohne Bankverbindung — die einzigen, auf denen von Hand gebucht wird.
    *
@@ -476,7 +496,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
 
       {/* Ein Depot-Konto bekommt den Bestand statt des Auszugs: es hat keine Bewegungen,
           und die gewohnte Liste stünde dauerhaft leer. */}
-      {!schmal && aktiv && aktivZeile?.depot && <DepotAuszug konto={aktiv} sicht={aktivZeile.depot} />}
+      {!schmal && aktiv && depotstand && <DepotAuszug konto={aktiv} sicht={depotstand} />}
 
       {/* Schmal steht der Kopf auch über einem Depot: er trägt dort das Auswahlfeld, ohne
           das man von einem Depot nicht mehr wegkäme (die Liste liegt eingeklappt unten). */}
@@ -552,7 +572,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
                   Konten → Abgleich). Sie stand hier als Pille mit einer Zahl, die sagt
                   „irgendwo fehlen 600 Euro", ohne hinzuzeigen — die Auskunft, die am
                   wenigsten hilft. */}
-              {aktivZeile?.anker && (
+              {aktivZeile?.abweichung !== undefined && (
                 <div style={{ fontSize: "var(--fs-xs)", marginTop: 6, display: "flex", gap: "var(--sp-2)", flexWrap: "wrap", alignItems: "baseline" }}>
                   <Pill variant={(aktivZeile.abweichung ?? 0) === 0 ? "ok" : "warn"}>
                     {(aktivZeile.abweichung ?? 0) === 0
@@ -600,7 +620,7 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
         </Card>
       )}
 
-      {schmal && aktiv && aktivZeile?.depot && <DepotAuszug konto={aktiv} sicht={aktivZeile.depot} />}
+      {schmal && aktiv && depotstand && <DepotAuszug konto={aktiv} sicht={depotstand} />}
 
       {/* Das Gebuchte steht in einer EIGENEN Karte und nimmt die ganze Breite.
 
@@ -625,8 +645,8 @@ export function KontenScreen({ onNavigate }: { onNavigate: (id: ScreenId) => voi
       {/* VORGEMERKT steht ÜBER dem Gebuchten, und die Reihenfolge ist die Aussage: was
           die Bank noch nicht gebucht hat, ist das Naechste, was passiert. Unter der
           Liste stuende es wie ein Nachtrag. */}
-      {aktiv && sicht && !aktivZeile?.depot && (
-        <VormerkungsBlock vormerkungen={sicht.vormerkungen.get(aktiv.id) ?? []} />
+      {aktiv && !aktivZeile?.depot && (
+        <VormerkungsBlock vormerkungen={detail.wert?.vormerkungen ?? []} />
       )}
 
       {aktiv && !aktivZeile?.depot && (

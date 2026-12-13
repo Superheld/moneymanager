@@ -88,8 +88,18 @@
 // Vertragsname fehlt, statt als `undefined` mitzugehen. Neu ist `kontoauszugzeilen` (Konto,
 // Kennungen, Tag): einzelne Zeilen, gerechnet wie eine Seite — nach dem Prüf-Marker ersetzt
 // der Bildschirm damit eine Zeile, statt Kontoliste und Seiten neu zu holen.
+//
+// **Version 10 (2026-12-13): `konten` trägt nur noch die Kontoliste.** Bis dahin lieferte es
+// neben den Zeilen den ganzen Kategorienbaum, die Kontonamen und die Vormerkungen aller
+// Konten, und jede Zeile trug den jüngsten Anker, die Lücken zwischen allen Ankern, den
+// Vorschlag für den Anfangsbestand und die Positionen ihres Depots — nach jeder Änderung neu,
+// obwohl der Kontoauszug davon nur den Baum (einmal) und Vormerkungen und Depot des
+// gewählten Kontos zeigte, und Lücken und Vorschlag gar nicht (die zeigt der Abgleich). Jetzt
+// trägt eine Zeile Konto, Bewegungen, Stand, `online`, die Abweichung am jüngsten Anker und
+// am Depot-Konto den zuletzt gemeldeten Wert. Neu sind `kontodetail` (ein Konto:
+// Vormerkungen, Depot mit Positionen) und `kategorienliste` (der Baum allein).
 
-export const LEITUNG_VERSION = 9;
+export const LEITUNG_VERSION = 10;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
@@ -146,8 +156,13 @@ export const KOPF_SITZUNG = "x-mm-sitzung";
  *   Geräte der Version 8, ohne für die neuen. Ein Gerät der Version 8 läse an jeder Zeile
  *   `zeile`, das es nicht mehr gibt, und der Kontoauszug bliebe leer stehen; es meldet „App
  *   zu alt". Version 8 stand in keiner ausgelieferten Fassung.
+ * - **10** (2026-12-13, aus demselben Grund wie 3): die vorige Form zu bedienen hiesse,
+ *   `konten` mit Kategorienbaum, Vormerkungen aller Konten, Lücken und Depotpositionen als
+ *   zweiten Weg zu behalten. Ein Gerät der Version 9 läse Kategorien und Vormerkungen aus
+ *   `konten`, die es nicht mehr gibt, und der Kontoauszug bräche ab; es meldet „App zu alt".
+ *   Version 9 stand in keiner ausgelieferten Fassung.
  */
-const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7, 8, 9]);
+const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10]);
 
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und — ausser oben — die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {
