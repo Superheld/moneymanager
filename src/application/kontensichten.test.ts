@@ -51,16 +51,26 @@ function deps(
 ): KontenDeps {
   return {
     kontoRepo: { async alle() { return [KONTO]; }, async speichern() {}, async aktivSetzen() {}, async loeschen() {} },
+    // Die kleinen Ports des gezielten Lesens als Filter über dieselben Listen — in der
+    // Reihenfolge der Liste, wie `alle()`. Das Umfeld der Dublettenprüfung darf mehr liefern
+    // als nötig (`BelegeImUmfeld`), hier also alles.
     ledger: {
       async alle() { return buchungen; },
+      async nachKonto(kontoId: string) { return buchungen.filter((b) => b.kontoId === kontoId); },
+      async vorhandene(ids: readonly string[]) { return new Set(ids.filter((id) => buchungen.some((b) => b.id === id))); },
       async speichern() {}, async loeschen() {},
     } as unknown as KontenDeps["ledger"],
     kategorieRepo: { async alle() { return []; }, async speichern() {}, async loeschen() {} },
     umsatzRepo: {
       async alle() { return umsaetze; },
+      async umfeldDesKontos() { return umsaetze; },
       async offene() { return umsaetze.filter((u) => u.status === "neu"); },
     } as unknown as KontenDeps["umsatzRepo"],
-    laufRepo: { async alle() { return LAEUFE; }, async speichern() {}, async loeschen() {} },
+    laufRepo: {
+      async alle() { return LAEUFE; },
+      async nachIds(ids: readonly string[]) { return LAEUFE.filter((l) => ids.includes(l.id)); },
+      async speichern() {}, async loeschen() {},
+    },
     freigabeRepo: {
       async alle() { return freigaben; },
       async speichern() {}, async entfernen() {},
@@ -69,6 +79,7 @@ function deps(
     kontozuordnungen: async () => [],
     zuordnungRepo: {
       async alle() { return vertraege.zuordnungen ?? []; },
+      async zuBuchungen(ids: readonly string[]) { return (vertraege.zuordnungen ?? []).filter((z) => ids.includes(z.istbuchungId)); },
       async speichern() {}, async loeschen() {},
     },
     vertragRepo: {
@@ -79,7 +90,7 @@ function deps(
     ruecklagenRepo: {
       async alle() { return []; }, async beendete() { return []; }, async ausbuchungen() { return []; },
     } as unknown as KontenDeps["ruecklagenRepo"],
-    ruecklagenzuordnungRepo: { async alle() { return []; }, async setzen() {}, async entfernen() {} },
+    ruecklagenzuordnungRepo: { async alle() { return []; }, async zuBuchungen() { return []; }, async setzen() {}, async entfernen() {} },
   };
 }
 

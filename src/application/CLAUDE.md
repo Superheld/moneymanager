@@ -123,6 +123,18 @@ Die Gegenseiten einer Umbuchung liefert `buchung/gegenbeinkandidaten.ts`, nach N
 und mit Obergrenze; die Regeln dahinter (`passtAlsGegenbein`, `paarungsKandidaten`) bleiben,
 wo sie waren.
 
+**Kontoauszug und Buchungsdialog lesen gezielt** (seit 2026-12-13): `kontoauszugLaden` und
+`kontoauszugzeilenLaden` die Buchungen des Kontos und das Umfeld ihrer Belege,
+`buchungsdetailLaden` die Zeile, ihre Beine, ihre Belege und deren Umfeld — über kleine
+Ports (`BuchungenNachKonto`, `BelegeImUmfeld`, `LaeufeNachId` … in `ports.ts`, „Gezielt
+lesen") statt über `alle()`. Das Umfeld ist, was die Dublettenprüfung über diese Belege
+liest: dasselbe Konto bei gleichem Betrag und dieselbe Quellzeile auf jedem Konto. Ganz
+bleiben die Freigaben (wenige, von Hand gesetzt) und der Stammbestand, der nicht mit den
+Buchungen wächst. Der Anlass ist der Server, wo jede Frage nach einem Schreiben kalt liest.
+Dasselbe Ergebnis wie vorher hält `src/adapters/kontoauszugGezielt.test.ts` fest, auch
+gegen die alte Rechnung des Dialogs. Den ganzen Bestand lesen weiter `kontenLaden`,
+`dublettenvergleichLaden` und `buchungsbestandLaden`.
+
 **Ein Lesen schreibt nicht** (seit 2026-12-07). `vertraegeLaden` zog bis dahin fehlende
 Erkennungsregeln nach und glich die Vertragszuordnungen ab, bei jedem Öffnen der Verträge.
 Das tut jetzt jeder Schreibweg, der ändert, was eine Zuordnung entscheidet

@@ -25,7 +25,7 @@ import type {
 } from "../../application/ports";
 import type { GezieltePflegeDeps, PflegeDeps } from "../../application/vertraege/vertragszuordnung";
 import { getDb } from "./db";
-import { platzhalter, sqliteLedgerRepository } from "./sqliteLedgerRepository";
+import { inStuecken, platzhalter, sqliteLedgerRepository } from "./sqliteLedgerRepository";
 import { sqliteZahlungsregelRepository } from "./sqliteZahlungsregelRepository";
 import { sqliteVertragRepository } from "./sqliteVertragRepository";
 import { sqliteUmsatzRepository } from "./sqliteImportRepositories";
@@ -195,14 +195,20 @@ export const sqliteVertragszuordnungRepository: VertragszuordnungRepository & Zu
     return zeilen.map(zuZuordnung);
   },
 
-  /** Dieselbe Frage nur für diese Buchungen — über den Primärschlüssel, für `buchungenPflegen`. */
+  /**
+   * Dieselbe Frage nur für diese Buchungen — über den Primärschlüssel, für `buchungenPflegen`
+   * und für die Zeilen einer Seite des Kontoauszugs. In Stücken, weil eine Seite so lang sein
+   * kann, wie der Bildschirm sie verlangt; die Reihenfolge bedeutet hier nichts (je Buchung
+   * gibt es höchstens eine Zuordnung, sie steht an der Buchung selbst).
+   */
   async zuBuchungen(istbuchungIds) {
-    if (istbuchungIds.length === 0) return [];
     const db = await getDb();
-    const zeilen = await db.select<ZuordnungZeile[]>(
-      `SELECT id, vertrag_id, vertrag_herkunft FROM ist_buchung
-        WHERE vertrag_herkunft IS NOT NULL AND id IN (${platzhalter(istbuchungIds.length)})`,
-      [...istbuchungIds],
+    const zeilen = await inStuecken([...new Set(istbuchungIds)], (stueck) =>
+      db.select<ZuordnungZeile[]>(
+        `SELECT id, vertrag_id, vertrag_herkunft FROM ist_buchung
+          WHERE vertrag_herkunft IS NOT NULL AND id IN (${platzhalter(stueck.length)})`,
+        [...stueck],
+      ),
     );
     return zeilen.map(zuZuordnung);
   },

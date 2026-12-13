@@ -40,10 +40,16 @@ import {
   type Dublettenverdacht,
 } from "./dubletten/dublettensicht";
 import type {
+  BelegeImUmfeld,
+  BelegeNachBuchung,
   BudgetRepository,
+  BuchungenNachId,
+  BuchungenNachTransfer,
+  BuchungenVorhanden,
   DublettenfreigabeRepository,
   ImportLaufRepository,
   KategorieRepository,
+  LaeufeNachId,
   LedgerPort,
   UmsatzRepository,
   VertragRepository,
@@ -51,18 +57,25 @@ import type {
   ZahlungskontoRepository,
   RuecklagenRepository,
   RuecklagenzuordnungRepository,
+  RuecklagenzuordnungenNachBuchung,
+  ZuordnungenNachBuchung,
 } from "./ports";
-import { alleRuecklagen, ruecklagenbestandLaden } from "./ruecklagen/ruecklagenbestand";
+import { alleRuecklagen, ruecklagenbestandZuBuchungenLaden } from "./ruecklagen/ruecklagenbestand";
 import { ruecklagenwahlJeBuchung, type Ruecklagenwahl } from "./ruecklagen/ruecklageZuordnen";
 
+/**
+ * Die Ports des Dialogs — neben den grossen die kleinen für das gezielte Lesen (`ports.ts`,
+ * „Gezielt lesen: was der Kontoauszug und der Buchungsdialog brauchen").
+ */
 export interface BuchungsdetailDeps {
   readonly kontoRepo: ZahlungskontoRepository;
   readonly kategorieRepo: KategorieRepository;
-  readonly umsatzRepo: UmsatzRepository;
-  readonly laufRepo: ImportLaufRepository;
-  readonly ledger: LedgerPort;
+  /** `alle()` nur für den Entwurf ohne Konto (`entwurfsbestand`). */
+  readonly umsatzRepo: UmsatzRepository & BelegeNachBuchung & BelegeImUmfeld;
+  readonly laufRepo: ImportLaufRepository & LaeufeNachId;
+  readonly ledger: LedgerPort & BuchungenNachId & BuchungenNachTransfer & BuchungenVorhanden;
   readonly vertragRepo: VertragRepository;
-  readonly zuordnungRepo: VertragszuordnungRepository;
+  readonly zuordnungRepo: VertragszuordnungRepository & ZuordnungenNachBuchung;
   readonly freigabeRepo: DublettenfreigabeRepository;
   /** Für die Einordnung — dieselbe Begründung wie in `KontenDeps`. */
   readonly budgetRepo: BudgetRepository;
@@ -72,7 +85,7 @@ export interface BuchungsdetailDeps {
    */
   readonly ruecklagenRepo: RuecklagenRepository;
   /** Für die Einordnung: die ausdrücklichen Zuordnungen zu einer Rücklage. */
-  readonly ruecklagenzuordnungRepo: RuecklagenzuordnungRepository;
+  readonly ruecklagenzuordnungRepo: RuecklagenzuordnungRepository & RuecklagenzuordnungenNachBuchung;
   /**
    * Die Konto-Zuordnungen der Bankzugänge — daran hängt, welches Konto ONLINE geführt
    * wird. Optional, damit ein Aufrufer ohne Bankanbindung (Tests, Analyse) den Dialog
@@ -168,22 +181,39 @@ export interface Buchungsdetail {
 
 const KEINE: readonly never[] = [];
 
+/**
+ * Was der Dialog über EINE Zeile zeigt.
+ *
+ * **Gelesen wird, was diese Zeile braucht** (seit 2026-12-13), jedes Stück über einen eigenen
+ * kleinen Port (`ports.ts`, „Gezielt lesen"). Bis dahin kamen jede Buchung, jeder Beleg, jeder
+ * Lauf und jede Vertragszuordnung des Bestands, und die Zeile wurde darin gesucht. Jetzt:
+ *
+ * - die Buchung nach Id, ihre Beine über die `transferId` (das Gegenbein, und beim Löschen die
+ *   Belege aller Beine), deren Belege (`zuBuchungen`, in der Reihenfolge von `alle()`, damit
+ *   `belegZuBuchung` denselben ersten nimmt);
+ * - für den Dublettenverdacht das Umfeld, das die Prüfung liest (`BelegeImUmfeld`): bei einer
+ *   Buchung `ledgerVerdacht` mit `nurFuer` (dasselbe Urteil wie über den Bestand, Begründung
+ *   dort) und dazu, ob die Buchungen dieses Umfelds noch stehen; bei einem Entwurf
+ *   `entwurfVerdacht` über sein Konto und seine Quellzeilen;
+ * - Lauf, Zuordnung und Rücklagen-Zuordnungen nur dieser Zeile — Einordnung und
+ *   Rücklagenwahl lesen keine anderen (`einordnungUndWahl`).
+ *
+ * Die Freigaben kommen ganz (wenige, von Hand gesetzte Paare), ebenso die Auswahlen der
+ * Maske und Budgets, Verträge, Rücklagen: Stammbestand, der nicht mit den Buchungen wächst.
+ */
 export async function buchungsdetailLaden(
   deps: BuchungsdetailDeps,
   frage: Buchungsdetailfrage,
 ): Promise<Buchungsdetail> {
-  const [konten, kategorien, umsaetze, laeufe, buchungen, vertraege, zuordnungen, freigaben, budgets] =
-    await Promise.all([
-      deps.kontoRepo.alle(),
-      deps.kategorieRepo.alle(),
-      deps.umsatzRepo.alle(),
-      deps.laufRepo.alle(),
-      deps.ledger.alle(),
-      deps.vertragRepo.alle(),
-      deps.zuordnungRepo.alle(),
-      deps.freigabeRepo.alle(),
-      deps.budgetRepo.alle(),
-    ]);
+  const [konten, kategorien, vertraege, freigaben, budgets, gefragt, entwurfsumfeld] = await Promise.all([
+    deps.kontoRepo.alle(),
+    deps.kategorieRepo.alle(),
+    deps.vertragRepo.alle(),
+    deps.freigabeRepo.alle(),
+    deps.budgetRepo.alle(),
+    frage.istId ? deps.ledger.nachIds([frage.istId]) : Promise.resolve<IstBuchung[]>([]),
+    frage.umsatzId ? deps.umsatzRepo.umfeldDesEntwurfs(frage.umsatzId) : Promise.resolve<Umsatz[]>([]),
+  ]);
   const zuordnungenOnline = deps.kontozuordnungen ? await deps.kontozuordnungen() : [];
   const auswahl = {
     konten,
@@ -192,27 +222,39 @@ export async function buchungsdetailLaden(
     onlineKonten: new Set(zuordnungenOnline.map((z) => z.zahlungskontoId)),
   };
 
-  const buchung = frage.istId ? buchungen.find((b) => b.id === frage.istId) : undefined;
-  const entwurf = frage.umsatzId ? umsaetze.find((u) => u.id === frage.umsatzId) : undefined;
+  const buchung = gefragt.find((b) => b.id === frage.istId);
+  const entwurf = frage.umsatzId ? entwurfsumfeld.find((u) => u.id === frage.umsatzId) : undefined;
   if (!buchung && !entwurf) return { ...auswahl, einordnung: KEINE, ruecklagenwahl: KEINE, belege: KEINE };
 
-  const umsatzZuBuchung = belegZuBuchung(umsaetze);
+  const beine = buchung?.transferId ? await deps.ledger.nachTransfer(buchung.transferId) : buchung ? [buchung] : [];
+  const [belegeDerBeine, buchungsumfeld, zuordnungen] = await Promise.all([
+    beine.length > 0 ? deps.umsatzRepo.zuBuchungen(beine.map((b) => b.id)) : Promise.resolve<Umsatz[]>([]),
+    // Die Dublettenfrage einer gebuchten Zeile — nur, wenn kein Entwurf gefragt ist.
+    buchung && !entwurf ? deps.umsatzRepo.umfeldDerBuchungen([buchung.id]) : Promise.resolve<Umsatz[]>([]),
+    buchung ? deps.zuordnungRepo.zuBuchungen([buchung.id]) : Promise.resolve<Vertragszuordnung[]>([]),
+  ]);
+
+  const umsatzZuBuchung = belegZuBuchung(belegeDerBeine);
   const beleg = buchung ? umsatzZuBuchung.get(buchung.id) : undefined;
   const eigener = entwurf ?? beleg;
   const freigegeben = freigegebenePaare(freigaben);
 
   // Ein Entwurf fragt „ist das schon bekannt?", eine gebuchte Zeile „steht das zweimal im
-  // Saldo?" — die zweite Frage braucht den ganzen Bestand, deshalb hier und nicht im Dialog.
+  // Saldo?" — beide über den Bestand gerechnet, deshalb hier und nicht im Dialog.
+  const umfeld = entwurf ? await entwurfsbestand(deps, entwurf, entwurfsumfeld) : buchungsumfeld;
   const verdacht = entwurf
-    ? entwurfVerdacht(entwurf, umsaetze, freigegeben)
+    ? entwurfVerdacht(entwurf, umfeld, freigegeben)
     : buchung
-      ? ledgerVerdacht(umsaetze, new Set(buchungen.map((b) => b.id)), freigegeben).get(buchung.id)
+      ? await buchungsverdacht(deps, buchung.id, umfeld, freigegeben)
       : undefined;
-  const zwilling = verdacht ? umsaetze.find((u) => u.id === verdacht.zwillingUmsatzId) : undefined;
-  const zwillingBuchung = zwilling?.istbuchungId ? buchungen.find((b) => b.id === zwilling.istbuchungId) : undefined;
+  const zwilling = verdacht ? umfeld.find((u) => u.id === verdacht.zwillingUmsatzId) : undefined;
+  const [zwillingBuchungen, laeufe] = await Promise.all([
+    zwilling?.istbuchungId ? deps.ledger.nachIds([zwilling.istbuchungId]) : Promise.resolve<IstBuchung[]>([]),
+    eigener ? deps.laufRepo.nachIds([eigener.laufId]) : Promise.resolve<ImportLauf[]>([]),
+  ]);
+  const zwillingBuchung = zwilling?.istbuchungId ? zwillingBuchungen.find((b) => b.id === zwilling.istbuchungId) : undefined;
 
   const zuordnung = buchung ? zuordnungen.find((z) => z.istbuchungId === buchung.id) : undefined;
-  const beine = buchung?.transferId ? buchungen.filter((b) => b.transferId === buchung.transferId) : buchung ? [buchung] : [];
 
   return {
     ...auswahl,
@@ -221,7 +263,7 @@ export async function buchungsdetailLaden(
     beleg,
     lauf: eigener ? laeufe.find((l) => l.id === eigener.laufId) : undefined,
     gegenbuchung: buchung?.transferId
-      ? buchungen.find((b) => b.transferId === buchung.transferId && b.id !== buchung.id)
+      ? beine.find((b) => b.transferId === buchung.transferId && b.id !== buchung.id)
       : undefined,
     dublette: verdacht && zwilling ? { verdacht, zwilling, zwillingBuchung } : undefined,
     freigabe: eigener ? freigaben.find((f) => f.umsatzA === eigener.id || f.umsatzB === eigener.id) : undefined,
@@ -238,11 +280,42 @@ export async function buchungsdetailLaden(
 }
 
 /**
+ * Der Bestand, gegen den ein Entwurf geprüft wird — sein Umfeld (`umfeldDesEntwurfs`).
+ *
+ * Mit einer Ausnahme: ein Entwurf ohne Konto. Das gibt es nur ohne Verarbeitungsstand (die
+ * Spalte ist dort Pflicht), und kein Schreibweg der App hinterlässt so eine Zahlung. Sein
+ * Vergleich liefe über alle Zahlungen, die ebenfalls ohne Konto sind; die hat das Umfeld nicht,
+ * es geht über die Konten. Für diesen Fall bleibt es beim vollen Bestand, statt still anders zu
+ * urteilen.
+ */
+async function entwurfsbestand(deps: BuchungsdetailDeps, entwurf: Umsatz, umfeld: readonly Umsatz[]): Promise<readonly Umsatz[]> {
+  return entwurf.zahlungskontoId ? umfeld : deps.umsatzRepo.alle();
+}
+
+/**
+ * „Steht das zweimal im Saldo?" für EINE Buchung, über ihr Umfeld: dasselbe Urteil wie über
+ * den Bestand (`ledgerVerdacht` mit `nurFuer`). Ob die Buchungen der übrigen Belege noch
+ * stehen, fragt das Ledger, ohne sie zu laden.
+ */
+async function buchungsverdacht(
+  deps: BuchungsdetailDeps,
+  istId: string,
+  umfeld: readonly Umsatz[],
+  freigegeben: ReadonlySet<string>,
+): Promise<Dublettenverdacht | undefined> {
+  const andere = new Set<string>();
+  for (const u of umfeld) if (u.istbuchungId && u.istbuchungId !== istId) andere.add(u.istbuchungId);
+  const vorhanden = andere.size > 0 ? await deps.ledger.vorhandene([...andere]) : new Set<string>();
+  return ledgerVerdacht(umfeld, new Set([istId, ...vorhanden]), freigegeben, new Set([istId])).get(istId);
+}
+
+/**
  * Einordnung und Rücklagenwahl EINER Buchung — mit denselben Funktionen wie im Kontoauszug.
  *
  * Gerechnet wird nur über diese eine Buchung: beide Funktionen ordnen je Buchung ein, und
  * was sie dafür über den Bestand wissen müssen (Budgets, Verträge, Rücklagen und deren
- * Käufe), steht in ihrem Kontext, nicht in der Liste der Buchungen.
+ * Käufe), steht in ihrem Kontext, nicht in der Liste der Buchungen. Von den Zuordnungen
+ * (Vertrag, Rücklage) lesen beide nur die dieser Buchung; mehr wird nicht geladen.
  */
 async function einordnungUndWahl(
   deps: BuchungsdetailDeps,
@@ -255,7 +328,7 @@ async function einordnungUndWahl(
     vertraege: readonly Vertrag[];
   },
 ): Promise<{ einordnung: readonly Buchungseinordnung[]; ruecklagenwahl: readonly Ruecklagenwahl[] }> {
-  const rb = await ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo);
+  const rb = await ruecklagenbestandZuBuchungenLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo, [buchung.id]);
   const einordnungen = einordnungJeBuchung({ buchungen: [buchung], ...e, ...rb });
   const einordnung = einordnungVon(einordnungen, buchung.id);
   // Welche Anteile gerade auf eine Zuordnung warten — aus derselben Einordnung wie die Pille.

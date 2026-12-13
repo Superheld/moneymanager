@@ -166,6 +166,26 @@ Genau diese Asymmetrie ist der Grund, warum so etwas lange unentdeckt bleibt: sq
 Fremdschlüssel aus, der Test war grün, und die App wäre gescheitert. **Wer am Schema
 arbeitet, setzt im Test `PRAGMA foreign_keys = ON`** — das ist die Prüfung, die bleibt.
 
+## Gezielt lesen: dieselbe Reihenfolge wie `alle()`
+
+Neben `alle()` gibt es kleine Abfragen nach Konto, Kennung oder Umfeld (`ports.ts`, „Gezielt
+lesen"). Drei Regeln, damit sie dasselbe ergeben wie das volle Lesen mit Filter:
+
+- **Jede Liste ordnet bis zum Gleichstand** — Buchungen `ORDER BY datum, rowid`, Belege
+  `ORDER BY r.buchungstag, r.rowid`. Wo eine Rechnung „der erste gewinnt" sagt (der erste
+  Beleg einer Buchung, der Paarvergleich der Dubletten, der laufende Saldo bei gleichem
+  Tag), hinge das Ergebnis sonst daran, dass zwei Abfragepläne Gleichstände zufällig gleich
+  ordnen.
+- **Gestückelt (`inStuecken`) wird nur, wo die Reihenfolge nichts bedeutet.** Eine
+  IN-Liste über 500 Kennungen geht in mehreren Abfragen, und deren Antworten hintereinander
+  sind nicht mehr nach Datum geordnet. Das Umfeld der Dublettenprüfung ist deshalb EINE
+  Abfrage mit Teilmengen (`umfeldAbfrage`), nicht mehrere zusammengefügte.
+- **Jede Abfrage je Konto trifft einen Index.** Für die Beine einer Umbuchung kam dafür
+  `ix_ist_buchung_transfer` dazu (Migration 97); vorher gab es keinen Weg dorthin ausser
+  über das ganze Ledger.
+
+Geprüft in `src/adapters/kontoauszugGezielt.test.ts` gegen `alle()` mit Filter.
+
 ## Was an der VERBINDUNG hängt, hängt nicht an der Datei
 
 `PRAGMA foreign_keys`, `PRAGMA key`, `ATTACH`, eine offene Transaktion: alle gelten pro

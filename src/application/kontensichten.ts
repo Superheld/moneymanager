@@ -62,12 +62,16 @@ import type { Kontozuordnung } from "./fints/bankzugangPort";
 import { depotJeKonto, depotsLaden, type Depotstand } from "./depot/depotsichten";
 import { vertragsbindung } from "./vertraege/vertragszuordnung";
 import type {
+  BelegeImUmfeld,
   BudgetRepository,
+  BuchungenNachKonto,
+  BuchungenVorhanden,
   DepotRepository,
   DublettenfreigabeRepository,
   ImportLaufRepository,
   KategorieRepository,
   KontostandsankerRepository,
+  LaeufeNachId,
   LedgerPort,
   UmsatzRepository,
   VertragRepository,
@@ -76,8 +80,10 @@ import type {
   VormerkungRepository,
   RuecklagenRepository,
   RuecklagenzuordnungRepository,
+  RuecklagenzuordnungenNachBuchung,
+  ZuordnungenNachBuchung,
 } from "./ports";
-import { ruecklagenbestandLaden } from "./ruecklagen/ruecklagenbestand";
+import { ruecklagenbestandZuBuchungenLaden } from "./ruecklagen/ruecklagenbestand";
 import { seitePruefen, type Seitenwahl } from "./seitenwahl";
 
 export type { Seitenwahl };
@@ -90,12 +96,20 @@ export type { Dublettenverdacht };
 // weitergereicht: die Sicht wendet die Regel an, sie besitzt sie nicht.
 export { ABRUF_QUELLEN };
 
+/**
+ * Die Ports der Konten-Sichten.
+ *
+ * Neben den grossen Ports die kleinen für das gezielte Lesen (`ports.ts`, „Gezielt lesen:
+ * was der Kontoauszug und der Buchungsdialog brauchen"): der Kontoauszug liest seit
+ * 2026-12-13 nur die Buchungen seines Kontos, ihre Belege samt dem Umfeld der
+ * Dublettenprüfung und die Zuordnungen der gezeigten Zeilen (`registerLaden`).
+ */
 export interface KontenDeps {
   readonly kontoRepo: ZahlungskontoRepository;
-  readonly ledger: LedgerPort;
+  readonly ledger: LedgerPort & BuchungenNachKonto & BuchungenVorhanden;
   readonly kategorieRepo: KategorieRepository;
-  readonly umsatzRepo: UmsatzRepository;
-  readonly laufRepo: ImportLaufRepository;
+  readonly umsatzRepo: UmsatzRepository & BelegeImUmfeld;
+  readonly laufRepo: ImportLaufRepository & LaeufeNachId;
   /** Die von Hand gesetzten „ist kein Duplikat"-Entscheidungen. */
   readonly freigabeRepo: DublettenfreigabeRepository;
   /** Die Kontostands-Anker — was zu einem Stichtag nachweislich auf dem Konto lag. */
@@ -103,7 +117,7 @@ export interface KontenDeps {
   /** Bankverbindungen — daran hängt der Abruf-Knopf und der Abgleich. */
   readonly kontozuordnungen: () => Promise<Kontozuordnung[]>;
   /** Für die Vertragsmarkierung im Auszug — beide zusammen ergeben den Anbieternamen. */
-  readonly zuordnungRepo: VertragszuordnungRepository;
+  readonly zuordnungRepo: VertragszuordnungRepository & ZuordnungenNachBuchung;
   readonly vertragRepo: VertragRepository;
   /**
    * Für die Einordnung jeder Zeile: ob eine Kategorie unter einem Budget liegt, entscheidet
@@ -118,7 +132,7 @@ export interface KontenDeps {
    */
   readonly ruecklagenRepo: RuecklagenRepository;
   /** Für die Einordnung: die ausdrücklichen Zuordnungen zu einer Rücklage. */
-  readonly ruecklagenzuordnungRepo: RuecklagenzuordnungRepository;
+  readonly ruecklagenzuordnungRepo: RuecklagenzuordnungRepository & RuecklagenzuordnungenNachBuchung;
   /**
    * Die Depots. Optional — ohne sie fehlt an einem Depot-Konto nur die Bestandsansicht,
    * alles andere läuft unverändert.
@@ -345,7 +359,7 @@ export interface Registerzeile {
  * Eine Zeile vor der Einordnung, mit dem, was nur die Suche braucht. Bleibt in dieser
  * Datei: der Verwendungszweck geht nicht mit hinaus (siehe `Registerzeile`).
  */
-interface Zeilenstamm extends Omit<Registerzeile, "einordnung"> {
+interface Zeilenstamm extends Omit<Registerzeile, "einordnung" | "vertragsname"> {
   readonly verwendungszweck: string;
 }
 
@@ -499,46 +513,77 @@ interface Registerstand {
   readonly konten: readonly Zahlungskonto[];
   readonly kategorien: readonly Kategorie[];
   readonly kategorieNamen: ReadonlyMap<string, string>;
-  /**
-   * Zuordnungen und Verträge, einmal gelesen: der Vertragsname der Zeilen und die
-   * Einordnung brauchen beide. Bis Leitung 10 las jede ihre eigene Fassung.
-   */
-  readonly vertragszuordnungen: readonly Vertragszuordnung[];
+  /** Die Verträge, einmal gelesen: Vertragsname und Einordnung der Zeilen brauchen beide. */
   readonly vertraege: readonly Vertrag[];
   /** Chronologisch, wie das Register selbst. */
   readonly alle: readonly Zeilenstamm[];
   readonly standHeute: Cent;
 }
 
+/**
+ * Die Basis des Kontoauszugs für EIN Konto — was Seite und einzelne Zeilen teilen.
+ *
+ * **Gelesen wird, was dieses Konto braucht** (seit 2026-12-13). Bis dahin kamen alle
+ * Buchungen, alle Belege, alle Läufe und alle Vertragszuordnungen des Bestands, und daraus
+ * wurde das eine Konto herausgefiltert; im Server-Betrieb las das nach jedem Schreiben den
+ * ganzen Bestand kalt. Jetzt, mit demselben Ergebnis wie über den Bestand
+ * (`kontoauszugGezielt.test.ts`):
+ *
+ * - **die Buchungen des Kontos** (`nachKonto`): Register und laufender Saldo laufen über jede
+ *   Buchung des Kontos und über keine andere (`kontoRegister` filtert nach `kontoId`), in
+ *   derselben Reihenfolge wie `alle()`;
+ * - **die Belege an diesen Buchungen samt dem Umfeld der Dublettenprüfung**
+ *   (`umfeldDesKontos`): Name und Verwendungszweck einer Zeile stehen am Beleg ihrer Buchung
+ *   (`belegZuBuchung`, der erste gewinnt — das Umfeld kommt in der Reihenfolge von `alle()`),
+ *   und `ledgerVerdacht` mit `nurFuer` liest über andere Konten nur die Kontogruppen, in denen
+ *   eine dieser Buchungen einen Beleg hat, und die Belege mit einer ihrer Quellzeilen
+ *   (Begründung dort und an `BelegeImUmfeld`);
+ * - **ob die Buchungen der übrigen Belege noch stehen** (`vorhandene`): mehr fragt
+ *   `ledgerVerdacht` über das Ledger nicht;
+ * - **die Läufe dieser Belege** (`nachIds`): ob eine Zeile aus einem Bankabruf kam, steht am
+ *   Lauf ihres Belegs.
+ *
+ * Die Freigaben („kein Duplikat") kommen ganz: es sind wenige, von Hand gesetzte Paare, und
+ * eine Frage mit allen Belegen des Kontos als Liste kostete mehr als die Tabelle. Konten,
+ * Kategorien und Verträge sind Stammbestand und wachsen nicht mit den Buchungen.
+ */
 async function registerLaden(deps: KontenDeps, kontoId: string, heute: string): Promise<Registerstand | null> {
-  const [konten, buchungen, kategorien, umsaetze, laeufe, freigaben, vertragszuordnungen, vertraege] = await Promise.all([
+  const [konten, eigene, kategorien, umsaetze, freigaben, vertraege] = await Promise.all([
     deps.kontoRepo.alle(),
-    deps.ledger.alle(),
+    deps.ledger.nachKonto(kontoId),
     deps.kategorieRepo.alle(),
-    deps.umsatzRepo.alle(),
-    deps.laufRepo.alle(),
+    deps.umsatzRepo.umfeldDesKontos(kontoId),
     deps.freigabeRepo.alle(),
-    deps.zuordnungRepo.alle(),
     deps.vertragRepo.alle(),
   ]);
   const konto = konten.find((k) => k.id === kontoId);
   if (!konto) return null;
 
-  // Nur die Buchungen dieses Kontos: das Register filtert ohnehin nach `kontoId`
-  // (`buchungenJeKonto`).
-  const eigene = buchungen.filter((b) => b.kontoId === kontoId);
   const register = kontoRegister(konto, eigene, heute);
   const buchungJeId = new Map(eigene.map((b) => [b.id, b]));
   const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
   const umsatzZuBuchung = belegZuBuchung(umsaetze);
-  const vertragsnamen = vertragsbindung(vertragszuordnungen, vertraege).namen;
+  // Die Buchungen, an denen ein Beleg des Umfelds hängt und die nicht auf diesem Konto
+  // stehen: ob es sie noch gibt, fragt das Ledger, ohne sie zu laden. Und die Läufe nur der
+  // Belege an Buchungen dieses Kontos — nur an ihnen wird nach dem Bankabruf gefragt.
+  const fremde = new Set<string>();
+  const eigeneLaeufe = new Set<string>();
+  for (const u of umsaetze) {
+    if (!u.istbuchungId) continue;
+    if (buchungJeId.has(u.istbuchungId)) eigeneLaeufe.add(u.laufId);
+    else fremde.add(u.istbuchungId);
+  }
+  const [vorhandeneFremde, laeufe] = await Promise.all([
+    fremde.size > 0 ? deps.ledger.vorhandene([...fremde]) : Promise.resolve(new Set<string>()),
+    eigeneLaeufe.size > 0 ? deps.laufRepo.nachIds([...eigeneLaeufe]) : Promise.resolve<ImportLauf[]>([]),
+  ]);
   // Das Urteil nur über die Buchungen dieses Kontos (`nurFuer`): dasselbe, als hätte man es
-  // über den ganzen Bestand gerechnet, aber ohne den Paarvergleich der übrigen Konten. Ob
-  // ein Beleg noch eine Buchung hat, fragt es weiter über ALLE Buchungen — ein Beleg kann
-  // auf eine Buchung zeigen, die inzwischen auf einem anderen Konto steht.
+  // über den ganzen Bestand gerechnet (siehe `ledgerVerdacht`). Ob ein Beleg noch eine Buchung
+  // hat, gilt für JEDEN Beleg des Umfelds — einer kann auf eine Buchung zeigen, die
+  // inzwischen auf einem anderen Konto steht.
   const dublettenverdacht = ledgerVerdacht(
     umsaetze,
-    new Set(buchungen.map((b) => b.id)),
+    new Set([...buchungJeId.keys(), ...vorhandeneFremde]),
     freigegebenePaare(freigaben),
     new Set(buchungJeId.keys()),
   );
@@ -549,14 +594,14 @@ async function registerLaden(deps: KontenDeps, kontoId: string, heute: string): 
   }
 
   // Erst jede Zeile ohne Einordnung: Suche und Filter brauchen sie nicht, und sie für die
-  // ganze Liste zu rechnen kostete, was nur die Seite braucht.
+  // ganze Liste zu rechnen kostete, was nur die Seite braucht. Ebenso den Vertragsnamen: die
+  // Suche liest ihn nicht, er kommt mit der Einordnung (`einordnen`).
   const alle = register.gebucht.flatMap((zeile): Zeilenstamm[] => {
     // Jede Zeile des Gebuchten kommt aus einer Buchung dieses Kontos (`kontoRegister`).
     const buchung = zeile.istId ? buchungJeId.get(zeile.istId) : undefined;
     if (!buchung) return [];
     const umsatz = umsatzZuBuchung.get(buchung.id);
     const dublette = dublettenverdacht.get(buchung.id);
-    const vertragsname = vertragsnamen.get(buchung.id);
     return [{
       buchung,
       saldo: zeile.saldo,
@@ -573,39 +618,51 @@ async function registerLaden(deps: KontenDeps, kontoId: string, heute: string): 
       // Nur gesetzt, wenn es etwas gibt: ein leeres Feld ginge über die Leitung als eigener
       // Eintrag (`kodierung.ts` trägt `undefined`), an fast jeder Zeile.
       ...(dublette ? { dublette } : {}),
-      ...(vertragsname ? { vertragsname } : {}),
       ausBankabruf: ausBankabruf.has(buchung.id),
     }];
   });
-  return { konten, kategorien, kategorieNamen, vertragszuordnungen, vertraege, alle, standHeute: register.standHeute };
+  return { konten, kategorien, kategorieNamen, vertraege, alle, standHeute: register.standHeute };
 }
 
 /**
- * Gibt den Zeilen ihre Einordnung — und lässt dabei weg, was nur die Suche brauchte.
+ * Gibt den Zeilen ihre Einordnung und ihren Vertragsnamen — und lässt dabei weg, was nur die
+ * Suche brauchte.
  *
- * Die Einordnung nur für die gelieferten Zeilen. Sie hängt an der einzelnen Buchung und am
- * Stammbestand (Kategorien, Budgets, Verträge, Rücklagen), nie an anderen Buchungen — für
- * eine Seite oder eine Zeile gerechnet ist sie dieselbe wie für den ganzen Bestand.
+ * Beides nur für die gelieferten Zeilen, und dafür nur deren Zuordnungen (Vertrag und
+ * Rücklage). Die Einordnung hängt an der einzelnen Buchung, ihren eigenen Zuordnungen und am
+ * Stammbestand (Kategorien, Budgets, Verträge, Rücklagen und ihre Ausbuchungen), nie an
+ * anderen Buchungen (`einordner`, `zustaendigkeit`) — für eine Seite oder eine Zeile
+ * gerechnet ist sie dieselbe wie für den ganzen Bestand. Ein Budget zählt zwar Buchungen
+ * aller Konten, aber nicht hier: welche Art eine Zeile hat, fragt nur, ob ein Budget an
+ * ihrer Kategorie hängt, nicht, wie viel davon verbraucht ist.
  */
 async function einordnen(
   deps: KontenDeps,
   register: Registerstand,
   zeilen: readonly Zeilenstamm[],
 ): Promise<Registerzeile[]> {
-  const [budgets, ruecklagenbestand] = await Promise.all([
+  const ids = zeilen.map((r) => r.buchung.id);
+  const [budgets, ruecklagenbestand, vertragszuordnungen] = await Promise.all([
     deps.budgetRepo.alle(),
-    ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
+    ruecklagenbestandZuBuchungenLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo, ids),
+    ids.length > 0 ? deps.zuordnungRepo.zuBuchungen(ids) : Promise.resolve<Vertragszuordnung[]>([]),
   ]);
+  const vertragsnamen = vertragsbindung(vertragszuordnungen, register.vertraege).namen;
   const einordnungen = einordnungJeBuchung({
     buchungen: zeilen.map((r) => r.buchung),
     kategorien: [...register.kategorien], budgets, konten: [...register.konten],
-    zuordnungen: register.vertragszuordnungen, vertraege: register.vertraege,
+    zuordnungen: vertragszuordnungen, vertraege: register.vertraege,
     ...ruecklagenbestand,
   });
-  return zeilen.map(({ verwendungszweck: _nurFuerDieSuche, ...r }) => ({
-    ...r,
-    einordnung: einordnungVon(einordnungen, r.buchung.id),
-  }));
+  return zeilen.map(({ verwendungszweck: _nurFuerDieSuche, ...r }) => {
+    const vertragsname = vertragsnamen.get(r.buchung.id);
+    return {
+      ...r,
+      // Nur gesetzt, wenn es einen gibt — wie `dublette`.
+      ...(vertragsname ? { vertragsname } : {}),
+      einordnung: einordnungVon(einordnungen, r.buchung.id),
+    };
+  });
 }
 
 /**
