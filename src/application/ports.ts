@@ -101,6 +101,45 @@ export interface VertragszuordnungRepository {
   loeschen(istbuchungId: string): Promise<void>;
 }
 
+// ── Gezielt lesen: nur, was einzelne Buchungen betrifft ──────────────────────────────
+//
+// Die Pflege der Verträge nach einem Schreibweg, der nur einzelne Buchungen ändert
+// (`buchungenPflegen` in `vertraege/vertragszuordnung.ts`), liest Buchungen, Belege und
+// Zuordnungen nur für diese Ids — nicht den ganzen Bestand über `alle()`.
+//
+// Eigene kleine Ports neben den grossen und nicht als weitere Methoden darin: die grossen
+// haben viele Attrappen in den Tests, und keine davon braucht das. Die SQLite-Repositories
+// tragen beide (`sqliteLedgerRepository` ist `LedgerPort & BuchungenNachId`).
+
+/** Buchungen nach Id. */
+export interface BuchungenNachId {
+  /** Die Buchungen mit diesen Ids, samt Aufteilungen; was es nicht (mehr) gibt, fehlt. */
+  nachIds(ids: readonly string[]): Promise<IstBuchung[]>;
+}
+
+/** Die Belege einzelner Buchungen. */
+export interface BelegeNachBuchung {
+  /**
+   * Die Zahlungen, die an einer dieser Buchungen hängen — jede mit ALLEN ihren Belegen,
+   * zusammengeführt wie in `UmsatzRepository.alle()` und in derselben Reihenfolge. Nur
+   * dann ergibt `spurenAus` für diese Buchungen dieselben Spuren wie über den Bestand.
+   */
+  zuBuchungen(istbuchungIds: readonly string[]): Promise<Umsatz[]>;
+  /**
+   * An welcher Buchung die Zahlung GERADE hängt (`umsatz.id`, die Id der Zahlung).
+   *
+   * Gebraucht, bevor ein Beleg gespeichert wird: wer ihn zurücksetzt, löst die Verbindung,
+   * und die Buchung, die danach ohne Empfänger dasteht, sagt der neue Stand nicht mehr.
+   */
+  buchungVon(umsatzId: string): Promise<string | undefined>;
+}
+
+/** Die Vertragszuordnungen einzelner Buchungen. */
+export interface ZuordnungenNachBuchung {
+  /** Die Zuordnungen dieser Buchungen (nur die mit einer Entscheidung, wie `alle()`). */
+  zuBuchungen(istbuchungIds: readonly string[]): Promise<Vertragszuordnung[]>;
+}
+
 export interface BudgetRepository {
   alle(): Promise<Budget[]>;
   /** Rührt `betraege` NICHT an — die Reihe hat ihren eigenen Weg. */

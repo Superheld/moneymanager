@@ -13,6 +13,7 @@
 
 import type { Charakter } from "../../core";
 import type {
+  BelegeNachBuchung,
   DublettenfreigabeRepository,
   ImportLaufRepository,
   UmsatzRepository,
@@ -28,6 +29,7 @@ import type {
 } from "../../application/import";
 import { zusammenfuehren } from "../../application/import";
 import { getDb } from "./db";
+import { platzhalter } from "./sqliteLedgerRepository";
 import { inTransaktion, type Anweisung } from "./transaktion";
 
 interface LaufZeile {
@@ -385,7 +387,7 @@ function standAnweisung(u: Umsatz, jetzt: string): Anweisung {
   };
 }
 
-export const sqliteUmsatzRepository: UmsatzRepository = {
+export const sqliteUmsatzRepository: UmsatzRepository & BelegeNachBuchung = {
   /**
    * Legt eine Importzeile an: Beleg UND Verarbeitungsstand, in EINER Transaktion.
    *
@@ -470,6 +472,40 @@ export const sqliteUmsatzRepository: UmsatzRepository = {
     // Verarbeitungsstand hängt per Fremdschlüssel an genau dessen Id.
     // Der Stand geht per ON DELETE CASCADE mit.
     await db.execute("DELETE FROM umsatz_roh WHERE COALESCE(zahlung_id, id) = $1", [id]);
+  },
+  /**
+   * Die Zahlungen dieser Buchungen, jede mit ALLEN ihren Belegen — für die gezielte Pflege
+   * der Verträge (`buchungenPflegen`).
+   *
+   * Über die ZAHLUNGEN wie `nachLauf`, nicht über einzelne Belege: `zuUmsaetze` führt nur
+   * zusammen, was es sieht. Die Bedingung ist `COALESCE(zahlung_id, id) IN (…)`,
+   * ausgeschrieben in ihre beiden Fälle, damit SQLite den Index auf `zahlung_id` und den
+   * Primärschlüssel nimmt statt eines Laufs über alle Belege. Sortiert wie `alle()`: bei
+   * mehreren Zahlungen an einer Buchung (heute nicht erreichbar, siehe `belegZuBuchung`)
+   * gewinnt dort die erste, und das soll hier dieselbe sein.
+   */
+  async zuBuchungen(istbuchungIds) {
+    if (istbuchungIds.length === 0) return [];
+    const db = await getDb();
+    const zeilen = await db.select<UmsatzZeile[]>(
+      `WITH z AS (SELECT umsatz_id FROM umsatz_verarbeitung
+                   WHERE istbuchung_id IN (${platzhalter(istbuchungIds.length)}))
+       ${SELECT}
+        WHERE r.zahlung_id IN (SELECT umsatz_id FROM z)
+           OR (r.zahlung_id IS NULL AND r.id IN (SELECT umsatz_id FROM z))
+        ORDER BY r.buchungstag`,
+      [...istbuchungIds],
+    );
+    return zuUmsaetze(zeilen);
+  },
+  /** An welcher Buchung die Zahlung gerade hängt — der Stand vor einem Speichern. */
+  async buchungVon(umsatzId) {
+    const db = await getDb();
+    const zeilen = await db.select<{ istbuchung_id: string | null }[]>(
+      "SELECT istbuchung_id FROM umsatz_verarbeitung WHERE umsatz_id = $1",
+      [umsatzId],
+    );
+    return zeilen[0]?.istbuchung_id ?? undefined;
   },
 };
 

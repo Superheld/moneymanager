@@ -19,6 +19,14 @@
 // schlimmer: ein Schreiben leert den Lesespeicher, ein Lesen, das schreibt, leerte ihn bei
 // jedem Blick. Welche Schreibwege pflegen, steht in `adapters/dienste.ts` und ist in
 // `adapters/vertragspflege.test.ts` je Weg geprüft.
+//
+// **Seit 2026-12-13 gibt es den Lauf auch für einzelne Buchungen** (`buchungenPflegen`).
+// Es ist DIESELBE Regel (`zuordnungAbgleich`), nur über die Spuren der Buchungen, die ein
+// Schreibweg geändert hat: die Zuordnung einer Buchung hängt an keiner anderen (Begründung
+// an der Funktion). Der Grund ist der Server: dort liest jeder volle Lauf den ganzen
+// Bestand kalt, weil ein Schreiben den Lesespeicher leert, und das Speichern einer
+// einzigen Buchung wartete darauf. Der volle Lauf bleibt, wo er gebraucht wird — wenn sich
+// ein Vertrag, seine Zahlung oder seine Regel ändert, beim Start und nach einem Import.
 
 import {
   istUmbuchungsregel,
@@ -27,16 +35,20 @@ import {
   type Cent,
   type Regelvorlage,
   type Vertragszuordnung,
+  type Zuordnungsabgleich,
 } from "../../core";
 import type {
+  BelegeNachBuchung,
+  BuchungenNachId,
   LedgerPort,
   UmsatzRepository,
   VertragRepository,
   VertragserkennungRepository,
   VertragszuordnungRepository,
   ZahlungsregelRepository,
+  ZuordnungenNachBuchung,
 } from "../ports";
-import { zahlungsspuren } from "../buchung/zahlungsspuren";
+import { spurenAus, zahlungsspuren } from "../buchung/zahlungsspuren";
 
 export interface AbgleichDeps {
   readonly ledger: LedgerPort;
@@ -72,15 +84,95 @@ export async function zuordnungenAbgleichen(deps: AbgleichDeps): Promise<Abgleic
     deps.regelRepo?.alle() ?? Promise.resolve([]),
   ]);
 
-  const { setzen, entfernen } = zuordnungAbgleich(
+  return abgleichSchreiben(deps.zuordnungRepo, zuordnungAbgleich(
     erkennungen,
     spuren,
     bestand,
     regeln.filter(istUmbuchungsregel),
-  );
-  for (const z of setzen) await deps.zuordnungRepo.speichern(z);
-  for (const id of entfernen) await deps.zuordnungRepo.loeschen(id);
+  ));
+}
+
+async function abgleichSchreiben(
+  repo: VertragszuordnungRepository,
+  { setzen, entfernen }: Zuordnungsabgleich,
+): Promise<AbgleichErgebnis> {
+  for (const z of setzen) await repo.speichern(z);
+  for (const id of entfernen) await repo.loeschen(id);
   return { gesetzt: setzen.length, entfernt: entfernen.length };
+}
+
+/**
+ * Ab wie vielen betroffenen Buchungen die Pflege den vollen Weg nimmt statt des gezielten.
+ *
+ * Gezielt heisst: je Buchung über ihre Id lesen. Bei einer Handvoll ist das der ganze
+ * Gewinn; bei einem Import über viele Zeilen liest es in Teilen fast so viel wie der volle
+ * Weg und kostet dazu je Teil eine eigene Abfrage. Die Grenze ist eine Abwägung, keine
+ * Messung — weit über dem, was ein Dialog schreibt, weit unter einem Import.
+ */
+export const GEZIELT_HOECHSTENS = 200;
+
+/** Was die gezielte Pflege liest: dieselben Bestände wie der volle Abgleich, nur nach Id. */
+export interface GezieltePflegeDeps {
+  readonly ledger: BuchungenNachId;
+  readonly umsatzRepo: BelegeNachBuchung;
+  readonly zuordnungRepo: VertragszuordnungRepository & ZuordnungenNachBuchung;
+  readonly erkennungRepo: VertragserkennungRepository;
+  readonly regelRepo: ZahlungsregelRepository;
+}
+
+/**
+ * Pflegt die Zuordnungen NUR dieser Buchungen — nach einem Schreibweg, der nur sie
+ * geändert hat (eine Buchung bearbeitet, geteilt, gepaart, ein Beleg zurückgesetzt).
+ *
+ * **Warum das genügt.** Die Zuordnung einer Buchung (`zuordnungAbgleich`) hängt an ihrer
+ * eigenen Spur — Datum, Betrag, Konto, Gegenkonto, Charakter, dazu Empfänger, Zweck und
+ * Gläubiger-ID ihres Belegs —, an den Erkennungsregeln, an den Umbuchungsregeln und an
+ * ihrer eigenen bisherigen Zuordnung. An KEINER anderen Buchung: das Fälligkeitsfenster
+ * prüft das Datum dieser Zahlung gegen ein festes Fenster, die Umbuchungsregel ihren
+ * Termin gegen die Fälligkeiten der Regel, und keine Regel zählt, wie viele Zahlungen
+ * sie schon hat („eine je Periode" gibt es nicht). Eine Buchung kann deshalb keine
+ * andere verdrängen, und wer genau die geänderten Buchungen abgleicht, kommt auf
+ * denselben Bestand wie der volle Lauf. Was ein Schreibweg an ANDEREN Buchungen mit
+ * ändert (das Gegenbein beim Paaren), steht in der Liste, die er übergibt
+ * (`adapters/dienste.ts` schreibt dafür mit, was an Ledger und Belegen geschrieben wird).
+ *
+ * **Ohne `erkennungenNachziehen`.** Es legt nur für einen Vertrag ohne Regel eine an, und
+ * einen solchen hinterlässt nach einer vollen Pflege nur ein Schreibweg an Verträgen oder
+ * Regeln — und der pflegt selbst voll. Eine Buchung zu ändern macht keinen Vertrag regellos.
+ *
+ * Eine gelöschte Buchung fehlt beim Lesen und braucht nichts: ihre Zuordnung stand an
+ * ihr selbst und ist mit ihr weg.
+ *
+ * Liest Buchungen, Belege und Zuordnungen nur für diese Ids, Regeln und Umbuchungsregeln
+ * ganz (sie sind klein). Mehr als `GEZIELT_HOECHSTENS` Ids werden in Teilen gelesen; den
+ * Vorrang des vollen Wegs ab dieser Grenze entscheidet der Aufrufer.
+ */
+export async function buchungenPflegen(
+  deps: GezieltePflegeDeps,
+  buchungIds: readonly string[],
+): Promise<AbgleichErgebnis> {
+  const ids = [...new Set(buchungIds)];
+  if (ids.length === 0) return { gesetzt: 0, entfernt: 0 };
+  const [erkennungen, regeln] = await Promise.all([deps.erkennungRepo.alle(), deps.regelRepo.alle()]);
+  const umbuchungsregeln = regeln.filter(istUmbuchungsregel);
+
+  let gesetzt = 0;
+  let entfernt = 0;
+  for (let ab = 0; ab < ids.length; ab += GEZIELT_HOECHSTENS) {
+    const teil = ids.slice(ab, ab + GEZIELT_HOECHSTENS);
+    const [buchungen, umsaetze, bestand] = await Promise.all([
+      deps.ledger.nachIds(teil),
+      deps.umsatzRepo.zuBuchungen(teil),
+      deps.zuordnungRepo.zuBuchungen(teil),
+    ]);
+    const ergebnis = await abgleichSchreiben(
+      deps.zuordnungRepo,
+      zuordnungAbgleich(erkennungen, spurenAus(buchungen, umsaetze), bestand, umbuchungsregeln),
+    );
+    gesetzt += ergebnis.gesetzt;
+    entfernt += ergebnis.entfernt;
+  }
+  return { gesetzt, entfernt };
 }
 
 /** Was eine Pflege braucht: der Abgleich und dazu die Verträge, denen eine Regel fehlen kann. */

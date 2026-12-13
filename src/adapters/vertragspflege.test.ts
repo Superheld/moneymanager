@@ -12,9 +12,11 @@
 //     Pflege danach findet nichts mehr zu tun.
 //
 // **Jeder Schreibweg ist eingeteilt** (`SCHREIBEND`, dazu alles in `AUSGESCHLOSSEN`):
-// er pflegt, er pflegt im Use-Case, oder er braucht es nicht — mit Grund. Ob ein Weg
-// pflegt, wird gezählt, nicht behauptet: `vertraegePflegen` ist umwickelt, und ein Weg,
-// der pflegen soll und es nicht tut (oder umgekehrt), ist rot.
+// er pflegt gezielt oder voll (`VERTRAGSPFLEGE`), er pflegt im Use-Case, oder er braucht
+// es nicht — mit Grund. Ob und wie ein Weg pflegt, wird gezählt, nicht behauptet:
+// `vertraegePflegen` (voll) und `buchungenPflegen` (gezielt) sind umwickelt, und ein Weg,
+// der anders pflegt als eingeteilt, ist rot. Dass gezielt dasselbe ergibt wie voll, zeigt
+// jeder Fall: ein voller Lauf danach findet nichts mehr und ändert an keiner Tabelle etwas.
 //
 // Die Daten sind je Fall eigen und erfunden, kein Spielstand: ein Konto, ein Vertrag mit
 // monatlichen Zahlungen samt Beleg und ein Umbuchungsvertrag mit seinen Beinen.
@@ -28,14 +30,18 @@ const halter = vi.hoisted(() => {
 });
 vi.mock("./persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
-const zaehler = vi.hoisted(() => ({ pflegen: 0 }));
+const zaehler = vi.hoisted(() => ({ voll: 0, gezielt: 0 }));
 vi.mock("../application/vertraege/vertragszuordnung", async (original) => {
   const echt = await original<typeof import("../application/vertraege/vertragszuordnung")>();
   return {
     ...echt,
     vertraegePflegen: async (...a: Parameters<typeof echt.vertraegePflegen>) => {
-      zaehler.pflegen++;
+      zaehler.voll++;
       return echt.vertraegePflegen(...a);
+    },
+    buchungenPflegen: async (...a: Parameters<typeof echt.buchungenPflegen>) => {
+      zaehler.gezielt++;
+      return echt.buchungenPflegen(...a);
     },
   };
 });
@@ -47,7 +53,7 @@ import { sqliteVertragszuordnungRepository, vertragspflegeDeps } from "./persist
 import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
 import { sqliteUmsatzRepository } from "./persistence/sqliteImportRepositories";
 import { sqliteZahlungskontoRepository } from "./persistence/sqliteStammdatenRepositories";
-import { SCHREIBEND } from "../testwerkzeug/schreibwege";
+import { SCHREIBEND, VERTRAGSPFLEGE } from "../testwerkzeug/schreibwege";
 import { AUSGESCHLOSSEN } from "./leitung/aufrufe";
 import type { IstBuchung } from "../core";
 import type { VertragEingabe } from "../application/vertraege/vertragAnlegen";
@@ -417,16 +423,27 @@ describe("Nach jedem Schreibweg ist der Bestand gepflegt", () => {
 
   const alle = { ...PFLEGT, ...OHNE_PFLEGE_FAELLE };
   it.each(Object.keys(alle))("%s", async (name) => {
-    zaehler.pflegen = 0;
+    zaehler.voll = 0;
+    zaehler.gezielt = 0;
     await alle[name]();
-    // Gezählt, nicht behauptet: wer pflegen soll, pflegt, und wer nicht soll, nicht.
-    if (name in PFLEGT) expect(zaehler.pflegen, "pflegt nicht").toBeGreaterThan(0);
-    else expect(zaehler.pflegen, "pflegt, obwohl eingeteilt als ohne Pflege").toBe(0);
+    // Gezählt, nicht behauptet: wer gezielt pflegen soll, pflegt gezielt und nie voll, wer
+    // voll pflegen soll, voll, und wer nicht pflegen soll, gar nicht. Ein Fall darf vorher
+    // andere Wege gehen (etwa erst bearbeiten, dann zurücksetzen) — die zählen mit, und
+    // deshalb steht vor einem gezielten Weg kein voller.
+    const art = VERTRAGSPFLEGE[name];
+    if (art === "gezielt") {
+      expect(zaehler.gezielt, "pflegt nicht gezielt").toBeGreaterThan(0);
+      expect(zaehler.voll, "pflegt voll, obwohl eingeteilt als gezielt").toBe(0);
+    } else if (art === "voll") expect(zaehler.voll, "pflegt nicht voll").toBeGreaterThan(0);
+    else expect(zaehler.voll + zaehler.gezielt, "pflegt, obwohl eingeteilt als ohne Pflege").toBe(0);
 
-    // Was die Oberfläche jetzt ohne Pflege liest, ist dasselbe wie das, was die alte
-    // Fassung nach ihrer Pflege gelesen hätte.
+    // Was die Oberfläche jetzt liest, ist dasselbe wie nach einem vollen Lauf: der findet
+    // nichts mehr zu tun und ändert an keiner Tabelle etwas. Für einen gezielten Weg ist
+    // das der Beweis, dass gezielt dasselbe ergibt wie voll.
     const ohne = await dienste.vertraege(HEUTE);
+    const stand = abzug();
     expect(await vertraegePflegen(vertragspflegeDeps)).toEqual({ nachgezogen: 0, gesetzt: 0, entfernt: 0 });
+    expect(abzug()).toEqual(stand);
     expect(await dienste.vertraege(HEUTE)).toEqual(ohne);
   });
 
@@ -440,5 +457,8 @@ describe("Nach jedem Schreibweg ist der Bestand gepflegt", () => {
     expect(wege.filter((n) => !eingeteilt.includes(n) && !ohneBestand.includes(n)), "neuer Schreibweg: pflegt er?").toEqual([]);
     expect(eingeteilt.filter((n) => !wege.includes(n)), "eingeteilt, aber kein Schreibweg").toEqual([]);
     expect(Object.keys(OHNE_PFLEGE_FAELLE).filter((n) => !(n in OHNE_PFLEGE))).toEqual([]);
+    // Wer pflegt, hat eine Art (gezielt oder voll) und einen Fall — und umgekehrt.
+    expect(Object.keys(PFLEGT).filter((n) => !(n in VERTRAGSPFLEGE)), "pflegt, aber ohne Art").toEqual([]);
+    expect(Object.keys(VERTRAGSPFLEGE).filter((n) => !(n in PFLEGT)), "Art, aber kein Fall").toEqual([]);
   });
 });

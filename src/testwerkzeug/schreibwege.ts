@@ -6,7 +6,8 @@
 // beiden, liefen sie auseinander — ein neuer Aufruf, in einem eingeteilt und im anderen
 // vergessen, fiele nur dem einen auf. Was liest, steht samt Argumenten beim
 // Grössenwächter, weil nur er sie braucht; jeder Name aus `ERLAUBT` steht in genau einer
-// der beiden Listen (dort geprüft).
+// der beiden Listen (dort geprüft). Wie ein Schreibweg die Verträge pflegt, steht
+// daneben (`VERTRAGSPFLEGE`), weil es eine Eigenschaft des Wegs ist und nicht des Tests.
 
 /** Was schreibt — oder, wie `appStarten`, beim Lesen anlegt, was fehlt. Gemessen wird es nicht. */
 export const SCHREIBEND: readonly string[] = [
@@ -100,3 +101,45 @@ export const SCHREIBEND: readonly string[] = [
   "appStarten",
   "letztesKontoMerken",
 ];
+
+/**
+ * Wie ein Schreibweg die Verträge pflegt (`adapters/dienste.ts`): GEZIELT nur die Buchungen,
+ * die er berührt hat (`buchungenPflegen`), oder VOLL über den ganzen Bestand
+ * (`vertraegePflegen`). Was hier fehlt, pflegt nicht — mit Grund in
+ * `adapters/vertragspflege.test.ts` (`OHNE_PFLEGE`) —, oder es pflegt im Use-Case.
+ *
+ * Voll pflegt, was mehr als einzelne Buchungen treffen kann: ein Vertrag, seine Zahlung
+ * oder seine Regel, ein Dateiimport, das Löschen eines ganzen Kontos, der Start. Gezielt
+ * pflegt, was nur einzelne Buchungen und ihre Belege ändert; ein grosser Stapel aus dem
+ * Eingang (`umsaetzeBuchen`, `inboxVerbuchen`) wird dabei über `GEZIELT_HOECHSTENS` voll.
+ * Geprüft wird die Einteilung durch Zählen in `adapters/vertragspflege.test.ts`.
+ */
+export const VERTRAGSPFLEGE: Readonly<Record<string, "gezielt" | "voll">> = {
+  vertragAnlegen: "voll",
+  vertragAktualisieren: "voll",
+  vertragLoeschen: "voll",
+  vertragserkennungSpeichern: "voll",
+  importUebernehmen: "voll",
+  kontoVollstaendigLoeschen: "voll",
+  appStarten: "voll",
+  vertraegeSammelZuordnen: "gezielt",
+  vertragZuordnungZuruecksetzen: "gezielt",
+  buchungErfassen: "gezielt",
+  buchungBearbeiten: "gezielt",
+  buchungZuruecksetzen: "gezielt",
+  buchungLoeschen: "gezielt",
+  buchungenLoeschen: "gezielt",
+  bankzeileVerwerfen: "gezielt",
+  buchungSplitten: "gezielt",
+  splitAufheben: "gezielt",
+  umbuchungErfassen: "gezielt",
+  umbuchungLoeschen: "gezielt",
+  paarungLoesen: "gezielt",
+  buchungenPaaren: "gezielt",
+  gegenbeinErzeugen: "gezielt",
+  umbuchungsBeinBearbeiten: "gezielt",
+  umsatzSpeichern: "gezielt",
+  umsaetzeBuchen: "gezielt",
+  inboxVerbuchen: "gezielt",
+  inboxRestVerwerfen: "gezielt",
+};

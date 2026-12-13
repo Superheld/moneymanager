@@ -21,10 +21,11 @@ import { istMerkmalsart } from "../../core";
 import type {
   VertragserkennungRepository,
   VertragszuordnungRepository,
+  ZuordnungenNachBuchung,
 } from "../../application/ports";
-import type { PflegeDeps } from "../../application/vertraege/vertragszuordnung";
+import type { GezieltePflegeDeps, PflegeDeps } from "../../application/vertraege/vertragszuordnung";
 import { getDb } from "./db";
-import { sqliteLedgerRepository } from "./sqliteLedgerRepository";
+import { platzhalter, sqliteLedgerRepository } from "./sqliteLedgerRepository";
 import { sqliteZahlungsregelRepository } from "./sqliteZahlungsregelRepository";
 import { sqliteVertragRepository } from "./sqliteVertragRepository";
 import { sqliteUmsatzRepository } from "./sqliteImportRepositories";
@@ -174,20 +175,36 @@ interface ZuordnungZeile {
  * „gehört AUSDRÜCKLICH zu keinem Vertrag" (eine Handentscheidung, die bleiben muss).
  * Ohne die Unterscheidung käme ein korrigierter Fehlgriff beim nächsten Abgleich zurück.
  */
-export const sqliteVertragszuordnungRepository: VertragszuordnungRepository = {
+function zuZuordnung(z: ZuordnungZeile): Vertragszuordnung {
+  return {
+    istbuchungId: z.id,
+    // NULL bleibt null und wird NICHT zu undefined: es ist die Aussage „gehört zu
+    // keinem Vertrag", nicht ein fehlender Wert. Dass diese Zeile überhaupt
+    // zurückkommt, sagt die Filterbedingung der Abfrage.
+    vertragId: z.vertrag_id,
+    herkunft: z.vertrag_herkunft as Zuordnungsherkunft,
+  };
+}
+
+export const sqliteVertragszuordnungRepository: VertragszuordnungRepository & ZuordnungenNachBuchung = {
   async alle() {
     const db = await getDb();
     const zeilen = await db.select<ZuordnungZeile[]>(
       "SELECT id, vertrag_id, vertrag_herkunft FROM ist_buchung WHERE vertrag_herkunft IS NOT NULL",
     );
-    return zeilen.map((z): Vertragszuordnung => ({
-      istbuchungId: z.id,
-      // NULL bleibt null und wird NICHT zu undefined: es ist die Aussage „gehört zu
-      // keinem Vertrag", nicht ein fehlender Wert. Dass diese Zeile überhaupt
-      // zurückkommt, sagt die Filterbedingung oben.
-      vertragId: z.vertrag_id,
-      herkunft: z.vertrag_herkunft as Zuordnungsherkunft,
-    }));
+    return zeilen.map(zuZuordnung);
+  },
+
+  /** Dieselbe Frage nur für diese Buchungen — über den Primärschlüssel, für `buchungenPflegen`. */
+  async zuBuchungen(istbuchungIds) {
+    if (istbuchungIds.length === 0) return [];
+    const db = await getDb();
+    const zeilen = await db.select<ZuordnungZeile[]>(
+      `SELECT id, vertrag_id, vertrag_herkunft FROM ist_buchung
+        WHERE vertrag_herkunft IS NOT NULL AND id IN (${platzhalter(istbuchungIds.length)})`,
+      [...istbuchungIds],
+    );
+    return zeilen.map(zuZuordnung);
   },
 
   async speichern(z) {
@@ -226,7 +243,7 @@ export const sqliteVertragszuordnungRepository: VertragszuordnungRepository = {
  * Empfänger und kann deshalb keine Erkennungsregel haben — er wird am WEG erkannt, und
  * der steht an seiner Zahlung (gelesen als Zahlungsregel).
  */
-export const vertragspflegeDeps: PflegeDeps = {
+export const vertragspflegeDeps: PflegeDeps & GezieltePflegeDeps = {
   ledger: sqliteLedgerRepository,
   umsatzRepo: sqliteUmsatzRepository,
   erkennungRepo: sqliteVertragserkennungRepository,
