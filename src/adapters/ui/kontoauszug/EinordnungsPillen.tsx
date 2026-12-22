@@ -9,6 +9,7 @@
 // Liegt in `konten/` und nicht in `bausteine/`: benutzt wird sie nur vom Kontoauszug. Der
 // Buchungsdialog sagt dasselbe als Satz (`bausteine/EinordnungsBlock`), nicht als Pille.
 
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Buchungseinordnung, Einordnungsart } from "../../../application";
 import { Pill } from "../bausteine";
@@ -36,7 +37,7 @@ const VARIANTE: Record<Einordnungsart, PillVariante> = {
 
 /** Der Text einer Pille — auch der Sortierwert der Spalte, damit beides dasselbe sagt. */
 export function einordnungsText(
-  t: (schluessel: string, werte?: Record<string, string>) => string,
+  t: TFunction,
   e: Buchungseinordnung,
 ): string {
   // Eine Rücklage mit Namen nennt ihn; eine Entnahme über eine alte Ausbuchung hat keinen.

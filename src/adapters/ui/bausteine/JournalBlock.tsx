@@ -12,6 +12,7 @@
 // Ein Dialog wiederholte sie nur — und er saesse als dritte Ebene ueber einer Maske, die
 // selbst schon in einem Modal liegt.
 
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Buchungshistorie, IstBuchung, Journaleintrag, Vergleichsfeld } from "../../../application";
@@ -25,7 +26,7 @@ interface Lesehilfe {
   readonly kategorieName: Map<string, string>;
   readonly geld: ReturnType<typeof useGeld>;
   readonly datum: ReturnType<typeof useDatum>;
-  readonly t: (schluessel: string, werte?: Record<string, unknown>) => string;
+  readonly t: TFunction;
 }
 
 /**

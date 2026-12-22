@@ -88,7 +88,7 @@ async function zeileVon(name: string) {
   return within(zeile);
 }
 
-const pille = (art: string, werte?: Record<string, string>) => i18n.t(`einordnung.pille.${art}`, werte);
+const pille = (art: string, werte?: Record<string, string>) => i18n.t(`einordnung.pille.${art}`, werte ?? {});
 
 describe("Einordnung im Kontoauszug", () => {
   it("zeigt an jeder Zeile, was sie kaufmännisch ist", async () => {

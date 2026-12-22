@@ -39,7 +39,7 @@ beforeEach(() => {
   halter.setzen(pluginApi(db));
 });
 
-const t = (schluessel: string, werte?: Record<string, string>) => i18n.t(schluessel, werte);
+const t = (schluessel: string, werte?: Record<string, string>) => i18n.t(schluessel, werte ?? {});
 
 const sicht: Liquiditaetssicht = {
   bis: "2026-12-10",

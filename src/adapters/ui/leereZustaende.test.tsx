@@ -52,7 +52,7 @@ beforeEach(() => {
   halter.setzen(pluginApi(db));
 });
 
-const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte) as string;
+const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte ?? {}) as string;
 
 /** Der Absatz eines leeren Zustands — er setzt mehrere Sätze zusammen, gesucht wird einer. */
 const absatzMit = (schluessel: string) =>
