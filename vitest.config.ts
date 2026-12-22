@@ -24,6 +24,13 @@ export default defineConfig({
     // SQLCipher-Modul) und eigener Konfiguration; seine Tests laufen mit
     // `npm --prefix server test`.
     exclude: ["**/node_modules/**", "**/dist/**", ".claude/worktrees/**", "server/**"],
+    // Die Zeitgrenze je Test soll einen Test fangen, der HÄNGT, nicht einen, der auf einem
+    // langsamen Rechner läuft. In der CI laufen dieselben Tests mit Coverage-Messung auf
+    // einem geteilten Läufer und brauchen ein Mehrfaches; mit der Vorgabe von fünf Sekunden
+    // fiel dort bei jedem Lauf ein anderer der schweren Oberflächentests heraus, und ein
+    // Wächter, der zufällig rot wird, wird nicht mehr gelesen. Lokal bleibt die Vorgabe:
+    // dort ist ein Test, der sie reisst, ein Befund.
+    testTimeout: process.env.CI ? 30_000 : 5_000,
     coverage: {
       provider: "v8",
       all: true,
