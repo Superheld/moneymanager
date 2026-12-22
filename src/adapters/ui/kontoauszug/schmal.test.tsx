@@ -33,7 +33,7 @@ afterEach(() => {
   Reflect.deleteProperty(window, "matchMedia");
 });
 
-const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte) as string;
+const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte ?? {}) as string;
 
 function schmalStellen() {
   Object.defineProperty(window, "matchMedia", {

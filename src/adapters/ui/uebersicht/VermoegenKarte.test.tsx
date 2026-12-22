@@ -26,7 +26,7 @@ beforeEach(() => {
   halter.setzen(pluginApi(db));
 });
 
-const text = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte);
+const text = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte ?? {});
 
 const LIQUIDE: Klassenbilanz = { klasse: "liquide", stand: 250000, kontenAnzahl: 1, gebunden: 0, frei: 250000, fehlt: 0, posten: [] };
 const RUECKLAGE: Klassenbilanz = {

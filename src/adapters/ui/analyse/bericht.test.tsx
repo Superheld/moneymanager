@@ -35,7 +35,7 @@ beforeEach(() => {
   halter.setzen(pluginApi(db));
 });
 
-const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte);
+const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte ?? {});
 
 /** Ein Tag im Monat `n` Monate vor dem laufenden, als ISO — die Analyse rechnet mit der echten Uhr. */
 function monatVorHeute(n: number, tag: number): string {

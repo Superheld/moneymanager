@@ -2,6 +2,7 @@
 // die jede Inhalts-Komponente bekommt, und zwei kleine Bausteine. Bis 2026-11-10 stand
 // das alles mit den vier Karten in einer Datei (`KategorisierungCards.tsx`).
 
+import type { TFunction } from "i18next";
 import { type ReactNode } from "react";
 import { type Merkmalsherkunft } from "../../../application";
 import type {
@@ -34,7 +35,7 @@ export interface Daten {
 
 /** Was alle Inhalts-Komponenten gemeinsam bekommen. */
 export interface Hilfe {
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: TFunction;
   daten: Daten | null;
   kategorieName: Map<string, string>;
   zahl: (n: number) => string;

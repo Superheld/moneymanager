@@ -32,7 +32,7 @@ beforeEach(() => {
   halter.setzen(pluginApi(db));
 });
 
-const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte) as string;
+const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte ?? {}) as string;
 const feld = (schluessel: string) => screen.getByRole("textbox", { name: new RegExp(`^${t(schluessel)}`) });
 
 async function mitVorsorgekonto(saldo: number) {

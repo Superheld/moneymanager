@@ -12,6 +12,7 @@
 // sie nur an die eine Haushaltswährung, damit die Screens nicht überall Währung + Locale
 // durchreichen müssen.
 
+import type { TFunction } from "i18next";
 import { createContext, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { AdresseAbgelehnt, LeitungFehler, NichtImServerbetrieb, PasskeyFehler, VerwaltungFehler } from "../../dienstzugang";
@@ -214,10 +215,10 @@ export function useCharakterLabel(): (c: Charakter) => string {
  * aufrufenden Komponente, damit es auch in Modal-Unterkomponenten ohne eigenen Hook geht.
  */
 export function fehlerNachricht(
-  t: (key: string, options?: Record<string, unknown>) => string,
+  t: TFunction,
   e: unknown,
 ): string {
-  if (e instanceof FachlicherFehler) return t(`fehler.${e.code}`, e.werte);
+  if (e instanceof FachlicherFehler) return t(`fehler.${e.code}`, e.werte ?? {});
   // Die Leitung zum Server hat eigene Fehler mit festen Texten (nie der Text der Antwort).
   if (e instanceof LeitungFehler) return t(`server.fehler.${e.art}`);
   if (e instanceof PasskeyFehler) return t(`fenster.sperre.fehler.${e.art}`, { minuten: Math.ceil((e.wartenSekunden ?? 0) / 60) });

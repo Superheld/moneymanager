@@ -28,7 +28,7 @@ beforeEach(() => {
   halter.setzen(pluginApi(db));
 });
 
-const k = (key: string, werte?: Record<string, unknown>) => i18n.t(key, werte);
+const k = (key: string, werte?: Record<string, unknown>) => i18n.t(key, werte ?? {});
 
 describe("PersonenCard", () => {
   it("übernimmt eine Änderung aus dem Bearbeiten-Dialog in die Datenbank", async () => {

@@ -31,7 +31,7 @@ beforeEach(() => {
 });
 
 const JETZT = "2026-01-10T08:00:00.000Z";
-const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte) as string;
+const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte ?? {}) as string;
 
 /** Der Anlege-Knopf trägt ein führendes „+" vor seinem Wort. */
 const anlegeKnopf = (schluessel: string) => new RegExp(`^\\+?\\s*${t(schluessel)}$`);

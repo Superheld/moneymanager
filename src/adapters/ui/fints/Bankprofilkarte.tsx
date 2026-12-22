@@ -9,6 +9,7 @@
 // für die man sich bisher einloggen musste: „warum holt der Abruf nur 30 Tage", „warum
 // fällt er auf MT940 zurück", „kann diese Bank überhaupt Depots".
 
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Bankkonto, Bankprofil, Bankzugang, Vorfallprofil } from "../../../application";
 import { Button, Card, DataTable, Pill } from "../bausteine";
@@ -28,7 +29,7 @@ interface Props {
 }
 
 /** Was ein Vorfall an Zusatzmerkmalen mitbringt — nur, was die Bank wirklich gesagt hat. */
-function merkmale(v: Vorfallprofil, t: (k: string, o?: Record<string, unknown>) => string): string[] {
+function merkmale(v: Vorfallprofil, t: TFunction): string[] {
   const raus: string[] = [];
   if (v.alleKontenAmStueck) raus.push(t("bankabruf.profilAlleKonten"));
   if (v.anzahlBegrenzbar) raus.push(t("bankabruf.profilAnzahlBegrenzbar"));

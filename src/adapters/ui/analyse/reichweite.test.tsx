@@ -36,7 +36,7 @@ beforeEach(() => {
   halter.setzen(pluginApi(db));
 });
 
-const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte);
+const t = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte ?? {});
 
 /** Die Karte um ihren Titel — der Titel sitzt zwei Ebenen unter der Fläche. */
 async function karte(): Promise<HTMLElement> {

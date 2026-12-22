@@ -25,7 +25,7 @@ beforeEach(() => {
   halter.setzen(pluginApi(db));
 });
 
-const text = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte);
+const text = (schluessel: string, werte?: Record<string, unknown>) => i18n.t(schluessel, werte ?? {});
 
 const UNTERWEGS: Einrichtungsstand = {
   fertig: false,
