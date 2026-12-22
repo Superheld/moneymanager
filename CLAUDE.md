@@ -278,14 +278,10 @@ im Kopf von `application/klassifikator/vorschlag.ts`. Und seit Migration 74 `kon
 `zahlungsregel` — aufgegangen im Vertrag (siehe `src/core/vertraege/CLAUDE.md`); der Typ
 `Zahlungsregel` lebt als Sicht weiter, die Tabelle nicht.
 
-**Diese Liste stand bis zum 09.09.2026 selbst falsch da** — `kategorie_festlegung` war seit
-Migration 64 gedroppt und wurde hier weiter als lebend geführt. Das ist genau die
-Verwechslung, gegen die es die Liste gibt, und sie ist die teuerste Art, falsch zu sein:
-die Migrationskette ist append-only und deshalb keine Auskunft, also gibt es keine zweite
-Stelle, an der es auffiele. **Wer eine Tabelle droppt, streicht sie hier UND nennt sie
-unten — und zieht die Zahl in der Zeile darüber mit.** Die stand am 22.09.2026 um drei
-daneben: die Regel sprach bis dahin nur von den Namen, und eine falsche Zahl fällt
-niemandem auf, solange die Liste darunter stimmt.
+**Wer eine Tabelle droppt, streicht sie hier UND nennt sie unten — und zieht die Zahl in
+der Zeile darüber mit.** Die Migrationskette ist append-only und deshalb keine Auskunft,
+also gibt es keine zweite Stelle, an der ein Fehler in dieser Liste auffiele; eine falsche
+Zahl fällt niemandem auf, solange die Liste darunter stimmt.
 
 Was zu den einzelnen Tabellen gilt, steht beim Fachbereich — die Liste dazu unter *Die
 Regeln je Schicht*.
@@ -306,11 +302,11 @@ Jede Schicht trägt ihre eigene `CLAUDE.md` — sie lädt, sobald man dort arbei
 ## Was die App nach draussen spricht
 
 Eine lokale Finanz-App, die still mit fremden Servern redet, ist keine lokale Finanz-App.
-Es gibt deshalb genau **drei** Wege nach draussen, und zwei davon setzen ein Zutun voraus:
+Es gibt deshalb nur die Wege dieser Tabelle nach draussen:
 
 | Weg | wann | abschaltbar |
 |---|---|---|
-| Bankabruf | nur wenn jemand ihn auslöst — auch der auf dem Server (Auftrag eines Geräts, Stufe 3c), derselbe Weg; nachts erst mit Stufe 3d | entfällt (er IST die Handlung) |
+| Bankabruf | nur wenn jemand ihn auslöst — auch der auf dem Server (Auftrag eines Geräts, Stufe 3c), derselbe Weg | entfällt (er IST die Handlung) |
 | Update-Prüfung | beim Start, still | ja (`aktualisierungPruefen`) |
 | Server | nur wenn eingetragen und eingeschaltet | ja (Karte Server) |
 | Server-Abruf (nachts, vom Server) | nur über den Vermittler auf dem Server-Rechner, nur zu den Endpunkten der Bankenliste | der Abruf ist die Handlung; ohne Vermittler kommt der Container nirgends hin |
@@ -329,7 +325,7 @@ eigener Code öffnet keine ausgehende Verbindung, und `server/ausgang.test.ts` h
 ruft er bei der Bank ab — derselbe Weg wie der Bankabruf der App, eine Zeile, die in dieser
 Tabelle schon steht — und die Prüfung ist bewusst für genau diesen Weg geöffnet: die Bibliothek
 `lib-fints`, nur über `fintsAdapter.ts`, nur an einen Endpunkt der DK-Bankenliste, nur wenn ein
-Gerät einen Auftrag startet (nachts erst mit 3d). Auf dem Server-Rechner führt dieser Weg nur
+Gerät einen Auftrag startet oder der tägliche Abruf läuft (Stufe 3d). Auf dem Server-Rechner führt dieser Weg nur
 über einen Vermittler, der dem Container Verbindungen zu den Endpunkten der Bankenliste
 durchreicht und zu sonst nichts (`server/CLAUDE.md`, „Der Weg nach draussen (3e)“); der
 Container selbst bleibt gesperrt.
@@ -455,7 +451,7 @@ npm run preview     # NICHT `vorschau`: liefert den fertigen BUILD aus, ohne Att
                     # ohne Spielstand. Wer die App ansehen will, nimmt `vorschau`.
 ```
 
-Zwei Dinge, die ein grüner Lauf verschweigt:
+Drei Dinge, die ein grüner Lauf verschweigt:
 
 - **`cargo test --lib` verdeckt `dead_code`-Warnungen**, die der App-Build zeigt: was nur
   Tests benutzen, gilt dort als benutzt. Vor dem Commit einmal `cargo build --lib`.
@@ -640,7 +636,7 @@ Sie stehen dort, wo man sie beim Schreiben liest — diese Datei zeigt nur, was 
 | `scripts/CLAUDE.md` | der Muster-Guard und was er nicht kann |
 | `src/testwerkzeug/CLAUDE.md` | wann der Spielstand neu geschrieben wird |
 
-Vier Dinge gelten überall und stehen deshalb hier:
+Was überall gilt, steht deshalb hier:
 
 - **Geld ist Integer Cent, nie Float** — formatiert über `useGeld()` (UI) bzw.
   `geldFormatieren` (Kern), nie mit eigenem `toFixed`. Minus ist U+2212.
