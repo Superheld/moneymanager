@@ -143,15 +143,17 @@ function Angesammelt({ b }: { b: Budgetblatt }) {
   const geld = useGeld();
   const monat = useMonat();
   const ausgegeben = useAusgegeben();
-  if (b.verlauf.length === 0) return null;
+  // Ein Monat, in dem es noch jeden Monat neu begann, hat hierzu nichts beigetragen.
+  const monate = b.verlauf.filter((m) => m.art === "uebertrag");
+  if (monate.length === 0) return null;
   return (
     <Block titel={t("neu.budgets.blatt.zustande")}>
       <Liste>
-        {[...b.verlauf].reverse().map((m) => (
+        {monate.reverse().map((m) => (
           <Zeile
             key={m.monat}
             name={monat.mitJahr(m.monat)}
-            klein={`${t("neu.budgets.blatt.dazu", { betrag: geld.formatMitSymbol(m.dazu) })}, ${ausgegeben(m.ausgegeben)}`}
+            klein={`${m.schonDa ? `${t("neu.budgets.blatt.schonDa", { betrag: geld.formatMitSymbol(m.schonDa) })}, ` : ""}${t("neu.budgets.blatt.dazu", { betrag: geld.formatMitSymbol(m.dazu) })}, ${ausgegeben(m.ausgegeben)}`}
             wert={m.danach < 0 ? <span className="n-falsch"><Betrag cent={m.danach} /></span> : <Betrag cent={m.danach} />}
           />
         ))}

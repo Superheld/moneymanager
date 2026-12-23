@@ -76,7 +76,7 @@ import { addMonate, addTage, monateZwischen, parseIso, toIso } from "./basis/dat
 import { RHYTHMUS_MONATE, type Zahlungsregel } from "./basis/zahlungsregel";
 import type { IstBuchung } from "./buchung/istbuchung";
 import { projiziereRegel } from "./buchung/projektion";
-import { zufuehrungIm, type Budget } from "./budgets/budget";
+import { artIm, zufuehrungIm, type Budget } from "./budgets/budget";
 import { uebertragKosten, uebertragZufuehrungIm, type Budgetentnahme } from "./budgets/uebertrag";
 import { einordnen, type Einordnung, type Einordnungskontext } from "./einordnung";
 import { rueckfluss } from "./fortschreibung";
@@ -609,7 +609,7 @@ export function monatsErgebnis(basis: Ergebnisbasis, monatAb: string, optionen: 
     "laufend",
     e.budgets
       .map((b): ErgebnisPosten => {
-        if (b.art === "uebertrag") {
+        if (artIm(b, monat) === "uebertrag") {
           // Die Entnahme ist ALLES, was es im Monat getragen hat, auch vor seinem Start:
           // so zeigte der Posten des aufbauenden Budgets den bekannten Befund (Kopf), und
           // er wird nachgebildet.

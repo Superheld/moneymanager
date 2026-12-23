@@ -41,6 +41,7 @@
 import { addMonate, parseIso, toIso } from "./basis/datum";
 import type { Cent } from "./basis/geld";
 import {
+  artIm,
   geglaetteterMonatsabfluss,
   budgetBuchungen,
   type Budget,
@@ -388,7 +389,7 @@ function budgetsZeilen(
   type Roh = { art: "monatlich" | "aufbauend"; schluessel: string; kategorieId: string; plan: Cent; ist: Cent | null };
   const roh: Roh[] = [
     ...sicht.budgets.map((b): Roh => ({
-      art: b.art === "uebertrag" ? "aufbauend" : "monatlich",
+      art: artIm(b, monat) === "uebertrag" ? "aufbauend" : "monatlich",
       schluessel: b.id,
       kategorieId: b.kategorieId,
       // Der Monat der Zeile: seit der Betrag versioniert ist, plant ein Budget im

@@ -86,6 +86,7 @@ const ERWARTETE_TABELLEN = [
   "bankkonto_zuordnung", "bankzugang", // v26 — Bankzugang für den FinTS-Direktabruf
   "buchung_journal", // v53 — was mit einer Buchung geschah, nicht nur ihr letzter Stand
   "budget",
+  "budget_artwechsel",
   "budget_betrag",
   "depot", "depotposition", "depotwert", // v38 — Depots: Beobachtungen statt Buchungen
   "dubletten_freigabe", // v34 — „kein Duplikat", von Hand festgehalten
@@ -2696,6 +2697,42 @@ describe("Migration 90 — das Budget mit Übertrag ist wieder ein Budget", () =
     apply(db, 89, 90);
     expect(zeilen(db, "SELECT id, art, findet_ab FROM ruecklage")).toEqual([["r-normal", "abschliessend", null]]);
     expect(zeilen(db, "SELECT COUNT(*) FROM budget")).toEqual([[0]]);
+    db.close();
+  });
+});
+
+describe("Migration 98 — die Art eines Budgets darf wechseln", () => {
+  const zeilen = (db: Database, sql: string) => db.exec(sql)[0]?.values ?? [];
+  function vor98(): Database {
+    const db = new SQL.Database();
+    apply(db, 0, 97);
+    db.run("INSERT INTO kategorie (id, name, default_charakter) VALUES ('kat-a','Tellwick','Aufwand'), ('kat-b','Ombrast','Aufwand')");
+    db.run("INSERT INTO budget (id, kategorie_id, art, start, bezeichnung, traegt_ab) VALUES ('b-monat','kat-a','monatlich','2026-01-01',NULL,NULL), ('b-sammelt','kat-b','uebertrag','2026-02-17','Hofseite','2026-02-17')");
+    db.run("INSERT INTO budget_betrag (budget_id, ab_monat, betrag) VALUES ('b-monat','2026-01',30000), ('b-sammelt','2026-02',5000), ('b-sammelt','2026-04',6000)");
+    return db;
+  }
+
+  it("lässt jedes Budget, wie es ist: nichts mitgebracht, nie gewechselt", () => {
+    const db = vor98();
+    const stand = () => [zeilen(db, "SELECT id, kategorie_id, konto_id, art, start, bezeichnung, traegt_ab FROM budget ORDER BY id"), zeilen(db, "SELECT * FROM budget_betrag ORDER BY 1, 2")];
+    const vorher = stand();
+    apply(db, 97, 98);
+    expect(stand()).toEqual(vorher);
+    expect(zeilen(db, "SELECT DISTINCT anfangsbestand FROM budget")).toEqual([[null]]);
+    expect(zeilen(db, "SELECT COUNT(*) FROM budget_artwechsel")).toEqual([[0]]);
+    db.close();
+  });
+
+  it("nimmt nur die beiden Arten an, eine je Monat, und geht mit dem Budget", () => {
+    const db = vor98();
+    apply(db, 97, 98);
+    db.run("PRAGMA foreign_keys = ON");
+    db.run("INSERT INTO budget_artwechsel VALUES ('b-monat','2026-06','uebertrag')");
+    expect(() => db.run("INSERT INTO budget_artwechsel VALUES ('b-monat','2026-06','monatlich')")).toThrow();
+    expect(() => db.run("INSERT INTO budget_artwechsel VALUES ('b-monat','2026-07','aufbauend')")).toThrow();
+    expect(() => db.run("INSERT INTO budget_artwechsel VALUES ('b-fehlt','2026-07','monatlich')")).toThrow();
+    db.run("DELETE FROM budget WHERE id = 'b-monat'");
+    expect(zeilen(db, "SELECT COUNT(*) FROM budget_artwechsel")).toEqual([[0]]);
     db.close();
   });
 });

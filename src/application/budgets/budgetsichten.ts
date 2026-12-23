@@ -22,7 +22,7 @@ import {
   betragImMonat,
   budgetBuchungen,
   gebundeneAnteile,
-  budgetFortschreibung,
+  artIm,
   budgetMonatsstand,
   budgetStand,
   elternBudget,
@@ -32,7 +32,9 @@ import {
   verlaufsfenster,
   monatsFenster,
   uebertragEntnahmenAus,
+  sammeltSchon,
   uebertragFortschreibung,
+  verlaufBeiderArten,
   type Budget,
   type Ruecklage,
   type Fortschreibungsmonat,
@@ -199,11 +201,11 @@ export async function budgetmonatLaden(deps: BudgetsichtDeps, am: string): Promi
 
 /**
  * Reine Baumordnung + Stände über eine fertige Sicht — getrennt, damit sie testbar ist.
- * Nur die MONATLICHEN: ein Budget mit Übertrag hat seinen eigenen Stand (`uebertragstaende`).
+ * Nur, was in dem Monat MONATLICH ist: ein Budget mit Übertrag hat seinen eigenen Stand (`uebertragstaende`).
  */
 export function budgetstaende(sicht: Zustaendigkeitssicht, am: string): Budgetstand[] {
   const { kategorien } = sicht;
-  const budgets = sicht.budgets.filter((b) => b.art === "monatlich");
+  const budgets = sicht.budgets.filter((b) => artIm(b, am.slice(0, 7)) === "monatlich");
   const name = new Map(kategorien.map((k: Kategorie) => [k.id, k.name]));
 
   const kinder = new Map<string | null, Budget[]>();
@@ -250,7 +252,7 @@ export function uebertragstaende(sicht: Zustaendigkeitssicht, am: string): Ueber
   const monat = am.slice(0, 7);
   const { von, bis } = monatsFenster(am);
   return sicht.budgets
-    .filter((b) => b.art === "uebertrag")
+    .filter((b) => artIm(b, monat) === "uebertrag")
     .map((b): Uebertragstand => {
       const m = uebertragFortschreibung(b, entnahmen.get(b.id) ?? [], monat, monat)[0]
         ?? { monat, von, bis, uebertrag: 0, zufuehrung: 0, verfuegbar: 0, verbraucht: 0, zurueck: 0, rest: 0 };
@@ -275,7 +277,7 @@ export function uebertragstaende(sicht: Zustaendigkeitssicht, am: string): Ueber
  */
 export function begonneneUebertragstaende(sicht: Zustaendigkeitssicht, am: string): Uebertragstand[] {
   const monat = am.slice(0, 7);
-  return uebertragstaende(sicht, am).filter((s) => s.budget.start.slice(0, 7) <= monat);
+  return uebertragstaende(sicht, am).filter((s) => sammeltSchon(s.budget, monat));
 }
 
 /**
@@ -489,7 +491,8 @@ export function budgetzeilenImMonat(
 
 /**
  * Der Verlauf eines Budgets: die letzten `anzahl` Monate bis einschließlich des Monats
- * von `am`, jeder als Aufrechnung.
+ * von `am`, jeder als Aufrechnung nach der Art, die in ihm galt. Mit Übertrag heisst das:
+ * Übertrag aus dem Vormonat, Betrag, Ausgaben, Rest.
  *
  * Rein: geladen wird in `budgetverlaufLaden`, das die Oberfläche beim Aufklappen fragt.
  */
@@ -500,18 +503,7 @@ export function budgetVerlauf(
   anzahl = 12,
 ): Fortschreibungsmonat[] {
   const { vonMonat, bisMonat } = verlaufsfenster(am, anzahl);
-  return budgetFortschreibung(sicht, budget, vonMonat, bisMonat);
-}
-
-
-/**
- * Der Verlauf eines Budgets mit Übertrag: Übertrag aus dem Vormonat, Betrag, Ausgaben,
- * Rest — gegen die Sicht des Bereichs gerechnet (dieselbe wie die Liste darüber). Die
- * Buchungen eines Monats liefert `budgetzeilenImMonat`, wie beim monatlichen Budget.
- */
-export function uebertragVerlauf(sicht: Zustaendigkeitssicht, budget: Budget, am: string, anzahl = 12): Fortschreibungsmonat[] {
-  const { vonMonat, bisMonat } = verlaufsfenster(am, anzahl);
-  return uebertragFortschreibung(budget, uebertragEntnahmenAus(sicht).get(budget.id) ?? [], vonMonat, bisMonat);
+  return verlaufBeiderArten(sicht, budget, vonMonat, bisMonat);
 }
 
 // ---------------------------------------------------------------------------
@@ -524,7 +516,7 @@ export function uebertragVerlauf(sicht: Zustaendigkeitssicht, budget: Budget, am
 // Zeile beim nächsten Laden ohnehin.
 // ---------------------------------------------------------------------------
 
-/** Der Verlauf eines Budgets über `anzahl` Monate bis zum Monat von `am` — je Art seine Reihe. */
+/** Der Verlauf eines Budgets über `anzahl` Monate bis zum Monat von `am`. */
 export async function budgetverlaufLaden(
   deps: BudgetsichtDeps,
   budgetId: string,
@@ -534,7 +526,7 @@ export async function budgetverlaufLaden(
   const sicht = await budgetsichtLaden(deps);
   const budget = sicht.budgets.find((b) => b.id === budgetId);
   if (!budget) return [];
-  return budget.art === "uebertrag" ? uebertragVerlauf(sicht, budget, am, anzahl) : budgetVerlauf(sicht, budget, am, anzahl);
+  return budgetVerlauf(sicht, budget, am, anzahl);
 }
 
 /** Was `budgetzeilenLaden` über die Sicht hinaus braucht: die Namen an jeder Zeile. */

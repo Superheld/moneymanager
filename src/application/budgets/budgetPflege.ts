@@ -6,11 +6,13 @@
 // EINER Transaktion: scheiterte das zweite, bliebe sonst eine Kategorie liegen, die niemand
 // angelegt haben wollte.
 
-import { betragImMonat, FachlicherFehler, istAktiv, istCent, type Budgetart, type Cent, type Kategorie } from "../../core";
+import { artIm, beginntMitUebertrag, betragImMonat, ersterPlanmonat, FachlicherFehler, istAktiv, istCent, mitArtAb, type Budgetart, type Cent, type Kategorie } from "../../core";
 import type { BudgetAnlegen, BudgetRepository, KategorieRepository, RuecklagenRepository, ZahlungskontoRepository } from "../ports";
 import { budgetAnlegen } from "./budgetAnlegen";
 import { namensschluessel } from "./budgetseiten";
 
+/** Ein Monat nach jedem Wechsel. */
+const NACH_ALLEM = "9999-12";
 const MONAT = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export interface NeuesBudget {
@@ -19,8 +21,10 @@ export interface NeuesBudget {
   readonly art: Budgetart;
   readonly betrag: Cent;
   readonly kontoId: string;
-  /** Der erste Monat, „YYYY-MM". */
+  /** Der erste Monat, „YYYY-MM"; er darf vergangen sein. */
   readonly abMonat: string;
+  /** Nur bei `uebertrag`: was in dem Monat schon angespart war. Es kostet keinen Monat. */
+  readonly angespart?: Cent;
 }
 
 export interface BudgetErstellenDeps {
@@ -35,6 +39,10 @@ export async function budgetErstellen(deps: BudgetErstellenDeps, e: NeuesBudget)
   // Kommt im Server-Betrieb von aussen.
   if (e.art !== "monatlich" && e.art !== "uebertrag") throw new Error("Ungültige Budgetart");
   if (!MONAT.test(e.abMonat)) throw new FachlicherFehler("startdatum.ungueltig");
+  if (e.angespart !== undefined) {
+    if (!istCent(e.angespart) || e.angespart < 0) throw new FachlicherFehler("budget.angespartUngueltig");
+    if (e.angespart > 0 && e.art !== "uebertrag") throw new Error("Nur ein Budget mit Übertrag bringt etwas mit");
+  }
   const [kategorien, konten] = await Promise.all([deps.kategorieRepo.alle(), deps.kontoRepo.alle()]);
   if (!konten.some((k) => k.id === e.kontoId && istAktiv(k))) throw new FachlicherFehler("konto.waehlen");
 
@@ -57,17 +65,22 @@ export async function budgetErstellen(deps: BudgetErstellenDeps, e: NeuesBudget)
   const repo: BudgetRepository = { ...deps.budgetRepo, speichern: (b) => deps.budgetRepo.anlegen(b, neue) };
   const budget = await budgetAnlegen(
     repo,
-    { kategorieId, art: e.art, kontoId: e.kontoId, betragProMonat: e.betrag, start: `${e.abMonat}-01`, abMonat: e.abMonat },
+    { kategorieId, art: e.art, kontoId: e.kontoId, betragProMonat: e.betrag, start: `${e.abMonat}-01`, abMonat: e.abMonat, anfangsbestand: e.angespart },
     undefined,
     deps.ruecklagenRepo,
   );
   return budget.id;
 }
 
-/** Nur was genannt ist, ändert sich. Die Art gehört nicht dazu (`budgetAnlegen`). */
+/** Nur was genannt ist, ändert sich. */
 export interface Budgetaenderung {
   /** Je Monat, gültig ab einem Monat; die Beträge der anderen Monate bleiben. */
   readonly betrag?: { readonly cent: Cent; readonly abMonat: string };
+  /**
+   * Gültig ab einem Monat, bis zum nächsten Ändern; er darf vergangen sein. Ab da wird neu
+   * gerechnet, die Monate davor bleiben (`Budget.artwechsel`).
+   */
+  readonly art?: { readonly art: Budgetart; readonly abMonat: string };
   /** `null`: auf keinem Konto, nur bei einem Budget mit Übertrag. */
   readonly kontoId?: string | null;
 }
@@ -75,25 +88,37 @@ export interface Budgetaenderung {
 export async function budgetAendern(
   deps: { readonly budgetRepo: BudgetRepository; readonly kontoRepo: ZahlungskontoRepository },
   budgetId: string,
-  { betrag, kontoId }: Budgetaenderung,
+  { betrag, art, kontoId }: Budgetaenderung,
 ): Promise<void> {
   const [budgets, konten] = await Promise.all([deps.budgetRepo.alle(), deps.kontoRepo.alle()]);
   const b = budgets.find((x) => x.id === budgetId);
   if (!b) throw new FachlicherFehler("budget.unbekannt");
   let neu = b;
+  // Vor dem Beginn sammelt es nicht: eine Änderung dort bliebe ohne Wirkung, und niemand sähe es.
+  const zuFrueh = (monat: string) => beginntMitUebertrag(b) && monat < ersterPlanmonat(b);
   if (betrag !== undefined) {
     if (!istCent(betrag.cent) || betrag.cent <= 0) throw new FachlicherFehler("rahmen.groesserNull");
     if (!MONAT.test(betrag.abMonat)) throw new FachlicherFehler("startdatum.ungueltig");
+    if (zuFrueh(betrag.abMonat)) throw new FachlicherFehler("budget.vorBeginn");
     // Ein Eintrag, der nichts ändert, stünde nur als Zeile unter den früheren Beträgen.
     if (betragImMonat(b, betrag.abMonat) !== betrag.cent) {
       const uebrige = b.betraege.filter((v) => v.abMonat !== betrag.abMonat);
       neu = { ...neu, betraege: [...uebrige, { abMonat: betrag.abMonat, betrag: betrag.cent }].sort((x, y) => x.abMonat.localeCompare(y.abMonat)) };
     }
   }
+  if (art !== undefined) {
+    // Kommt im Server-Betrieb von aussen.
+    if (art.art !== "monatlich" && art.art !== "uebertrag") throw new Error("Ungültige Budgetart");
+    if (!MONAT.test(art.abMonat)) throw new FachlicherFehler("startdatum.ungueltig");
+    if (zuFrueh(art.abMonat)) throw new FachlicherFehler("budget.vorBeginn");
+    neu = mitArtAb(neu, art.abMonat, art.art);
+  }
   if (kontoId !== undefined && (kontoId ?? undefined) !== b.kontoId) {
-    const geht = kontoId === null ? b.art === "uebertrag" : konten.some((k) => k.id === kontoId && istAktiv(k));
+    const geht = kontoId === null || konten.some((k) => k.id === kontoId && istAktiv(k));
     if (!geht) throw new FachlicherFehler("konto.waehlen");
     neu = { ...neu, kontoId: kontoId ?? undefined };
   }
+  // Ein monatliches braucht ein Konto; gefragt ist die Art, bei der es bleibt.
+  if ((art !== undefined || kontoId !== undefined) && !neu.kontoId && artIm(neu, NACH_ALLEM) === "monatlich") throw new FachlicherFehler("konto.waehlen");
   if (neu !== b) await deps.budgetRepo.speichern(neu);
 }

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Budget, Zustaendigkeitssicht, Kategorie, Ruecklage } from "../../core";
-import { budgetstaende, kategoriezeilen, uebertragstaende, uebertragVerlauf } from "./budgetsichten";
+import { budgetstaende, kategoriezeilen, uebertragstaende, budgetVerlauf } from "./budgetsichten";
 
 const kategorien: Kategorie[] = [
   { id: "freizeit", name: "Freizeit", defaultCharakter: "Aufwand" },
@@ -161,7 +161,7 @@ describe("das Budget mit Übertrag — ein eigener Stand, kein monatlicher", () 
 
   it("schreibt den Verlauf Monat für Monat fort", () => {
     const b = mitUebertrag("b-urlaub", "urlaub");
-    const reihe = uebertragVerlauf(mit([b]), b, "2026-03-15", 3);
+    const reihe = budgetVerlauf(mit([b]), b, "2026-03-15", 3);
     expect(reihe.map((m) => [m.monat, m.uebertrag, m.verbraucht, m.rest])).toEqual([
       ["2026-01", 0, 0, 5000],
       ["2026-02", 5000, 3000, 7000],

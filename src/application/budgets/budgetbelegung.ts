@@ -55,7 +55,8 @@ export function budgetbelegung(
   budgets: readonly Budget[],
 ): Budgetbelegung {
   const bekannt = new Set(konten.map((k) => k.id));
-  const mitUebertrag = budgets.filter((b) => b.art === "uebertrag");
+  // Welche heute sammeln, hat die Belegung schon entschieden.
+  const mitUebertrag = budgets.filter((b) => belegung.arten.get(b.id) === "budget");
   const eigene = new Set(mitUebertrag.map((b) => b.id));
 
   const aufKonten: BudgetAufKonto[] = [];

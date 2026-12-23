@@ -8,7 +8,7 @@ import { MIGRATIONS } from "./persistence/migrations";
 import { seedEinspielen } from "../testwerkzeug/seedDaten";
 import { pluginApi } from "../testwerkzeug/harness";
 import * as dienste from "./dienste";
-import type { NeuesBudget } from "../application";
+import type { Budgetaenderung, NeuesBudget } from "../application";
 
 const halter = vi.hoisted(() => {
   let aktuell: unknown = null;
@@ -47,12 +47,19 @@ beforeEach(() => {
 
 const summe = <T,>(liste: readonly T[], wert: (x: T) => number): number => liste.reduce((s, x) => s + wert(x), 0);
 const zeilen = (sql: string) => db.exec(sql)[0]?.values ?? [];
-const bestand = () => JSON.stringify([zeilen("SELECT * FROM budget ORDER BY id"), zeilen("SELECT * FROM budget_betrag ORDER BY budget_id, ab_monat"), zeilen("SELECT * FROM kategorie ORDER BY id")]);
+const bestand = () => JSON.stringify([zeilen("SELECT * FROM budget ORDER BY id"), zeilen("SELECT * FROM budget_betrag ORDER BY budget_id, ab_monat"), zeilen("SELECT * FROM budget_artwechsel ORDER BY budget_id, ab_monat"), zeilen("SELECT * FROM kategorie ORDER BY id")]);
 const blatt = async (id: string) => (await dienste.budgetblatt(id, SEITE, HEUTE))!;
 const reihe = (id: string) => zeilen(`SELECT ab_monat, betrag FROM budget_betrag WHERE budget_id = '${id}' ORDER BY ab_monat`);
 /** Eine Ausgabe von Hand. */
 function buche(id: string, datum: string, betrag: number, kategorie: string, konto = "konto-giro", ansehen = 0) {
   db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, kategorie_id, charakter, quelle, notiz, zu_pruefen) VALUES (?, ?, ?, ?, ?, 'Aufwand', 'manuell', ?, ?)", [id, datum, betrag, konto, kategorie, `Name ${id}`, ansehen]);
+}
+
+/** Was jeder Monat des Jahres bis Mai gekostet hat. */
+async function kosten(): Promise<Map<string, number>> {
+  const raus = new Map<string, number>();
+  for (const m of ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"]) raus.set(m, (await dienste.analysebericht("monat", m, HEUTE)).bericht!.ergebnis.ergebnis.jetzt);
+  return raus;
 }
 
 describe("Dieselbe Zahl wie überall", () => {
@@ -221,7 +228,20 @@ describe("Anlegen", () => {
     expect((await blatt(id)).offen).toBe(15000);
   });
 
+  it("darf vergangen beginnen und Angespartes mitbringen; das steht im Stand und kostet keinen Monat", async () => {
+    const vorher = await kosten();
+    const id = await dienste.budgetErstellen(neu({ wofuer: { neu: "Ohlert" }, art: "uebertrag", abMonat: "2026-03", angespart: 30000 }));
+    expect(zeilen(`SELECT start, anfangsbestand FROM budget WHERE id = '${id}'`)).toEqual([["2026-03-01", 30000]]);
+    const b = await blatt(id);
+    expect(b).toMatchObject({ offen: 50000, beginn: "2026-03", nichtVor: "2026-03" });
+    expect(b.verlauf.map((m) => [m.monat, m.danach, m.schonDa])).toEqual([["2026-03", 35000, 30000], ["2026-04", 40000, undefined], ["2026-05", 45000, undefined], ["2026-06", 50000, undefined]]);
+    const nachher = await kosten();
+    expect([...nachher].map(([m, k]) => [m, k - vorher.get(m)!])).toEqual([["2026-01", 0], ["2026-02", 0], ["2026-03", -5000], ["2026-04", -5000], ["2026-05", -5000]]);
+  });
+
   it.each<[string, Partial<NeuesBudget>, string]>([
+    ["Angespartes unter null", { art: "uebertrag", angespart: -1 }, "budget.angespartUngueltig"],
+    ["Angespartes, wo nichts gesammelt wird", { angespart: 100 }, "bringt etwas mit"],
     ["es gibt schon eines", { wofuer: { kategorieId: "kat-lebensmittel" } }, "budget.existiert"],
     ["eine Rücklage hängt daran", { wofuer: { kategorieId: "kat-haushalt" } }, "budget.kategorieHatRuecklage"],
     ["der Name ist vergeben", { wofuer: { neu: " steuern " } }, "budget.kategorieGibtEs"],
@@ -261,13 +281,68 @@ describe("Ändern", () => {
     expect((await blatt("budget-fall-fahrzeug")).kontoId).toBeUndefined();
   });
 
+  const wechsel = (id: string) => zeilen(`SELECT ab_monat, art FROM budget_artwechsel WHERE budget_id = '${id}' ORDER BY ab_monat`);
+  const gehtAuf = async (id: string) => {
+    // Ein Budget steht in genau einer der beiden Listen, und überall mit derselben Zahl.
+    const [s, x] = [await dienste.budgetsstand(HEUTE), await blatt(id)];
+    const [m, u] = [s.monatlich.filter((b) => b.id === id), s.sammelnd.filter((b) => b.id === id)];
+    expect([m.length, u.length]).toEqual(x.art === "monatlich" ? [1, 0] : [0, 1]);
+    expect(x.offen).toBe(m[0]?.offen ?? u[0]!.angespart);
+    return x;
+  };
+
+  it("die Art ab einem vergangenen Monat: davor bleibt jeder Monat, ab da sammelt es", async () => {
+    const vorher = { kosten: await kosten(), maerz: await dienste.budgetdetails("2026-03", HEUTE), zeile: zeile("budget-freizeit") };
+    await dienste.budgetAendern("budget-freizeit", { art: { art: "uebertrag", abMonat: "2026-04" } });
+    expect(wechsel("budget-freizeit")).toEqual([["2026-04", "uebertrag"]]);
+    expect(zeile("budget-freizeit")).toEqual(vorher.zeile);
+    expect(await dienste.budgetdetails("2026-03", HEUTE)).toEqual(vorher.maerz);
+    const nachher = await kosten();
+    for (const m of ["2026-01", "2026-02", "2026-03"]) expect(nachher.get(m), m).toBe(vorher.kosten.get(m));
+    const b = await gehtAuf("budget-freizeit");
+    expect(b.arten.map((a) => a.art)).toEqual(["monatlich", "uebertrag"]);
+    const ab = b.verlauf.filter((m) => m.art === "uebertrag");
+    expect(ab.map((m) => m.monat)).toEqual(["2026-04", "2026-05", "2026-06"]);
+    expect(summe(ab, (m) => m.dazu - m.ausgegeben)).toBe(b.offen - b.ueber);
+    // Das alte Budgetblatt und die alte Liste kommen damit zurecht.
+    expect((await dienste.budgetbereich(HEUTE)).uebertrag.map((u) => u.budget.id)).toContain("budget-freizeit");
+    expect((await dienste.budgetverlauf("budget-freizeit", HEUTE)).map((m) => m.monat)).toHaveLength(12);
+  });
+
+  it("von „Sammelt sich an“ zu „Jeden Monat neu“: das Angesparte ist auf dem Konto wieder frei", async () => {
+    const angespart = (await blatt("budget-fall-beitraege")).offen;
+    expect(angespart).toBeGreaterThan(0);
+    const konto = async () => (await dienste.kontostand((await blatt("budget-fall-beitraege")).kontoId!, HEUTE)).konto!;
+    const zurueckgelegt = (k: Awaited<ReturnType<typeof konto>>) => k.gruppen.flatMap((g) => (g.art === "zurueckgelegt" ? g.posten : [])).filter((p) => p.id === "budget-fall-beitraege");
+    expect(zurueckgelegt(await konto())).toEqual([expect.objectContaining({ betrag: angespart })]);
+    await dienste.budgetAendern("budget-fall-beitraege", { art: { art: "monatlich", abMonat: "2026-06" } });
+    expect(zurueckgelegt(await konto())).toEqual([]);
+    expect((await gehtAuf("budget-fall-beitraege")).art).toBe("monatlich");
+  });
+
+  it("Betrag und Art zusammen, und die alte Maske verliert beim Speichern nichts davon", async () => {
+    const id = await dienste.budgetErstellen({ wofuer: { neu: "Ohlert" }, art: "uebertrag", betrag: 5000, kontoId: "konto-giro", abMonat: "2026-03", angespart: 30000 });
+    await dienste.budgetAendern(id, { betrag: { cent: 8000, abMonat: "2026-05" }, art: { art: "monatlich", abMonat: "2026-05" } });
+    const [[kategorieId]] = zeilen(`SELECT kategorie_id FROM budget WHERE id = '${id}'`);
+    await dienste.budgetAnlegen({ kategorieId: String(kategorieId), kontoId: "konto-tagesgeld", betragProMonat: 9000, start: "2026-06-01", abMonat: "2026-06" }, id);
+    expect(zeilen(`SELECT start, anfangsbestand, art, traegt_ab, konto_id FROM budget WHERE id = '${id}'`)).toEqual([["2026-03-01", 30000, "uebertrag", "2026-03-01", "konto-tagesgeld"]]);
+    expect(wechsel(id)).toEqual([["2026-05", "monatlich"]]);
+    expect(reihe(id)).toEqual([["2026-03", 5000], ["2026-05", 8000], ["2026-06", 9000]]);
+    await dienste.budgetLoeschen(id);
+    expect(wechsel(id)).toEqual([]);
+  });
+
   it.each([
+    ["monatlich ohne Konto", "budget-fall-fahrzeug", { art: { art: "monatlich", abMonat: "2026-06" }, kontoId: null }, "konto.waehlen"],
+    ["vor dem Beginn des Sammelns", "budget-fall-beitraege", { art: { art: "monatlich", abMonat: "2020-01" } }, "budget.vorBeginn"],
+    ["ein Betrag vor dem Beginn des Sammelns", "budget-fall-beitraege", { betrag: { cent: 100, abMonat: "2020-01" } }, "budget.vorBeginn"],
+    ["ein Monat, den es nicht gibt", "budget-freizeit", { art: { art: "uebertrag", abMonat: "2026-13" } }, "startdatum.ungueltig"],
     ["ein monatliches braucht ein Konto", "budget-freizeit", { kontoId: null }, "konto.waehlen"],
     ["null ist kein Betrag", "budget-freizeit", { betrag: { cent: 0, abMonat: "2026-06" } }, "rahmen.groesserNull"],
     ["es gibt es nicht mehr", "weg", { betrag: { cent: 100, abMonat: "2026-06" } }, "budget.unbekannt"],
   ])("%s", async (_fall, id, aenderung, code) => {
     const vorher = bestand();
-    await expect(dienste.budgetAendern(id, aenderung)).rejects.toThrow(code);
+    await expect(dienste.budgetAendern(id, aenderung as Budgetaenderung)).rejects.toThrow(code);
     expect(bestand()).toBe(vorher);
   });
 });

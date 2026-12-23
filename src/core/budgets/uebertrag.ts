@@ -10,7 +10,7 @@
 // nur noch, was abgeschlossen wird.
 //
 // Die Rechnung ist die des früheren aufbauenden Budgets, und sie ist klein, weil es keine
-// Zyklen gibt — es beginnt einmal und läuft:
+// Zyklen gibt — es beginnt und läuft:
 //
 //     zugeführt bis M = Σ Beträge vom ersten Monat bis M
 //     Stand          = zugeführt bis zum laufenden Monat − Ausgaben bis zu dessen Ende
@@ -20,12 +20,17 @@
 // den Betrag plus das Ungedeckte; solange es danach im Minus steht, nichts — das Loch war
 // schon Kosten. Welche Ausgaben es trägt, entscheidet die Zuständigkeit
 // (`../zustaendigkeit.ts`); hier wird nur gezählt, und die Ausgaben kommen als Liste herein.
+//
+// **Gerechnet wird je Phase** (`Sammelphase`): die Art darf ab einem Monat wechseln
+// (`Budget.artwechsel`), und gesammelt wird nur, solange sie `uebertrag` ist. Der Wechsel
+// weg davon ist, was bei der Rücklage das Abschliessen ist: was übrig war, ist frei, die
+// Beträge davor bleiben Kosten ihrer Monate, ein Minus hat seinen Monat schon gekostet.
 
 import { addMonate, parseIso, toIso } from "../basis/datum";
 import type { Cent } from "../basis/geld";
 import { rueckfluss, type Fortschreibungsmonat } from "../fortschreibung";
 import type { Anspruch } from "../konten/kontobelegung";
-import { betragImMonat, type Budget } from "./budget";
+import { artIm, betragImMonat, ersterBudgetmonat, type Budget } from "./budget";
 
 /**
  * Eine Ausgabe, die das Budget trägt — vorzeichenbehaftet wie die Buchung (Abfluss
@@ -43,7 +48,8 @@ const ersterTag = (monat: string): string => `${monat}-01`;
 /**
  * Der erste Monat, in dem etwas dazukommt: der des Starts — oder der der ersten
  * Betragsversion, wenn die später liegt. Eine Version VOR dem Start zählt erst ab dem
- * Start: gesammelt wird ab dem Tag, den der Nutzer genannt hat.
+ * Start: gesammelt wird ab dem Tag, den der Nutzer genannt hat. Gefragt an einem Budget,
+ * das mit Übertrag beginnt.
  */
 export function ersterUebertragsmonat(budget: Budget): string {
   const start = monatVon(budget.start ?? "");
@@ -51,54 +57,113 @@ export function ersterUebertragsmonat(budget: Budget): string {
   return start > erste ? start : erste;
 }
 
+/** Der erste Monat, in dem das Budget plant — nach der Art, mit der es beginnt. */
+export function ersterPlanmonat(budget: Budget): string {
+  return budget.art === "monatlich" ? ersterBudgetmonat(budget) : ersterUebertragsmonat(budget);
+}
+
 /**
- * Trägt das Budget die Ausgaben seiner Kategorie an diesem Tag? Ohne `traegtAb` zu jedem
- * Datum (`Budget.traegtAb`).
+ * Eine Zeit, in der das Budget sammelt. Ein Budget, das nie gewechselt hat, hat genau eine
+ * oder keine; jeder Wechsel zu `uebertrag` beginnt eine neue, und sie beginnt bei NULL.
+ */
+interface Sammelphase {
+  /** Ab diesem Tag zählen Ausgaben; leer nur an einem Altfall ohne `start`. */
+  readonly abTag: string;
+  /** Der erste Monat, dessen Betrag dazukommt. */
+  readonly abMonat: string;
+  /** Was beim Beginn schon da war (`Budget.anfangsbestand`). */
+  readonly anfang: Cent;
+}
+
+/**
+ * Die Sammelphase, zu der `monat` gehört — oder keine: dann ist das Budget dort monatlich.
+ *
+ * Monate VOR dem Start eines Budgets, das mit Übertrag beginnt, gehören zur ersten Phase; dort
+ * kommt nichts dazu und geht nichts ab. Wird es schon in seinem ersten Monat monatlich, gibt
+ * es diese Phase nicht, und das Mitgebrachte zählt dann nirgends mit.
+ */
+function phaseIm(budget: Budget, monat: string): Sammelphase | undefined {
+  let art = budget.art;
+  let beginn: string | undefined;
+  for (const w of budget.artwechsel ?? []) {
+    if (w.abMonat > monat) break;
+    // Zwei gleiche hintereinander sind EINE Phase.
+    if (w.art === "uebertrag" && art !== "uebertrag") beginn = w.abMonat;
+    art = w.art;
+  }
+  if (art !== "uebertrag") return undefined;
+  return beginn
+    ? { abTag: ersterTag(beginn), abMonat: beginn, anfang: 0 }
+    : { abTag: budget.start ?? "", abMonat: ersterUebertragsmonat(budget), anfang: budget.anfangsbestand ?? 0 };
+}
+
+/** Sammelt das Budget in `monat` schon — oder beginnt es damit erst später? */
+export function sammeltSchon(budget: Budget, monat: string): boolean {
+  const p = phaseIm(budget, monat);
+  return !!p && monatVon(p.abTag) <= monat;
+}
+
+/**
+ * Trägt das Budget die Ausgaben seiner Kategorie an diesem Tag? Ein monatliches zu jedem
+ * Datum; eines, das mit Übertrag begonnen hat, erst ab `traegtAb` (`Budget.traegtAb`) — ausser
+ * es hat an dem Tag schon gewechselt, dann ist der Anfang vorbei.
  */
 export function traegtAm(budget: Budget, datum: string): boolean {
-  return !budget.traegtAb || datum >= budget.traegtAb;
+  if (budget.art === "monatlich" || !budget.traegtAb || datum >= budget.traegtAb) return true;
+  const erster = budget.artwechsel?.[0];
+  return !!erster && erster.abMonat <= monatVon(datum);
 }
 
-/** Was in `monat` dazukommt — 0 vor dem ersten Monat. */
+/** Was in `monat` dazukommt — 0 vor dem ersten Monat, und wo das Budget nicht sammelt. */
 export function uebertragZufuehrungIm(budget: Budget, monat: string): Cent {
-  return monat < ersterUebertragsmonat(budget) ? 0 : betragImMonat(budget, monat);
+  const p = phaseIm(budget, monat);
+  return !p || monat < p.abMonat ? 0 : betragImMonat(budget, monat);
 }
 
 /**
- * Was bis einschliesslich `monat` dazugekommen ist. Aufsummiert über die Reihe, nicht
- * multipliziert: sonst rechnete ein geänderter Betrag rückwirkend in jeden Monat davor.
+ * Was bis einschliesslich `monat` dazugekommen ist, in der Phase, zu der er gehört; das
+ * Mitgebrachte zählt nicht dazu. Aufsummiert über die Reihe, nicht multipliziert: sonst
+ * rechnete ein geänderter Betrag rückwirkend in jeden Monat davor.
  *
  * Beispiel: 100 je Monat ab Januar, ab Juni 150 → bis Juli 800.
  */
 export function uebertragZugefuehrtBis(budget: Budget, monat: string): Cent {
-  const erster = ersterUebertragsmonat(budget);
-  if (!erster) return 0;
+  const p = phaseIm(budget, monat);
+  return p ? zugefuehrt(budget, p, monat) : 0;
+}
+
+function zugefuehrt(budget: Budget, p: Sammelphase, bisMonat: string): Cent {
+  if (!p.abMonat) return 0;
   let summe = 0;
-  for (let m = erster; m <= monat; m = monatVerschoben(m, 1)) summe += betragImMonat(budget, m);
+  for (let m = p.abMonat; m <= bisMonat; m = monatVerschoben(m, 1)) summe += betragImMonat(budget, m);
   return summe;
 }
 
 /**
- * Was das Budget vor `bisAusschliesslich` getragen hat, POSITIV (eine Erstattung senkt
- * es). Gezählt ab dem Tag des Starts: was davor auf seiner Kategorie lag, hat es nicht
- * getragen — es war noch nicht da.
+ * Was das Budget in dieser Phase bis Ende `monat` getragen hat, POSITIV (eine Erstattung senkt
+ * es). Gezählt ab ihrem ersten Tag: was davor auf seiner Kategorie lag, hat es nicht aus dem
+ * Angesammelten getragen.
  */
-function entnommen(budget: Budget, entnahmen: readonly Budgetentnahme[], bisAusschliesslich: string): Cent {
-  const ab = budget.start ?? "";
-  return -entnahmen.filter((e) => e.datum >= ab && e.datum < bisAusschliesslich).reduce((s, e) => s + e.betrag, 0) || 0;
+function entnommen(p: Sammelphase, entnahmen: readonly Budgetentnahme[], monat: string): Cent {
+  const bis = ersterTag(monatVerschoben(monat, 1));
+  return -entnahmen.filter((e) => e.datum >= p.abTag && e.datum < bis).reduce((s, e) => s + e.betrag, 0) || 0;
 }
 
 /**
- * Der Stand am Tag `am`: was bis zum laufenden Monat dazukam, minus was bis zum Ende
- * dieses Monats abging. Der Betrag des laufenden Monats zählt mit — er steht am Ersten
- * zur Verfügung. Negativ heisst überzogen.
+ * Der Stand am Tag `am`: was bis zum laufenden Monat dazukam (und zum Start schon da war),
+ * minus was bis zum Ende dieses Monats abging. Der Betrag des laufenden Monats zählt mit — er
+ * steht am Ersten zur Verfügung. Negativ heisst überzogen; 0, wo das Budget nicht sammelt.
  *
  * Beispiel: 100 je Monat ab Januar, Ausgaben 250 im Mai und 400 im Juli, am 20.07.:
  * 700 − 650 = 50.
  */
 export function uebertragStand(budget: Budget, entnahmen: readonly Budgetentnahme[], am: string): Cent {
   const monat = monatVon(am);
-  return uebertragZugefuehrtBis(budget, monat) - entnommen(budget, entnahmen, ersterTag(monatVerschoben(monat, 1)));
+  const p = phaseIm(budget, monat);
+  if (!p) return 0;
+  // Vor dem Start gibt es das Mitgebrachte im Budget noch nicht.
+  const anfang = monat < monatVon(p.abTag) ? 0 : p.anfang;
+  return anfang + zugefuehrt(budget, p, monat) - entnommen(p, entnahmen, monat);
 }
 
 /**
@@ -115,18 +180,22 @@ export function uebertragAnsprueche(
   am: string,
 ): Anspruch[] {
   return budgets
-    .filter((b) => b.art === "uebertrag" && b.kontoId)
+    .filter((b) => artIm(b, monatVon(am)) === "uebertrag" && b.kontoId)
     .map((b) => ({ id: b.id, kontoId: b.kontoId as string, betrag: Math.max(0, uebertragStand(b, entnahmen.get(b.id) ?? [], am)) }));
 }
 
 /**
- * Was das Budget in `monat` KOSTET, positiv — die max-Regel aus dem Kopf dieser Datei.
+ * Was das Budget in `monat` KOSTET, positiv — die max-Regel aus dem Kopf dieser Datei, je
+ * Phase. Das Mitgebrachte steht auf beiden Seiten der Differenz: es kostet keinen Monat, und
+ * was daraus bezahlt wird, auch nicht. 0 in einem Monat, in dem es monatlich ist — dort
+ * kostet es, was ausgegeben wurde.
  *
  * Beispiel wie oben: der Juli kostet max(700, 650) − max(600, 250) = 100.
  */
 export function uebertragKosten(budget: Budget, entnahmen: readonly Budgetentnahme[], monat: string): Cent {
-  const kostenBis = (m: string) =>
-    Math.max(uebertragZugefuehrtBis(budget, m), entnommen(budget, entnahmen, ersterTag(monatVerschoben(m, 1))));
+  const p = phaseIm(budget, monat);
+  if (!p) return 0;
+  const kostenBis = (m: string) => Math.max(p.anfang + zugefuehrt(budget, p, m), entnommen(p, entnahmen, m));
   return kostenBis(monat) - kostenBis(monatVerschoben(monat, -1)) || 0;
 }
 
@@ -134,9 +203,11 @@ export function uebertragKosten(budget: Budget, entnahmen: readonly Budgetentnah
  * Das Budget Monat für Monat in [`vonMonat`, `bisMonat`]: Übertrag aus dem Vormonat, plus
  * der Betrag dieses Monats, minus was es getragen hat, ergibt den Rest — dieselbe Form
  * wie beim monatlichen Budget (`Fortschreibungsmonat`), nur dass der Übertrag hier nicht
- * null ist. Der Rest eines Monats ist der Stand an seinem letzten Tag (`uebertragStand`).
+ * null ist. Der Rest eines Monats ist der Stand an seinem letzten Tag (`uebertragStand`). Was
+ * zum Start mitgebracht wurde, ist der Übertrag des ersten Monats.
  *
- * Vor dem ersten Monat gibt es keine Zeilen: da war das Budget noch nicht da.
+ * Zeilen gibt es nur für Monate, in denen es sammelt: vor dem ersten war es noch nicht da, und
+ * die monatlichen schreibt `budgetFortschreibung`.
  */
 export function uebertragFortschreibung(
   budget: Budget,
@@ -144,42 +215,37 @@ export function uebertragFortschreibung(
   vonMonat: string,
   bisMonat: string,
 ): Fortschreibungsmonat[] {
-  const startMonat = monatVon(budget.start ?? "");
-  if (!startMonat) return [];
-  const zu = (m: string) => uebertragZugefuehrtBis(budget, m);
-  const weg = (m: string) => entnommen(budget, entnahmen, ersterTag(monatVerschoben(m, 1)));
-  // Was im Monat zurückkam — über dieselben Entnahmen und dasselbe Fenster wie
-  // `verbraucht` darunter (ab dem Tag des Starts, siehe `entnommen`), nur nach der
-  // Richtung geteilt.
-  const ab = budget.start ?? "";
-  const zurueckIm = (m: string) => {
-    const bis = ersterTag(monatVerschoben(m, 1));
-    return rueckfluss(entnahmen.filter((e) => e.datum >= ab && e.datum >= ersterTag(m) && e.datum < bis).map((e) => e.betrag));
-  };
   const raus: Fortschreibungsmonat[] = [];
-  let letzteZufuehrung: Cent | undefined;
-  for (let m = startMonat > vonMonat ? startMonat : vonMonat; m <= bisMonat; m = monatVerschoben(m, 1)) {
+  for (let m = vonMonat; m <= bisMonat; m = monatVerschoben(m, 1)) {
+    const p = phaseIm(budget, m);
+    if (!p?.abTag) continue;
+    const erster = monatVon(p.abTag);
+    if (m < erster) continue;
     const vormonat = monatVerschoben(m, -1);
-    const uebertrag = zu(vormonat) - weg(vormonat);
-    const zufuehrung = zu(m) - zu(vormonat);
-    const verbraucht = weg(m) - weg(vormonat);
+    const bisher = entnommen(p, entnahmen, vormonat);
+    const uebertrag = p.anfang + zugefuehrt(budget, p, vormonat) - bisher;
+    const zufuehrung = uebertragZufuehrungIm(budget, m);
+    const verbraucht = entnommen(p, entnahmen, m) - bisher;
     const verfuegbar = uebertrag + zufuehrung;
+    // Im Monat des Starts zählt erst ab seinem Tag — dasselbe Fenster wie `verbraucht`.
+    const von = m === erster ? p.abTag : ersterTag(m);
+    const bis = ersterTag(monatVerschoben(m, 1));
+    // Die Stufe braucht ihren Grund daneben — aber nicht im ersten Monat: der Sprung von
+    // „noch nicht da" auf den ersten Betrag ist sein Anfang, keine Änderung.
+    const zuvor = m > erster ? raus[raus.length - 1]?.zufuehrung : undefined;
     raus.push({
       monat: m,
-      // Im Monat des Starts zählt erst ab seinem Tag — dasselbe Fenster wie `verbraucht`.
-      von: m === startMonat ? (budget.start as string) : ersterTag(m),
-      bis: ersterTag(monatVerschoben(m, 1)),
+      von,
+      bis,
       uebertrag,
       zufuehrung,
       verfuegbar,
       verbraucht,
-      zurueck: zurueckIm(m),
+      // Was im Monat zurückkam — dieselben Entnahmen und dasselbe Fenster, nach der Richtung geteilt.
+      zurueck: rueckfluss(entnahmen.filter((e) => e.datum >= von && e.datum < bis).map((e) => e.betrag)),
       rest: verfuegbar - verbraucht,
-      // Die Stufe braucht ihren Grund daneben — aber nicht im ersten Monat: der Sprung von
-      // „noch nicht da" auf den ersten Betrag ist sein Anfang, keine Änderung.
-      ...(m > startMonat && letzteZufuehrung != null && letzteZufuehrung !== zufuehrung ? { zufuehrungVorher: letzteZufuehrung } : {}),
+      ...(zuvor != null && zuvor !== zufuehrung ? { zufuehrungVorher: zuvor } : {}),
     });
-    letzteZufuehrung = zufuehrung;
   }
   return raus;
 }
