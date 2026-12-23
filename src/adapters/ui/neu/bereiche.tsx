@@ -15,6 +15,8 @@ import { KontenStand } from "./kontoauszug/KontenStand";
 import { Aufgaben, AufgabenMarke } from "./review/Aufgaben";
 import { UebersichtDetails } from "./uebersicht/UebersichtDetails";
 import { UebersichtStand } from "./uebersicht/UebersichtStand";
+import { VertraegeDetails } from "./vertraege/VertraegeDetails";
+import { VertraegeStand } from "./vertraege/VertraegeStand";
 
 export interface Seiteneintrag {
   readonly id: string;
@@ -56,7 +58,7 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     symbol: <path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7" />,
     platz: "fuss",
     alt: "vertraege",
-    seiten: [STAND, DETAILS],
+    seiten: [{ ...STAND, Seite: VertraegeStand }, { ...DETAILS, Seite: VertraegeDetails }],
   },
   {
     id: "budgets",

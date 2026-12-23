@@ -26,6 +26,7 @@ import { RahmenKontext, useRahmen, type BereichId, type Rahmen } from "./baustei
 import { angabeErsetzen, gehe, useOrt, zurUebersicht } from "./bausteine/verlauf";
 import { Zeichen } from "./bausteine/Zeichen";
 import { BudgetBlatt } from "./budgets/BudgetBlatt";
+import { VertragBlatt } from "./vertraege/VertragBlatt";
 import "./neu.css";
 
 /** Ist in einem Bereich noch nichts gebaut, steht EIN Satz da und nicht einer je Seite. */
@@ -86,6 +87,7 @@ export function NeueOberflaeche({
       },
       sperren,
       BudgetBlatt,
+      VertragBlatt,
     }),
     [ort.angabe, bereiche, onAlterScreen, sperren],
   );

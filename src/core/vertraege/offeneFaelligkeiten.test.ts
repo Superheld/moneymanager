@@ -456,6 +456,22 @@ describe("offeneZahlungen", () => {
     expect(naechste.size).toBe(4);
   });
 
+  it("eine auf morgen gebuchte Rate geht noch ab, und zwar einmal; morgen ist sie bezahlt", () => {
+    const am = (heute: string) =>
+      offeneZahlungen({
+        ...basis,
+        heute,
+        regeln: [regel({ betrag: -70000, startdatum: "2026-01-15" })],
+        buchungen: [{ id: "z1", datum: "2026-06-14", betrag: -70000 }, { id: "z2", datum: "2026-06-20", betrag: 500 }],
+        vertragJeBuchung: new Map([["z1", "v1"], ["z2", "v1"]]),
+      });
+    expect(am("2026-06-13").naechste.get("v1")).toEqual({ datum: "2026-06-14", betrag: -70000, gebucht: true });
+    // Die Erstattung danach senkt, was noch abgeht, ist aber keine nächste Zahlung.
+    expect(am("2026-06-13").bisMonatsende).toBe(-69500);
+    expect(am("2026-06-14").naechste.get("v1")).toEqual({ datum: "2026-07-15", betrag: -70000 });
+    expect(am("2026-06-14").bisMonatsende).toBe(500);
+  });
+
   it("findet die nächste auch bei einem bezahlten Jahresvertrag und bei einem fernen Beginn", () => {
     const { naechste } = offeneZahlungen({
       ...basis,
