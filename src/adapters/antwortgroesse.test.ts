@@ -250,6 +250,9 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   gegenbeinkandidaten: (k) => [k.entwurf.id, "konto-tagesgeld"],
   paarungskandidaten: (k) => [k.buchung.id],
   buchungshistorie: (k) => [k.buchung],
+  buchungsbearbeitung: (k) => [k.buchung.id],
+  buchungsverlauf: (k) => [k.buchung.id],
+  eintragskonten: () => [],
   letztesKonto: () => [],
 };
 

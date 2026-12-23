@@ -1,8 +1,9 @@
 // Eine Buchung ansehen und sagen, wofür sie war. Von jeder Buchungszeile aus zu öffnen.
 //
 // Noch nicht angesehen: die Frage „Wofür war das?" mit den naheliegenden Kategorien, ein Tipp
-// ordnet zu und hakt ab. Angesehen: was die Buchung ist, und der Stift ändert die Kategorie.
-// Geschrieben wird mit `kategorieSetzen`, das nur Kennung und Kategorie nimmt: das Blatt kann
+// ordnet zu und hakt ab. Angesehen: was die Buchung ist; ein Tipp auf die Kategorie ändert sie, der
+// Stift den Rest, und was selten vorkommt, steht hinter dem einen Aufklapper (`BuchungMehr`).
+// Die Kategorie schreibt `kategorieSetzen`, das nur Kennung und Kategorie nimmt: das Blatt kann
 // seit Minuten offen sein und schickt deshalb nie die Buchung zurück.
 //
 // **Keine Kategorienknöpfe, wo eine Kategorie schadet:** eine Umbuchung verschiebt eigenes
@@ -12,12 +13,15 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Buchungsblatt } from "../../../../application";
-import { buchungenAbhaken, buchungsblatt, kategorienliste, kategorieSetzen, letztesKontoMerken } from "../../../dienstzugang";
+import { buchungenAbhaken, buchungsblatt, kategorienliste, kategorieSetzen } from "../../../dienstzugang";
 import { useDatum } from "../../bausteine/einstellungenKontext";
 import { useNachladen } from "../../bausteine/useNachladen";
-import { Aufklapper, Wahlknoepfe } from "./Bedienung";
+import { Aufklapper, Hinweis, Wahlknoepfe } from "./Bedienung";
 import { Blatt } from "./Blatt";
+import { BuchungAendern } from "./BuchungAendern";
+import { BuchungMehr } from "./BuchungMehr";
 import { Buchungszeile, useBuchungsname, useKategoriewort } from "./Buchungszeile";
+import { DoppelteBlatt } from "./DoppelteBlatt";
 import { HAENGT_AN_ALLEM, useFrisch } from "./frisch";
 import { Kategorienblatt, naheliegende } from "./Kategorienwahl";
 import { Knopf } from "./Knopf";
@@ -59,6 +63,7 @@ export function BuchungBlatt({
   const fragt = !!b?.ansehen && !fest;
 
   const [alle, setAlle] = useState(false);
+  const [offen, setOffen] = useState<"aendern" | "doppelt" | null>(null);
   const [versuch, setVersuch] = useState(0);
   const braucht = fragt || alle;
   const kategorien = useNachladen(braucht ? kategorienliste : null, [braucht, versuch]);
@@ -82,13 +87,14 @@ export function BuchungBlatt({
       titel={name(b?.name ?? gewaehlt.name)}
       stelle={gewaehlt.id}
       onSchliessen={onSchliessen}
-      onBearbeiten={b && !fest && !b.ansehen ? () => setAlle(true) : undefined}
+      onBearbeiten={b ? () => setOffen("aendern") : undefined}
     >
       <Geladenes stand={stand} onNochmal={nochmal}>
         {({ blatt }) =>
           blatt ? (
             <>
-              <Inhalt b={blatt} ausBudget={ausBudget} ausVertrag={ausVertrag} />
+              <Inhalt b={blatt} ausBudget={ausBudget} ausVertrag={ausVertrag} onKategorie={fest || fragt ? undefined : () => setAlle(true)} />
+              {blatt.doppelt && <Hinweis onKlick={() => setOffen("doppelt")}>{t("neu.buchung.doppelt")}</Hinweis>}
               {!alle && <Klage fehler={zuordnung.fehler} />}
               {/* Erst wenn alle da sind: ein Knopf, der nachträglich dazwischenrutscht, schiebt den unter dem Finger weg. */}
               {fragt && kategorien.laedt && <Laedt />}
@@ -120,7 +126,10 @@ export function BuchungBlatt({
                   </Liste>
                 </Block>
               )}
-              <InDerAlten b={blatt} />
+              {/* Je Buchung ein eigener: eine andere im selben Blatt beginnt zugeklappt. */}
+              <Aufklapper key={blatt.id} text={t("neu.buchung.mehr")}>
+                <BuchungMehr id={blatt.id} name={blatt.name} onWechseln={setGewaehlt} onEntfernt={onSchliessen} />
+              </Aufklapper>
             </>
           ) : (
             <p>{t("neu.buchung.weg")}</p>
@@ -138,11 +147,13 @@ export function BuchungBlatt({
           onSchliessen={() => setAlle(false)}
         />
       )}
+      {offen === "aendern" && b && <BuchungAendern id={b.id} onSchliessen={() => setOffen(null)} />}
+      {offen === "doppelt" && b && <DoppelteBlatt ids={[b.id]} onSchliessen={() => setOffen(null)} onEntfernt={(id) => id === b.id && onSchliessen()} />}
     </Blatt>
   );
 }
 
-function Inhalt({ b, ausBudget, ausVertrag }: { b: Buchungsblatt; ausBudget?: string; ausVertrag?: string }) {
+function Inhalt({ b, ausBudget, ausVertrag, onKategorie }: { b: Buchungsblatt; ausBudget?: string; ausVertrag?: string; /** Fehlt, wo eine Kategorie schadet oder gerade danach gefragt wird. */ onKategorie?: () => void }) {
   const { t } = useTranslation();
   const datum = useDatum();
   const wort = useKategoriewort();
@@ -161,7 +172,7 @@ function Inhalt({ b, ausBudget, ausVertrag }: { b: Buchungsblatt; ausBudget?: st
             posten={b.teile.map((x, i) => ({ id: String(i), name: x.kategorie ?? t("neu.buchung.ohneKategorie"), wert: <Betrag cent={x.betrag} /> }))}
           />
         ) : (
-          <Zeile name={t("neu.buchung.kategorie")} wert={wort(b)} />
+          <Zeile name={t("neu.buchung.kategorie")} wert={wort(b)} {...(onKategorie ? { onKlick: onKategorie } : {})} />
         )}
         {b.budgets.map((x) => (
           <Zeile
@@ -178,23 +189,5 @@ function Inhalt({ b, ausBudget, ausVertrag }: { b: Buchungsblatt; ausBudget?: st
       {budget && BudgetBlatt && <BudgetBlatt budget={budget} onSchliessen={() => setBudget(null)} />}
       {vertrag && VertragBlatt && <VertragBlatt vertrag={vertrag} onSchliessen={() => setVertrag(null)} />}
     </>
-  );
-}
-
-/** Was hier noch fehlt, geht in der alten Oberfläche; sie öffnet dort gleich dieses Konto. */
-function InDerAlten({ b }: { b: Buchungsblatt }) {
-  const { t } = useTranslation();
-  const { altOeffnen } = useRahmen();
-  const hin = async () => {
-    // Misslingt das Merken, steht dort das vorige Konto; den Weg versperren soll das nicht.
-    await letztesKontoMerken(b.kontoId).catch(() => undefined);
-    altOeffnen("konten");
-  };
-  return (
-    <Aufklapper text={t("neu.buchung.mehr")}>
-      <Liste>
-        <Zeile name={t("neu.buchung.inDerAlten")} klein={t("neu.buchung.inDerAltenKlein", { konto: b.kontoName })} weiter={t("neu.oeffnen")} onKlick={() => void hin()} />
-      </Liste>
-    </Aufklapper>
   );
 }

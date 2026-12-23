@@ -175,6 +175,13 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   umbuchungsBeinBearbeiten: weg("mitschrift"),
   paarungLoesen: weg("mitschrift"),
   buchungZuruecksetzen: weg("mitschrift"),
+  buchungAendern: weg("mitschrift", "import"),
+  buchungAufteilen: weg("mitschrift"),
+  buchungsaufteilungAufheben: weg("mitschrift"),
+  buchungUmbuchen: weg("mitschrift"),
+  umbuchungLoesen: weg("mitschrift"),
+  buchungEntfernen: weg("mitschrift", "import"),
+  buchungsaenderungenZuruecknehmen: weg("mitschrift"),
   // Der Start legt an, was fehlt, und pflegt die Verträge über den ganzen Bestand.
   appStarten: weg("alle", "kategorien", "vertraege", "einstellungen"),
   // Der Bankabruf geht nicht über die Leitung, sondern als Auftrag (`leitung/abrufclient.ts`);

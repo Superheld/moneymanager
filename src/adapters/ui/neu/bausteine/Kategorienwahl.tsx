@@ -4,10 +4,12 @@
 // Buchung als Ausgabe zählt; eine solche machte aus ihr eine Umbuchung ohne zweites Konto, und
 // das Geld fehlte in jeder Rechnung. Umgebucht wird mit dem Konto, nicht über die Kategorie.
 
-import { useState } from "react";
+import { Button } from "@base-ui/react/button";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Buchungsblatt, Cent, Kategorie } from "../../../../application";
 import type { Nachgeladen } from "../../bausteine/useNachladen";
+import { useAngefasst } from "./angefasst";
 import { Blatt } from "./Blatt";
 import { Textfeld } from "./Formular";
 import { Liste, Zeile } from "./Liste";
@@ -66,10 +68,11 @@ export function Kategorienblatt({
   onSchliessen,
 }: {
   kategorien: Nachgeladen<readonly Kategorie[]>;
-  onNochmal: () => void;
+  onNochmal?: () => void;
   gewaehlt?: string;
   betrag: Cent;
-  schreiben: Schreiben;
+  /** Schreibt die Wahl sofort, steht hier ihr Fehler. */
+  schreiben?: Schreiben;
   /** `null`: ausdrücklich keine. */
   onWahl: (kategorieId: string | null) => void;
   onSchliessen: () => void;
@@ -78,7 +81,7 @@ export function Kategorienblatt({
   const [suche, setSuche] = useState("");
   return (
     <Blatt titel={t("neu.buchung.wofuer")} onSchliessen={onSchliessen}>
-      <Klage fehler={schreiben.fehler} />
+      <Klage fehler={schreiben?.fehler ?? null} />
       <Geladenes stand={kategorien} onNochmal={onNochmal}>
         {(liste) => (
           <>
@@ -93,5 +96,54 @@ export function Kategorienblatt({
         )}
       </Geladenes>
     </Blatt>
+  );
+}
+
+/** Die Kategorie als Feld in einem Formular: zeigt die gewählte und öffnet dieselbe Liste mit Suche. */
+export function Kategorienfeld({
+  name,
+  kategorien,
+  wert,
+  betrag,
+  onAendern,
+}: {
+  name: string;
+  kategorien: readonly Kategorie[];
+  wert: string | null;
+  /** Sein Vorzeichen sagt, was zuerst steht. */
+  betrag: Cent;
+  onAendern: (kategorieId: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const angefasst = useAngefasst();
+  const id = useId();
+  const [offen, setOffen] = useState(false);
+  return (
+    <div className="n-feld">
+      <span className="n-feld-name" id={`${id}-name`}>
+        {name}
+      </span>
+      <Button type="button" className="auswahl-trigger field" aria-labelledby={`${id}-name ${id}-wert`} onClick={() => setOffen(true)}>
+        <span className="auswahl-wert" id={`${id}-wert`}>
+          {kategorien.find((k) => k.id === wert)?.name ?? t("neu.buchung.ohneKategorie")}
+        </span>
+        <span className="n-weiter" aria-hidden>
+          ›
+        </span>
+      </Button>
+      {offen && (
+        <Kategorienblatt
+          kategorien={{ wert: kategorien, laedt: false }}
+          gewaehlt={wert ?? undefined}
+          betrag={betrag}
+          onWahl={(k) => {
+            angefasst();
+            onAendern(k);
+            setOffen(false);
+          }}
+          onSchliessen={() => setOffen(false)}
+        />
+      )}
+    </div>
   );
 }

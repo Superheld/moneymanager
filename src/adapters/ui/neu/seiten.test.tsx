@@ -23,7 +23,7 @@ vi.mock("../../dienste", async (importOriginal) => {
   const echt = await importOriginal<typeof import("../../dienste")>();
   const namen = [
     "uebersichtsstand", "kommtNoch", "monatsplan", "analysekosten", "kontostand", "kontomonat", "kontowochen", "aufgaben", "buchungsblatt",
-    "kategorienliste", "kategorieSetzen", "buchungenAbhaken", "dublettenFreigeben", "bankzeileVerwerfen", "buchungLoeschen",
+    "kategorienliste", "kategorieSetzen", "buchungenAbhaken", "dublettenFreigeben", "buchungEntfernen",
   ] as const;
   return { ...echt, ...Object.fromEntries(namen.map((n) => [n, vi.fn(echt[n] as (...a: unknown[]) => unknown)])) };
 });
@@ -389,10 +389,10 @@ describe("Konten, Stand", () => {
     expect(await screen.findByText(t("neu.konten.leer"))).toBeInTheDocument();
   });
 
-  it("führt zum Eintragen in die alte Oberfläche, auf dasselbe Konto", async () => {
+  it("führt zum Abrufen in die alte Oberfläche, auf dasselbe Konto", async () => {
     spielstand();
     const u = oeffnen("konten", "konto-tagesgeld");
-    await u.click(await screen.findByRole("button", { name: t("neu.konten.eintragen") }));
+    await u.click(await screen.findByRole("button", { name: t("neu.konten.abrufen") }));
     await waitFor(() => expect(alterScreen).toHaveBeenCalledWith("konten"));
     expect(await dienste.letztesKonto()).toBe("konto-tagesgeld");
   });
@@ -585,9 +585,9 @@ describe("Zu erledigen", () => {
   });
 
   it.each([
-    ["bank", 0, () => dienste.bankzeileVerwerfen, "verworfen"],
-    ["datei", 1, () => dienste.buchungLoeschen, null],
-  ] as const)("zwei gleiche: die von der %s entfernen nimmt den Weg ihrer Herkunft", async (welche, stelle, aufruf, status) => {
+    ["bank", 0, "verworfen"],
+    ["datei", 1, "neu"],
+  ] as const)("zwei gleiche: die von der %s entfernen nimmt den Weg ihrer Herkunft", async (welche, stelle, status) => {
     spielstand();
     doppeltBuchen();
     const u = oeffnen("aufgaben");
@@ -595,9 +595,9 @@ describe("Zu erledigen", () => {
     const blatt = within(await screen.findByRole("dialog"));
     await u.click((await blatt.findAllByRole("button", { name: t("neu.aufgaben.dieseEntfernen") }))[stelle]);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(gezaehlt(aufruf())).toBe(1);
+    expect(gezaehlt(dienste.buchungEntfernen)).toBe(1);
     expect((await sqliteLedgerRepository.nachIds(["zwei-bank", "zwei-datei"])).map((b) => b.id)).toEqual([welche === "bank" ? "zwei-datei" : "zwei-bank"]);
-    if (status) expect(wert(`SELECT status FROM umsatz_verarbeitung WHERE umsatz_id = 'u-${welche}'`)).toBe(status);
+    expect(wert(`SELECT status FROM umsatz_verarbeitung WHERE umsatz_id = 'u-${welche}'`)).toBe(status);
   });
 
   it("sagt, wenn alles erledigt ist, und dann steht auch keine Zahl in „Mehr“", async () => {
@@ -686,7 +686,7 @@ describe("Das Blatt einer Buchung", () => {
     ["Umbuchung", "SELECT id FROM ist_buchung WHERE transfer_id IS NOT NULL AND konto_id = 'konto-giro' LIMIT 1"],
     ["aufgeteilte", "SELECT istbuchung_id FROM ist_buchung_aufteilung LIMIT 1"],
     ["Vertragszahlung", "SELECT id FROM ist_buchung WHERE vertrag_id = 'vertrag-miete' LIMIT 1"],
-  ])("%s: keine Kategorienknöpfe und kein Stift, aber abhaken geht", async (_, sql) => {
+  ])("%s: keine Kategorie zu wählen, aber abhaken geht", async (_, sql) => {
     spielstand();
     const id = wert(sql);
     db.run("UPDATE ist_buchung SET zu_pruefen = 1 WHERE id = ?", [id]);
@@ -695,7 +695,7 @@ describe("Das Blatt einer Buchung", () => {
     await waitFor(async () => expect((await zeile(id)).zuPruefen).toBeUndefined());
     await waitFor(() => expect(blatt.queryByRole("button", { name: new RegExp(t("neu.buchung.abhaken")) })).toBeNull());
     expect(blatt.queryByRole("group")).toBeNull();
-    expect(blatt.queryByRole("button", { name: /Gesucht/ })).toBeNull();
+    expect(blatt.queryByRole("button", { name: new RegExp(`^${t("neu.buchung.kategorie")}`) })).toBeNull();
   });
 
   it("nennt das Budget mit dem offenen Betrag und wechselt zu einer weiteren vom selben Empfänger", async () => {

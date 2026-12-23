@@ -70,8 +70,19 @@ steht es nie da. Eine Liste, die mit dem Bestand wächst, nimmt `useSeitenweise`
 
 Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
 
-- **Eine Kategorie setzt nur `kategorieSetzen`** (Kennung und Kategorie, hakt mit ab). Keine
-  Seite schickt eine ganze Buchung zurück: sie kann seit Minuten offen sein.
+- **Keine Seite schickt eine ganze Buchung zurück**, sie kann seit Minuten offen sein. Die Kategorie
+  allein setzt `kategorieSetzen` (hakt mit ab), alles andere geht über die Aufrufe aus
+  `application/buchung/buchungPflege.ts`: Kennung und Änderung. Nie `buchungBearbeiten` und die
+  übrigen Aufrufe der alten Maske.
+- **Das Blatt einer Buchung hat drei Tiefen.** Ansehen, Kategorie (Tipp auf ihre Zeile) und Abhaken
+  stehen offen da; der Stift ändert, was an der Buchung selbst steht; alles Seltene liegt hinter dem
+  EINEN Aufklapper (`BuchungMehr`) und wird erst dort geholt. Neues kommt in den Aufklapper, nicht
+  daneben.
+- **Was feststeht, steht als Zeile da, nicht als gesperrtes Feld**, mit dem Grund darunter: Tag und
+  Betrag von der Bank, der Betrag einer Umbuchung oder einer aufgeteilten Buchung.
+- **Beim Aufteilen bekommt der erste Teil den Rest.** So geht die Summe immer auf.
+- **Von Hand eingetragen wird nur auf Konten ohne Bankzugang** (`eintragskonten`). Bares von der Bank
+  geht über das Blatt der abgerufenen Zeile: „War nur eine Umbuchung".
 - **Rückt eine Liste nach, gilt einen Augenblick lang kein Tipp** (`useNachruecken`, `bausteine/Abhakliste.tsx`): der
   zweite eines Doppeltipps hakte sonst eine Buchung ab, die niemand gesehen hat.
 - **Das Blatt eines Budgets reicht der Rahmen herein** (`useRahmen().BudgetBlatt`): das Blatt
@@ -237,7 +248,9 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | Säulen je Monat | `Saeulen`: bis sechs mit Zahlen; antippbar mit `onWahl`, bei mehr als sechs immer |
 | Einzelposten unter einer Summe; eine Zeile unter einer anderen | `Zeile` mit `posten`; mit `tiefe` |
 | eine Buchung als Zeile, und ihr Blatt | `Buchungszeile`, `BuchungBlatt` (Kennung und Name genügen) |
-| eine Kategorie wählen | `Kategorienblatt`, die naheliegenden: `naheliegende` (`Kategorienwahl`) |
+| zwei Buchungen vergleichen, die womöglich dieselbe sind | `DoppelteBlatt` |
+| eine Kategorie wählen | `Kategorienblatt`, die naheliegenden: `naheliegende`; in einem Formular: `Kategorienfeld` (`Kategorienwahl`) |
+| ein Betrag, der ab- oder zufloss | `useBetrag` mit `BetragMitRichtung` (`Buchungsfelder`); im Feld steht nie ein Vorzeichen |
 | etwas, das an oder aus ist | `Schalterzeile` (`Liste`): die ganze Zeile schaltet, sofort |
 | etwas ansehen oder ändern | `Blatt`; Ändern aus dem Ansehen: ein `Blatt` IM `Blatt`; wechselt der Inhalt, mit `stelle` |
 | laden und nach einer Änderung neu laden | `useFrisch` (`frisch`) |

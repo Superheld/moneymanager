@@ -3,7 +3,7 @@
 // frei = Stand − Σ Gruppen + unterwegs. Was noch HEREINKOMMT, steht als eigener Block darunter
 // und zählt nicht: ausgeben kann man erst, was da ist.
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Abzugsposten, ErwarteterEingang, Kontoseite, Kontostandsicht } from "../../../../application";
 import { kontostand, letztesKontoMerken } from "../../../dienstzugang";
@@ -16,6 +16,7 @@ import { useRahmen } from "../bausteine/rahmenKontext";
 import { Betrag, GrosseZahl } from "../bausteine/Zahlen";
 import { heute } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
+import { BuchungEintragen } from "./BuchungEintragen";
 import { Kontowahl, useKontenliste } from "./Kontowahl";
 
 export function KontenStand() {
@@ -54,6 +55,7 @@ function Konto({ sicht, k }: { sicht: Kontostandsicht; k: Kontoseite }) {
   const { t } = useTranslation();
   const datum = useDatum();
   const { altOeffnen } = useRahmen();
+  const [eintragen, setEintragen] = useState(false);
   // Die alte Oberfläche öffnet das zuletzt gewählte Konto; es soll dieses sein.
   const dort = async () => {
     await letztesKontoMerken(k.id).catch(() => undefined);
@@ -79,7 +81,7 @@ function Konto({ sicht, k }: { sicht: Kontostandsicht; k: Kontoseite }) {
       {k.erwartet.length > 0 && <Eingaenge bis={bis} erwartet={k.erwartet} konten={sicht.konten} />}
       {k.frei !== null && (
         <Knopfreihe>
-          <Knopf zweit onKlick={() => void dort()}>
+          <Knopf zweit onKlick={() => setEintragen(true)}>
             {t("neu.konten.eintragen")}
           </Knopf>
           <Knopf zweit onKlick={() => void dort()}>
@@ -87,6 +89,7 @@ function Konto({ sicht, k }: { sicht: Kontostandsicht; k: Kontoseite }) {
           </Knopf>
         </Knopfreihe>
       )}
+      {eintragen && <BuchungEintragen kontoId={k.id} onSchliessen={() => setEintragen(false)} />}
       <Aufklapper>
         <Liste>
           <Zeile name={t("neu.konten.aendern")} weiter={t("neu.oeffnen")} onKlick={() => altOeffnen("konten", "kontenverwaltung")} />

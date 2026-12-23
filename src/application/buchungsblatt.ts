@@ -10,11 +10,16 @@ import { addTage, artIm, budgetBuchungen, budgetStand, parseIso, toIso, type Bud
 import { belegZuBuchung } from "./buchung/belegZuBuchung";
 import { kurzzeile, type Kurzzeile } from "./buchung/kurzzeile";
 import { budgetsichtLaden, budgetstaende, uebertragstaende, type BudgetsichtDeps } from "./budgets/budgetsichten";
+import { buchungsverdacht } from "./buchungsdetail";
+import { freigegebenePaare } from "./dubletten/dublettensicht";
 import { budgetname } from "./kontobelegung";
 import type {
+  BelegeImUmfeld,
   BelegeNachBuchung,
   BuchungenNachEmpfaenger,
   BuchungenNachId,
+  BuchungenVorhanden,
+  DublettenfreigabeRepository,
   VertragRepository,
   ZahlungskontoRepository,
   ZuordnungenNachBuchung,
@@ -49,6 +54,8 @@ export interface Buchungsblatt extends Kurzzeile {
    */
   readonly budgets: readonly Blattbudget[];
   readonly vertrag?: { readonly id: string; readonly name: string };
+  /** Vielleicht steht dieselbe Zahlung noch einmal da; den Vergleich holt `dublettenvergleich`. */
+  readonly doppelt?: true;
   /**
    * Nur bei einer Ausgabe, die noch niemand angesehen hat: die Kategorien, für die es ein
    * monatliches Budget gibt, in deren Reihenfolge. Dorthin geht das meiste; das Blatt schlägt
@@ -64,9 +71,10 @@ export interface Buchungsblatt extends Kurzzeile {
 }
 
 export interface BuchungsblattDeps extends BudgetsichtDeps {
-  readonly ledger: BudgetsichtDeps["ledger"] & BuchungenNachId & BuchungenNachEmpfaenger;
+  readonly ledger: BudgetsichtDeps["ledger"] & BuchungenNachId & BuchungenNachEmpfaenger & BuchungenVorhanden;
   readonly zuordnungRepo: BudgetsichtDeps["zuordnungRepo"] & ZuordnungenNachBuchung;
-  readonly umsatzRepo: BelegeNachBuchung;
+  readonly umsatzRepo: BelegeNachBuchung & BelegeImUmfeld;
+  readonly freigabeRepo: DublettenfreigabeRepository;
   readonly vertragRepo: VertragRepository;
   readonly kontoRepo: ZahlungskontoRepository;
 }
@@ -89,9 +97,10 @@ export async function buchungsblattLaden(deps: BuchungsblattDeps, istId: string,
   // muss der Bestand nicht gelesen werden, ausser das Blatt fragt noch nach der Kategorie.
   const zaehlt = buchung.charakter === "Aufwand";
   const fragt = !!buchung.zuPruefen && buchung.betrag < 0 && !buchung.gegenkontoId && !buchung.aufteilungen?.length;
-  const [sicht, andere] = await Promise.all([
+  const [sicht, andere, doppelt] = await Promise.all([
     (zaehlt || fragt) && !vertragId ? budgetsichtLaden(deps) : null,
     beleg?.gegenpartei ? deps.ledger.vomEmpfaenger(beleg.gegenpartei, istId, WEITERE_HOECHSTENS) : [],
+    beleg ? istDoppelt(deps, istId) : false,
   ]);
   const andereBelege = belegZuBuchung(await deps.umsatzRepo.zuBuchungen(andere.map((b) => b.id)));
 
@@ -108,9 +117,16 @@ export async function buchungsblattLaden(deps: BuchungsblattDeps, istId: string,
     ...(buchung.gegenkontoId ? { gegenkonto: { id: buchung.gegenkontoId, name: kontoName(buchung.gegenkontoId) } } : {}),
     budgets: sicht && zaehlt ? budgetsZu(sicht, buchung, kategorieNamen, heute) : [],
     ...(vertrag ? { vertrag: { id: vertrag.id, name: vertrag.anbieter } } : {}),
+    ...(doppelt ? { doppelt: true as const } : {}),
     ...(sicht && fragt ? { geplanteKategorien: budgetstaende(sicht, heute).map((s) => s.budget.kategorieId) } : {}),
     weitere: andere.map((b) => kurzzeile(b, andereBelege.get(b.id), kategorieNamen)),
   };
+}
+
+/** Dasselbe Urteil wie im Kontoauszug und in „Zu erledigen". */
+async function istDoppelt(deps: BuchungsblattDeps, istId: string): Promise<boolean> {
+  const [umfeld, freigaben] = await Promise.all([deps.umsatzRepo.umfeldDerBuchungen([istId]), deps.freigabeRepo.alle()]);
+  return !!(await buchungsverdacht(deps, istId, umfeld, freigegebenePaare(freigaben)))?.zwillingIstId;
 }
 
 /** Die Budgets, die einen Anteil der Buchung tragen — dieselbe Auswahl wie hinter ihrem Verbrauch. */

@@ -9,7 +9,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import i18n from "../../../i18n/i18n";
 import { Option, Optionsgruppe } from "./Optionsgruppe";
-import { Richtungswahl, type Richtung } from "./Richtungswahl";
+import { Richtungswahl } from "./Richtungswahl";
+import type { Richtung } from "./vorzeichen";
 
 describe("Optionsgruppe", () => {
   function Gruppe() {
