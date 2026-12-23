@@ -13,6 +13,9 @@ import { Verlauf } from "./analyse/Verlauf";
 import type { BereichId } from "./bausteine/rahmenKontext";
 import { BudgetsDetails } from "./budgets/BudgetsDetails";
 import { BudgetsStand } from "./budgets/BudgetsStand";
+import { EinstellungenAgent } from "./einstellungen/EinstellungenAgent";
+import { EinstellungenApp } from "./einstellungen/EinstellungenApp";
+import { EinstellungenDaten } from "./einstellungen/EinstellungenDaten";
 import { KontenBuchungen } from "./kontoauszug/KontenBuchungen";
 import { KontenStand } from "./kontoauszug/KontenStand";
 import { Aufgaben, AufgabenMarke } from "./review/Aufgaben";
@@ -147,9 +150,9 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     platz: "mehr",
     alt: "einstellungen",
     seiten: [
-      { id: "app", name: "neu.seite.app" },
-      { id: "agent", name: "neu.seite.agent" },
-      { id: "daten", name: "neu.seite.daten" },
+      { id: "app", name: "neu.seite.app", Seite: EinstellungenApp },
+      { id: "agent", name: "neu.seite.agent", Seite: EinstellungenAgent },
+      { id: "daten", name: "neu.seite.daten", Seite: EinstellungenDaten },
     ],
   },
 ];

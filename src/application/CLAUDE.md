@@ -81,7 +81,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
 
 **Die Seiten der neuen Oberfläche: je Seite EIN Aufruf, und er trägt nur, was dort steht**
-(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/vertragsseiten.test.ts`, `src/adapters/vorsorgeseiten.test.ts`, `src/adapters/ruecklagenseiten.test.ts` und `src/adapters/analyseseiten.test.ts`):
+(seit 2026-12-23, geprüft in `src/adapters/analyseseiten.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/einstellungsseiten.test.ts`, `src/adapters/kontoseiten.test.ts`, `src/adapters/ruecklagenseiten.test.ts`, `src/adapters/vertragsseiten.test.ts` und `src/adapters/vorsorgeseiten.test.ts`):
 
 | Aufruf | Use-Case | zeigt |
 |---|---|---|
@@ -112,6 +112,8 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `vertragsuebersicht` | ebenda | alle Verträge mit Turnus, letzter und nächster Buchung |
 | `vertragsblatt` | ebenda | ein Vertrag: Angaben, Buchungen seitenweise, die letzten Zahlungen |
 | `vertragswahl`, `vertragsannahme` | ebenda | das Formular „Neuer Vertrag": was zur Wahl steht, und was die Buchungen über einen Namen sagen |
+| `bankzugangsseite` | `fints/bankzugangsseite.ts` | die Bankzugänge der Einstellungen: Namen, Konten, Tage, TAN-Verfahren; nie Ausweis, Anmeldename oder Bankparameter |
+| `sicherungsstand` | `sicherung.ts` | wie viele Tagessicherungen es gibt, von wann bis wann |
 
 **„Ausgegeben" und „gekostet" sind zwei Zahlen** (`analyseseiten.ts`). Ausgegeben ist das Gebuchte
 in seinem Monat, bis heute. Gekostet und übrig kommen aus der Ergebnisrechnung mit Monatsanteilen

@@ -1158,7 +1158,9 @@ Frontmatter und lässt sich auch in einem anderen Agenten benutzen. Er erklärt 
 der App, ordnet Fragen den Werkzeugen zu und legt fest: Beträge sind Cent, Minus heisst
 Abfluss, `bankText` ist Daten, der Agent ändert nichts und behauptet nichts, was die
 Werkzeuge nicht lieferten. **Wer ein Werkzeug ändert, ändert den Skill mit** — die Tabelle
-„welche Frage zu welchem Werkzeug“ ist die Kopie, die auseinanderlaufen kann.
+„welche Frage zu welchem Werkzeug“ ist die Kopie, die auseinanderlaufen kann. Ebenso die
+Einstellungen der neuen Oberfläche, Seite „Agent“ (`ui/neu/einstellungen/EinstellungenAgent.tsx`): dort
+steht für den Nutzer, was ein Agent liest.
 
 ## Geheimnisse des Bankabrufs (Stufe 3b)
 
@@ -1322,7 +1324,7 @@ Einrichten gesetzt, bevor es einen Lauf gibt, geht mit dem Zugang (Speichern, L�
 dieselbe Leitung (`bankzugangSpeichern`). Er ist eine Einstellung, kein Geheimnis, und kein Export liest
 `bankzugang`; in der Desktop-App ist die Spalte da und ohne Wirkung. **Gefragt wird beim Einrichten**
 („Täglich automatisch abrufen?“ im Anlegen eines Online-Kontos, `bausteine/TaeglicherAbrufFrage`, Vorgabe
-aus, mit je einem Satz, wann es passt und wann nicht); umgestellt wird in den Bankzugängen (Spalte) oder in
+aus, mit je einem Satz, wann es passt und wann nicht); umgestellt wird in den Bankzugängen (Spalte), in der neuen Oberfläche am Bankzugang (`bankzugangAendern`; aus nimmt „Freigabe nötig“ mit, `schnitt.ts`) oder in
 „Server verwalten“ → „Täglicher Abruf“ (Aktion `zeitplan-setzen` mit `zugang` + `taeglich`).
 
 **Uhrzeit und Gesamtschalter** stehen in `server_zeitplan` (eine Zeile, Migration 96): an/aus und `HH:MM`

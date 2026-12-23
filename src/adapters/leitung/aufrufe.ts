@@ -52,6 +52,7 @@ export const ERLAUBT: readonly string[] = [
   "bereichskontenLaden",
   "bereichskontenSetzen",
   "kategorieAnlegen",
+  "kategorieAendern",
   "standardkategorienAnlegen",
   "abrufstand",
   // Die Bankzugänge gehen über die Leitung, aber nie mit einem Geheimnis: PIN und
@@ -60,6 +61,11 @@ export const ERLAUBT: readonly string[] = [
   "bankzugaenge",
   "bankzugangSpeichern",
   "bankzugangLoeschen",
+  // Die Bankzugänge der neuen Oberfläche: nur Namen und Tage, geändert mit Kennung und Änderung.
+  "bankzugangAendern",
+  "bankzugangsseite",
+  // Die Tagessicherungen: wie viele und von welchen Tagen, kein Name und kein Pfad.
+  "sicherungsstand",
   "kontozuordnungen",
   "kontozuordnungenNachZugang",
   "kontozuordnungSpeichern",

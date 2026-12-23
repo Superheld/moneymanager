@@ -68,7 +68,7 @@ steht es nie da. Eine Liste, die mit dem Bestand wächst, nimmt `useSeitenweise`
 
 `Marke` am Bereich zeichnet, was neben seinem Namen steht (wie viel zu erledigen ist).
 
-Gebaut sind die Übersicht, die Verträge, die Budgets, die Rücklagen, die Vorsorge, die Analyse, die Konten und „Zu erledigen"; sie sind die Vorlage
+Gebaut sind die Übersicht, die Verträge, die Budgets, die Rücklagen, die Vorsorge, die Analyse, die Konten, „Zu erledigen" und die Einstellungen; sie sind die Vorlage
 für die nächsten. Was man ihnen nicht ansieht:
 
 - **Eine Kategorie setzt nur `kategorieSetzen`** (Kennung und Kategorie, hakt mit ab). Keine
@@ -117,6 +117,20 @@ für die nächsten. Was man ihnen nicht ansieht:
   am …" kommen aus einer Antwort (`monatsplan`): Verträge mit dem Betrag, der wirklich abging,
   und eine Buchung mit einem Tag nach heute erst unter „noch". Die Säulen der Monate davor
   (`analysekosten`) verteilen Verträge weiter auf Monate, wie die Analyse.
+- **Einstellungen: vier Betriebsarten** (`betriebsart()`, `einstellungen/teile.tsx`): die
+  Desktop-App allein, die Desktop-App am Server, das Fenster, die Vorschau. Was in einer nicht
+  geht, steht dort nicht, auch nicht gesperrt. Ob ein Gerät den Server verwalten darf, sagt der
+  Server (`darfVerwalten`); gefragt wird nur, wenn mit ihm gearbeitet wird.
+- **Einstellungen: kein Geheimnis bekommt hier eine Maske.** Passphrase, Wiederherstellungscode,
+  PIN, Produktnummer, Token eines Agenten und die Freigabe von Geräten bleiben an ihrer einen
+  Stelle in der alten Oberfläche (`AltZeile`). Einzige Ausnahme ist das Server-Passwort bei der
+  Ausfuhr, im gemeinsamen `ui/bausteine/Passwortdialog`. Fällt die alte Oberfläche weg, ziehen
+  diese Masken vorher um, mit ihren Prüfungen und Tests.
+- **In die alte Oberfläche führen bei den Einstellungen ausserdem**: Personen, Unfertiges
+  (Experimente), eine Kategorie löschen, einen Bankzugang anlegen oder prüfen, Kategorien
+  exportieren und einlesen.
+- **Hell oder dunkel hat keinen Schalter**, die Zeile sagt nur, dass die App dem Gerät folgt
+  (`../CLAUDE.md`, „Farben nur über Tokens").
 - **Analyse: zwei Rechnungen, zwei Wörter.** „Ausgegeben" (Seite Ausgaben) ist, was gebucht ist,
   jede Zahlung in ihrem Monat. „Gekostet" (Verlauf) verteilt Verträge auf ihre Monate und zählt
   Zurückgelegtes mit; daraus folgt „Übrig geblieben", dieselbe Zahl wie in der Übersicht. Der
@@ -204,6 +218,7 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | Einzelposten unter einer Summe; eine Zeile unter einer anderen | `Zeile` mit `posten`; mit `tiefe` |
 | eine Buchung als Zeile, und ihr Blatt | `Buchungszeile`, `BuchungBlatt` (Kennung und Name genügen) |
 | eine Kategorie wählen | `Kategorienblatt`, die naheliegenden: `naheliegende` (`Kategorienwahl`) |
+| etwas, das an oder aus ist | `Schalterzeile` (`Liste`): die ganze Zeile schaltet, sofort |
 | etwas ansehen oder ändern | `Blatt`; Ändern aus dem Ansehen: ein `Blatt` IM `Blatt`; wechselt der Inhalt, mit `stelle` |
 | laden und nach einer Änderung neu laden | `useFrisch` (`frisch`) |
 | Buchungen zum Abhaken, einzeln und alle gezeigten | `Abhakliste` |

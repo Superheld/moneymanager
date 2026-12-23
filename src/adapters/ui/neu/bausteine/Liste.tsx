@@ -6,7 +6,8 @@
 
 import { Button } from "@base-ui/react/button";
 import { Meter } from "@base-ui/react/meter";
-import { Children, type ReactNode } from "react";
+import { Switch } from "@base-ui/react/switch";
+import { Children, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { InZeile, useOeffner } from "./blattwechsel";
 
@@ -138,6 +139,31 @@ export function Zeile({
           <div className="n-zeile-aktionen">{aktionen}</div>
         </InZeile>
       )}
+    </li>
+  );
+}
+
+/** Eine Zeile, die an oder aus ist: die ganze schaltet, sofort. Der Name ist der Name allein. */
+export function Schalterzeile({ name, klein, an, onSchalten, gesperrt = false }: { name: string; klein?: ReactNode; an: boolean; onSchalten: (an: boolean) => void; gesperrt?: boolean }) {
+  const text = useId();
+  return (
+    <li className="n-schalter">
+      <Switch.Root
+        className="n-zeile"
+        checked={an}
+        disabled={gesperrt}
+        onCheckedChange={(neu) => onSchalten(neu)}
+        aria-label={name}
+        aria-describedby={klein ? text : undefined}
+      >
+        <span className="n-zeile-name">
+          {name}
+          {klein && <small id={text}>{klein}</small>}
+        </span>
+        <span className="n-schieber" aria-hidden>
+          <Switch.Thumb />
+        </span>
+      </Switch.Root>
     </li>
   );
 }

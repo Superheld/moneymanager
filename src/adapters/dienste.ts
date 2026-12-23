@@ -441,6 +441,15 @@ import {
   sqliteBankzugangRepository,
   sqliteKontozuordnungRepository,
 } from "./persistence/sqliteBankzugangRepositories";
+import {
+  bankzugangAendern as bankzugangAendernUseCase,
+  bankzugangsseiteLaden,
+  type Bankzugangsaenderung,
+  type Bankzugangszeile,
+} from "../application/fints/bankzugangsseite";
+import { kategorieAendern as kategorieAendernUseCase, type Kategorieaenderung } from "../application/kategorien/kategorieAendern";
+import { sicherungsstandLaden, type Sicherungsstand } from "../application/sicherung";
+import { aktuelleNaht } from "./persistence/naht";
 import { sqliteAbrufFreigabenLeser } from "./persistence/sqliteAbrufFreigaben";
 import { sqlitePersonRepository } from "./persistence/sqliteStammdatenRepositories";
 import { sqliteBudgetRepository } from "./persistence/sqliteBudgetRepository";
@@ -736,6 +745,11 @@ export function kategorieAnlegen(eingabe: KategorieEingabe, id?: string) {
   return kategorieAnlegenUseCase(sqliteKategorieRepository, eingabe, id);
 }
 
+/** Umbenennen, verschieben, anders zählen: mit Kennung und Änderung, was nicht genannt ist, bleibt. */
+export function kategorieAendern(id: string, aenderung: Kategorieaenderung) {
+  return kategorieAendernUseCase(sqliteKategorieRepository, id, aenderung);
+}
+
 export function standardkategorienAnlegen(): Promise<number> {
   return standardkategorienUseCase(sqliteKategorieRepository);
 }
@@ -759,16 +773,33 @@ export function bankzugangLoeschen(id: string): Promise<void> {
   return sqliteBankzugangRepository.loeschen(id);
 }
 
+/** Das TAN-Verfahren wählen, den täglichen Abruf an- oder ausschalten. */
+export function bankzugangAendern(id: string, aenderung: Bankzugangsaenderung): Promise<void> {
+  return bankzugangAendernUseCase(sqliteBankzugangRepository, id, aenderung);
+}
+
+const ABRUFSTAND_DEPS = {
+  zugangRepo: sqliteBankzugangRepository,
+  zuordnungRepo: sqliteKontozuordnungRepository,
+  kontoRepo: sqliteZahlungskontoRepository,
+  // Offene Freigaben des täglichen Abrufs: der Server schreibt sie, hier wird nur gelesen
+  // (in der Desktop-App ist die Tabelle leer).
+  freigaben: sqliteAbrufFreigabenLeser,
+};
+
+/** Die Bankzugänge, wie die neue Oberfläche sie zeigt: ohne Bankparameter, Profil und Anmeldenamen. */
+export function bankzugangsseite(heute: string): Promise<Bankzugangszeile[]> {
+  return bankzugangsseiteLaden(heute, ABRUFSTAND_DEPS);
+}
+
 /** Wie frisch der letzte Abruf je Zugang ist — für den Hinweis in der Übersicht. */
 export function abrufstand(heute: string): Promise<Abrufstand> {
-  return abrufstandLaden(heute, {
-    zugangRepo: sqliteBankzugangRepository,
-    zuordnungRepo: sqliteKontozuordnungRepository,
-    kontoRepo: sqliteZahlungskontoRepository,
-    // Offene Freigaben des täglichen Abrufs: der Server schreibt sie, hier wird nur gelesen
-    // (in der Desktop-App ist die Tabelle leer).
-    freigaben: sqliteAbrufFreigabenLeser,
-  });
+  return abrufstandLaden(heute, ABRUFSTAND_DEPS);
+}
+
+/** Die Tagessicherungen des Bestands, mit dem gerade gearbeitet wird: wie viele, von wann bis wann. */
+export function sicherungsstand(): Promise<Sicherungsstand> {
+  return sicherungsstandLaden(aktuelleNaht().sicherung);
 }
 
 export function kontozuordnungen(): Promise<Kontozuordnung[]> {
