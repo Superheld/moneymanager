@@ -40,12 +40,10 @@ function plane(over: Partial<ErgebnisEingabe>, zuordnung: Record<string, string>
   expect(p.uebrig.ende).toBe(p.zeilen.reduce((s, z) => s + z.ende, 0));
   const bisHeute = ergebnisbasis({ ...e, ist: e.ist.filter((b) => b.datum <= heute) });
   expect(p.uebrig.gebucht).toBe(monatsErgebnis(bisHeute, `${heute.slice(0, 7)}-01`, { nachFaelligkeit: true }).ergebnis.ist);
-  // „Verträge offen" am Konto und in der Vertragsliste meint dieselben Raten; eine vorausdatiert
-  // gebuchte gilt dort als bezahlt.
+  // „Geht noch ab" im Bereich Verträge meint dieselben Zahlungen, auch die vorausdatiert gebuchten.
   const offen = offeneZahlungen({ konten: e.konten, regeln: e.regeln, buchungen: e.ist, vertragJeBuchung: e.vertragJeBuchung, vormerkungen, erkennungen: [], heute }).bisMonatsende;
   const zeile = (art: Planungsart) => p.zeilen.find((z) => z.art === art)!;
-  const vorausdatiert = e.ist.filter((b) => b.datum > heute && b.datum <= p.bis && zuordnung[b.id] && b.charakter === "Aufwand");
-  expect(zeile("vertraege").erwartet).toBe(offen + vorausdatiert.reduce((s, b) => s + b.betrag, 0));
+  expect(zeile("vertraege").erwartet).toBe(offen);
   return { ...p, zeile };
 }
 

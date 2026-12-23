@@ -206,6 +206,15 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
     await dienste.vertragAktualisieren(ids.sparrate, { ...SPARRATE, betrag: 16000 });
     expect(await zuordnung("ab-0")).toBeUndefined();
   },
+  async vertragErstellen() {
+    await zahlung("o-1", "2026-05-20", -4100, "Ostrander");
+    const id = await dienste.vertragErstellen({ name: "Ostrander", art: "ausgabe", betrag: 4100, rhythmus: "monatlich", naechste: "2026-06-20", kontoId: "k-giro" }, HEUTE);
+    expect((await zuordnung("o-1"))?.vertragId).toBe(id);
+  },
+  async vertragAendern() {
+    await dienste.vertragAendern(ids.sparrate, { betrag: 16000 });
+    expect(await zuordnung("ab-0")).toBeUndefined();
+  },
   async vertragLoeschen() {
     // Zwei Verträge greifen auf dieselben Zahlungen; fällt der eine, gehören sie dem anderen.
     const { vertrag: zweiter } = await dienste.vertragAnlegen({ ...QUELLMANN, vertragsnummer: "2" });
@@ -359,6 +368,7 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   vertragZuordnenVonHand: "Eine Handzuordnung überspringt der Abgleich; nachgezogen wird nur für Verträge ohne Regel, und die gibt es nach einer Pflege nur als Umbuchungsvertrag, der keine bekommt.",
   vertragskategorieUebertragen: "Schreibt Kategorien; die Erkennung fragt nach Empfänger, Zweck, Gläubiger-ID, Betrag, Datum und Weg.",
   vertragsvorschlagIgnorieren: "Schreibt eine Einstellung.",
+  vertragBehalten: "Merkt sich nur, für welchen Kündigungstermin entschieden ist.",
   buchungenSammelbearbeiten: "Ändert nur Kategorie und Notiz.",
   kategorieSetzen: "Ändert nur Kategorie und Prüfmarke.",
   pruefmarkerSetzen: "Setzt die Prüfmarke einer Buchung.",

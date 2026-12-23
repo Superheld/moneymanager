@@ -189,6 +189,18 @@ export const ERLAUBT: readonly string[] = [
   "budgetannahme",
   "budgetErstellen",
   "budgetAendern",
+  // Verträge: Stand, ein Jahr und einer seiner Monate, alle Verträge, einer, und was das
+  // Formular annimmt; die letzten drei schreiben.
+  "vertragsstand",
+  "vertragsjahr",
+  "vertragsmonat",
+  "vertragsuebersicht",
+  "vertragsblatt",
+  "vertragswahl",
+  "vertragsannahme",
+  "vertragErstellen",
+  "vertragAendern",
+  "vertragBehalten",
   // Was der Kontoauszug nachfragt, statt aus einer mitgeschickten Sicht selbst zu rechnen
   // (seit Leitung 3): das Gebuchte eines Kontos seitenweise, der Vergleich eines Verdachts.
   "kontoauszug",

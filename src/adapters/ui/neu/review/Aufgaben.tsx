@@ -5,7 +5,7 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AUFGABENSEITE_HOECHSTENS, betrifft, type Aufgabensicht, type Aufgabenzeile, type DoppelteAufgabe, type Kuendigungsaufgabe } from "../../../../application";
+import { AUFGABENSEITE_HOECHSTENS, betrifft, type Aufgabensicht, type Aufgabenzeile, type DoppelteAufgabe } from "../../../../application";
 import { aufgaben, dublettenFreigeben } from "../../../dienstzugang";
 import { useAenderung } from "../../bausteine/aenderungen";
 import { useDatum } from "../../bausteine/einstellungenKontext";
@@ -16,12 +16,13 @@ import { useBuchungsname } from "../bausteine/Buchungszeile";
 import { HAENGT_AN_ALLEM, inSeiten, useFrisch } from "../bausteine/frisch";
 import { Knopf, Knopfreihe } from "../bausteine/Knopf";
 import { Block, Liste, Zeile } from "../bausteine/Liste";
-import { useRahmen } from "../bausteine/rahmenKontext";
 import { Klage, useSchreiben } from "../bausteine/Schreiben";
 import { WeitereZeilen } from "../bausteine/WeitereZeilen";
 import { Betrag } from "../bausteine/Zahlen";
 import { heute } from "../bausteine/zeit";
 import { Fehlgeschlagen, Laedt, Leer } from "../bausteine/Zustaende";
+import { Kuendigungsliste, type VertragAngabe } from "../vertraege/teile";
+import { VertragBlatt } from "../vertraege/VertragBlatt";
 import { DoppelteBlatt } from "./DoppelteBlatt";
 
 /** Die Sicht als Liste, die seitenweise wächst: geblättert wird nur in den Buchungen. */
@@ -48,6 +49,7 @@ export function Aufgaben() {
     if (betrifft(m, HAENGT_AN_ALLEM)) void liste.neuLaden();
   });
   const [offen, setOffen] = useState<Buchungswahl | null>(null);
+  const [vertrag, setVertrag] = useState<VertragAngabe | null>(null);
 
   const s = liste.stand;
   return (
@@ -68,33 +70,17 @@ export function Aufgaben() {
               <WeitereZeilen geladen={s.zeilen.length} treffer={s.treffer} laedt={liste.laedt} onLaden={liste.weitereLaden} />
             </Block>
           )}
-          {s.sicht.kuendigungen.length > 0 && <Kuendigungen kuendigungen={s.sicht.kuendigungen} />}
+          {s.sicht.kuendigungen.length > 0 && (
+            <Block titel={t("neu.bereich.vertraege")}>
+              <Kuendigungsliste kuendigungen={s.sicht.kuendigungen} onAnsehen={setVertrag} />
+            </Block>
+          )}
           {s.sicht.doppelte.treffer > 0 && <Doppelte doppelte={s.sicht.doppelte} />}
         </>
       )}
       {offen && <BuchungBlatt buchung={offen} onSchliessen={() => setOffen(null)} />}
+      {vertrag && <VertragBlatt vertrag={vertrag} onSchliessen={() => setVertrag(null)} />}
     </>
-  );
-}
-
-function Kuendigungen({ kuendigungen }: { kuendigungen: readonly Kuendigungsaufgabe[] }) {
-  const { t } = useTranslation();
-  const datum = useDatum();
-  const { altOeffnen } = useRahmen();
-  return (
-    <Block titel={t("neu.bereich.vertraege")}>
-      <Liste>
-        {kuendigungen.map((k) => (
-          <Zeile
-            key={k.vertragId}
-            name={<b>{k.name}</b>}
-            klein={t("neu.aufgaben.kuendigen")}
-            wert={t("neu.aufgaben.bis", { datum: datum.mitJahr(k.kuendigenBis) })}
-            onKlick={() => altOeffnen("vertraege")}
-          />
-        ))}
-      </Liste>
-    </Block>
   );
 }
 

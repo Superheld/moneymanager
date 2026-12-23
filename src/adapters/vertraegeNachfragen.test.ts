@@ -140,7 +140,9 @@ describe("Letzte Buchung und offene Zahlung", () => {
   });
 
   it("nennt für jeden Vertrag denselben Tag und Betrag wie die Vorschau der Übersicht", async () => {
-    // Mehrere Tage, damit kommende und überfällige Raten vorkommen.
+    // Mehrere Tage, damit kommende, überfällige und schon vorausdatiert gebuchte vorkommen.
+    const alt = await alteListen();
+    let vorausdatiert = 0;
     let verglichen = 0;
     let ueberfaellig = 0;
     for (const tag of ["2026-06-02", HEUTE, "2026-06-28", "2026-07-08"]) {
@@ -149,6 +151,13 @@ describe("Letzte Buchung und offene Zahlung", () => {
       for (const z of sicht.zeilen) {
         const erste = vorschau.find((v) => v.planRef?.quelleId === z.vertrag.id);
         if (!erste) continue;
+        // Eine Buchung mit einem Tag danach geht noch ab; der Vorschau gilt ihre Rate als erledigt.
+        const gebucht = alt.get(z.vertrag.id)!.zahlungsliste.filter((x) => x.datum > tag).pop();
+        if (gebucht && gebucht.datum <= erste.datum) {
+          expect(z.offeneZahlung, `${z.vertrag.anbieter} am ${tag}`).toEqual({ datum: gebucht.datum, betrag: gebucht.betrag, gebucht: true });
+          vorausdatiert++;
+          continue;
+        }
         expect(z.offeneZahlung, `${z.vertrag.anbieter} am ${tag}`).toMatchObject({ datum: erste.datum, betrag: erste.betrag });
         expect(z.offeneZahlung?.ueberfaelligSeit).toBe(erste.ueberfaelligSeit);
         expect(z.offeneZahlung?.vorgemerkt).toBe(erste.vorgemerkt);
@@ -158,6 +167,7 @@ describe("Letzte Buchung und offene Zahlung", () => {
     }
     expect(verglichen).toBeGreaterThan(0);
     expect(ueberfaellig).toBeGreaterThan(0);
+    expect(vorausdatiert).toBeGreaterThan(0);
   });
 });
 

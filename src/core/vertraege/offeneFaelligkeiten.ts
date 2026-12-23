@@ -435,6 +435,8 @@ export interface OffeneZahlung {
   readonly ueberfaelligSeit?: string;
   /** Die Bank kennt sie schon und hat sie noch nicht gebucht. */
   readonly vorgemerkt?: true;
+  /** Schon gebucht, mit einem Tag nach heute: Tag und Betrag sind die der Buchung. */
+  readonly gebucht?: true;
 }
 
 /** Was über alle Regeln noch aussteht: je Regel die nächste Zahlung, und die Summe des Monats. */
@@ -445,6 +447,9 @@ export interface OffeneZahlungen {
    * Σ der offenen Zahlungen bis zum Monatsletzten, negativ. Nur Regeln mit Charakter
    * Aufwand — dieselbe Auswahl wie die Fixkosten (`pflichtenJeMonat`), damit zwei Summen
    * nebeneinander dieselben Verträge meinen. Eine überfällige Rate zählt mit: sie geht noch ab.
+   * Ebenso eine Buchung mit einem Tag nach heute, wie in der Monatsplanung; ihre Fälligkeit gilt
+   * als erledigt, sie zählt also einmal. In „frei je Konto" ist sie dagegen kein Abzug: sie
+   * steckt schon im Kontostand.
    */
   readonly bisMonatsende: Cent;
 }
@@ -471,17 +476,27 @@ export function offeneZahlungen(e: Omit<VorschauEingabe, "tage">): OffeneZahlung
   const regelJeId = new Map(e.regeln.map((r) => [r.id, r]));
   const naechste = new Map<string, OffeneZahlung>();
   let bisMonatsende = 0;
-  // Die Zeilen kommen nach Datum, die erste je Regel ist also ihre nächste.
-  for (const z of vorschauAlleKonten({ ...e, tage: SUCHE_TAGE })) {
+  const regelJeVertrag = new Map(e.regeln.map((r) => [r.vertragId, r]));
+  const vorausdatiert = e.buchungen.flatMap((b) => {
+    const regel = b.datum > e.heute ? regelJeVertrag.get(e.vertragJeBuchung?.get(b.id)) : undefined;
+    return regel ? [{ regel, datum: b.datum, betrag: b.betrag, gebucht: true as const }] : [];
+  });
+  const geplant = vorschauAlleKonten({ ...e, tage: SUCHE_TAGE }).flatMap((z) => {
     const regel = z.planRef && regelJeId.get(z.planRef.quelleId);
-    if (!regel) continue;
+    return regel ? [{ regel, datum: z.datum, betrag: z.betrag, ueberfaelligSeit: z.ueberfaelligSeit, vorgemerkt: z.vorgemerkt, gebucht: undefined }] : [];
+  });
+  // Nach Datum: die erste je Regel ist ihre nächste.
+  for (const z of [...geplant, ...vorausdatiert.map((v) => ({ ...v, ueberfaelligSeit: undefined, vorgemerkt: undefined }))].sort((a, b) => a.datum.localeCompare(b.datum))) {
+    const { regel } = z;
     if (z.datum <= monatsletzter && regel.charakter === "Aufwand") bisMonatsende += z.betrag;
-    if (naechste.has(regel.id)) continue;
+    // Eine Erstattung ist keine Zahlung des Vertrags.
+    if (naechste.has(regel.id) || Math.sign(z.betrag) !== Math.sign(regel.betrag)) continue;
     naechste.set(regel.id, {
       datum: z.datum,
       betrag: z.betrag,
       ...(z.ueberfaelligSeit ? { ueberfaelligSeit: z.ueberfaelligSeit } : {}),
       ...(z.vorgemerkt ? { vorgemerkt: z.vorgemerkt } : {}),
+      ...(z.gebucht ? { gebucht: z.gebucht } : {}),
     });
   }
   // Beginnt eine Regel erst nach dem Suchfenster, ist ihre erste Fälligkeit die nächste

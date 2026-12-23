@@ -68,7 +68,7 @@ steht es nie da. Eine Liste, die mit dem Bestand wächst, nimmt `useSeitenweise`
 
 `Marke` am Bereich zeichnet, was neben seinem Namen steht (wie viel zu erledigen ist).
 
-Gebaut sind die Übersicht, die Budgets, die Konten und „Zu erledigen"; sie sind die Vorlage
+Gebaut sind die Übersicht, die Verträge, die Budgets, die Konten und „Zu erledigen"; sie sind die Vorlage
 für die nächsten. Was man ihnen nicht ansieht:
 
 - **Eine Kategorie setzt nur `kategorieSetzen`** (Kennung und Kategorie, hakt mit ab). Keine
@@ -77,7 +77,16 @@ für die nächsten. Was man ihnen nicht ansieht:
   zweite eines Doppeltipps hakte sonst eine Buchung ab, die niemand gesehen hat.
 - **Das Blatt eines Budgets reicht der Rahmen herein** (`useRahmen().BudgetBlatt`): das Blatt
   einer Buchung öffnet es, ist aber ein Baustein, den auch die Rücklagen zeigen, und die kennen
-  keine Budgets. Ein Bereich über den Budgets (die Übersicht) importiert es direkt.
+  keine Budgets. Ein Bereich über den Budgets (die Übersicht) importiert es direkt. Dasselbe
+  gilt für das Blatt eines Vertrags (`useRahmen().VertragBlatt`).
+- **Verträge, Stand:** nur Ausgaben, damit die beiden Karten die Summen der Listen darunter
+  sind. Einnahmen und Umbuchungen stehen in den Details unter „Alle Verträge".
+- **Verträge, Details:** vergangene Monate zeigen das Gebuchte, kommende den Plan. Der laufende
+  ist die Summe der beiden Karten im Stand.
+- **Eine Antwort, nach der die Frage verschwindet, gilt einmal** (`useAntwort`,
+  `vertraege/teile.tsx`): geschrieben steht sie noch da, bis die Liste neu geholt ist.
+- **Ein Eintrag in einem `Wahlfeld` darf mit der Wahl nicht verschwinden.** Fällt „Konto wählen“
+  weg, sobald eines gewählt ist, setzt die Auswahl (Base UI) sich auf den alten Wert zurück.
 - **Budgets, Details:** die sechs Säulen enden mit dem gezeigten Monat, nicht mit dem laufenden.
   Die letzte ist so immer die Summe der Liste darüber.
 - **Die Übersicht zeigt zuerst, was passiert ist und was noch kommt**, dann Konten und Budgets:
@@ -138,6 +147,7 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | Monat oder Jahr blättern | `Blaettern` (`Bedienung`) |
 | farbige Zeile, die auf etwas zeigt | `Hinweis` (`Bedienung`) |
 | selten Gebrauchtes | `Aufklapper` (`Bedienung`) |
+| vor etwas, das sich nicht zurücknehmen lässt | `Rueckfrage` |
 | Formular | `Formular` mit `Textfeld`, `Betragsfeld`, `Wahlfeld`, `Datumfeld` (`Formular`) |
 | lädt, nichts da, hat nicht geklappt | `Geladenes` um `useNachladen`; einzeln `Laedt`, `Leer`, `Fehlgeschlagen` (`Zustaende`) |
 

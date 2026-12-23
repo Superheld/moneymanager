@@ -12,6 +12,7 @@ import type {
 } from "./ports";
 import {
   BESTANDSEXPORT_FASSUNG,
+  vertraegeInExportform,
   bestandExportieren,
   buchungenInExportform,
   kontenInExportform,
@@ -316,6 +317,8 @@ describe("bestandExportieren", () => {
       vertraege: [VERTRAG],
     });
     expect(daten.fassung).toBe(BESTANDSEXPORT_FASSUNG);
+    expect(daten.vertraege[0]).toMatchObject({ ende: null, behaltenZum: null });
+    expect(vertraegeInExportform([{ ...VERTRAG, behaltenZum: "2027-01-01" }])[0].behaltenZum).toBe("2027-01-01");
     expect(daten.erzeugt).toBe("2026-08-30T14:12:00.000Z");
     expect(daten.personen).toHaveLength(1);
     expect(daten.konten).toHaveLength(1);

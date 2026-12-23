@@ -276,3 +276,12 @@ describe("freiJeKontoLaden", () => {
     expect(auf(await laden(b)).frei).toBe(ende.erwartet);
   });
 });
+
+describe("Eine Vertragsrate, auf morgen gebucht", () => {
+  it("steckt schon im Kontostand und wird kein zweites Mal abgezogen", async () => {
+    const offen = await laden({ regeln: [regel()] });
+    const gebucht = await laden({ regeln: [regel()], buchungen: [buchung({ id: "b", datum: "2026-09-11", betrag: -70000 })], zuordnung: { b: "v1" } });
+    expect(offen.konten[0]).toMatchObject({ stand: 200000, frei: 130000 });
+    expect(gebucht.konten[0]).toMatchObject({ stand: 130000, frei: 130000, gruppen: [] });
+  });
+});

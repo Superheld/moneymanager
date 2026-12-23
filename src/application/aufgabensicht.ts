@@ -1,8 +1,9 @@
 // „Zu erledigen": was auf eine Antwort wartet, über alle Konten.
 //
-// Drei Dinge: Buchungen mit dem Marker „ansehen", Verträge, deren Kündigungstermin naht, und
+// Drei Dinge: Buchungen mit dem Marker „ansehen", Verträge, deren Kündigungstermin naht und über
+// die noch niemand entschieden hat, und
 // Zahlungen, die womöglich doppelt gebucht sind. Jede Regel gibt es schon (`zuPruefen`,
-// `kuendigungsterminNaht`, `ledgerVerdacht`); hier werden sie nur zusammengetragen.
+// `kuendigungsaufgaben`, `ledgerVerdacht`); hier werden sie nur zusammengetragen.
 //
 // **Eine nicht angesehene Buchung zählt trotzdem schon** in der Kategorie, die ihr zugeordnet
 // wurde (entschieden): der Marker sagt, dass niemand hingesehen hat, nicht, dass sie wartet.
@@ -13,12 +14,7 @@
 // **Liegt direkt in `src/application/`**, weil Buchungen, Belege, Dubletten und Verträge
 // zusammenkommen.
 
-import {
-  kuendigungsterminNaht,
-  naechsterKuendigungstermin,
-  type IstBuchung,
-  type Vertrag,
-} from "../core";
+import type { IstBuchung, Vertrag } from "../core";
 import { belegZuBuchung } from "./buchung/belegZuBuchung";
 import { kurzzeile, type Kurzzeile } from "./buchung/kurzzeile";
 import {
@@ -37,6 +33,7 @@ import type {
   ZahlungskontoRepository,
 } from "./ports";
 import { seitePruefen, type Seitenwahl } from "./seitenwahl";
+import { kuendigungsaufgaben, type Kuendigungsaufgabe } from "./vertraege/vertragsseiten";
 
 /** So viele Buchungen gibt eine Seite höchstens her; so bleibt die Antwort unter der Grenze. */
 export const AUFGABENSEITE_HOECHSTENS = 20;
@@ -46,16 +43,6 @@ export const DOPPELTE_HOECHSTENS = 5;
 export interface Aufgabenzeile extends Kurzzeile {
   readonly kontoId: string;
   readonly kontoName: string;
-}
-
-/** Ein Vertrag, über den bald zu entscheiden ist. */
-export interface Kuendigungsaufgabe {
-  readonly vertragId: string;
-  readonly name: string;
-  /** Spätester Tag, an dem die Kündigung raus sein muss. */
-  readonly kuendigenBis: string;
-  /** Der Tag, zu dem der Vertrag dann endet. */
-  readonly endeDatum: string;
 }
 
 /** Eine Seite eines Paares; `umsatzId` braucht `dublettenFreigeben` („es sind zwei"). */
@@ -104,12 +91,7 @@ export interface Aufgaben {
 
 export function aufgabenAus(e: Aufgabenbestand, heute: string): Aufgaben {
   const ansehen = e.buchungen.filter((b) => b.zuPruefen).reverse().sort((a, b) => b.datum.localeCompare(a.datum));
-  const kuendigungen = e.vertraege
-    .flatMap((v): Kuendigungsaufgabe[] => {
-      const termin = kuendigungsterminNaht(v, heute) ? naechsterKuendigungstermin(v, heute) : null;
-      return termin ? [{ vertragId: v.id, name: v.anbieter, ...termin }] : [];
-    })
-    .sort((a, b) => a.kuendigenBis.localeCompare(b.kuendigenBis) || a.name.localeCompare(b.name));
+  const kuendigungen = kuendigungsaufgaben(e.vertraege, heute);
   const doppelte = verdachtspaare(e);
   return { ansehen, kuendigungen, doppelte, anzahl: ansehen.length + kuendigungen.length + doppelte.length };
 }

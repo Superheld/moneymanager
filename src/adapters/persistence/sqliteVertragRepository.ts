@@ -15,6 +15,7 @@ interface Zeile {
   verlaengerung_monate: number | null;
   kuendigungsfrist_monate: number | null;
   ende: string | null;
+  behalten_zum: string | null;
   art: string | null;
   kategorie_id: string | null;
   notizen: string | null;
@@ -38,6 +39,7 @@ function zuVertrag(z: Zeile): Vertrag {
     verlaengerungMonate: z.verlaengerung_monate ?? undefined,
     kuendigungsfristMonate: z.kuendigungsfrist_monate ?? undefined,
     ende: z.ende ?? undefined,
+    behaltenZum: z.behalten_zum ?? undefined,
     // Fehlend heisst „abo" — so bleiben Bestandsverträge ohne Spalte gültig.
     art: (z.art as Vertragsart) ?? "abo",
     kategorieId: z.kategorie_id ?? undefined,
@@ -64,7 +66,8 @@ export const sqliteVertragRepository: VertragRepository = {
     const zeilen = await db.select<Zeile[]>(
       `SELECT id, anbieter, vertragsnummer, inhaber_id, beginn, mindestlaufzeit_monate,
               verlaengerung, verlaengerung_monate, kuendigungsfrist_monate, ende, art,
-              kategorie_id, notizen, betrag, rhythmus, erste_zahlung, charakter, konto_id, gegenkonto_id
+              kategorie_id, notizen, betrag, rhythmus, erste_zahlung, charakter, konto_id, gegenkonto_id,
+              behalten_zum
        FROM vertrag ORDER BY anbieter`,
     );
     return zeilen.map(zuVertrag);
@@ -75,8 +78,8 @@ export const sqliteVertragRepository: VertragRepository = {
     await db.execute(
       `INSERT INTO vertrag (id, anbieter, vertragsnummer, inhaber_id, beginn, mindestlaufzeit_monate,
          verlaengerung, verlaengerung_monate, kuendigungsfrist_monate, ende, art, kategorie_id, notizen,
-         betrag, rhythmus, erste_zahlung, charakter, konto_id, gegenkonto_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+         betrag, rhythmus, erste_zahlung, charakter, konto_id, gegenkonto_id, behalten_zum)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
        ON CONFLICT(id) DO UPDATE SET
          anbieter = excluded.anbieter, vertragsnummer = excluded.vertragsnummer,
          inhaber_id = excluded.inhaber_id, beginn = excluded.beginn,
@@ -87,7 +90,8 @@ export const sqliteVertragRepository: VertragRepository = {
          notizen = excluded.notizen,
          betrag = excluded.betrag, rhythmus = excluded.rhythmus,
          erste_zahlung = excluded.erste_zahlung, charakter = excluded.charakter,
-         konto_id = excluded.konto_id, gegenkonto_id = excluded.gegenkonto_id`,
+         konto_id = excluded.konto_id, gegenkonto_id = excluded.gegenkonto_id,
+         behalten_zum = excluded.behalten_zum`,
       [
         v.id,
         v.anbieter,
@@ -108,6 +112,7 @@ export const sqliteVertragRepository: VertragRepository = {
         v.zahlung?.charakter ?? null,
         v.zahlung?.kontoId ?? null,
         v.zahlung?.gegenkontoId ?? null,
+        v.behaltenZum ?? null,
       ],
     );
   },

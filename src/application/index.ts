@@ -497,8 +497,23 @@ export {
   type Aufgabenzeile,
   type DoppelteAufgabe,
   type DoppelteZeile,
-  type Kuendigungsaufgabe,
 } from "./aufgabensicht";
+export {
+  VERTRAGSSEITE_HOECHSTENS,
+  type Kuendigungsaufgabe,
+  type Standposten,
+  type Vertragsannahme,
+  type Vertragsblatt,
+  type Vertragsidee,
+  type Vertragsjahr,
+  type Vertragskonto,
+  type Vertragskurz,
+  type Vertragsposten,
+  type Vertragsstand,
+  type Vertragswahl,
+  type Zahlungsart,
+} from "./vertraege/vertragsseiten";
+export type { Kuendigungsangaben, NeuerVertrag, Vertragsaenderung } from "./vertraege/vertragPflege";
 export type { Blattbudget, Buchungsblatt } from "./buchungsblatt";
 export {
   BUDGETSEITE_HOECHSTENS,

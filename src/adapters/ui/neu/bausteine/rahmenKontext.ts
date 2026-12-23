@@ -39,6 +39,8 @@ export interface Rahmen {
    * Baustein keinen Bereich kennt: die Rücklagen zeigen dasselbe Blatt und kennen keine Budgets.
    */
   readonly BudgetBlatt?: ComponentType<{ readonly budget: { readonly id: string; readonly name: string }; readonly onSchliessen: () => void }>;
+  /** Das Blatt eines Vertrags, aus demselben Grund. */
+  readonly VertragBlatt?: ComponentType<{ readonly vertrag: { readonly id: string; readonly name: string }; readonly onSchliessen: () => void }>;
 }
 
 /** Ohne Rahmen (Test eines einzelnen Bereichs) tun die Wege nichts. */
