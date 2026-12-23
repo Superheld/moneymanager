@@ -2981,4 +2981,14 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE vertrag ADD COLUMN turnus_seit TEXT`,
     ],
   },
+  {
+    version: 101, // Vertrag behalten: die Spalte aus v99 wieder weg
+    sql: [
+      // Nach Kuendigen oder Behalten fragt die App nicht mehr: ein Vertrag gilt als behalten, bis
+      // ihn jemand beendet (`vertrag.ende`). Was hier stand, war nur die Antwort auf diese Frage;
+      // ohne sie sagt der Termin nichts mehr, zu ueberfuehren ist deshalb nichts. Ausgeliefert
+      // war die Spalte in keiner Fassung.
+      `ALTER TABLE vertrag DROP COLUMN behalten_zum`,
+    ],
+  },
 ];

@@ -19,10 +19,7 @@ import { Block, Liste, Zeile } from "../bausteine/Liste";
 import { Klage, useSchreiben } from "../bausteine/Schreiben";
 import { WeitereZeilen } from "../bausteine/WeitereZeilen";
 import { Betrag } from "../bausteine/Zahlen";
-import { heute } from "../bausteine/zeit";
 import { Fehlgeschlagen, Laedt, Leer } from "../bausteine/Zustaende";
-import { Kuendigungsliste, type VertragAngabe } from "../vertraege/teile";
-import { VertragBlatt } from "../vertraege/VertragBlatt";
 import { DoppelteBlatt } from "./DoppelteBlatt";
 
 /** Die Sicht als Liste, die seitenweise wächst: geblättert wird nur in den Buchungen. */
@@ -33,7 +30,7 @@ interface Seite {
 }
 
 async function seiteHolen(seite: { ab: number; anzahl: number }): Promise<Seite> {
-  const sicht = await aufgaben(seite, heute());
+  const sicht = await aufgaben(seite);
   return { treffer: sicht.buchungen.treffer, zeilen: sicht.buchungen.zeilen, sicht };
 }
 
@@ -49,7 +46,6 @@ export function Aufgaben() {
     if (betrifft(m, HAENGT_AN_ALLEM)) void liste.neuLaden();
   });
   const [offen, setOffen] = useState<Buchungswahl | null>(null);
-  const [vertrag, setVertrag] = useState<VertragAngabe | null>(null);
 
   const s = liste.stand;
   return (
@@ -70,16 +66,10 @@ export function Aufgaben() {
               <WeitereZeilen geladen={s.zeilen.length} treffer={s.treffer} laedt={liste.laedt} onLaden={liste.weitereLaden} />
             </Block>
           )}
-          {s.sicht.kuendigungen.length > 0 && (
-            <Block titel={t("neu.bereich.vertraege")}>
-              <Kuendigungsliste kuendigungen={s.sicht.kuendigungen} onAnsehen={setVertrag} />
-            </Block>
-          )}
           {s.sicht.doppelte.treffer > 0 && <Doppelte doppelte={s.sicht.doppelte} />}
         </>
       )}
       {offen && <BuchungBlatt buchung={offen} onSchliessen={() => setOffen(null)} />}
-      {vertrag && <VertragBlatt vertrag={vertrag} onSchliessen={() => setVertrag(null)} />}
     </>
   );
 }
@@ -137,6 +127,6 @@ function Paar({ p, onEntfernen }: { p: DoppelteAufgabe; onEntfernen: () => void 
 
 /** Die Zahl neben „Zu erledigen" in der Navigation und in „Mehr". Bei null steht nichts da. */
 export function AufgabenMarke() {
-  const { stand } = useFrisch(async () => (await aufgaben({ ab: 0, anzahl: 1 }, heute())).anzahl, "marke", HAENGT_AN_ALLEM);
+  const { stand } = useFrisch(async () => (await aufgaben({ ab: 0, anzahl: 1 })).anzahl, "marke", HAENGT_AN_ALLEM);
   return stand.wert ? <span className="n-marke">{stand.wert}</span> : null;
 }

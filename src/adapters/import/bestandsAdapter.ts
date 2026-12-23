@@ -41,8 +41,7 @@ const ID = "bestand";
  */
 // 6: der Vertrag trägt `ende` statt `status`. Gelesen wird der Vertragsabschnitt hier
 // nicht, eine Datei der Fassung 5 bleibt also ohne Abstrich lesbar.
-// 7: der Vertrag trägt dazu `behaltenZum`; für ihn gilt dasselbe.
-const HOECHSTE_FASSUNG = 7;
+const HOECHSTE_FASSUNG = 6;
 
 /** Wie viel vom Kopf der Datei angesehen wird, um sie zu erkennen. */
 const KOPFLAENGE = 2048;

@@ -1,7 +1,8 @@
 // Welches Konto beide Seiten zeigen, und die Auswahl dafür.
 //
 // **Gewählt ist, was als Angabe am Ort steht** (`rahmenKontext`): die beiden Seiten sind
-// eigene Komponenten und müssen dasselbe Konto meinen, breit stehen sie nebeneinander.
+// eigene Komponenten und müssen dasselbe Konto meinen, breit stehen sie nebeneinander. Dort
+// steht die Auswahl nur links, und rechts der Name des Kontos.
 //
 // **Die Liste der Konten bringt der Stand mit.** Die Seite „Buchungen" fragt sie nur, wenn sie
 // noch niemand hat: `kontostand` rechnet jeden Abzug, und auf dem kleinen Server ist das zu

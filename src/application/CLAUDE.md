@@ -91,7 +91,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `kontostand` | `kontoseiten.ts` | ein Konto mit jedem Abzug, dazu die Auswahl aller Konten |
 | `kontomonat` | `kontoseiten.ts` | die Buchungen eines Monats, mit Stand am Anfang und am Ende |
 | `kontowochen` | `geldwochensicht.ts` | die nächsten fünf Wochen, erst auf Nachfrage |
-| `aufgaben` | `aufgabensicht.ts` | „Zu erledigen": Buchungen zum Ansehen, Kündigungstermine, Doppelte |
+| `aufgaben` | `aufgabensicht.ts` | „Zu erledigen": Buchungen zum Ansehen, Doppelte |
 | `buchungsblatt` | `buchungsblatt.ts` | eine Buchung mit Budget, Vertrag und weiteren vom selben Empfänger |
 | `budgetsstand` | `budgets/budgetseiten.ts` | beide Arten von Budgets, die zwei Summen, Vorschläge |
 | `budgetdetails` | ebenda | die Budgets eines Monats, alle monatlichen zusammen über sechs Monate |
@@ -103,7 +103,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `ruecklagenformular` | ebenda | das Formular „Neue Rücklage": Konten und Kategorien zur Wahl |
 | `vorsorgeueberblick` | `vorsorge/vorsorgeseiten.ts` | reicht es, was ist da, was kommt je Monat dazu, und die Rechnung dahinter mit ihren Annahmen |
 | `vorsorgedetails` | ebenda | jeder Posten, der zählt, jeder Vertrag, der einzahlt, sechs Monatsstände |
-| `vertragsstand` | `vertraege/vertragsseiten.ts` | was diesen Monat noch abgeht und was schon abging, Kündigungstermine, Vorschläge |
+| `vertragsstand` | `vertraege/vertragsseiten.ts` | was diesen Monat noch abgeht und was schon abging, Vorschläge |
 | `vertragsjahr`, `vertragsmonat` | ebenda | ein Jahr nach Monaten; die Zahlungen eines Monats, erst wenn er gewählt ist |
 | `vertragsuebersicht` | ebenda | alle Verträge mit Turnus, letzter und nächster Buchung |
 | `vertragsblatt` | ebenda | ein Vertrag: Angaben, Buchungen seitenweise, die letzten Zahlungen |
@@ -113,8 +113,7 @@ Drei Regeln, die für jede weitere Seite gelten:
 
 - **Was dasselbe meint, kommt aus derselben Funktion**, nicht aus einer zweiten Rechnung: frei
   aus `freiJeKontoAus`, der Budgetrest aus `budgetstaende`, was aus Verträgen noch kommt aus
-  `vorschauAlleKonten`, die Aufgaben aus `aufgabenAus`, die Kündigungstermine darin aus
-  `kuendigungsaufgaben`.
+  `vorschauAlleKonten`, die Aufgaben aus `aufgabenAus`.
   Die Seiten stehen nebeneinander, und ein Unterschied sähe aus wie ein Fehler im Geld.
 - **Ein Aufruf liest eine grosse Tabelle höchstens einmal ganz.** Deshalb gibt es
   `freibestandLaden` neben `freiJeKontoLaden`: wer mehr als `frei` zeigt, rechnet aus demselben

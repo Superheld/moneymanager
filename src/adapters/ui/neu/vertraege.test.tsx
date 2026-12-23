@@ -17,7 +17,7 @@ vi.mock("../../dienste", async (importOriginal) => {
   const echt = await importOriginal<typeof import("../../dienste")>();
   const namen = [
     "vertragsstand", "vertragsjahr", "vertragsmonat", "vertragsuebersicht", "vertragsblatt", "vertragsannahme", "vertragErstellen", "vertragAendern",
-    "vertragBehalten", "vertragLoeschen", "vertragsvorschlagIgnorieren", "vertragZuordnenVonHand", "zuordnungsvorschlaege", "buchungenAbhaken",
+    "vertragLoeschen", "vertragsvorschlagIgnorieren", "vertragZuordnenVonHand", "zuordnungsvorschlaege", "buchungenAbhaken",
   ] as const;
   return { ...echt, ...Object.fromEntries(namen.map((n) => [n, vi.fn(echt[n] as (...a: unknown[]) => unknown)])) };
 });
@@ -153,25 +153,6 @@ describe("Stand", () => {
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
-  it("Behalten schreibt genau den Termin, der dasteht, auch beim Doppeltipp, und der Vertrag verschwindet aus „Zu erledigen“", async () => {
-    spielstand();
-    const u = oeffnen();
-    const liste = await abschnitt(t("neu.bereich.aufgaben"));
-    await u.dblClick(zeileVon(liste, "Halvern").getByRole("button", { name: new RegExp(t("neu.vertraege.behalten")) }));
-    await waitFor(() => expect(reihen("SELECT behalten_zum FROM vertrag WHERE id = 'vertrag-internet'")).toEqual([["2026-10-01"]]));
-    await waitFor(() => expect(within(seite()).queryByText("Halvern", { selector: "b" })).toBeNull());
-    expect(spion(dienste.vertragBehalten).mock.calls).toEqual([["vertrag-internet", "2026-10-01"]]);
-  });
-
-  it("ein Fehler beim Behalten steht an der Zeile, und sie bleibt stehen", async () => {
-    spielstand();
-    const u = oeffnen();
-    const liste = await abschnitt(t("neu.bereich.aufgaben"));
-    spion(dienste.vertragBehalten).mockRejectedValueOnce(new Error("Leitung weg"));
-    await u.click(zeileVon(liste, "Halvern").getByRole("button", { name: new RegExp(t("neu.vertraege.behalten")) }));
-    expect(await zeileVon(liste, "Halvern").findByRole("alert")).toHaveTextContent("Leitung weg");
-    expect(reihen("SELECT behalten_zum FROM vertrag WHERE id = 'vertrag-internet'")).toEqual([[null]]);
-  });
 });
 
 describe("Vorschläge", () => {
@@ -339,31 +320,34 @@ describe("Das Blatt", () => {
     await waitFor(() => expect(offen()).toBe(0));
   });
 
-  it("Behalten nimmt die Frage weg und sagt, dass du ihn behältst", async () => {
+  it("„Vertrag beenden“ schlägt den Termin vor; danach läuft er bis dahin, und „Läuft doch weiter“ nimmt es zurück", async () => {
     spielstand();
     const { u, b } = await vertragOeffnen("Halvern");
-    await u.click(b.getByRole("button", { name: new RegExp(t("neu.vertraege.behalten")) }));
-    await waitFor(() => expect(b.queryByText(t("neu.vertraege.frage"))).toBeNull());
-    expect(b.getByText(new RegExp(t("neu.vertraege.wirdBehalten")))).toBeInTheDocument();
-  });
-
-  it("Gekündigt schlägt den Termin vor; danach läuft er bis dahin, und „Läuft doch weiter“ nimmt es zurück", async () => {
-    spielstand();
-    const { u, b } = await vertragOeffnen("Halvern");
-    await u.click(b.getByRole("button", { name: t("neu.vertraege.gekuendigt") }));
+    await u.click(b.getByRole("button", { name: t("neu.vertraege.beenden") }));
     const ende = await blatt(t("neu.vertraege.beendenTitel", { name: "Halvern" }));
     expect(ende.getByRole("textbox", { name: t("neu.vertraege.letzterTag") })).toHaveValue("01.10.2026");
     await u.dblClick(speichern(ende));
     await blatt("Halvern");
     expect(spion(dienste.vertragAendern).mock.calls).toEqual([["vertrag-internet", { ende: "2026-10-01" }, HEUTE]]);
     expect(await b.findByText(t("neu.vertraege.laeuftBis"))).toBeInTheDocument();
-    expect(b.queryByText(t("neu.vertraege.frage"))).toBeNull();
+    expect(b.queryByRole("button", { name: t("neu.vertraege.beenden") })).toBeNull();
     await u.click(b.getByRole("button", { name: t("neu.bearbeiten", { name: "Halvern" }) }));
     const form = await blatt(t("neu.vertraege.aendern", { name: "Halvern" }));
     await form.findByRole("button", { name: t("neu.speichern") });
     await aufklappen(u, form);
     await u.click(form.getByRole("button", { name: t("neu.vertraege.dochWeiter") }));
     await waitFor(() => expect(reihen("SELECT ende FROM vertrag WHERE id = 'vertrag-internet'")).toEqual([[null]]));
+  });
+
+  it("ohne Angaben zur Kündigung lässt er sich genauso beenden, vorgeschlagen ist heute", async () => {
+    spielstand();
+    db.run("UPDATE vertrag SET mindestlaufzeit_monate = NULL, verlaengerung_monate = NULL, kuendigungsfrist_monate = NULL WHERE id = 'vertrag-internet'");
+    const { u, b } = await vertragOeffnen("Halvern");
+    await u.click(b.getByRole("button", { name: t("neu.vertraege.beenden") }));
+    const ende = await blatt(t("neu.vertraege.beendenTitel", { name: "Halvern" }));
+    expect(ende.getByRole("textbox", { name: t("neu.vertraege.letzterTag") })).toHaveValue("15.06.2026");
+    await u.click(speichern(ende));
+    await waitFor(() => expect(reihen("SELECT ende FROM vertrag WHERE id = 'vertrag-internet'")).toEqual([[HEUTE]]));
   });
 
   it("öffnet sich aus dem Blatt einer Buchung, und von dort nicht noch einmal", async () => {

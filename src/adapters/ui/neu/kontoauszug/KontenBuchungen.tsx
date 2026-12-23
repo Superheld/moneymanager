@@ -13,9 +13,10 @@ import { useSeitenweise } from "../../bausteine/useSeitenweise";
 import { Aufklapper, Blaettern, Wahlknoepfe } from "../bausteine/Bedienung";
 import { BuchungBlatt, type Buchungswahl } from "../bausteine/BuchungBlatt";
 import { Buchungszeile } from "../bausteine/Buchungszeile";
+import { useForm, zweispaltig } from "../bausteine/form";
 import { Textfeld } from "../bausteine/Formular";
 import { HAENGT_AM_GELD, inSeiten, useFrisch } from "../bausteine/frisch";
-import { BalkenZeile, Liste } from "../bausteine/Liste";
+import { BalkenZeile, Block, Liste } from "../bausteine/Liste";
 import { useRahmen } from "../bausteine/rahmenKontext";
 import { WeitereZeilen } from "../bausteine/WeitereZeilen";
 import { Betrag } from "../bausteine/Zahlen";
@@ -31,6 +32,7 @@ const SUCHPAUSE_MS = 300;
 export function KontenBuchungen() {
   const { t } = useTranslation();
   const { angabe } = useRahmen();
+  const nebeneinander = zweispaltig(useForm());
   const { konten, merken } = useKontenliste();
   const [versuch, setVersuch] = useState(0);
   // Nur wenn der Stand die Liste nicht schon gebracht hat (`Kontowahl.tsx`).
@@ -39,14 +41,15 @@ export function KontenBuchungen() {
     if (eigene.wert) merken(eigene.wert.konten);
   }, [eigene.wert]);
   if (!konten) return eigene.laedt || eigene.wert ? <Laedt /> : <Fehlgeschlagen onNochmal={() => setVersuch(versuch + 1)} />;
-  const id = konten.find((k) => k.id === angabe)?.id ?? konten[0]?.id;
-  if (!id) return <Leer titel={t("neu.konten.leer")}>{t("neu.konten.leerText")}</Leer>;
+  const konto = konten.find((k) => k.id === angabe) ?? konten[0];
+  if (!konto) return <Leer titel={t("neu.konten.leer")}>{t("neu.konten.leerText")}</Leer>;
   return (
     <>
-      <Kontowahl konten={konten} wert={id} immerListe />
-      <Monat kontoId={id} />
+      {/* In zwei Spalten wählt man links; hier steht dann, wessen Buchungen es sind. */}
+      {nebeneinander ? <Block titel={t("neu.konten.buchungenAuf", { konto: konto.name })} /> : <Kontowahl konten={konten} wert={konto.id} immerListe />}
+      <Monat kontoId={konto.id} />
       <Aufklapper text={t("neu.konten.wochen")}>
-        <Wochen kontoId={id} />
+        <Wochen kontoId={konto.id} />
       </Aufklapper>
     </>
   );

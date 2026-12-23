@@ -145,8 +145,6 @@ function vertragAus(id: string, eingabe: VertragEingabe, bisher?: Vertrag, heute
     art: eingabe.art ?? "abo",
     kuendigungsfristMonate: eingabe.kuendigungsfristMonate,
     ende,
-    // Steht in keiner Maske; entschieden wird es für sich (`vertragBehalten`).
-    behaltenZum: bisher?.behaltenZum,
     // Die Kategorisierungs-Kette fragt den Vertrag danach, weil die Vertragszuordnung
     // auf ihn zeigt; die Planung liest dieselbe Kategorie über die gebaute Regel.
     kategorieId: eingabe.kategorieId || undefined,

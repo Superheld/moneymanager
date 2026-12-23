@@ -81,6 +81,8 @@ für die nächsten. Was man ihnen nicht ansieht:
   gilt für das Blatt eines Vertrags (`useRahmen().VertragBlatt`).
 - **Verträge, Stand:** nur Ausgaben, damit die beiden Karten die Summen der Listen darunter
   sind. Einnahmen und Umbuchungen stehen in den Details unter „Alle Verträge".
+- **Verträge: nach „Kündigen oder behalten" fragt niemand.** Der Termin ist eine Angabe im Blatt;
+  „Vertrag beenden" steht dort darunter und noch einmal hinter dem Stift.
 - **Verträge, Details:** vergangene Monate zeigen das Gebuchte, kommende den Plan. Der laufende
   ist die Summe der beiden Karten im Stand.
 - **Eine Antwort, nach der die Frage verschwindet, gilt einmal** (`useAntwort`,
@@ -131,7 +133,9 @@ von `neu.css`. Keine Medienabfrage in CSS dafür: das Ergebnis steht als `data-n
 
 **Alle Formen sind ein Baum.** Zwei Renderwege verlören jede offene Eingabe, wenn jemand das
 Tablet dreht. Auch das Blatt ist in jeder Form derselbe Dialog, nur `modal` oder nicht. Ein
-Bereich fragt nie nach der Form.
+Bereich fragt nach der Form nur, um in zwei Spalten wegzulassen, was daneben schon steht
+(`zweispaltig(useForm())`): die Kontowahl steht dann nur links, rechts nennt eine Überschrift
+das Konto. Was darunter steht, bleibt dabei an seiner Stelle im Baum.
 
 **Neben der Liste sperrt das Blatt nichts**, und damit gelten vier Regeln
 (`bausteine/blattwechsel.ts`):

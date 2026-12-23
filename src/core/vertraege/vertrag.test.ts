@@ -5,7 +5,6 @@ import {
   vertragLaeuft,
   kuendigungsterminNaht,
   naechsterKuendigungstermin,
-  wirdBehalten,
   ruecklagenbedarf,
   ruecklageProMonat,
   vertragsstatus,
@@ -65,32 +64,6 @@ describe("vertragsstatus", () => {
 
   it("am Tag nach dem Ende beendet", () => {
     expect(vertragsstatus(vertrag({ ende: "2026-03-31" }), "2026-04-01")).toBe("beendet");
-  });
-});
-
-describe("Einen Vertrag behalten", () => {
-  const zum = (behaltenZum: string, over: Partial<Vertrag> = {}) => vertrag({ behaltenZum, ...over });
-
-  it("gilt für genau diesen Termin: an ihn erinnert nichts mehr, an den nächsten wieder", () => {
-    const v = zum("2027-01-01");
-    expect(kuendigungsterminNaht(vertrag(), "2026-09-15")).toBe(true);
-    expect(kuendigungsterminNaht(v, "2026-09-15")).toBe(false);
-    // Der Termin selbst bleibt abrufbar.
-    expect(naechsterKuendigungstermin(v, "2026-09-15")).toEqual({ endeDatum: "2027-01-01", kuendigenBis: "2026-10-01" });
-    expect(kuendigungsterminNaht(v, "2027-09-15")).toBe(true);
-    expect(kuendigungsterminNaht(zum("2028-01-01"), "2027-09-15")).toBe(false);
-  });
-
-  it("eine andere Frist ändert den Termin nicht, eine andere Laufzeit schon", () => {
-    expect(kuendigungsterminNaht(zum("2027-01-01", { kuendigungsfristMonate: 2 }), "2026-10-15")).toBe(false);
-    expect(kuendigungsterminNaht(zum("2027-01-01", { mindestlaufzeitMonate: 23 }), "2026-08-15")).toBe(true);
-  });
-
-  it("bei einem jederzeit kündbaren gilt es weiter, denn sein Termin ist immer heute", () => {
-    const frei = { mindestlaufzeitMonate: undefined, verlaengerung: "keine", verlaengerungMonate: undefined, kuendigungsfristMonate: 1 } as const;
-    expect(kuendigungsterminNaht(vertrag(frei), "2026-06-01")).toBe(true);
-    for (const heute of ["2026-06-01", "2026-06-02", "2027-06-02"]) expect(kuendigungsterminNaht(zum("2026-07-01", frei), heute), heute).toBe(false);
-    expect(wirdBehalten(vertrag(frei), naechsterKuendigungstermin(vertrag(frei), "2026-06-01")!)).toBe(false);
   });
 });
 

@@ -58,7 +58,6 @@ function Eingabe({ v, wahl, onSchliessen, onEntfernt }: { v: Vertragsblatt; wahl
     mindestMonate: text(v.angaben.mindestMonate),
     fristMonate: text(v.angaben.fristMonate),
     verlaengerungMonate: text(v.angaben.verlaengerungMonate),
-    erinnern: v.angaben.erinnern ? "ja" : "nein",
   };
   const kuendigung = useAnnahmen(vorherK);
   const [offen, setOffen] = useState<"beenden" | "loeschen" | null>(null);
@@ -134,7 +133,7 @@ function Eingabe({ v, wahl, onSchliessen, onEntfernt }: { v: Vertragsblatt; wahl
   );
 }
 
-/** „Gekündigt": zu welchem Tag. Vorgeschlagen wird der nächste Termin, sonst heute. */
+/** Beenden: zu welchem Tag. Vorgeschlagen wird der nächste Termin, sonst heute. */
 export function VertragBeenden({ v, onFertig, onSchliessen }: { v: Vertragsblatt; onFertig: () => void; onSchliessen: () => void }) {
   const { t } = useTranslation();
   const [ende, setEnde] = useState(v.kuendigung?.endeDatum ?? heute());

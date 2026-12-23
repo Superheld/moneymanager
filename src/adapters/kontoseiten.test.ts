@@ -210,9 +210,9 @@ describe("Was dasselbe meint, ist dieselbe Zahl", () => {
 
   it("die Zahl der Aufgaben: Übersicht und Liste", async () => {
     doppeltBuchen();
-    const liste = await dienste.aufgaben(SEITE, HEUTE);
+    const liste = await dienste.aufgaben(SEITE);
     expect(liste.doppelte.treffer).toBeGreaterThan(0);
-    expect(liste.anzahl).toBe(liste.buchungen.treffer + liste.kuendigungen.length + liste.doppelte.treffer);
+    expect(liste.anzahl).toBe(liste.buchungen.treffer + liste.doppelte.treffer);
     expect((await dienste.uebersichtsstand(HEUTE)).aufgaben).toBe(liste.anzahl);
   });
 
@@ -329,41 +329,32 @@ describe("kontowochen", () => {
 
 describe("aufgaben", () => {
   it("nennt die Buchungen zum Ansehen über alle Konten, seitenweise", async () => {
-    const { buchungen } = await dienste.aufgaben(SEITE, HEUTE);
+    const { buchungen } = await dienste.aufgaben(SEITE);
     const markiert = (await sqliteLedgerRepository.alle()).filter((b) => b.zuPruefen);
     expect(buchungen.treffer).toBe(markiert.length);
     expect(new Set(buchungen.zeilen.map((z) => z.id))).toEqual(new Set(markiert.map((b) => b.id)));
     expect(new Set(buchungen.zeilen.map((z) => z.kontoName)).size).toBeGreaterThan(1);
     expect(buchungen.zeilen.map((z) => z.datum)).toEqual(buchungen.zeilen.map((z) => z.datum).sort().reverse());
-    const zweite = await dienste.aufgaben({ ab: 1, anzahl: 1 }, HEUTE);
+    const zweite = await dienste.aufgaben({ ab: 1, anzahl: 1 });
     expect(zweite.buchungen).toEqual({ treffer: buchungen.treffer, ab: 1, zeilen: [buchungen.zeilen[1]] });
-    await expect(dienste.aufgaben({ ab: 0, anzahl: 21 }, HEUTE)).rejects.toThrow();
-  });
-
-  it("nennt dieselben nahen Kündigungstermine wie der Bereich Verträge", async () => {
-    db.run(`UPDATE vertrag SET art = 'abo', ende = NULL, beginn = '2025-08-01', mindestlaufzeit_monate = 12, verlaengerung = 'automatisch',
-              verlaengerung_monate = 12, kuendigungsfrist_monate = 1 WHERE id = 'vertrag-internet'`);
-    const { kuendigungen } = await dienste.aufgaben(SEITE, HEUTE);
-    expect(kuendigungen).toContainEqual({ vertragId: "vertrag-internet", name: expect.any(String), kuendigenBis: "2026-07-01", endeDatum: "2026-08-01" });
-    const nah = (await dienste.vertraege(HEUTE)).zeilen.filter((z) => z.kuendigungNaht).map((z) => z.vertrag.id);
-    expect(new Set(kuendigungen.map((k) => k.vertragId))).toEqual(new Set(nah));
+    await expect(dienste.aufgaben({ ab: 0, anzahl: 21 })).rejects.toThrow();
   });
 
   it("nennt ein Paar einmal, und nach der Freigabe nicht mehr", async () => {
-    const vorher = (await dienste.aufgaben(SEITE, HEUTE)).doppelte.treffer;
+    const vorher = (await dienste.aufgaben(SEITE)).doppelte.treffer;
     doppeltBuchen();
-    const { doppelte } = await dienste.aufgaben(SEITE, HEUTE);
+    const { doppelte } = await dienste.aufgaben(SEITE);
     expect(doppelte.treffer).toBe(vorher + 1);
     const [a, b] = doppelte.paare.find((p) => p.zeilen[0].id === "zwei-a")!.zeilen;
     expect(a).toMatchObject({ umsatzId: "u-zwei-a", name: "Tielbeck", betrag: -4321, kontoId: "konto-giro" });
     expect(b).toMatchObject({ id: "zwei-b", umsatzId: "u-zwei-b" });
     await dienste.dublettenFreigeben(a.umsatzId, b.umsatzId);
-    expect((await dienste.aufgaben(SEITE, HEUTE)).doppelte.treffer).toBe(vorher);
+    expect((await dienste.aufgaben(SEITE)).doppelte.treffer).toBe(vorher);
   });
 });
 
 describe("buchungenAbhaken", () => {
-  const offene = async () => (await dienste.aufgaben(SEITE, HEUTE)).buchungen.zeilen.map((z) => z.id);
+  const offene = async () => (await dienste.aufgaben(SEITE)).buchungen.zeilen.map((z) => z.id);
   const journal = () => Number(wert("SELECT COUNT(*) FROM buchung_journal"));
 
   it("nimmt den Marker von allen und ändert sonst nichts — wie das Abhaken einer einzelnen", async () => {
@@ -399,7 +390,7 @@ describe("buchungenAbhaken", () => {
 
 describe("kategorieSetzen", () => {
   const zeile = async (id: string) => (await sqliteLedgerRepository.nachIds([id]))[0];
-  const offene = async () => (await dienste.aufgaben(SEITE, HEUTE)).buchungen.zeilen.map((z) => z.id);
+  const offene = async () => (await dienste.aufgaben(SEITE)).buchungen.zeilen.map((z) => z.id);
   const journal = () => Number(wert("SELECT COUNT(*) FROM buchung_journal"));
 
   it("ordnet zu und hakt ab, sonst nichts — dasselbe wie die Sammelbearbeitung und Abhaken", async () => {
@@ -484,7 +475,7 @@ describe("Jeder Aufruf liest jede grosse Tabelle höchstens einmal ganz", () => 
     ["kontostand", () => dienste.kontostand("konto-giro", HEUTE), 1, 0],
     ["kontomonat", () => dienste.kontomonat("konto-giro", MONAT, ALLES, SEITE, HEUTE), 0, 0],
     ["kontowochen", () => dienste.kontowochen("konto-giro", HEUTE), 1, 0],
-    ["aufgaben", () => dienste.aufgaben(SEITE, HEUTE), 1, 1],
+    ["aufgaben", () => dienste.aufgaben(SEITE), 1, 1],
   ])("%s", async (_name, aufruf, buchungen, belege) => {
     await aufruf();
     expect([ganz("ist_buchung"), ganz("umsatz_roh")]).toEqual([buchungen, belege]);

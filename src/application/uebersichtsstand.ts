@@ -62,14 +62,13 @@ export interface Uebersichtsstand {
 }
 
 export interface UebersichtsstandDeps
-  extends FreiJeKontoDeps, DepotstandDeps, Pick<AufgabenDeps, "umsatzRepo" | "freigabeRepo" | "vertragRepo"> {}
+  extends FreiJeKontoDeps, DepotstandDeps, Pick<AufgabenDeps, "umsatzRepo" | "freigabeRepo"> {}
 
 export async function uebersichtsstandLaden(deps: UebersichtsstandDeps, heute: string): Promise<Uebersichtsstand> {
-  const [bestand, umsaetze, freigaben, vertraege, depotwerte] = await Promise.all([
+  const [bestand, umsaetze, freigaben, depotwerte] = await Promise.all([
     freibestandLaden(deps),
     deps.umsatzRepo.alle(),
     deps.freigabeRepo.alle(),
-    deps.vertragRepo.alle(),
     depotwertJeKontoLaden(deps),
   ]);
   const frei = freiJeKontoAus(bestand, heute);
@@ -87,7 +86,7 @@ export async function uebersichtsstandLaden(deps: UebersichtsstandDeps, heute: s
   return {
     bis: frei.bis,
     frei: frei.summe.frei,
-    aufgaben: aufgabenAus({ buchungen: bestand.buchungen, umsaetze, freigaben, vertraege }, heute).anzahl,
+    aufgaben: aufgabenAus({ buchungen: bestand.buchungen, umsaetze, freigaben }).anzahl,
     zuletzt: zuletztGebucht(bestand, belege, heute),
     kommt: { ...monate[0], zeilen: zeilen.slice(0, Math.min(ERSTER_BLICK, monate[0].anzahl)), danach: monate[1].anzahl },
     konten: frei.konten.map((k): Standkonto => {

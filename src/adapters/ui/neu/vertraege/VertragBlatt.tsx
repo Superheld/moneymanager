@@ -1,13 +1,14 @@
-// Das Blatt eines Vertrags: was er kostet, was zu erledigen ist (kündigen oder behalten, neue
-// Buchungen abhaken), was bisher gezahlt wurde. Der Stift ändert ihn.
+// Das Blatt eines Vertrags: was er kostet, neue Buchungen zum Abhaken, bis wann er kündbar ist,
+// was bisher gezahlt wurde. Der Stift ändert ihn. Ob man ihn behält, fragt die App nicht: er
+// läuft, bis ihn jemand beendet.
 //
-// Zu öffnen aus den Verträgen, „Zu erledigen" und dem Blatt einer Buchung; jenes kennt diese
+// Zu öffnen aus den Verträgen und dem Blatt einer Buchung; jenes kennt diese
 // Datei nicht, der Rahmen reicht sie ihm (`bausteine/rahmenKontext.ts`).
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { betrifft, VERTRAGSSEITE_HOECHSTENS, type Kurzzeile, type Vertragsblatt } from "../../../../application";
-import { vertragBehalten, vertragsblatt, vertragZuordnenVonHand, zuordnungsvorschlaege } from "../../../dienstzugang";
+import { vertragsblatt, vertragZuordnenVonHand, zuordnungsvorschlaege } from "../../../dienstzugang";
 import { useAenderung } from "../../bausteine/aenderungen";
 import { useDatum, useGeld } from "../../bausteine/einstellungenKontext";
 import { useSeitenweise } from "../../bausteine/useSeitenweise";
@@ -70,13 +71,17 @@ export function VertragBlatt({ vertrag, onSchliessen }: { vertrag: VertragAngabe
       ) : (
         <>
           <Kopf v={v} />
-          {v.kuendigung?.fragt && <Entscheiden id={v.id} k={v.kuendigung} onGekuendigt={() => setOffen("beenden")} />}
           {v.ansehen.treffer > 0 && (
             <Block titel={t("neu.vertraege.ansehen", { count: v.ansehen.treffer })}>
               <Abhakliste zeilen={v.ansehen.zeilen} treffer={v.ansehen.treffer} onAnsehen={oeffnen} />
             </Block>
           )}
           <Angaben v={v} />
+          {!v.ende && (
+            <Knopf zweit onKlick={() => setOffen("beenden")}>
+              {t("neu.vertraege.beenden")}
+            </Knopf>
+          )}
           <Verlauf v={v} />
           {(s.zeilen.length > 0 || v.ansehen.treffer === 0) && (
             <Block titel={t("neu.vertraege.bisher")}>
@@ -107,35 +112,6 @@ function Kopf({ v }: { v: Vertragsblatt }) {
   return <GrosseZahl wert={v.betrag === undefined ? t("neu.vertraege.ohneBetrag") : <Betrag cent={v.betrag} vorzeichen={v.art === "einnahme"} />} unter={unter} />;
 }
 
-function Entscheiden({ id, k, onGekuendigt }: { id: string; k: NonNullable<Vertragsblatt["kuendigung"]>; onGekuendigt: () => void }) {
-  const { t } = useTranslation();
-  const datum = useDatum();
-  const { gesperrt, fehler, antworten } = useAntwort();
-  return (
-    <Block titel={t("neu.bereich.aufgaben")}>
-      <Liste>
-        <Zeile
-          name={<b>{t("neu.vertraege.frage")}</b>}
-          wert={k.jederzeit ? t("neu.vertraege.jederzeit") : t("neu.aufgaben.bis", { datum: datum.mitJahr(k.kuendigenBis) })}
-          aktionen={
-            <>
-              <Knopfreihe>
-                <Knopf gesperrt={gesperrt} onKlick={() => void antworten(() => vertragBehalten(id, k.endeDatum))}>
-                  ✓ {t("neu.vertraege.behalten")}
-                </Knopf>
-                <Knopf zweit onKlick={onGekuendigt}>
-                  {t("neu.vertraege.gekuendigt")}
-                </Knopf>
-              </Knopfreihe>
-              <Klage fehler={fehler} />
-            </>
-          }
-        />
-      </Liste>
-    </Block>
-  );
-}
-
 function Angaben({ v }: { v: Vertragsblatt }) {
   const { t } = useTranslation();
   const datum = useDatum();
@@ -156,7 +132,7 @@ function Angaben({ v }: { v: Vertragsblatt }) {
       {k && (
         <Zeile
           name={t(k.jederzeit ? "neu.vertraege.kuendbar" : "neu.vertraege.kuendbarBis")}
-          klein={[t("neu.vertraege.endetDann", { datum: datum.mitJahr(k.endeDatum) }), k.behalten && t("neu.vertraege.wirdBehalten")].filter(Boolean).join(", ")}
+          klein={t("neu.vertraege.endetDann", { datum: datum.mitJahr(k.endeDatum) })}
           wert={k.jederzeit ? t("neu.vertraege.jederzeit") : datum.mitJahr(k.kuendigenBis)}
         />
       )}

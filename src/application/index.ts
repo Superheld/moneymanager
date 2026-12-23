@@ -516,7 +516,6 @@ export {
 } from "./aufgabensicht";
 export {
   VERTRAGSSEITE_HOECHSTENS,
-  type Kuendigungsaufgabe,
   type Standposten,
   type Vertragsannahme,
   type Vertragsblatt,

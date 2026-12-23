@@ -125,8 +125,6 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   vertragLoeschen: weg("mitschrift", "vertraege"),
   vertragErstellen: weg("mitschrift", "vertraege"),
   vertragAendern: weg("mitschrift", "vertraege"),
-  // Nur, ob die App an den Kündigungstermin erinnert.
-  vertragBehalten: weg("keine", "vertraege"),
   vertragskategorieUebertragen: weg("mitschrift"),
   vertragserkennungSpeichern: weg("mitschrift", "vertraege"),
   vertragZuordnenVonHand: weg("mitschrift"),

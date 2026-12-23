@@ -1,9 +1,9 @@
 // „Zu erledigen": was auf eine Antwort wartet, über alle Konten.
 //
-// Drei Dinge: Buchungen mit dem Marker „ansehen", Verträge, deren Kündigungstermin naht und über
-// die noch niemand entschieden hat, und
-// Zahlungen, die womöglich doppelt gebucht sind. Jede Regel gibt es schon (`zuPruefen`,
-// `kuendigungsaufgaben`, `ledgerVerdacht`); hier werden sie nur zusammengetragen.
+// Zwei Dinge: Buchungen mit dem Marker „ansehen" und Zahlungen, die womöglich doppelt gebucht
+// sind. Beide Regeln gibt es schon (`zuPruefen`, `ledgerVerdacht`); hier werden sie nur
+// zusammengetragen. **Verträge stehen nicht hier** (entschieden am 2026-12-23): ein Vertrag gilt
+// als behalten, bis ihn jemand beendet, und danach fragt niemand.
 //
 // **Eine nicht angesehene Buchung zählt trotzdem schon** in der Kategorie, die ihr zugeordnet
 // wurde (entschieden): der Marker sagt, dass niemand hingesehen hat, nicht, dass sie wartet.
@@ -11,10 +11,9 @@
 // **Liste und Zahl aus derselben Funktion** (`aufgabenAus`): die Übersicht zeigt „n zu
 // erledigen" und führt hierher, und dort müssen es dann auch n sein.
 //
-// **Liegt direkt in `src/application/`**, weil Buchungen, Belege, Dubletten und Verträge
-// zusammenkommen.
+// **Liegt direkt in `src/application/`**, weil Buchungen, Belege und Dubletten zusammenkommen.
 
-import type { IstBuchung, Vertrag } from "../core";
+import type { IstBuchung } from "../core";
 import { belegZuBuchung } from "./buchung/belegZuBuchung";
 import { kurzzeile, type Kurzzeile } from "./buchung/kurzzeile";
 import {
@@ -29,11 +28,9 @@ import type {
   KategorieRepository,
   LedgerPort,
   UmsatzRepository,
-  VertragRepository,
   ZahlungskontoRepository,
 } from "./ports";
 import { seitePruefen, type Seitenwahl } from "./seitenwahl";
-import { kuendigungsaufgaben, type Kuendigungsaufgabe } from "./vertraege/vertragsseiten";
 
 /** So viele Buchungen gibt eine Seite höchstens her; so bleibt die Antwort unter der Grenze. */
 export const AUFGABENSEITE_HOECHSTENS = 20;
@@ -62,8 +59,6 @@ export interface Aufgabensicht {
   readonly anzahl: number;
   /** Die Buchungen zum Ansehen, neueste zuerst: eine Seite und wie viele es insgesamt sind. */
   readonly buchungen: { readonly treffer: number; readonly ab: number; readonly zeilen: readonly Aufgabenzeile[] };
-  /** Nach Termin, der nächste zuerst. */
-  readonly kuendigungen: readonly Kuendigungsaufgabe[];
   /** Höchstens `DOPPELTE_HOECHSTENS` Paare; `treffer` zählt alle. */
   readonly doppelte: { readonly treffer: number; readonly paare: readonly DoppelteAufgabe[] };
 }
@@ -72,7 +67,6 @@ export interface Aufgabenbestand {
   readonly buchungen: readonly IstBuchung[];
   readonly umsaetze: readonly Umsatz[];
   readonly freigaben: readonly Dublettenfreigabe[];
-  readonly vertraege: readonly Vertrag[];
 }
 
 interface Verdachtspaar {
@@ -84,16 +78,14 @@ interface Verdachtspaar {
 /** Was zu erledigen ist, noch ohne Namen. */
 export interface Aufgaben {
   readonly ansehen: readonly IstBuchung[];
-  readonly kuendigungen: readonly Kuendigungsaufgabe[];
   readonly doppelte: readonly Verdachtspaar[];
   readonly anzahl: number;
 }
 
-export function aufgabenAus(e: Aufgabenbestand, heute: string): Aufgaben {
+export function aufgabenAus(e: Aufgabenbestand): Aufgaben {
   const ansehen = e.buchungen.filter((b) => b.zuPruefen).reverse().sort((a, b) => b.datum.localeCompare(a.datum));
-  const kuendigungen = kuendigungsaufgaben(e.vertraege, heute);
   const doppelte = verdachtspaare(e);
-  return { ansehen, kuendigungen, doppelte, anzahl: ansehen.length + kuendigungen.length + doppelte.length };
+  return { ansehen, doppelte, anzahl: ansehen.length + doppelte.length };
 }
 
 /** Der Verdacht steht an beiden Seiten; zu erledigen ist er einmal. */
@@ -116,23 +108,21 @@ export interface AufgabenDeps {
   readonly ledger: LedgerPort;
   readonly umsatzRepo: UmsatzRepository;
   readonly freigabeRepo: DublettenfreigabeRepository;
-  readonly vertragRepo: VertragRepository;
   readonly kontoRepo: ZahlungskontoRepository;
   readonly kategorieRepo: KategorieRepository;
 }
 
 /** Alles, was zu erledigen ist; `seite` blättert nur in den Buchungen. */
-export async function aufgabenLaden(deps: AufgabenDeps, seite: Seitenwahl, heute: string): Promise<Aufgabensicht> {
+export async function aufgabenLaden(deps: AufgabenDeps, seite: Seitenwahl): Promise<Aufgabensicht> {
   seitePruefen(seite, AUFGABENSEITE_HOECHSTENS);
-  const [buchungen, umsaetze, freigaben, vertraege, konten, kategorien] = await Promise.all([
+  const [buchungen, umsaetze, freigaben, konten, kategorien] = await Promise.all([
     deps.ledger.alle(),
     deps.umsatzRepo.alle(),
     deps.freigabeRepo.alle(),
-    deps.vertragRepo.alle(),
     deps.kontoRepo.alle(),
     deps.kategorieRepo.alle(),
   ]);
-  const aufgaben = aufgabenAus({ buchungen, umsaetze, freigaben, vertraege }, heute);
+  const aufgaben = aufgabenAus({ buchungen, umsaetze, freigaben });
   const belege = belegZuBuchung(umsaetze);
   const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
   const kontoNamen = new Map(konten.map((k) => [k.id, k.bezeichnung]));
@@ -150,7 +140,6 @@ export async function aufgabenLaden(deps: AufgabenDeps, seite: Seitenwahl, heute
       ab: seite.ab,
       zeilen: aufgaben.ansehen.slice(seite.ab, seite.ab + seite.anzahl).map(zeile),
     },
-    kuendigungen: aufgaben.kuendigungen,
     doppelte: {
       treffer: aufgaben.doppelte.length,
       paare: aufgaben.doppelte.slice(0, DOPPELTE_HOECHSTENS).map(({ a, b, urteil }) => ({

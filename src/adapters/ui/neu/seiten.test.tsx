@@ -35,6 +35,7 @@ import { seedEinspielen } from "../../../testwerkzeug/seedDaten";
 import * as dienste from "../../dienste";
 import { sqliteLedgerRepository } from "../../persistence/sqliteLedgerRepository";
 import { sqliteZahlungskontoRepository } from "../../persistence/sqliteStammdatenRepositories";
+import { ABFRAGEN } from "./bausteine/form";
 import { gehe } from "./bausteine/verlauf";
 import { NeueOberflaeche } from "./NeueOberflaeche";
 
@@ -65,6 +66,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 const spielstand = () => seedEinspielen(db, new Date(2026, 5, 15));
@@ -429,6 +431,56 @@ describe("Konten, Buchungen", () => {
     expect(gezaehlt(dienste.kontomonat), "eine Frage nach der Pause, nicht je Buchstabe").toBeLessThan(6);
   });
 
+  describe("neben dem Stand", () => {
+    /** Ein Tablet, das sich drehen lässt. */
+    const tablet = (quer: boolean) => {
+      const hoerer = new Set<() => void>();
+      vi.stubGlobal("matchMedia", (abfrage: string) => ({
+        get matches() {
+          return abfrage === ABFRAGEN.tablet || abfrage === ABFRAGEN.finger || (quer && abfrage === ABFRAGEN.zweiSpalten);
+        },
+        addEventListener: (_: string, h: () => void) => hoerer.add(h),
+        removeEventListener: (_: string, h: () => void) => hoerer.delete(h),
+      }));
+      return (jetztQuer: boolean) =>
+        act(() => {
+          quer = jetztQuer;
+          for (const h of [...hoerer]) h();
+        });
+    };
+    const spalte = (name: string) => within(screen.getByRole("region", { name: t(`neu.seite.${name}`) }));
+    const wahl = { name: t("neu.konten.waehlen") };
+    const ueberschrift = (konto: string) => ({ name: t("neu.konten.buchungenAuf", { konto }) });
+
+    it("in zwei Spalten wählt man das Konto nur links, und rechts wechselt es mit", async () => {
+      spielstand();
+      tablet(true);
+      const { konten } = await dienste.kontostand(null, HEUTE);
+      const u = oeffnen("konten");
+      await screen.findByRole("heading", ueberschrift(konten[0].name));
+      expect(spalte("buchungen").getByRole("heading", ueberschrift(konten[0].name))).toBeInTheDocument();
+      expect(screen.getAllByRole("combobox", wahl)).toHaveLength(1);
+      expect(spalte("stand").getByRole("combobox", wahl)).toHaveTextContent(konten[0].name);
+      await auswahlWaehlen(u, wahl.name, konten[1].name);
+      // Solange sich die Liste schliesst, ist der Rest für Vorlesehilfen weg.
+      await waitFor(() => expect(spalte("buchungen").getByRole("heading", ueberschrift(konten[1].name))).toBeInTheDocument());
+      await waitFor(() => expect(spion(dienste.kontomonat).mock.lastCall![0]).toBe(konten[1].id));
+    });
+
+    it("hochkant steht sie auf beiden Seiten, und beim Drehen bleibt der gewählte Monat", async () => {
+      spielstand();
+      const drehen = tablet(false);
+      const u = await buchungen();
+      expect(await liste().findByRole("combobox", wahl)).toBeInTheDocument();
+      expect(screen.queryByRole("heading", ueberschrift(wert("SELECT bezeichnung FROM zahlungskonto WHERE id = 'konto-giro'")))).toBeNull();
+      await u.click(liste().getByRole("button", { name: t("neu.zurueck") }));
+      await steht("Mai 2026");
+      drehen(true);
+      expect(spalte("buchungen").queryByRole("combobox", wahl)).toBeNull();
+      expect(spalte("buchungen").getByText("Mai 2026")).toBeInTheDocument();
+    });
+  });
+
   it("lädt weitere nach und hält nach einer Änderung, was geladen war", async () => {
     spielstand();
     for (let i = 0; i < 30; i++) buche(`viele-${String(i).padStart(2, "0")}`, "2026-06-10", -100 - i, "konto-sparen", false);
@@ -521,17 +573,6 @@ describe("Zu erledigen", () => {
     expect(offene()).toContain("eine");
     await u.click(knopf());
     await waitFor(() => expect(offene()).not.toContain("eine"));
-  });
-
-  it("führt von einem nahen Kündigungstermin zum Vertrag", async () => {
-    spielstand();
-    const { kuendigungen } = await dienste.aufgaben({ ab: 0, anzahl: 1 }, HEUTE);
-    expect(kuendigungen.length).toBeGreaterThan(0);
-    const u = oeffnen("aufgaben");
-    await screen.findByRole("heading", { name: t("neu.bereich.vertraege") });
-    await u.click(zeileVon(kuendigungen[0].name).getByRole("button", { name: t("neu.ansehen") }));
-    const blatt = within(await screen.findByRole("dialog", { name: kuendigungen[0].name }));
-    expect(await blatt.findByText(t("neu.vertraege.frage"))).toBeInTheDocument();
   });
 
   it("zwei gleiche: „Es sind zwei“ behält beide und fragt nicht wieder", async () => {
