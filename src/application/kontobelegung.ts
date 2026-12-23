@@ -16,6 +16,7 @@
 // Vertragsbuchungen (`vertraege`) braucht. Rücklagen und Budgets lesen das Ergebnis.
 
 import {
+  artIm,
   istLiquide,
   kontobelegung,
   realerKontostand,
@@ -179,7 +180,7 @@ export function belegungssicht(
   const namen = new Map(e.ruecklagen.map((r) => [r.id, r.bezeichnung]));
   const arten = new Map<string, Anspruchsart>(e.ruecklagen.map((r) => [r.id, "ruecklage"]));
   for (const b of e.sicht.budgets) {
-    if (b.art !== "uebertrag") continue;
+    if (artIm(b, heute.slice(0, 7)) !== "uebertrag") continue;
     namen.set(b.id, budgetname(b, kategorieNamen));
     arten.set(b.id, "budget");
   }

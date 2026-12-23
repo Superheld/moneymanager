@@ -6,7 +6,7 @@
 //
 // **Liegt direkt in `src/application/`**, weil Konto, Budget und Vertrag zusammenkommen.
 
-import { addTage, budgetBuchungen, budgetStand, parseIso, toIso, type Budget, type Cent, type IstBuchung, type Zustaendigkeitssicht } from "../core";
+import { addTage, artIm, budgetBuchungen, budgetStand, parseIso, toIso, type Budget, type Cent, type IstBuchung, type Zustaendigkeitssicht } from "../core";
 import { belegZuBuchung } from "./buchung/belegZuBuchung";
 import { kurzzeile, type Kurzzeile } from "./buchung/kurzzeile";
 import { budgetsichtLaden, uebertragstaende, type BudgetsichtDeps } from "./budgets/budgetsichten";
@@ -111,10 +111,10 @@ function budgetsZu(sicht: Zustaendigkeitssicht, b: IstBuchung, kategorieNamen: R
     .map((x) => ({
       id: x.id,
       name: budgetname(x, kategorieNamen),
-      art: x.art,
+      art: artIm(x, heute.slice(0, 7)),
       offen: Math.max(
         0,
-        x.art === "uebertrag"
+        artIm(x, heute.slice(0, 7)) === "uebertrag"
           ? uebertragstaende(sicht, heute).find((s) => s.budget.id === x.id)?.rest ?? 0
           : budgetStand(sicht, x, heute).rest,
       ),

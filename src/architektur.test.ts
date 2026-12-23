@@ -994,6 +994,22 @@ function wertimporte(): { namen: Map<string, string[]>; ohneListe: string[] } {
   return { namen, ohneListe };
 }
 
+// `Budget.art` sagt, womit ein Budget BEGONNEN hat; was in einem Monat gilt, beantwortet
+// `artIm`. Ein `b.art === "monatlich"` übersetzt der Compiler ohne Murren und stimmt für jedes
+// Budget, das nie gewechselt hat: der Fehler fiele erst an dem ersten auf, das es tut.
+describe("Die Art eines Budgets", () => {
+  // Wo der Anfang wirklich gemeint ist: die Regel selbst und die Rechnung über die Phasen.
+  const ERLAUBT = ["core/budgets/budget.ts", "core/budgets/uebertrag.ts"];
+  const LIEST_ART = /\b(?:b|budget|vorhanden|neu)\.art\s*[!=]==/g;
+
+  it("Kern und Anwendung fragen `artIm`, nie das Feld", () => {
+    const stellen = DATEIEN.filter((d) => ["core", "application"].includes(schicht(d))).filter((d) => /Budget\b/.test(readFileSync(d, "utf8")) && !ERLAUBT.includes(pfadname(d)));
+    expect(stellen.length).toBeGreaterThan(10);
+    const treffer = stellen.flatMap((d) => [...ohneKommentare(readFileSync(d, "utf8")).matchAll(LIEST_ART)].map((t) => `${pfadname(d)}: ${t[0]}`));
+    expect(treffer).toEqual([]);
+  });
+});
+
 describe("Die Oberfläche zeigt nur an", () => {
   const { namen, ohneListe } = wertimporte();
   const erlaubt = new Set(Object.values(OBERFLAECHE_DARF).flat());

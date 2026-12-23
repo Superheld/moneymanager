@@ -231,7 +231,7 @@ Fachgliederung schon vergeben hat, der vierte, weil ein Reiter keinen Navigation
 
 ### Das Datenmodell
 
-40 Tabellen, angelegt über `adapters/persistence/migrations.ts`. Welche heute leben, sagt
+41 Tabellen, angelegt über `adapters/persistence/migrations.ts`. Welche heute leben, sagt
 weder die Migrationskette (append-only, enthält auch Gedroppte) noch eine Übersicht — hier
 ist sie. Die ausführbare Gegenprobe steht in `migrations.test.ts`: `ERWARTETE_TABELLEN`
 prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Test rot:
@@ -242,8 +242,9 @@ prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Te
   Klasse UND `aktiv`, siehe `src/core/konten/CLAUDE.md`) ·
   `kontostand_anker` · `vormerkung` (was die Bank kennt und noch nicht gebucht hat,
   siehe `src/application/fints/CLAUDE.md`) · `import_lauf` · `dubletten_freigabe`
-- **Ordnen:** `kategorie` · `budget` + `budget_betrag` (das Budget, monatlich oder mit
-  Übertrag, und die Reihe seiner Beträge, siehe `src/core/budgets/CLAUDE.md`) ·
+- **Ordnen:** `kategorie` · `budget` + `budget_betrag` + `budget_artwechsel` (das Budget,
+  monatlich oder mit Übertrag, die Reihe seiner Beträge und, seit Migration 98, die Monate,
+  ab denen es die Art wechselt, siehe `src/core/budgets/CLAUDE.md`) ·
   `vertrag` (samt seiner Zahlung, seit Migration 84) ·
   `vertrag_erkennung` ·
   `ruecklage` (was abgeschlossen wird — seit Migration 90 ohne die, die weiterlief) +

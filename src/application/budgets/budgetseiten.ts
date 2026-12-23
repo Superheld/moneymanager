@@ -7,14 +7,15 @@
 
 import {
   addMonate,
+  artIm,
   ausgabenvorschlagFuer,
   betragImMonat,
+  beginntMitUebertrag,
   budgetBuchungen,
   budgetFortschreibung,
   budgetKategorien,
   elternBudget,
-  ersterBudgetmonat,
-  ersterUebertragsmonat,
+  ersterPlanmonat,
   gebundeneAnteile,
   herausgerechnet,
   istAktiv,
@@ -25,6 +26,7 @@ import {
   toIso,
   ueblichesKonto,
   verlaufsfenster,
+  type Artwechsel,
   type Budget,
   type Budgetart,
   type Budgetbetrag,
@@ -44,7 +46,6 @@ import {
   budgetstaende,
   budgetVerlauf,
   uebertragstaende,
-  uebertragVerlauf,
   type BudgetsichtDeps,
   type Budgetstand,
   type Uebertragstand,
@@ -56,7 +57,6 @@ import { ignorierteUebertragvorschlaege } from "./uebertragvorschlaege";
 const VERLAUF_MONATE = 6;
 
 const monatVon = (iso: string) => iso.slice(0, 7);
-const ersterMonat = (b: Budget) => (b.art === "monatlich" ? ersterBudgetmonat(b) : ersterUebertragsmonat(b));
 const namenVon = (kategorien: readonly Kategorie[]) => new Map(kategorien.map((k) => [k.id, k.name]));
 const summe = <T>(liste: readonly T[], wert: (x: T) => Cent): Cent => liste.reduce((s, x) => s + wert(x), 0);
 
@@ -108,7 +108,7 @@ export interface Budgetsstand {
   readonly ideen: readonly Budgetidee[];
 }
 
-const beginnt = (b: Budget, monat: string) => (ersterMonat(b) > monat ? { beginnt: ersterMonat(b) } : {});
+const beginnt = (b: Budget, monat: string) => (ersterPlanmonat(b) > monat ? { beginnt: ersterPlanmonat(b) } : {});
 
 function monatsbudget(s: Budgetstand, monat: string, namen: ReadonlyMap<string, string>): Monatsbudget {
   return {
@@ -196,17 +196,16 @@ export async function budgetdetailsLaden(deps: BudgetsichtDeps, monat: string, h
 
   const zusammen = new Map<string, { monat: string; verbraucht: Cent; betrag: Cent }>();
   for (const b of sicht.budgets) {
-    if (b.art !== "monatlich") continue;
     for (const m of budgetFortschreibung(sicht, b, vonMonat, bisMonat)) {
       if (m.ohnePlan) continue;
       const e = zusammen.get(m.monat) ?? { monat: m.monat, verbraucht: 0, betrag: 0 };
       zusammen.set(m.monat, { monat: m.monat, verbraucht: e.verbraucht + m.verbraucht, betrag: e.betrag + m.verfuegbar });
     }
   }
-  const gabEs = (s: { readonly budget: Budget }) => ersterMonat(s.budget) <= monat;
+  const gabEs = (s: { readonly budget: Budget }) => ersterPlanmonat(s.budget) <= monat;
   return {
     monat,
-    davor: sicht.budgets.some((b) => ersterMonat(b) < monat),
+    davor: sicht.budgets.some((b) => ersterPlanmonat(b) < monat),
     danach: monat < dieser,
     monatlich: budgetstaende(sicht, am).filter(gabEs).map((s) => monatsbudget(s, monat, namen)),
     sammelnd: uebertragstaende(sicht, am).filter(gabEs).map((s) => sammelbudget(s, monat)),
@@ -230,6 +229,10 @@ export interface Budgetkonto {
 /** Ein Monat im Verlauf eines Budgets. */
 export interface Budgetverlaufsmonat {
   readonly monat: string;
+  /** Die Art, die in diesem Monat galt. */
+  readonly art: Budgetart;
+  /** Nur im ersten Monat: was da schon angespart war. */
+  readonly schonDa?: Cent;
   /** Der Betrag dieses Monats; 0 vor dem Beginn. */
   readonly dazu: Cent;
   readonly ausgegeben: Cent;
@@ -242,7 +245,12 @@ export interface Budgetverlaufsmonat {
 export interface Budgetblatt {
   readonly id: string;
   readonly name: string;
+  /** Die Art, die gerade gilt; vor dem Beginn die erste. */
   readonly art: Budgetart;
+  /** Alle Arten mit dem Monat, ab dem sie gelten, die älteste zuerst; davor galt nichts anderes. */
+  readonly arten: readonly Artwechsel[];
+  /** Eine Änderung gilt nie vor diesem Monat: gesammelt wird erst ab dem Beginn. */
+  readonly nichtVor?: string;
   /** Der Betrag je Monat, der gerade gilt; vor dem Beginn der erste. */
   readonly betrag: Cent;
   /** Ab wann eine Änderung gilt, wenn niemand etwas anderes sagt: ab dem laufenden Monat, nie vor dem Beginn. */
@@ -284,10 +292,10 @@ export async function budgetblattLaden(deps: BudgetblattDeps, budgetId: string, 
   if (!b) return null;
   const { kategorien, budgets } = sicht;
   const dieser = monatVon(heute);
-  const beginn = ersterMonat(b);
+  const beginn = ersterPlanmonat(b);
   const aenderbarAb = beginn > dieser ? beginn : dieser;
   const namen = namenVon(kategorien);
-  const verlauf = (b.art === "uebertrag" ? uebertragVerlauf : budgetVerlauf)(sicht, b, heute, VERLAUF_MONATE);
+  const verlauf = budgetVerlauf(sicht, b, heute, VERLAUF_MONATE);
   // Fehlt nur an einem Budget mit Übertrag, das noch nicht begonnen hat.
   const jetzt = verlauf[verlauf.length - 1];
   const rest = jetzt?.rest ?? 0;
@@ -305,7 +313,9 @@ export async function budgetblattLaden(deps: BudgetblattDeps, budgetId: string, 
   return {
     id: b.id,
     name: budgetname(b, namen),
-    art: b.art,
+    art: artIm(b, aenderbarAb),
+    arten: [{ abMonat: beginn, art: b.art }, ...(b.artwechsel ?? [])],
+    ...(beginntMitUebertrag(b) ? { nichtVor: beginn } : {}),
     betrag: betragImMonat(b, aenderbarAb),
     aenderbarAb,
     beginn,
@@ -322,7 +332,13 @@ export async function budgetblattLaden(deps: BudgetblattDeps, budgetId: string, 
     ...(dach ? { dach: budgetname(dach, namen) } : {}),
     betraege: b.betraege,
     verlauf: verlauf.map((m) => ({
-      monat: m.monat, dazu: m.zufuehrung, ausgegeben: m.verbraucht, danach: m.rest, ...(m.ohnePlan ? { ohnePlan: true as const } : {}),
+      monat: m.monat,
+      art: artIm(b, m.monat),
+      ...(b.anfangsbestand && m.monat === monatVon(b.start) && m.uebertrag > 0 ? { schonDa: m.uebertrag } : {}),
+      dazu: m.zufuehrung,
+      ausgegeben: m.verbraucht,
+      danach: m.rest,
+      ...(m.ohnePlan ? { ohnePlan: true as const } : {}),
     })),
     ansehen: { treffer: ansehen.length, zeilen: oben.map(zeile) },
     uebrige: { treffer: uebrige.length, ab: seite.ab, zeilen: unten.map(zeile) },

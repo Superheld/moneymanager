@@ -11,6 +11,8 @@
 // dann rechnet der Kern es automatisch aus dem Dach heraus (core/budget).
 
 import {
+  artIm,
+  beginntMitUebertrag,
   FachlicherFehler,
   istCent,
   type Budget,
@@ -24,10 +26,11 @@ export interface BudgetEingabe {
   kategorieId: string;
   /**
    * Beim Anlegen: welches Budget — ohne Angabe ein monatliches. Beim Bearbeiten nicht
-   * gelesen: die Art steht mit dem Anlegen fest. Ein Wechsel änderte vergangene Monate
-   * (ein monatliches kostet, was ausgegeben wurde; eines mit Übertrag seinen Betrag).
+   * gelesen: gewechselt wird sie ab einem Monat, und das kann nur `budgetAendern`.
    */
   art?: Budgetart;
+  /** Nur beim Anlegen eines Budgets mit Übertrag: was beim Start schon angespart ist. */
+  anfangsbestand?: Cent;
   /** Pflicht am monatlichen Budget; eines mit Übertrag darf ohne Konto sein (reine Rechnung). */
   kontoId?: string;
   /** Betrag pro Monat in Minor Units — die UI parst die Eingabe währungsgerecht (ADR-0004). */
@@ -69,7 +72,7 @@ export async function budgetAnlegen(
   }
 
   const vorhanden = bestehende.find((b) => b.id === id);
-  const art: Budgetart = vorhanden?.art ?? eingabe.art ?? "monatlich";
+  const art: Budgetart = vorhanden ? artIm(vorhanden, eingabe.abMonat) : eingabe.art ?? "monatlich";
   if (art === "monatlich" && !eingabe.kontoId) throw new FachlicherFehler("konto.waehlen");
 
   // Ein Budget — gleich welcher Art — nicht an eine Kategorie, an der schon eine Rücklage hängt —
@@ -94,23 +97,29 @@ export async function budgetAnlegen(
 
   // Zum Ersten: ein Budget ist eine Monatsgrösse, der Monat zählt ganz oder gar nicht.
   const start = `${eingabe.start.slice(0, 7)}-01`;
-  const budget: Budget =
-    art === "monatlich"
-      ? { id: id ?? crypto.randomUUID(), kategorieId: eingabe.kategorieId, kontoId: eingabe.kontoId, betraege, art, start }
-      : {
-          id: id ?? crypto.randomUUID(),
-          kategorieId: eingabe.kategorieId,
-          kontoId: eingabe.kontoId || undefined,
-          betraege,
-          art,
-          // Der Start eines Budgets mit Übertrag ist der Tag, ab dem es sammelt: er
-          // bleibt, wenn es bearbeitet wird — sonst rechnete jeder Monat davor neu.
-          start: vorhanden?.start ?? start,
-          // Ein neues trägt seine Kategorie ab seinem Start (`Budget.traegtAb`); ein
-          // bestehendes behält, was es hat — auch „ohne Anfang".
-          ...(vorhanden ? (vorhanden.traegtAb ? { traegtAb: vorhanden.traegtAb } : {}) : { traegtAb: start }),
-          ...(vorhanden?.bezeichnung ? { bezeichnung: vorhanden.bezeichnung } : {}),
-        };
+  const kontoId = eingabe.kontoId || undefined;
+  const budget: Budget = vorhanden
+    ? {
+        // Was die Eingabe nicht kennt, bleibt: Name, Tragebeginn, Mitgebrachtes, Wechsel der Art.
+        ...vorhanden,
+        kategorieId: eingabe.kategorieId,
+        kontoId,
+        betraege,
+        // Der Start eines Budgets, das mit Übertrag beginnt, ist der Tag, ab dem es sammelt: er
+        // bleibt, wenn es bearbeitet wird — sonst rechnete jeder Monat davor neu.
+        start: vorhanden.start && beginntMitUebertrag(vorhanden) ? vorhanden.start : start,
+      }
+    : {
+        id: id ?? crypto.randomUUID(),
+        kategorieId: eingabe.kategorieId,
+        kontoId,
+        betraege,
+        art,
+        start,
+        // Mit Übertrag trägt ein neues seine Kategorie ab seinem Start (`Budget.traegtAb`).
+        ...(art === "uebertrag" ? { traegtAb: start } : {}),
+        ...(art === "uebertrag" && eingabe.anfangsbestand ? { anfangsbestand: eingabe.anfangsbestand } : {}),
+      };
   // `speichern` schreibt das Aggregat ganz — die zusammengeführte Reihe kommt mit.
   await repo.speichern(budget);
   return budget;

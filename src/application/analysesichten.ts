@@ -23,7 +23,9 @@ import { depotEntwicklung, depotsichtenLaden, type DepotDeps, type Positionszeil
 import {
   addMonate,
   addTage,
+  artIm,
   istLiquide,
+  monatlichZwischen,
   liquiditaetsvorschau,
   liquiditaetskurve,
   type Kontovorschau,
@@ -464,10 +466,11 @@ export function analyseBefunde(basis: Analysebasis, von: string, bis: string): B
       // leere Zeile zu zeigen.
       // Nur die monatlichen: „Rahmen gehalten" ist eine Frage an einen Monatsrahmen. Ein
       // Budget mit Übertrag wird nicht je Monat gemessen — sein Rest geht mit.
-      basis.budgets.filter((b) => b.art === "monatlich").map((b) => ({ id: b.id, name: kategorieName.get(b.kategorieId) ?? "—" })),
+      // Hat eines die Art gewechselt, zählen seine monatlichen Monate (Rahmen 0 heisst: nicht gemessen).
+      basis.budgets.filter((b) => monatlichZwischen(b, von.slice(0, 7), bis.slice(0, 7))).map((b) => ({ id: b.id, name: kategorieName.get(b.kategorieId) ?? "—" })),
       (id, monat) => {
         const budget = budgetJeId.get(id);
-        if (!budget) return { rahmen: 0, verbraucht: 0 };
+        if (!budget || artIm(budget, monat) !== "monatlich") return { rahmen: 0, verbraucht: 0 };
         const { rahmen, verbraucht } = budgetStand(sicht, budget, `${monat}-01`);
         return { rahmen, verbraucht };
       },

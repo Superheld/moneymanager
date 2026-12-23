@@ -35,7 +35,6 @@ import {
   budgetstaende,
   budgetVerlauf,
   budgetzeilenImMonat,
-  uebertragVerlauf,
 } from "../application/budgets/budgetsichten";
 import {
   abschlussvorschau,
@@ -148,7 +147,7 @@ describe("Was die Übersicht und der Bereich Budgets nachfragen", () => {
     const mitUebertrag = sicht.budgets.find((b) => b.art === "uebertrag");
     expect(monatlich && mitUebertrag).toBeTruthy();
     expect(await dienste.budgetverlauf(monatlich!.id, HEUTE)).toEqual(budgetVerlauf(sicht, monatlich!, HEUTE, 12));
-    expect(await dienste.budgetverlauf(mitUebertrag!.id, HEUTE)).toEqual(uebertragVerlauf(sicht, mitUebertrag!, HEUTE, 12));
+    expect(await dienste.budgetverlauf(mitUebertrag!.id, HEUTE)).toEqual(budgetVerlauf(sicht, mitUebertrag!, HEUTE, 12));
     expect(await dienste.budgetverlauf("gibt-es-nicht", HEUTE)).toEqual([]);
   });
 
@@ -158,7 +157,7 @@ describe("Was die Übersicht und der Bereich Budgets nachfragen", () => {
     const kontext = await vollerKontext(sicht);
     let verglichen = 0;
     for (const budget of sicht.budgets) {
-      const verlauf = budget.art === "uebertrag" ? uebertragVerlauf(sicht, budget, HEUTE, 12) : budgetVerlauf(sicht, budget, HEUTE, 12);
+      const verlauf = budgetVerlauf(sicht, budget, HEUTE, 12);
       const m = [...verlauf].reverse().find((x) => x.verbraucht !== 0);
       if (!m) continue;
       const neu = await dienste.budgetzeilen(budget.id, m.von, m.bis);
