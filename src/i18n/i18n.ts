@@ -153,6 +153,7 @@ const de = {
       ungueltig: "Bitte ein gültiges Datum für das Vertragsende angeben.",
       vorBeginn: "Das Vertragsende liegt vor dem Beginn.",
     },
+    vertrag: { unbekannt: "Diesen Vertrag gibt es nicht (mehr)." },
     bezahlt: { keinKonto: "Kein Konto hinterlegt — bitte der Zahlung/Regel ein Konto zuordnen." },
     buchung: { fehlt: "Diese Buchung gibt es nicht mehr." },
     abgleich: {
@@ -3311,6 +3312,7 @@ const en: typeof de = {
       ungueltig: "Please enter a valid end date for the contract.",
       vorBeginn: "The contract ends before it begins.",
     },
+    vertrag: { unbekannt: "This contract no longer exists." },
     bezahlt: { keinKonto: "No account assigned — please assign an account to the payment/rule." },
     buchung: { fehlt: "That entry no longer exists." },
     abgleich: {

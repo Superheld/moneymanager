@@ -1662,3 +1662,48 @@ describe("VertraegeScreen — beendete Verträge", () => {
     expect(kennzahl("vertraege.kpiAnzahl")).toMatch(/0/);
   });
 });
+
+/**
+ * Was die Maske speichert, ohne dass jemand die zugeklappten Vertragsdaten öffnet: nichts
+ * Erfundenes beim Anlegen, nichts Verlorenes beim Bearbeiten.
+ */
+describe("VertraegeScreen — Vertragsdaten, die niemand angefasst hat", () => {
+  const speichern = () => screen.getByRole("button", { name: i18n.t("vertraege.speichern") });
+
+  it("legt ohne Angabe zur Kündigung keine Verlängerung an und warnt nicht", async () => {
+    await konto();
+    const nutzer = userEvent.setup();
+    rendere(<VertraegeScreen />);
+    await nutzer.click(await screen.findByRole("button", { name: /vertrag/i }));
+    await nutzer.type(await screen.findByPlaceholderText(i18n.t("vertraege.feldAnbieterPlatzhalter")), "Brelinger");
+    await nutzer.type(screen.getByRole("textbox", { name: new RegExp(`^${i18n.t("vertraege.feldBetrag")}`) }), "12");
+    await nutzer.click(speichern());
+
+    await waitFor(async () => expect(await sqliteVertragRepository.alle()).toHaveLength(1));
+    expect((await sqliteVertragRepository.alle())[0].verlaengerungMonate).toBeUndefined();
+    expect(await screen.findByText("Brelinger")).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t("vertraege.bald"))).toBeNull();
+  });
+
+  it("behält Nummer und Notizen, erfindet keine Monate und leert die geleerte Frist", async () => {
+    await konto();
+    await sqliteVertragRepository.speichern({
+      id: "v1", anbieter: "Brelinger", beginn: "2025-01-01", verlaengerung: "automatisch",
+      vertragsnummer: "A-1", notizen: "Tarif prüfen", kuendigungsfristMonate: 7,
+      zahlung: { betrag: -1200, rhythmus: "monatlich", ersteZahlung: "2025-01-01", charakter: "Aufwand" },
+    });
+    const nutzer = userEvent.setup();
+    rendere(<VertraegeScreen />);
+    await nutzer.click(await screen.findByRole("button", { name: /bearbeiten/i }));
+    await nutzer.click(await screen.findByRole("button", { name: /Vertragsdaten/i }));
+    await nutzer.clear(await screen.findByDisplayValue("7"));
+    await nutzer.click(speichern());
+
+    await waitFor(async () =>
+      expect((await sqliteVertragRepository.alle())[0].kuendigungsfristMonate).toBeUndefined());
+    const [v] = await sqliteVertragRepository.alle();
+    expect(v.vertragsnummer).toBe("A-1");
+    expect(v.notizen).toBe("Tarif prüfen");
+    expect(v.verlaengerungMonate).toBeUndefined();
+  });
+});

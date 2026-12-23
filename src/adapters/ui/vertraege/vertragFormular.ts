@@ -61,7 +61,13 @@ export interface VertragFormular {
 }
 
 
-/** Leere Maske; `heute` belegt Beginn und erste Zahlung vor. */
+/**
+ * Leere Maske; `heute` belegt Beginn und erste Zahlung vor.
+ *
+ * Die Monate der Verlängerung bleiben LEER: die Konditionen sind zugeklappt, und eine
+ * Vorbelegung dort würde gespeichert, ohne dass sie jemand gesehen hat. Ohne Angabe nennt
+ * der Kern keinen Kündigungstermin (`naechsterKuendigungstermin`).
+ */
 export function leeresFormular(heute: string): VertragFormular {
   return {
     anbieter: "",
@@ -70,7 +76,7 @@ export function leeresFormular(heute: string): VertragFormular {
     ersteZahlung: heute,
     mindestlaufzeit: "",
     verlaengerung: "automatisch",
-    verlaengerungMonate: "12",
+    verlaengerungMonate: "",
     art: "abo",
     kuendigungsfrist: "",
     ende: "",
@@ -99,7 +105,7 @@ export function formularAusVertrag(v: Vertrag, r: Zahlungsregel | undefined, gel
     ersteZahlung: r?.startdatum ?? v.beginn,
     mindestlaufzeit: v.mindestlaufzeitMonate != null ? String(v.mindestlaufzeitMonate) : "",
     verlaengerung: v.verlaengerung,
-    verlaengerungMonate: v.verlaengerungMonate != null ? String(v.verlaengerungMonate) : "12",
+    verlaengerungMonate: v.verlaengerungMonate != null ? String(v.verlaengerungMonate) : "",
     art: v.art ?? "abo",
     kuendigungsfrist: v.kuendigungsfristMonate != null ? String(v.kuendigungsfristMonate) : "",
     ende: v.ende ?? "",

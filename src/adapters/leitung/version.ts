@@ -107,8 +107,14 @@
 // mit dem Filter des Bildschirms (Konto, Kennungen, Filter, Tag) und liefert die passenden
 // Zeilen mit ihrer Stelle unter den Treffern samt dem Kopf der Liste, statt einer blossen
 // Liste von Zeilen.
+//
+// **Version 12 (2026-12-23): `vertragAktualisieren` lässt stehen, was die Eingabe nicht
+// nennt.** Bis dahin leerte ein fehlendes Feld den Bestand, also bei jedem Speichern
+// Vertragsnummer und Notizen, die keine Maske kennt; ein unbekannter Vertrag wurde neu
+// angelegt und ist jetzt ein Fehler. Ein Gerät der Version 11 wird weiter verstanden: es
+// schickt ein geleertes Feld als `undefined` mit Schlüssel, und das leert wie bisher.
 
-export const LEITUNG_VERSION = 11;
+export const LEITUNG_VERSION = 12;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";

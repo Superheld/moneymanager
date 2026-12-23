@@ -33,6 +33,10 @@ export interface VertragZuordnungsDeps {
   readonly zuordnungRepo: VertragszuordnungRepository;
 }
 
+/**
+ * Beim ÄNDERN gilt für die freiwilligen Felder: fehlt der Schlüssel, bleibt der Bestand;
+ * was ein ausdrückliches `undefined` heisst, steht an `ergaenztAusBestand`.
+ */
 export interface VertragEingabe {
   anbieter: string;
   vertragsnummer?: string;
@@ -119,19 +123,16 @@ function endeAus(eingabe: VertragEingabe): string | undefined {
   return ende;
 }
 
-export async function vertragAnlegen(
-  vertragRepo: VertragRepository,
-  eingabe: VertragEingabe,
-  zuordnung?: VertragZuordnungsDeps,
-): Promise<VertragErgebnis> {
+/** Der ganze Vertrag aus einer geprüften Eingabe — für Anlegen und Ändern derselbe Weg. */
+function vertragAus(id: string, eingabe: VertragEingabe): Vertrag {
   const anbieter = eingabe.anbieter.trim();
   if (!anbieter) throw new FachlicherFehler("anbieter.fehlt");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(eingabe.beginn)) throw new FachlicherFehler("beginn.ungueltig");
   if (!(eingabe.betrag > 0)) throw new FachlicherFehler("betrag.groesserNull");
   const ende = endeAus(eingabe);
 
-  const vertrag: Vertrag = {
-    id: crypto.randomUUID(),
+  return {
+    id,
     anbieter,
     vertragsnummer: eingabe.vertragsnummer?.trim() || undefined,
     inhaberId: eingabe.inhaberId || undefined,
@@ -148,13 +149,51 @@ export async function vertragAnlegen(
     notizen: eingabe.notizen?.trim() || undefined,
     zahlung: zahlungAus(eingabe),
   };
+}
 
+/**
+ * Die Eingabe, ergänzt um das, was sie nicht nennt und der Bestand trägt.
+ *
+ * Eine Maske, die ein Feld nicht kennt, darf es nicht löschen. Für „nicht genannt" gibt es
+ * zwei Fälle:
+ *   • Der Schlüssel FEHLT: jedes freiwillige Feld bleibt, wie es im Bestand steht.
+ *   • Der Schlüssel steht da und trägt `undefined`: so schickt die Vertragsmaske ein
+ *     geleertes Feld (Frist, Ende, Konto …), und es wird geleert. Nur Vertragsnummer und
+ *     Notizen bleiben auch dann: sie sind Text, und Text leert man mit einem leeren Text.
+ */
+function ergaenztAusBestand(eingabe: VertragEingabe, bisher: Vertrag): VertragEingabe {
+  return {
+    inhaberId: bisher.inhaberId,
+    mindestlaufzeitMonate: bisher.mindestlaufzeitMonate,
+    verlaengerungMonate: bisher.verlaengerungMonate,
+    art: bisher.art,
+    kuendigungsfristMonate: bisher.kuendigungsfristMonate,
+    ende: bisher.ende,
+    kategorieId: bisher.kategorieId,
+    kontoId: bisher.zahlung?.kontoId,
+    gegenkontoId: bisher.zahlung?.gegenkontoId,
+    ersteZahlung: bisher.zahlung?.ersteZahlung,
+    ...eingabe,
+    vertragsnummer: eingabe.vertragsnummer ?? bisher.vertragsnummer,
+    notizen: eingabe.notizen ?? bisher.notizen,
+  };
+}
+
+/** Schreibt den Vertrag und sorgt für seine Erkennungsregel. */
+async function sichern(
+  vertragRepo: VertragRepository,
+  vertrag: Vertrag,
+  eingabe: VertragEingabe,
+  zuordnung?: VertragZuordnungsDeps,
+): Promise<VertragErgebnis> {
   await vertragRepo.speichern(vertrag);
+  // Nur anlegen, wenn noch keine Regel da ist — eine nachgesteuerte darf ein
+  // Namenswechsel im Vertrag nicht wegwischen (siehe `erkennungSicherstellen`).
   if (zuordnung) {
     await erkennungSicherstellen(
       zuordnung.erkennungRepo,
       vertrag.id,
-      anbieter,
+      vertrag.anbieter,
       eingabe.betrag,
       eingabe.glaeubigerId,
       eingabe.vorlage,
@@ -163,8 +202,20 @@ export async function vertragAnlegen(
   return { vertrag, regel: regelAusVertrag(vertrag)! };
 }
 
+export async function vertragAnlegen(
+  vertragRepo: VertragRepository,
+  eingabe: VertragEingabe,
+  zuordnung?: VertragZuordnungsDeps,
+): Promise<VertragErgebnis> {
+  return sichern(vertragRepo, vertragAus(crypto.randomUUID(), eingabe), eingabe, zuordnung);
+}
+
 /**
- * Aktualisiert einen bestehenden Vertrag samt seiner Zahlung (die Id bleibt).
+ * Aktualisiert einen bestehenden Vertrag samt seiner Zahlung (die Id bleibt). Was die
+ * Eingabe nicht nennt, bleibt stehen (`ergaenztAusBestand`).
+ *
+ * Einen Vertrag, den es nicht mehr gibt, legt das Speichern nicht wieder an: ein zweites
+ * Gerät kann ihn gelöscht haben, während die Maske offen stand.
  */
 export async function vertragAktualisieren(
   vertragRepo: VertragRepository,
@@ -172,43 +223,9 @@ export async function vertragAktualisieren(
   eingabe: VertragEingabe,
   zuordnung?: VertragZuordnungsDeps,
 ): Promise<VertragErgebnis> {
-  const anbieter = eingabe.anbieter.trim();
-  if (!anbieter) throw new FachlicherFehler("anbieter.fehlt");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(eingabe.beginn)) throw new FachlicherFehler("beginn.ungueltig");
-  if (!(eingabe.betrag > 0)) throw new FachlicherFehler("betrag.groesserNull");
-  const ende = endeAus(eingabe);
-
-  const vertrag: Vertrag = {
-    id: vertragId,
-    anbieter,
-    vertragsnummer: eingabe.vertragsnummer?.trim() || undefined,
-    inhaberId: eingabe.inhaberId || undefined,
-    beginn: eingabe.beginn,
-    mindestlaufzeitMonate: eingabe.mindestlaufzeitMonate,
-    verlaengerung: eingabe.verlaengerung,
-    verlaengerungMonate: eingabe.verlaengerung === "automatisch" ? eingabe.verlaengerungMonate : undefined,
-    art: eingabe.art ?? "abo",
-    kuendigungsfristMonate: eingabe.kuendigungsfristMonate,
-    ende,
-    kategorieId: eingabe.kategorieId || undefined,
-    notizen: eingabe.notizen?.trim() || undefined,
-    zahlung: zahlungAus(eingabe),
-  };
-
-  await vertragRepo.speichern(vertrag);
-  // Nur anlegen, wenn noch keine Regel da ist — eine nachgesteuerte darf ein
-  // Namenswechsel im Vertrag nicht wegwischen (siehe `erkennungSicherstellen`).
-  if (zuordnung) {
-    await erkennungSicherstellen(
-      zuordnung.erkennungRepo,
-      vertragId,
-      anbieter,
-      eingabe.betrag,
-      eingabe.glaeubigerId,
-      eingabe.vorlage,
-    );
-  }
-  return { vertrag, regel: regelAusVertrag(vertrag)! };
+  const bisher = (await vertragRepo.alle()).find((v) => v.id === vertragId);
+  if (!bisher) throw new FachlicherFehler("vertrag.unbekannt");
+  return sichern(vertragRepo, vertragAus(vertragId, ergaenztAusBestand(eingabe, bisher)), eingabe, zuordnung);
 }
 
 /** Löscht einen Vertrag samt seiner Zahlung und seiner Zuordnungen. */
