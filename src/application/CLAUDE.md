@@ -104,8 +104,8 @@ Stapel und Dublettenverdacht werden über die ganze Inbox gerechnet, die Begrün
 Vorschlags des Modells nur für die Zeilen der Seite (die Quellen der Kette samt Modell
 werden nur geladen, wenn die Seite einen solchen Vorschlag trägt). Was die ganze Inbox meint,
 schreibt über sie selbst: `inboxzeilen` für das Verbuchen, `inboxRestVerwerfen` mit dem
-Filter. `letzterBelegtagLaden` (`import/`) liefert den jüngsten Belegtag eines Kontos für das
-Anlegen eines Online-Kontos — vorher holte die Oberfläche dafür jeden Beleg.
+Filter. `letzterBelegtagLaden` (`import/`) liefert den jüngsten Belegtag eines Kontos für
+das Anlegen eines Online-Kontos, damit die Oberfläche dafür nicht jeden Beleg holt.
 
 **Die Analyse fragt seit 2026-12-07 je Register nach** (`analysesichten.ts`, Abschnitt
 „Die Nachfragen der Register"): `analyseverlaufLaden`, `analysebefundeLaden`,
@@ -138,12 +138,12 @@ Dasselbe Ergebnis wie vorher hält `src/adapters/kontoauszugGezielt.test.ts` fes
 gegen die alte Rechnung des Dialogs. Den ganzen Bestand lesen weiter `kontenLaden`,
 `dublettenvergleichLaden` und `buchungsbestandLaden`.
 
-**Ein Lesen schreibt nicht** (seit 2026-12-07). `vertraegeLaden` zog bis dahin fehlende
-Erkennungsregeln nach und glich die Vertragszuordnungen ab, bei jedem Öffnen der Verträge.
-Das tut jetzt jeder Schreibweg, der ändert, was eine Zuordnung entscheidet
-(`vertraegePflegen`; welche, steht in `src/core/vertraege/CLAUDE.md`, „Wann gepflegt wird").
-Ein Use-Case, der lädt, hat keinen Grund, vorher etwas in Ordnung zu bringen: was er
-vorfindet, hat der letzte Schreibweg hinterlassen.
+**Ein Lesen schreibt nicht** (seit 2026-12-07). Fehlende Erkennungsregeln nachzuziehen und
+die Vertragszuordnungen abzugleichen ist deshalb nicht Sache von `vertraegeLaden`, sondern
+jedes Schreibwegs, der ändert, was eine Zuordnung entscheidet (`vertraegePflegen`; welche,
+steht in `src/core/vertraege/CLAUDE.md`, „Wann gepflegt wird"). Ein Use-Case, der lädt, hat
+keinen Grund, vorher etwas in Ordnung zu bringen: was er vorfindet, hat der letzte
+Schreibweg hinterlassen.
 
 **Und ein Schreibweg an einzelnen Buchungen pflegt nur sie** (seit 2026-12-13,
 `buchungenPflegen`): dieselbe Regel wie der volle Lauf, nur über die Buchungen, die er

@@ -27,8 +27,8 @@ Drei Entscheidungen darin, jede mit einem Grund, der sonst wieder verloren geht:
 - **Zeitlich geteilt, nicht zufällig.** Trainiert wird auf dem Älteren, geprüft an den
   jüngsten Buchungen. Eine zufällige Aufteilung legt den März einer Monatszahlung ins
   Training und den April in die Prüfung — das misst Auswendiglernen. Beim Import muss das
-  Modell die Zukunft einsortieren, also wird so gemessen. Die Zahl liegt dadurch
-  niedriger als vorher; sie ist nicht schlechter geworden, sie war vorher zu hoch.
+  Modell die Zukunft einsortieren, also wird so gemessen. Eine zufällige Aufteilung zeigt
+  eine höhere Zahl; die ist nicht besser, sondern zu hoch.
 - **Geprüft an handverlesenen Labels**, sobald genug davon in der Prüfzeit liegen
   (`HANDVERLESEN_AB`). Eine automatische Kategorie kann vom Modell selbst stammen; daran
   zu messen hiesse, Übereinstimmung mit sich selbst zu messen. Reicht es nicht, wird an
@@ -51,22 +51,21 @@ die Zeilen sagen, ob eine Änderung an den Wörtern das Richtige getroffen hat.
 Verglichen wird nur an Zeilen, die BEIDE Läufe geprüft haben: ein Import dazwischen
 schiebt das Prüffenster weiter. Aufgehoben werden die jüngsten `LAEUFE_BEHALTEN`.
 
-**Aus der Verwechslungsstatistik führt jetzt ein Weg in die einzelnen Zeilen.** Die Zahl
-sagt, WO es klemmt; erst die Zeilen sagen, WARUM — steht dort ein Empfänger, der für
-beide Kategorien vorkommt, fehlt ein Merkmal; steht dort nichts Unterscheidendes, sind
-die Kategorien fachlich nicht zu trennen. Das sind zwei völlig verschiedene Antworten,
-und die Statistik gibt keine davon her. Dafür trägt `Beispiel` eine optionale `id`, die
-das Training nicht braucht und die Bewertung sehr wohl.
+**Aus der Verwechslungsstatistik führt ein Weg in die einzelnen Zeilen.** Die Zahl sagt, WO
+es klemmt; erst die Zeilen sagen, WARUM — steht dort ein Empfänger, der für beide Kategorien
+vorkommt, fehlt ein Merkmal; steht dort nichts Unterscheidendes, sind die Kategorien
+fachlich nicht zu trennen. Das sind zwei völlig verschiedene Antworten, und die Statistik
+gibt keine davon her. Dafür trägt `Beispiel` eine optionale `id`, die das Training nicht
+braucht und die Bewertung sehr wohl.
 
 **Erklärt wird KONTRASTIV, seit 2026-11-09** (`core/klassifikator/erklaerung.ts`,
 angezeigt über `ErklaerungsTafel`): nicht „was sprach für die Gewinnerin", sondern
 „warum sie und nicht jene". Bei einem linearen Modell zerlegt sich der Abstand zweier
 Kategorien exakt in einen Posten je Merkmal plus die Grundneigung (Bias) — keine
 Näherung, die Posten addieren sich ohne Rest zum Abstand, und ein Test hält das fest.
-Vorher standen die rohen Gewichte der Gewinnerin da; die sagen nicht, was den Ausschlag
-gab, denn ein Wort, das für beide Kategorien stark spricht, stand oben und hatte nichts
-entschieden. Und die Grundneigung kam gar nicht vor, obwohl sie bei ungleich grossen
-Kategorien oft mitentscheidet.
+Die rohen Gewichte der Gewinnerin sagen nicht, was den Ausschlag gab, denn ein Wort, das für
+beide Kategorien stark spricht, stünde oben und hat nichts entschieden. Und die Grundneigung
+käme gar nicht vor, obwohl sie bei ungleich grossen Kategorien oft mitentscheidet.
 
 Wogegen gerechnet wird, hängt am Ort: am **Fehlgriff** gegen die richtige Kategorie, an
 der **Buchung** gegen die gebuchte (oder die Zweitbeste, wenn beide übereinstimmen), in
@@ -80,18 +79,18 @@ wüchse um eine Zeile je Zahlung. Aus ist er, weil ein neues Merkmal, das sich s
 einschaltet, jedes bestehende Modell ändert, ohne dass jemand es gemessen hat; mit der
 Vergleichslinie daneben ist „bringt das etwas?" jetzt beantwortbar statt Geschmackssache.
 
-**Die Wortwolken sind weg.** Sie zeigten je Kategorie ihre stärksten Merkmale als Bild —
-hübsch und ohne Handlung: was man daraus ablas, stand daneben schon in der Wortliste, und
-was man wissen wollte (welche Zeilen gehen schief) stand nirgends.
+**Wortwolken gibt es bewusst nicht.** Je Kategorie die stärksten Merkmale als Bild wären
+hübsch und ohne Handlung: was man daraus abliest, steht daneben schon in der Wortliste, und
+was man wissen will (welche Zeilen gehen schief) sagen sie nicht.
 
 ## Die Werkbank fragt nach, was sie zeigt
 
-Seit 2026-12-07 rechnet keine Karte mehr über das Trainingsmaterial, eine Bewertung oder
-einen Abgleichsplan. Jede Karte bekommt ihr Ergebnis fertig aus
-`application/klassifikator/trainingssichten.ts`, gerechnet mit denselben reinen Funktionen
-wie vorher (`merkmalsbestand`, `verwechslungsmatrix`, `uebergaenge` …). Der Grund ist der
-Server-Betrieb: dort ging bei jedem Öffnen das ganze Material über die Leitung, und nach
-einem Training die ganze Prüfung mit jeder Fehlzeile.
+Keine Karte rechnet über das Trainingsmaterial, eine Bewertung oder einen Abgleichsplan.
+Jede Karte bekommt ihr Ergebnis fertig aus `application/klassifikator/trainingssichten.ts`,
+gerechnet mit den reinen Funktionen des Kerns (`merkmalsbestand`, `verwechslungsmatrix`,
+`uebergaenge` …). Der Grund ist der Server-Betrieb: dort ginge sonst bei jedem Öffnen das
+ganze Material über die Leitung, und nach einem Training die ganze Prüfung mit jeder
+Fehlzeile.
 
 | Karte | fragt | bekommt |
 |---|---|---|

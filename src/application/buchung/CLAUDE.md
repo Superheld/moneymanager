@@ -22,9 +22,9 @@ niemand später raten muss, was bewusst erfüllt ist und was bewusst nicht.
 ### Was die Unveränderbarkeit heute leistet
 
 **Der Beleg wird nie GEÄNDERT, und seit 2026-09-06 ohne Ausnahme.** `umsatz_roh` wird nach
-dem Anlegen nicht mehr beschrieben — die frühere Ausnahme `ergaenzen` ist ersatzlos weg, weil
-eine zweite Fassung jetzt als eigener Beleg danebensteht statt in die vorhandene Zeile
-geschrieben zu werden. Was eine Quelle geliefert hat, steht unverändert da.
+dem Anlegen nicht mehr beschrieben, auch nicht, um fehlende Felder zu ergänzen: eine zweite
+Fassung steht als eigener Beleg daneben, statt in die vorhandene Zeile geschrieben zu
+werden. Was eine Quelle geliefert hat, steht unverändert da.
 
 **Seit 2026-09-13 lässt er sich aber LÖSCHEN**, an genau einer Stelle: beim endgültigen
 Löschen eines stillgelegten Kontos (siehe `src/core/konten/CLAUDE.md`). Das ist kein Widerspruch zum Absatz darüber
@@ -42,12 +42,9 @@ gelöscht wurde. Deshalb trägt die Tabelle bewusst **keinen** Fremdschlüssel a
 
 ### Und seit 2026-08-28 ist es lesbar
 
-Das Journal lief zwei Wochen mit, ohne dass es jemand zu sehen bekam. Es steht jetzt im
-Buchungsdialog unter **Verlauf** — die Einträge, der Unterschied zum Stand bei der
-Entstehung, und ein Weg zurück. Im Kontoauszug stand bis 2026-11-12 an jeder Zeile mit
-Einträgen eine Pille „Verlauf n" — ausdrücklich **vorläufig**, solange das Journal jung
-war. Sie ist weg, samt der Zählung dahinter (`JournalRepository.anzahlen`): fast jede
-Zeile hat inzwischen Einträge, und eine Marke an fast jeder Zeile sagt nichts mehr.
+Das Journal steht im Buchungsdialog unter **Verlauf** — die Einträge, der Unterschied zum
+Stand bei der Entstehung, und ein Weg zurück. Im Kontoauszug trägt eine Zeile mit Einträgen
+keine Marke: fast jede Zeile hat welche, und eine Marke an fast jeder Zeile sagt nichts.
 
 **Es gibt ZWEI Wege zurück, und sie bedeuten Verschiedenes.** Gebaut ist bislang der erste:
 

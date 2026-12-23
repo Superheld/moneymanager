@@ -10,9 +10,9 @@ Jede Anzeige, die danach fragt, liest sie — die Rücklagen-Deckung, die Spalte
 die Karte „Gebunden auf …" im Kontoauszug. Wer etwas Neues einführt, das Geld auf einem
 Konto beansprucht, liefert es dort als `Anspruch` an und rechnet nirgends selbst.
 
-Bis 2026-10-26 gab es das nicht, und das hatte eine konkrete Folge: die Rücklagen-Deckung
-verteilte den GANZEN Kontostand auf die Rücklagen, obwohl ein aufbauendes Budget (heute
-das Budget mit Übertrag) auf demselben Konto denselben Euro beanspruchte. Die Deckung sah besser aus, als sie war.
+Wer daneben selbst rechnet, vergisst Ansprüche: eine Rücklagen-Deckung, die den GANZEN
+Kontostand auf die Rücklagen verteilt, obwohl ein Budget mit Übertrag auf demselben Konto
+denselben Euro beansprucht, sieht besser aus, als sie ist.
 
 | Anspruch | in Höhe von | warum |
 |---|---|---|
@@ -22,8 +22,7 @@ das Budget mit Übertrag) auf demselben Konto denselben Euro beanspruchte. Die D
 
 **Zwei Dinge haben einen Anspruch, und `Anspruch` trägt trotzdem keine Art.** Die Rechnung
 behandelt beide gleich; zusammengetragen werden sie an einer Stelle
-(`application/kontobelegung.ts`), die auch sagt, wie jeder heisst. Von Migration 81 bis 90
-war die Rücklage der einzige Anspruch, weil das Budget mit Übertrag selbst eine war.
+(`application/kontobelegung.ts`), die auch sagt, wie jeder heisst.
 
 Dieselbe Belegung steht an weiteren Stellen, jede liest sie und rechnet nicht selbst:
 in der Übersicht unter „Was da ist" je Kontoklasse (`bilanzJeKlasse`) und in der
@@ -47,9 +46,8 @@ nicht; ihr Anspruch geht nur in die Verteilung des Kontostands ein.
 
 Seit 2026-12-01 liest sie eine sechste: die Karte „Wo das Geld der Budgets liegt" im
 Bereich Budgets (`application/budgets/budgetbelegung.ts`) — jedes Konto, auf dem ein
-Budget mit Übertrag etwas beansprucht, mit seiner ganzen Belegung. Bis dahin sah man im
-Bereich Rücklagen, dass ein Budget mit auf dem Konto liegt, und im Bereich Budgets gar
-nichts.
+Budget mit Übertrag etwas beansprucht, mit seiner ganzen Belegung. Ohne sie sähe man nur im
+Bereich Rücklagen, dass ein Budget mit auf dem Konto liegt.
 
 ### Was die Belegung dazusagt: Art und Hinweis
 
@@ -64,9 +62,9 @@ dreien soll dasselbe dabeistehen. Die `Belegungssicht` trägt es deshalb selbst
 | `hinweise[konto].tagesstand` | ein Budget liegt auf einem LIQUIDEN Konto | ein Satz: „gedeckt" und „frei" gelten nur für heute |
 
 **Die anteilige Rechnung bleibt, wie sie ist** (entschieden 2026-12-01): reicht der Stand
-nicht, ist jeder Anspruch zum selben Teil gedeckt, gleich ob Rücklage oder Budget. Was
-dazukam, ist nur die Auskunft, MIT WEM geteilt wird — vorher stand im Bereich Rücklagen
-ein fremder Name in der Tabelle, und nichts sagte, dass das ein Budget ist.
+nicht, ist jeder Anspruch zum selben Teil gedeckt, gleich ob Rücklage oder Budget. Dazu
+steht die Auskunft, MIT WEM geteilt wird — sonst stünde im Bereich Rücklagen ein fremder
+Name in der Tabelle, und nichts sagte, dass das ein Budget ist.
 
 **Der Tagesstand ist eine Einschränkung, keine Erklärung**, und steht deshalb offen. Der
 Stand eines Budgets mit Übertrag ist reine Rechnung (Beträge minus Ausgaben); gehalten
@@ -84,30 +82,29 @@ Budget; dasselbe gilt für die beiden Sätze an seinen Kennzahlen und am Tacho
 (`../ruecklagen/CLAUDE.md`). So bleibt die Grenze „Rücklagen kennen keine Budgets"
 stehen: was beide abwägt, gehört keinem — auch der Satz darüber nicht.
 
-**Seit Paket 3 des Umbaus (ADR-0006) sinkt der Anspruch einer Rücklage um ihre gefundenen
-Entnahmen** (`anspruchAm`, `ruecklagenEntnahmenAus`). Vorher fand eine Rücklage von Hand
-nichts über ihre Kategorie, und der Anspruch war schlicht das Soll; vor ihrem Fundfenster
-(`findet_ab`) ist er das weiterhin. Gefunden wird mit derselben Zuständigkeit wie im
-Verbrauch eines Budgets und in der Ergebnisrechnung — eine Rücklage im Minus beansprucht
-nichts. Wer die Belegung aufruft, gibt deshalb die Budget-Sicht MIT den Rücklagen herein
-(`zustaendigkeitssichtMit`, `anspruchsbestand` in `application/kontobelegung.ts`).
+**Der Anspruch einer Rücklage sinkt um ihre gefundenen Entnahmen** (`anspruchAm`,
+`ruecklagenEntnahmenAus`). Vor ihrem Fundfenster (`findet_ab`) ist er schlicht das Soll.
+Gefunden wird mit derselben Zuständigkeit wie im Verbrauch eines Budgets und in der
+Ergebnisrechnung — eine Rücklage im Minus beansprucht nichts. Wer die Belegung aufruft, gibt
+deshalb die Budget-Sicht MIT den Rücklagen herein (`zustaendigkeitssichtMit`,
+`anspruchsbestand` in `application/kontobelegung.ts`).
 
 Reicht der Stand nicht, wird **anteilig** verteilt, über alle Ansprüche gleich, ohne
-Reihenfolge. `budget.kontoId` heisst seither nur noch eines: hier liegt das Geld des
-Budgets, bis es ausgegeben ist.
+Reihenfolge. `budget.kontoId` heisst nur eines: hier liegt das Geld des Budgets, bis es
+ausgegeben ist.
 
 ## Ein Konto stilllegen — und der einzige Weg, einen Beleg loszuwerden
 
 Seit 2026-09-13 trägt `zahlungskonto` die Spalte `aktiv` (Vorgabe 1, im Typ optional mit
 „fehlend heisst JA" — dieselbe Form wie `budgetrelevant`, aus demselben Grund).
 
-Der Anlass war ein Fehler mit einer Meldung, die nichts sagte: **ein Konto, in das je
-importiert wurde, war über die Oberfläche nie wieder löschbar.** Drei Fremdschlüssel auf
-`zahlungskonto` stehen auf NO ACTION, und einer davon ist der, an den niemand denkt —
-`umsatz_verarbeitung.zahlungskonto_id` hängt an JEDER importierten Zahlung, auch an den
-verbuchten und den verworfenen. Die Buchungen zu löschen befreit das Konto nicht (der
-Verweis darauf steht auf SET NULL), und einen Weg, eine Importzeile zu löschen, gab es im
-ganzen Programm nicht. Was ankam, war „FOREIGN KEY constraint failed".
+Der Grund: **ein Konto, in das je importiert wurde, lässt sich nicht einfach löschen.** Drei
+Fremdschlüssel auf `zahlungskonto` stehen auf NO ACTION, und einer davon ist der, an den
+niemand denkt — `umsatz_verarbeitung.zahlungskonto_id` hängt an JEDER importierten Zahlung,
+auch an den verbuchten und den verworfenen. Die Buchungen zu löschen befreit das Konto nicht
+(der Verweis darauf steht auf SET NULL), und einen anderen Weg, eine Importzeile zu löschen,
+als den unten gibt es im ganzen Programm nicht. Was sonst ankommt, ist „FOREIGN KEY
+constraint failed", eine Meldung, die nichts sagt.
 
 **Die Spalte ist eine SICHT auf die Gegenwart und keine Rechenregel**, und daran hängt
 alles Weitere. Gefragt wird über `istAktiv`; was sie beantwortet, ist „kann man hier noch
@@ -158,26 +155,20 @@ In der Zeile steht genau ein Symbol dafür („Auflösen"), und es steht dort in
 | geführt, nichts hängt dran | Stilllegen **und Löschen** |
 | stillgelegt | **Wieder aufnehmen** und **Endgültig löschen** |
 
-**Bis 2026-09-13 waren es drei Symbole in der Zeile**, und die erste Fassung des Löschens
-hatte drei Mängel, die erst beim Benutzen auffielen — sie stehen hier, weil jeder davon eine
-Regel hinterlässt:
+Warum EIN Symbol und nicht je Handlung eines:
 
-- **Der Mülleimer war ein Knopf, der fast immer Nein sagt.** Für jedes Konto mit Geschichte
-  konnte er nur ablehnen. Seine Meldung war ehrlich, und das genügt nicht: eine ehrliche
-  Absage ist immer noch eine Absage. **Ein Knopf, dessen Normalfall eine Absage ist, gehört
-  nicht in die Liste** — was möglich ist, entscheidet der Dialog, bevor jemand klickt.
-- **Der Icon-Satz wechselte** je Zustand, drei gegen vier Symbole, das vierte ein zweites
-  rotes neben dem ersten. Was erscheint und verschwindet, lernt niemand; deshalb ist es jetzt
-  dasselbe Symbol, und nur der Dialog dahinter ändert sich.
-- **Der Zusammenhang stand nirgends.** Dass Stilllegen die milde Fassung ist und das
-  endgültige Löschen erst danach auftaucht, musste man durch Ausprobieren finden. Genau das
-  sagt der Dialog jetzt aus — es ist der eigentliche Zugewinn der Umarbeitung.
+- **Ein Knopf, dessen Normalfall eine Absage ist, gehört nicht in die Liste.** Ein Mülleimer
+  könnte für jedes Konto mit Geschichte nur ablehnen, und eine ehrliche Absage ist immer
+  noch eine Absage — was möglich ist, entscheidet der Dialog, bevor jemand klickt.
+- **Der Icon-Satz wechselt nicht** je Zustand. Was erscheint und verschwindet, lernt
+  niemand; deshalb ist es dasselbe Symbol, und nur der Dialog dahinter ändert sich.
+- **Der Zusammenhang steht im Dialog.** Dass Stilllegen die milde Fassung ist und das
+  endgültige Löschen erst danach auftaucht, müsste man sonst durch Ausprobieren finden.
 
-Die **Abfolge** bleibt und wird nur erklärt: das endgültige Löschen gibt es nur am
-stillgelegten Konto. So ist Stilllegen die vorgegebene Antwort und das Zerstörende eine
-zweite, eigene Handlung; stünden beide gleichberechtigt da, gewänne der kürzere Weg — auch
-dann, wenn der andere gemeint war. Durchgesetzt an der Anwendungsgrenze UND in der
-Oberfläche.
+Die **Abfolge** ist Absicht: das endgültige Löschen gibt es nur am stillgelegten Konto. So
+ist Stilllegen die vorgegebene Antwort und das Zerstörende eine zweite, eigene Handlung;
+stünden beide gleichberechtigt da, gewänne der kürzere Weg — auch dann, wenn der andere
+gemeint war. Durchgesetzt an der Anwendungsgrenze UND in der Oberfläche.
 
 **Ein LEERES Konto darf direkt gehen**, und das ist die eine Ausnahme von der Abfolge: sie
 ist dafür da, eine GESCHICHTE nicht versehentlich wegzuwerfen. Gibt es keine, schützt sie
@@ -187,9 +178,8 @@ Versehen entstanden ist.
 **Der Dialog IST die Rückfrage, es kommt keine zweite.** Er nennt jede Folge, bevor etwas
 passiert, und die zerstörende Handlung trägt ihren Namen auf dem Knopf. Ein „Wirklich
 löschen?" dahinter wäre genau das, wovor `Loeschfrage` in ihrem Kopf warnt: eine Verzögerung
-ohne Information, die man nach dem zweiten Mal wegklickt — und es wäre der zweite Schritt,
-der die Abfolge unübersichtlich gemacht hat. `useLoeschfrage` ist deshalb aus der
-Kontenverwaltung verschwunden.
+ohne Information, die man nach dem zweiten Mal wegklickt. Die Kontenverwaltung benutzt
+`useLoeschfrage` deshalb nicht.
 
 `kontoloeschung` zählt, was am Konto hängt, und trennt **Sperren** von **Folgen**: die drei
 oben verhindern das Löschen, ein Budget oder eine Rücklage verliert nur einen Verweis. Beides
@@ -238,19 +228,17 @@ Drei Dinge, die dabei Entscheidungen sind und keine Rechenschritte:
   gehen 400 ab". Gleichmässig zu verteilen ist die neutrale Annahme — nicht die
   schlimmste (alles am Monatsanfang), nicht die beste (alles am Ende). Im laufenden Monat
   zählt nur der noch offene REST: was schon ausgegeben wurde, steht bereits im Kontostand.
-- **Ein Budget mit Übertrag zählt nicht mit** (bis Migration 81 das aufbauende
-  Budget). Sein Betrag wird nicht ausgegeben, er bleibt
+- **Ein Budget mit Übertrag zählt nicht mit.** Sein Betrag wird nicht ausgegeben, er bleibt
   liegen — sie mitzurechnen hiesse, Geld abfliessen zu lassen, das auf dem Konto bleibt.
 - **Eine geplante Umbuchung wirkt auf BEIDEN Konten**, als Abfluss und als Zufluss. Nur
   die eine Seite zu rechnen liesse ausgerechnet das Rücklagenkonto nach Handlungsbedarf
   aussehen, auf das gerade eingezahlt wird.
 
 **Eine Fälligkeit, die schon gebucht ist, fällt aus beiden Linien** (seit 2026-12-04).
-Der Kontostand trägt sie bereits; bis dahin zog die Vorschau jede Fälligkeit ab heute
-ab, und am Tag der Abbuchung — oder in den Tagen davor, wenn die Bank früher einzieht —
-stand das Konto um eine ganze Rate zu tief. Für eine Einnahme, die schon da ist, und
-eine geplante Umbuchung (auf beiden Konten) gilt dasselbe. Was „gebucht" heisst, ist
-keine eigene Regel der Vorschau:
+Der Kontostand trägt sie bereits; zöge die Vorschau sie noch einmal ab, stünde das Konto am
+Tag der Abbuchung — oder in den Tagen davor, wenn die Bank früher einzieht — um eine ganze
+Rate zu tief. Für eine Einnahme, die schon da ist, und eine geplante Umbuchung (auf beiden
+Konten) gilt dasselbe. Was „gebucht" heisst, ist keine eigene Regel der Vorschau:
 
 - **Die Zuordnung zum Vertrag entscheidet, ob** (`vertragJeBuchung`, hereingereicht von
   `analyseLiquiditaet`). Eine Buchung ohne Zuordnung erledigt nichts, auch wenn Betrag
@@ -285,12 +273,12 @@ Vormerkung gemessen an heute. Drei Dinge daran:
   erraten:** ohne ID bzw. ohne eigene Gegen-IBAN bleibt es dabei, dass die Rate an ihrem
   Termin ein zweites Mal abgeht, bis die Bank sie bucht.
 
-**Eine überfällige Rate bleibt in beiden Linien** (seit 2026-12-04). Bis dahin
-projizierte die Vorschau ab heute, und eine Fälligkeit von gestern ohne Buchung kam
-nicht mehr vor — der Stand sah bis zur Abbuchung um eine Rate zu gut aus. Jetzt wird
-angesetzt, was vor heute fällig war und weder gebucht noch vorgemerkt ist: auf HEUTE,
-den frühesten Tag, an dem es noch abgehen kann, und im Posten mit seinem eigentlichen
-Termin (`ueberfaelligSeit`, in der Kurve „überfällig seit …").
+**Eine überfällige Rate bleibt in beiden Linien** (seit 2026-12-04). Projizierte die
+Vorschau erst ab heute, käme eine Fälligkeit von gestern ohne Buchung nicht mehr vor, und
+der Stand sähe bis zur Abbuchung um eine Rate zu gut aus. Angesetzt wird deshalb, was vor
+heute fällig war und weder gebucht noch vorgemerkt ist: auf HEUTE, den frühesten Tag, an dem
+es noch abgehen kann, und im Posten mit seinem eigentlichen Termin (`ueberfaelligSeit`, in
+der Kurve „überfällig seit …").
 
 - **Die Grenze nach hinten ist ein halber Takt** und folgt aus der Messung oben:
   überfällig ist die Fälligkeit, der eine Zahlung von HEUTE zugerechnet würde
@@ -308,21 +296,19 @@ Termin (`ueberfaelligSeit`, in der Kurve „überfällig seit …").
 `core/vertraege/offeneFaelligkeiten.ts` (`erledigteFaelligkeiten`,
 `offeneFaelligkeiten`). Die Liquiditätsvorschau fragt sie, und ebenso die Vorschau der
 Übersicht („Was noch kommt", `vorschauAlleKonten`, seit 2026-12-04 in derselben Datei).
-Die stand vorher im Konto-Register (`buchung/kontoregister.ts`) und projizierte dort
-selbst: eine schon gebuchte Rate stand noch einmal als kommend da. Bei der Buchung
-konnte sie es nicht besser wissen — ob etwas gebucht ist, sagt die Zuordnung zum
-Vertrag, und die Buchung kennt keinen Vertrag über sich. Das Register führt seither nur
-noch das Gebuchte. **Die Vorschau der Übersicht zeigt die Vormerkungen als „vorgemerkt"
-(seit 2026-12-05), zieht sie aber NICHT aus der Summe ab.** Der Stand neben ihr kommt aus
-den Buchungen (`staendeJeKlasse`) und enthält keine Vormerkung — die Zahlung geht von dort
-noch ab. Nähme man eine vorgemerkte Rate aus der Liste, verschwände sie ganz, obwohl das
-Geld im gezeigten Stand noch liegt. Die Zurechnung ist dieselbe wie oben
-(`vertragFuerVormerkung`, nächstgelegene Fälligkeit), aber ihre Wirkung die umgekehrte:
-die Vormerkung ERSETZT die offene Rate in der Zeile (Tag und Betrag der Bank statt der der
-Regel, eine Zeile, nicht zwei); erledigt wird nichts, `erledigteFaelligkeiten` wird dort
-ohne Vormerkungen gefragt. Was keine offene Fälligkeit trifft, steht als eigene Zeile da;
-`INFO` fehlt. Die Liquiditätsvorschau macht es anders, weil ihr Startwert die Vormerkungen
-schon abzieht.
+Ins Konto-Register (`buchung/kontoregister.ts`) gehört sie nicht: ob etwas gebucht ist, sagt
+die Zuordnung zum Vertrag, und die Buchung kennt keinen Vertrag über sich — eine schon
+gebuchte Rate stünde dort noch einmal als kommend da. Das Register führt nur das Gebuchte.
+**Die Vorschau der Übersicht zeigt die Vormerkungen als „vorgemerkt" (seit 2026-12-05),
+zieht sie aber NICHT aus der Summe ab.** Der Stand neben ihr kommt aus den Buchungen
+(`staendeJeKlasse`) und enthält keine Vormerkung — die Zahlung geht von dort noch ab. Nähme
+man eine vorgemerkte Rate aus der Liste, verschwände sie ganz, obwohl das Geld im gezeigten
+Stand noch liegt. Die Zurechnung ist dieselbe wie oben (`vertragFuerVormerkung`,
+nächstgelegene Fälligkeit), aber ihre Wirkung die umgekehrte: die Vormerkung ERSETZT die
+offene Rate in der Zeile (Tag und Betrag der Bank statt der der Regel, eine Zeile, nicht
+zwei); erledigt wird nichts, `erledigteFaelligkeiten` wird dort ohne Vormerkungen gefragt.
+Was keine offene Fälligkeit trifft, steht als eigene Zeile da; `INFO` fehlt. Die
+Liquiditätsvorschau macht es anders, weil ihr Startwert die Vormerkungen schon abzieht.
 
 **„Stand heute" und der erste Punkt der Kurve sind nicht dieselbe Zahl.** Die Spalte
 zeigt den Stand, bevor fällt, was heute noch fällig ist (`start`); die Kurve beginnt mit
@@ -335,17 +321,15 @@ Gezeigt wird die Vorschau seit 2026-11-15 im Register „Ausblick" der Analyse (
 Geld?", `analyseLiquiditaet`) — für die liquiden Konten, als Tabelle, die immer dasteht.
 Warum dort und nicht mehr in der Übersicht, steht in `src/adapters/ui/uebersicht/CLAUDE.md`.
 
-Eine kleine Verlaufslinie stand hier vom 31.08. bis zum 01.09. daneben — sie war wieder
-weg: über den Tiefstand und den Tag hinaus, die schon in der Zeile stehen, verriet sie
-nichts. **Seit 2026-11-22 gibt es den Tagesverlauf trotzdem**, und der Unterschied ist das,
-was damals fehlte: die Kurve über der Tabelle (`analyse/LiquiditaetKurve.tsx`) zeigt die
-SUMME der Konten der Tabelle als Treppe und zu jedem Tag die Posten, die an ihm fallen —
-also nicht nur wie tief, sondern woran es liegt. Dafür trägt jede `Kontovorschau` ihre
-Reihe (`tage`, mit dem Budgetanteil je Tag) und ihre datierten Posten (`posten`, je Regel
-benannt); die beiden Befunde sind der niedrigste Punkt genau dieser Reihe.
-`liquiditaetskurve` summiert über die Konten und lässt eine geplante Umbuchung zwischen
-zwei von ihnen heraus — sie steht auf beiden mit derselben Regel und hebt sich auf; eine
-auf ein Konto ausserhalb der Auswahl bleibt ein Abfluss.
+Eine blosse Verlaufslinie je Konto verriete über den Tiefstand und den Tag hinaus, die schon
+in der Zeile stehen, nichts. Die Kurve über der Tabelle (`analyse/LiquiditaetKurve.tsx`)
+zeigt deshalb die SUMME der Konten der Tabelle als Treppe und zu jedem Tag die Posten, die
+an ihm fallen — also nicht nur wie tief, sondern woran es liegt. Dafür trägt jede
+`Kontovorschau` ihre Reihe (`tage`, mit dem Budgetanteil je Tag) und ihre datierten Posten
+(`posten`, je Regel benannt); die beiden Befunde sind der niedrigste Punkt genau dieser
+Reihe. `liquiditaetskurve` summiert über die Konten und lässt eine geplante Umbuchung
+zwischen zwei von ihnen heraus — sie steht auf beiden mit derselben Regel und hebt sich auf;
+eine auf ein Konto ausserhalb der Auswahl bleibt ein Abfluss.
 
 ## Die Konten eines Bereichs wählt man im Bereich (seit 2026-11-29)
 

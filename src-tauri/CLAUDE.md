@@ -45,19 +45,18 @@ CSP sieht keine davon. `src/absicherung.test.ts` hält deshalb eine **geschlosse
 der Rechte — ein neues macht den Test rot, und wer es einträgt, beantwortet dabei die
 Frage, ob darüber etwas hinauskommt.
 
-**Bis 2026-11-10 stimmte „fortschaffen kann er nichts" nicht.** `opener:default` stand in
-`default.json`, aus der Tauri-Vorlage übernommen und von niemandem benutzt. Es öffnet
-beliebige http(s)-Adressen im Systembrowser, und eine Adresse trägt Daten. Die CSP war
-dicht und der Wächter grün; die Tür stand daneben.
+**`opener:default` gehört deshalb nicht in `default.json`**, obwohl die Tauri-Vorlage es
+mitbringt. Es öffnet beliebige http(s)-Adressen im Systembrowser, und eine Adresse trägt
+Daten: die CSP wäre dicht, und die Tür stünde daneben.
 
 Dieselbe Überlegung gilt für die eigenen Kommandos, und dort heisst sie: **kein Pfad aus
 dem Webview.** Jeder Name, den ein Kommando entgegennimmt, geht durch
-`datenbank::einfacher_dateiname`, und zwar durch diese eine Funktion — die Prüfung stand
-einmal zweifach da und fehlte an fünf Stellen (`zugang_*`, `sicherung_anlegen`). Was die
-Naht leistet, ist nicht „fremder Code kann nichts": er hat den Bestand. Sie begrenzt den
-Schaden AUF den Bestand, statt ihn auf alles auszudehnen, was der Nutzer erreicht. Aus
-demselben Grund gibt es kein Kommando mehr, das die Datenbank mit einem Schlüssel aus dem
-Webview öffnet — geöffnet wird nur über `zugang_*`.
+`datenbank::einfacher_dateiname`, und zwar durch diese eine Funktion — eine zweite Fassung
+der Prüfung verdeckt, an welchen Stellen sie fehlt (`zugang_*` und `sicherung_anlegen`
+brauchen sie ebenso). Was die Naht leistet, ist nicht „fremder Code kann nichts": er hat den
+Bestand. Sie begrenzt den Schaden AUF den Bestand, statt ihn auf alles auszudehnen, was der
+Nutzer erreicht. Aus demselben Grund gibt es kein Kommando, das die Datenbank mit einem
+Schlüssel aus dem Webview öffnet — geöffnet wird nur über `zugang_*`.
 
 ## Was die CSP NICHT leistet
 
@@ -68,12 +67,12 @@ solange er das nicht tut, deckt FileVault dasselbe Szenario ab.
 
 Gegen einen **anderen Account** auf derselben Maschine greift dagegen etwas Billigeres,
 und das ist seit 2026-08-26 eingebaut: die App setzt beim Start ihre `umask` auf 0077 und
-zieht vorhandene Datenbankdateien auf 0600 (`src-tauri/src/dateirechte.rs`). Vorher
-entstand der Bestand mit `-rw-r--r--` und war für jeden Nutzer des Rechners lesbar. Die
+zieht vorhandene Datenbankdateien auf 0600 (`src-tauri/src/dateirechte.rs`). Ohne das
+entstünde der Bestand mit `-rw-r--r--` und wäre für jeden Nutzer des Rechners lesbar. Die
 `umask` ist dabei die eigentliche Massnahme, nicht das `chmod`: SQLite legt `-wal` und
 `-shm` bei jedem Öffnen neu an, und sie entstünden sonst wieder offen. Auf Windows greift
-weder das eine noch das andere — dort deckt die Rechteverwaltung des Nutzerprofils den
-Fall ab.
+weder das eine noch das andere — dort deckt die Rechteverwaltung des Nutzerprofils den Fall
+ab.
 
 ## Der Bestand liegt verschlüsselt
 

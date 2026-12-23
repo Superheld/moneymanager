@@ -18,16 +18,16 @@ Nach oben ist es weiterhin EIN `Umsatz`; die Trennung sieht man nur an den Schre
 ## Eine Zahlung hat mehrere Belege
 
 Seit 2026-09-06 ist die Beziehung 1:n: `umsatz_roh.zahlung_id` sagt, zu welcher Zahlung ein
-Beleg gehört, `umsatz_verarbeitung` hängt an der Zahlung. Der Grund war ein stiller
-Datenverlust — wer erst aus einer Fremdsoftware importierte und danach dieselben Monate bei
-der Bank abrief, verlor die Bankfassung: `ergaenzen` trug fehlende Felder in die vorhandene
-Zeile nach und warf die eingehende weg. Ein Institut hält Umsätze nur begrenzt vor, also war
-sie danach nicht wiederzubeschaffen.
+Beleg gehört, `umsatz_verarbeitung` hängt an der Zahlung. Der Grund: mit nur einem Beleg je
+Zahlung verlöre, wer erst aus einer Fremdsoftware importiert und danach dieselben Monate bei
+der Bank abruft, still die Bankfassung — fehlende Felder würden in der vorhandenen Zeile
+nachgetragen, die eingehende fiele weg. Ein Institut hält Umsätze nur begrenzt vor, also
+wäre sie danach nicht wiederzubeschaffen.
 
-**Der Vorrang ist damit vom Schreiben ins LESEN gewandert.** Niemand überschreibt mehr
-etwas; welcher Beleg je Feld gilt, rechnet `application/import/belege.ts` bei jedem Lesen
-neu. Die Rangfolge: Bankabruf CAMT, dann MT940, dann Fremdsoftware — die Bank ist die Quelle
-einer Zahlung, eine Fremdsoftware erzählt sie nach. Bei Gleichrang gewinnt der jüngere Lauf.
+**Der Vorrang liegt im LESEN, nicht im Schreiben.** Niemand überschreibt etwas; welcher
+Beleg je Feld gilt, rechnet `application/import/belege.ts` bei jedem Lesen neu. Die
+Rangfolge: Bankabruf CAMT, dann MT940, dann Fremdsoftware — die Bank ist die Quelle einer
+Zahlung, eine Fremdsoftware erzählt sie nach. Bei Gleichrang gewinnt der jüngere Lauf.
 
 Drei Regeln, mehr braucht es nicht:
 
@@ -47,23 +47,21 @@ Drei Regeln, mehr braucht es nicht:
 **Gespeichert wird ein Beleg, wenn er etwas Neues trägt** — verglichen wird der INHALT gegen
 die Belege derselben Quelle an dieser Zahlung. Ein Schlüsselvergleich reichte dafür nicht:
 `rohHash` deckt fünf Felder ab und ändert sich nicht, wenn eine Quelle eine Spalte
-NACHLIEFERT. Genau dieser Fall — Tabelle erweitern, Datei erneut einlesen — war der Grund,
-aus dem es das Ergänzen einmal gab.
+NACHLIEFERT (Tabelle erweitern, Datei erneut einlesen).
 
-**Die Kontogrenze gilt auch für die native Id.** Bis zum 07.09.2026 wurde sie
-kontoübergreifend nachgeschlagen, mit einer Begründung, die für sich stimmte: die Quelle
-hat ihre eigene Zeile benannt, also bleibt dieselbe Zeile dieselbe, auch wenn jemand die
-Kontozuordnung geändert hat.
+**Die Kontogrenze gilt auch für die native Id.** Dagegen spricht eine Lesart, die für sich
+stimmt: die Quelle hat ihre eigene Zeile benannt, also bleibt dieselbe Zeile dieselbe, auch
+wenn jemand die Kontozuordnung geändert hat.
 
-Sie hielt der anderen Lesart nicht stand, und die ist die häufigere. Wer dieselbe Datei
-absichtlich auf ein ANDERES Konto einliest, bekam nichts: jede Zeile fand sich über ihre
-Buchungs-ID auf dem alten Konto wieder, der Beleg trug nichts Neues, und der Lauf meldete
-„0 neu, alles Dubletten" — auf einem Konto, das gerade erst angelegt und leer war.
+Die andere Lesart ist die häufigere. Wer dieselbe Datei absichtlich auf ein ANDERES Konto
+einliest, bekäme ohne die Grenze nichts: jede Zeile fände sich über ihre Buchungs-ID auf dem
+alten Konto wieder, der Beleg trüge nichts Neues, und der Lauf meldete „0 neu, alles
+Dubletten" — auf einem Konto, das gerade erst angelegt und leer ist.
 
 Beide Fälle sehen beim Import gleich aus (Kandidat auf Konto X, gefundene Zahlung auf
-Konto Y), aus den Daten sind sie nicht zu trennen. Zu wählen war also nur, **welcher
-Fehler passieren darf** — und die Kontogrenze hat die bessere Fehlerform: ohne sie
-passiert still nichts, mit ihr entsteht eine zweite Zahlung, die man sieht.
+Konto Y), aus den Daten sind sie nicht zu trennen. Zu wählen ist also nur, **welcher Fehler
+passieren darf** — und die Kontogrenze hat die bessere Fehlerform: ohne sie passiert still
+nichts, mit ihr entsteht eine zweite Zahlung, die man sieht.
 
 Sichtbar macht sie die **dritte Frage** in `application/dubletten/dublettensicht.ts`
 (`fremdkontoZwilling`): dieselbe Quellzeile auf zwei Konten. Sie ist die einzige der drei,

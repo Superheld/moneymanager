@@ -9,10 +9,10 @@ Topf oder Rücklage, Vorsorge, Umbuchung, ungeplant), steht nicht hier, sondern 
 `../einordnung.ts` — an EINER Stelle für die ganze App. Die Ergebnisrechnung der Übersicht
 liest sie von dort, und seit 2026-11-15 auch der Kontoauszug (Spalte „Einordnung") und der
 Buchungsdialog (der Satz mit dem Warum), beide über
-`application/einordnungssicht.ts`. Der Grund für die eine Stelle: vorher
-beantwortete jede Sicht die Frage selbst, und dieselbe Buchung zählte an drei Stellen als
-drei verschiedene Dinge. Vorzeichen und Charakter unten sind die EINGABEN dieser
-Einordnung, nicht eine zweite Fassung davon.
+`application/einordnungssicht.ts`. Der Grund für die eine Stelle: beantwortete jede Sicht
+die Frage selbst, zählte dieselbe Buchung an drei Stellen als drei verschiedene Dinge.
+Vorzeichen und Charakter unten sind die EINGABEN dieser Einordnung, nicht eine zweite
+Fassung davon.
 
 ## Das Vorzeichen ist die Richtung, der Charakter ordnet ein
 
@@ -24,8 +24,7 @@ umdrehen. Geprüft wird nur noch, dass sie nicht 0 ist (`betrag.nichtNull`); **n
 Beträge sind auf jedem Konto und in jeder Kategorie erlaubt**, denn eine Retoure ist eine.
 
 Der Charakter ist eine **Einordnung**: er sagt, WOFÜR das Geld war. Eine Einordnung darf
-eine Tatsache nicht umdrehen — das gilt seit dem Wegfall der Ableitung nicht mehr nur für
-importierte Zeilen, sondern immer.
+eine Tatsache nicht umdrehen — das gilt nicht nur für importierte Zeilen, sondern immer.
 
 **Die Maske trennt HÖHE und RICHTUNG in zwei Felder.** Das Betragsfeld nimmt die Höhe,
 daneben steht die Richtung als Wahl mit zwei sichtbaren Möglichkeiten (Abfluss/Zufluss);
@@ -36,13 +35,13 @@ Wahl, statt im Feld stehenzubleiben oder abgewiesen zu werden.
 Die Wahl bleibt auch dort **sichtbar, wo sie gesperrt ist** (Online-Konto, Entwurf,
 Umbuchungs-Bein): was die Bank gebucht hat, soll man ablesen können, ohne es ändern zu
 dürfen. Ein Feld, das nur erscheint, wenn man es bedienen darf, lässt die Frage sonst
-unbeantwortet — genau das war der Fehler des Kästchens davor.
+unbeantwortet.
 
 Die Kategorie setzt die Richtung nur, **solange niemand sie selbst gewählt hat**. Danach
 gilt die Wahl, und kein Kategoriewechsel nimmt sie wieder weg; eine bestehende Buchung
-zählt von Anfang an als selbst gesetzt. Das ist nicht die alte Ableitung mit anderem
-Namen: die lief unsichtbar hinter dem Feld, diese bewegt einen Schalter, den man vor sich
-sieht und jederzeit zurückstellen kann.
+zählt von Anfang an als selbst gesetzt. Das ist keine Ableitung, die unsichtbar hinter dem
+Feld läuft: sie bewegt einen Schalter, den man vor sich sieht und jederzeit zurückstellen
+kann.
 
 **Eine Erstattung ist damit ein Aufwand mit positivem Betrag**, und das ist kein
 Widerspruch: „Aufwand" sagt, WOFÜR das Geld war, das Vorzeichen sagt, wohin es floss. Die
@@ -77,22 +76,17 @@ aber nur noch für die Zahlung eines Vertrags: eine geplante Rate hat genau eine
 Richtung, sonst wäre sie keine Rate. Für eine IST-Buchung gilt sie nicht — dort fallen
 Einordnung und Richtung beim Rückfluss auseinander, und dann gewinnt die Richtung.
 
-Drei Versuche davor sind an derselben Stelle gescheitert und stehen hier, damit kein
-vierter unternommen wird:
+Drei andere Wege sind verworfen und werden nicht wieder gebaut:
 
-1. Eine Sonderregel in `buchungBearbeiten`, die bei `quelle === "import"` das Vorzeichen
-   des Originals gegen die Ableitung verteidigte.
-2. Ein Kästchen `gegenrichtung`, das die Ableitung umdrehte — es gab das Kästchen aber nur
-   in der Hälfte der Fälle, bei importierten Zeilen also nie.
+1. Eine Sonderregel in `buchungBearbeiten`, die bei `quelle === "import"` das Vorzeichen des
+   Originals gegen die Ableitung verteidigt.
+2. Ein Kästchen `gegenrichtung`, das die Ableitung umdreht.
 3. Das Vorzeichen im Betragsfeld selbst. Richtig gerechnet, und trotzdem zu wenig: es
    verlangt, dass man auf die Idee kommt, ein Minus zu tippen.
 
-Die ersten beiden reparierten die FOLGEN der Ableitung, statt sie wegzunehmen — die Maske
-zeigte weiter `Math.abs(betrag)`, und ein eingetipptes Minus flog mit
-`betrag.groesserNull` raus. Der dritte nahm sie weg und liess die Richtung trotzdem etwas
-sein, das man dem Feld ansehen muss. **Eine Wahl mit zwei sichtbaren Möglichkeiten
-verlangt weder Wissen noch Vertrauen** — das ist der Unterschied, an dem die drei davor
-gescheitert sind.
+Die ersten beiden reparieren die FOLGEN der Ableitung, statt sie wegzunehmen. Der dritte
+nimmt sie weg und lässt die Richtung trotzdem etwas sein, das man dem Feld ansehen muss.
+**Eine Wahl mit zwei sichtbaren Möglichkeiten verlangt weder Wissen noch Vertrauen.**
 
 **Und wo ein Wort neben der Zahl steht, muss es mitwandern.** Ein negativer Verbrauch unter
 der Überschrift „verbraucht" liest sich als ausgegeben, auch wenn das Minus davorsteht und
@@ -112,8 +106,8 @@ Auswahl. `verbraucht` bleibt netto; ausgegeben wurde `verbraucht + zurueck`. Dre
 daran sind Entscheidung:
 
 - **Keine Verknüpfung mit dem Kauf, kein Verschieben in dessen Monat.** Der Absatz
-  darüber gilt unverändert; neu ist nur die Anzeige. Vorher sah man den Nettowert allein,
-  und ein kürzerer Balken heisst auch „wenig ausgegeben".
+  darüber gilt unverändert; neu ist nur die Anzeige. Der Nettowert allein genügt nicht: ein
+  kürzerer Balken heisst auch „wenig ausgegeben".
 - **Im Balken steht sie als grünes Stück HINTER dem Verbrauch** (`zurueck` an
   `CoverageTrack`): die Füllung ist netto und schlägt bei null an, das Stück dahinter hat
   die Länge der Erstattung. Ist der Verbrauch negativ, steht nur das grüne Stück da.

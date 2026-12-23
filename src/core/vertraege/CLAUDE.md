@@ -6,10 +6,9 @@ Gilt für die Zuordnung von Buchungen zu Verträgen und für die Erkennungsregel
 
 Ein Vertrag trägt seine Zahlung selbst: `Vertrag.zahlung` mit Betrag, Rhythmus, erster
 Fälligkeit, Charakter, Konto und (bei einer Umbuchung) Gegenkonto — Spalten der Tabelle
-`vertrag`. Bis Migration 84 stand sie in einer eigenen Tabelle `zahlungsregel`, verknüpft
-über `vertrag_id`: zwei Zeilen für eine Sache. Geschrieben hat die Regel nur noch
-`vertragAnlegen`, eine Regel ohne Vertrag liess sich weder anlegen noch bearbeiten, und
-alles, was beide betraf (das Ende einer Kündigung), hätte an zwei Stellen stehen müssen.
+`vertrag`. Eine eigene Tabelle dafür gibt es nicht (`zahlungsregel`, aufgelöst mit Migration
+84): das wären zwei Zeilen für eine Sache, und alles, was beide betrifft (das Ende einer
+Kündigung), müsste an zwei Stellen stehen.
 
 **Der Typ `Zahlungsregel` ist geblieben, als Sicht.** Projektion, Monatsausblick,
 Liquidität und Ergebnisrechnung lesen weiter Regeln (`ZahlungsregelRepository.alle()`);
@@ -55,7 +54,7 @@ Kündigung fast immer in der Zukunft wirkt: bis dahin wird weiter gezahlt und ge
 - **Der Vertrag bleibt stehen**, und mit ihm die Zuordnungen seiner Zahlungen. Er verdeckt
   weiter den Vorschlag desselben Anbieters, und die Erkennung ordnet ihm auch nach dem
   Ende zu: eine Schlusserstattung gehört dazu, und eine Abbuchung nach der Kündigung soll
-  auffallen, statt als neuer Vorschlag aufzutauchen. Löschen nahm beides mit.
+  auffallen, statt als neuer Vorschlag aufzutauchen. Löschen nähme beides mit.
 - **Ein gekündigter Vertrag hat keinen Kündigungstermin mehr** — das ist erledigt.
 
 ## Ein Vertrag hat zwei Beträge: was abgeht und was er kostet
@@ -77,8 +76,8 @@ Ergebnisrechnung, über die Verträge als Plan: Fixkosten, geplante Einnahmen, u
   2026-11-22 bzw. 2026-12-01) — dort steht ein einzelner Monat, wie er ansteht, hier die
   Dauerrate; das ist eine andere Frage und kein Widerspruch.
 - **Ein Umbuchungsvertrag zählt in keine der beiden Summen.** Er bewegt eigenes Geld und
-  kostet nichts. Eine Summe „pro Monat" über alle Regeln — die hier lange stand — mischte
-  Einnahmen, Ausgaben und Sparraten und beantwortete keine Frage.
+  kostet nichts. Eine Summe „pro Monat" über alle Regeln mischte Einnahmen, Ausgaben und
+  Sparraten und beantwortete keine Frage.
 - **Nur `beendet` nimmt einen Vertrag heraus** (`vertragLaeuft`). Ein gekündigter läuft
   bis zu seinem Ende und kostet bis dahin; ihn mit der Kündigung herauszunehmen zeigte
   Geld als frei, das noch abgeht.
@@ -97,7 +96,7 @@ keine der beiden ist ein Beleg, und beide ändern sich gleich oft.
 
 Zu jeder gehört eine **Herkunft** (`kategorie_herkunft`, `vertrag_herkunft`), und die
 leistet mehr, als ihr Name sagt. Sie unterscheidet nicht nur Automatik von Handarbeit,
-sondern trägt beim Vertrag auch, was vorher die blosse Existenz einer Zeile trug:
+sondern sagt beim Vertrag auch, ob überhaupt schon entschieden wurde:
 
 | `vertrag_id` | `vertrag_herkunft` | heisst |
 |---|---|---|
@@ -123,11 +122,10 @@ entscheidet** — eine Buchung (Datum, Betrag, Konto, Charakter, Gegenkonto), ih
 Vertrag samt Zahlung, seine Regel, eine Zuordnung, die an die Regel zurückgeht — und beim
 Start der App. Gebunden wird das in `adapters/dienste.ts` (`danachPflegen` voll,
 `danachGezieltPflegen` für einzelne Buchungen), der Bankabruf pflegt im Use-Case
-(`abrufAusfuehren`, voll). Bis dahin liefen beide am Anfang von
-`vertraegeLaden`, und das hatte zwei Folgen: ein Lesen schrieb, sobald es etwas zu tun
-gab, und las dafür bei jedem Öffnen den Bestand zusätzlich durch; und eine neue Buchung
-stand in allen anderen Bereichen erst an ihrem Vertrag, wenn jemand die Verträge geöffnet
-hatte.
+(`abrufAusfuehren`, voll). Am Anfang von `vertraegeLaden` gehören sie nicht hin, und das hat
+zwei Gründe: ein Lesen schriebe, sobald es etwas zu tun gibt, und läse dafür bei jedem
+Öffnen den Bestand zusätzlich durch; und eine neue Buchung stünde in allen anderen Bereichen
+erst an ihrem Vertrag, wenn jemand die Verträge geöffnet hat.
 
 Was dazu gehört:
 
@@ -211,11 +209,11 @@ jüngsten Treffer mit der Zahl aller) und der Merkmalsvorschlag (`merkmalsvorsch
 gerechnet am Ort der Daten mit denselben reinen Funktionen, die Oberfläche bekommt keine
 Zahlungsspuren mehr.
 
-- **Es ist ein Vorschlag, und das ist die Entscheidung.** Dieselbe Messung hat in der
-  früheren Monatskarte selbsttätig gepaart; dort ist sie abgelöst worden, weil ein Betrag,
-  der zufällig passt, keine Aussage ist. Zur Aussage wird er erst durch die Bestätigung —
-  geschrieben wird also nur auf einen Klick, mit Herkunft `manuell`. Wer hieraus eine
-  Automatik macht, baut die Betragsnähe wieder ein, nur an anderer Stelle.
+- **Es ist ein Vorschlag, und das ist die Entscheidung.** Selbsttätig gepaart wird mit
+  dieser Messung nicht, weil ein Betrag, der zufällig passt, keine Aussage ist. Zur Aussage
+  wird er erst durch die Bestätigung — geschrieben wird also nur auf einen Klick, mit
+  Herkunft `manuell`. Wer hieraus eine Automatik macht, baut die Betragsnähe wieder ein, nur
+  an anderer Stelle.
 - **Die Bestätigung ist zugleich ein Beleg.** Eine Handzuordnung ist genau das, woraus
   die Merkmalsableitung (unten) die Regel verbessert. Der Vorschlag repariert damit nicht
   nur die eine Zahlung, sondern führt dahin, dass die nächste von selbst erkannt wird.
@@ -232,24 +230,23 @@ Zahlungsspuren mehr.
   oft geschätzt), erst bei längerem Takt trennt er.
 - **Ein Umbuchungsvertrag sucht am WEG statt an der Kategorie** (seit 2026-11-25). Was
   auf seinem Weg liegt und in Höhe und Termin nur ungefähr passt, steht hier; was genau
-  passt, ordnet die Erkennung selbst zu (unten). Bis dahin gab es für ihn keine
-  Vorschläge, weil der Weg allein schon zuordnete.
+  passt, ordnet die Erkennung selbst zu (unten).
 
 ## Ein Merkmal kann MUSS sein, und die Regel hat ein Fälligkeitsfenster
 
-Die Merkmale einer `Vertragserkennung` waren bis 2026-09-13 ausnahmslos ODER-verknüpft:
-ein Treffer genügte. Das hat einen guten Grund — derselbe Anbieter steht mal als
-„Vibora GmbH", mal als „VIBORA KD" im Auszug, und beide Schreibweisen sollen greifen.
+Die Merkmale einer `Vertragserkennung` sind ohne weitere Angabe ODER-verknüpft: ein Treffer
+genügt. Das hat einen guten Grund — derselbe Anbieter steht mal als „Vibora GmbH", mal als
+„VIBORA KD" im Auszug, und beide Schreibweisen sollen greifen.
 
-**Zwei Verträge beim selben Einzieher waren damit nicht zu trennen.** Zwei Kfz-Policen
-derselben Versicherung tragen dieselbe Gläubiger-ID und denselben Namen; unterschieden
-sind sie nur an der Policennummer im Verwendungszweck. Die Merkmalsart dafür gibt es seit
-jeher — sie half trotzdem nicht: als weiteres ODER-Merkmal eingetragen verengte sie die
-Regel nicht, sie **erweiterte** sie. Beide Verträge trafen beide Zahlungen, und
-`besser` entschied das Gleichstandsduell alphabetisch nach Vertrags-Id. Deterministisch,
-und deterministisch falsch.
+**Zwei Verträge beim selben Einzieher sind damit allein nicht zu trennen.** Zwei Kfz-Policen
+derselben Versicherung tragen dieselbe Gläubiger-ID und denselben Namen; unterschieden sind
+sie nur an der Policennummer im Verwendungszweck. Die Merkmalsart dafür gibt es, sie hilft
+allein aber nicht: als weiteres ODER-Merkmal eingetragen verengt sie die Regel nicht, sie
+**erweitert** sie. Beide Verträge träfen beide Zahlungen, und `besser` entschiede das
+Gleichstandsduell alphabetisch nach Vertrags-Id. Deterministisch, und deterministisch
+falsch.
 
-Zwei Mittel stehen jetzt daneben, und sie beantworten verschiedene Fragen:
+Zwei Mittel stehen daneben, und sie beantworten verschiedene Fragen:
 
 - **`pflicht` am einzelnen Merkmal.** Alle Pflichtmerkmale müssen treffen, von den übrigen
   genügt eines. Das UND sitzt damit am Merkmal und nicht an der Regel: ein globaler
@@ -274,17 +271,15 @@ Drei Dinge darin, die man kennen muss:
   läuft, nicht zu deuten — es hiesse entweder „März bis Dezember" oder „März bis Februar",
   und beides wäre eine Vermutung. Fehlt eine Grenze, greift das Fenster gar nicht.
 
-Die Vorrangregel in `besser` hat dafür eine neue erste Stufe bekommen: **mehr erfüllte
-Pflichtmerkmale gewinnt.** Beide Regeln passen an dieser Stelle ja bereits, ihre Pflichten
-sind also alle erfüllt — wer mehr davon gestellt hat, hat mehr verlangt und mehr bekommen.
-Eine alte, breite Regel verliert damit gegen eine neu verengte, ohne dass die Vertrags-Id
-mitredet.
+Die Vorrangregel in `besser` hat dafür eine erste Stufe: **mehr erfüllte Pflichtmerkmale
+gewinnt.** Beide Regeln passen an dieser Stelle ja bereits, ihre Pflichten sind also alle
+erfüllt — wer mehr davon gestellt hat, hat mehr verlangt und mehr bekommen. Eine alte,
+breite Regel verliert damit gegen eine neu verengte, ohne dass die Vertrags-Id mitredet.
 
-**Seit 2026-09-13 belegt ein übernommener Vorschlag das Fenster vor.** Die Lupe am
-Vorschlag misst Termine und Beträge und zeigte sie an; die Regel, die daraus entstand,
-kannte nur Name und Median-Betrag — man las sieben gemessene Werte und bekam zwei davon.
-Übersetzt wird in `core/vertraege/regelvorlage.ts`, und drei Entscheidungen darin sind
-keine Rechenschritte:
+**Ein übernommener Vorschlag belegt das Fenster vor.** Die Lupe am Vorschlag misst Termine
+und Beträge und zeigt sie an; kennte die Regel, die daraus entsteht, nur Name und
+Median-Betrag, ginge der Rest des Gemessenen verloren. Übersetzt wird in
+`core/vertraege/regelvorlage.ts`, und drei Entscheidungen darin sind keine Rechenschritte:
 
 - **Der Tag gilt für jeden Takt, der Monat nur für den JÄHRLICHEN.** Ein Fenster ist EIN
   zusammenhängender Zeitraum; die vier Termine eines quartalsweisen Vertrags liegen über
@@ -296,19 +291,19 @@ keine Rechenschritte:
   Kreises fasst, entsteht gar nicht erst.
 - **Die Betragsspanne wird GEWEITET, nie verengt.** Die abgeleitete Spanne (0,6× bis 1,8×)
   hält fremde Zahlungen an denselben Empfänger draußen, und das bleibt ihre Aufgabe. Was
-  die Messung beiträgt, ist der umgekehrte Fall: die Nachzahlung, die über 1,8× lag und
-  bisher aus der eigenen Regel fiel. Eine zu enge Spanne ist der teurere der beiden
-  Fehler — was sie wegschneidet, fehlt still, während eine zu weite Spanne eine fremde
-  Zahlung in die Trefferliste des Dialogs holt, wo man sie sieht.
+  die Messung beiträgt, ist der umgekehrte Fall: die Nachzahlung, die über 1,8× liegt und
+  sonst aus der eigenen Regel fiele. Eine zu enge Spanne ist der teurere der beiden Fehler —
+  was sie wegschneidet, fehlt still, während eine zu weite Spanne eine fremde Zahlung in die
+  Trefferliste des Dialogs holt, wo man sie sieht.
 
-**Der Erkennungsabschnitt steht seither auch beim ANLEGEN.** Vorher erschien er erst beim
-Bearbeiten, mit der Begründung, ein Vertrag ohne Id habe keinen Ort für eine Regel. Das
-stimmt fürs Speichern und nicht fürs Anzeigen — die Vorschau fragt nur, welche Zahlungen
-die Merkmale treffen. Wer einen Vertrag von Hand erfasste, bekam bis dahin eine Regel
-zugeschrieben, ohne sie je zu sehen, und kam erst nach Speichern und erneutem Öffnen an
-sie heran. Die Vorbelegung (`erkennungsentwurf`) folgt dabei den Stammdaten, **solange
-niemand den Abschnitt angefasst hat**: dasselbe Muster wie bei der Richtung im
-Buchungsdialog — die Ableitung gilt bis zur ersten eigenen Wahl, danach nie wieder.
+**Der Erkennungsabschnitt steht auch beim ANLEGEN.** Dass ein Vertrag ohne Id keinen Ort für
+eine Regel hat, stimmt fürs Speichern und nicht fürs Anzeigen — die Vorschau fragt nur,
+welche Zahlungen die Merkmale treffen. Ohne den Abschnitt bekäme, wer einen Vertrag von Hand
+erfasst, eine Regel zugeschrieben, ohne sie je zu sehen, und käme erst nach Speichern und
+erneutem Öffnen an sie heran. Die Vorbelegung (`erkennungsentwurf`) folgt dabei den
+Stammdaten, **solange niemand den Abschnitt angefasst hat**: dasselbe Muster wie bei der
+Richtung im Buchungsdialog — die Ableitung gilt bis zur ersten eigenen Wahl, danach nie
+wieder.
 
 **Der gemeinsame Verwendungszweck steht in der Lupe, wird aber KEIN Merkmal.** Womit alle
 Zahlungen einer Gruppe beginnen, ist die Angabe, an der zwei Verträge beim selben
@@ -319,11 +314,10 @@ als Auskunft, eingetragen wird er von Hand. Dass eine Zahlung ohne Zweck die Aus
 ganz entfallen lässt, ist selbst die Aussage: auf dieses Feld ist bei diesem Vertrag kein
 Verlass.
 
-**Und die Vorschau zeigt seither den Verwendungszweck.** Sie tat es nicht, solange man
-Regeln nur auf Empfänger und Gläubiger-ID baute; seit man sie auf den Zweck baut, ist
-seine Abwesenheit der Fehler: man stellt eine Regel auf ein Feld, das die Maske, in der man
-das tut, nirgends anzeigt. Dieselbe Lücke steht noch im Kontoauszug — er **durchsucht** den
-Zweck (`KontenScreen`), zeigt ihn aber nicht.
+**Und die Vorschau zeigt den Verwendungszweck.** Auf ihn werden Regeln gebaut, und ohne ihn
+stellte man eine Regel auf ein Feld, das die Maske, in der man das tut, nirgends anzeigt.
+Dieselbe Lücke steht noch im Kontoauszug — er **durchsucht** den Zweck (`KontenScreen`),
+zeigt ihn aber nicht.
 
 ## Die Kategorie des Vertrags rückwirkend auf seine Zahlungen
 
@@ -368,11 +362,9 @@ strukturell: gleicher Weg (Konto → Gegenkonto), Charakter `Umschichtung`, abge
 — und dazu **derselbe Betrag** und ein **Termin** höchstens `UMBUCHUNG_TAGE` neben einer
 Fälligkeit.
 
-**Bis 2026-11-25 genügte der Weg.** Der Betrag wählte nur unter mehreren Regeln auf
-demselben Weg; begründet war das mit der erhöhten Sparrate, die als erkannte Umbuchung mit
-Abweichung dastehen sollte. Übersehen war der häufigere Fall: zwischen zwei eigenen Konten
-wird auch ohne Vertrag verschoben, und jede solche Buchung landete beim Vertrag, nur weil
-sie denselben Weg nahm. Sein Ist hatte dann mit ihm nichts mehr zu tun.
+**Der Weg allein genügt nicht.** Zwischen zwei eigenen Konten wird auch ohne Vertrag
+verschoben; jede solche Buchung landete sonst beim Vertrag, nur weil sie denselben Weg
+nimmt, und sein Ist hätte mit ihm nichts mehr zu tun.
 
 Was man dazu kennen muss:
 

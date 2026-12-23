@@ -3,10 +3,10 @@
 Hier liegt, was nicht einem Bereich gehört: die Shell (`AppShell`, `Bereich`, `PageHead`, `Registerleiste` — die Reiter, die
 `Bereich` und die Analyse teilen),
 wiederkehrende Bedienteile (`Modal`, `IconButton`, `CategoryPicker`), die Farbregel der
-Auswertung (`geldFarbe` — sie deckt seit 2026-09-13 nicht mehr nur Beträge ab, sondern auch
-Kennzahlen und Flächen; Einzelheiten in `../CLAUDE.md` unter „Zahlen anzeigen") und der
-Einstellungs-Kontext (`EinstellungenProvider`,
-`einstellungenKontext`, Quelle von `useGeld`).
+Auswertung (`geldFarbe` — sie deckt nicht nur Beträge ab, sondern auch Kennzahlen und
+Flächen; Einzelheiten in `../CLAUDE.md` unter „Zahlen anzeigen") und der
+Einstellungs-Kontext (`EinstellungenProvider`, `einstellungenKontext`, Quelle von
+`useGeld`).
 
 **Die Regel dafür ist messbar, nicht Geschmack:** Was aus **zwei oder mehr** Bereichen
 benutzt wird, gehört hierher. Was nur ein Bereich braucht, bleibt in seinem Bereichsordner
@@ -15,17 +15,17 @@ Baustein, sondern ein Teil dieses Screens.
 
 **Die Teile eines Bausteins liegen bei ihm**, auch wenn nur er sie benutzt: der
 Buchungsdialog (`BuchungDetail`) samt `VertragsBlock`, `RuecklagenwahlBlock`,
-`Optionsgruppe` und den übrigen Teilen. In `buchung/` zurückgelassen, hätten sie dort
-weiter Verträge und Rücklagen gekannt, die über der Buchung liegen; Grund und Teileliste
-in `../CLAUDE.md` unter „Der Buchungsdialog liegt in Teilen".
+`Optionsgruppe` und den übrigen Teilen. In `buchung/` griffen sie von dort auf Verträge und
+Rücklagen, die über der Buchung liegen; Grund und Teileliste in `../CLAUDE.md` unter „Der
+Buchungsdialog liegt in Teilen".
 
 **Ein Baustein trägt keinen Bereich in einen anderen** (seit 2026-11-16). Was ein Bereich
 nicht kennen darf (`CLAUDE.md` des Projekts, „Modulgrenzen"), darf auch kein Baustein, den er
 benutzt: keinen Use-Case jenes Bereichs aufrufen, keinen Schlüssel aus seinem
 Namensraum zeigen. Ein geteilter Baustein bekommt deshalb einen eigenen Namensraum —
-`VerlaufChart` (bis dahin `BudgetVerlaufChart`) zeichnet für Budgets und Rücklagen und
-holt seine Texte aus `verlaufChart.*`, nicht aus `budgets.*`. Geprüft wird, wer einen
-Baustein DIREKT importiert (`src/architektur.test.ts`).
+`VerlaufChart` zeichnet für Budgets und Rücklagen und holt seine Texte aus `verlaufChart.*`,
+nicht aus `budgets.*`. Geprüft wird, wer einen Baustein DIREKT importiert
+(`src/architektur.test.ts`).
 
 ## Der Design-System-Teil
 
@@ -35,13 +35,12 @@ Es ist eine **Vorlage, keine Vorgabe**: was hier liegt, gehört der App und darf
 werden. Wer aus dem Design-System nachzieht, holt sich einen Vorschlag, keine Wahrheit —
 und prüft, was hier inzwischen weiterentwickelt wurde.
 
-**Seit 2026-11-10 sind sie alle TypeScript** — vorher `.jsx` mit handgeschriebener
-`.d.ts`, deren Inneres der Compiler nicht prüfte und deren Typen vom Code weglaufen
-konnten, ohne dass etwas rot wurde. Wo Base UI ein Gegenstück hat, steht es darunter:
-`Button` (`Button`), `Modal` (`Dialog`), `FormField` (`Field`, nur um ein natives Feld —
-warum, steht im Kopf der Datei), `CoverageTrack` (`Meter`), die Seitensteuerung der
-`DataTable` (`NumberField`). `Card`, `KPIStat` und `Pill` sind reines Aussehen; dafür hat
-Base UI nichts.
+**Sie sind alle TypeScript**, nicht `.jsx` mit handgeschriebener `.d.ts`: deren Inneres
+prüft der Compiler nicht, und ihre Typen können vom Code weglaufen, ohne dass etwas rot
+wird. Wo Base UI ein Gegenstück hat, steht es darunter: `Button` (`Button`), `Modal`
+(`Dialog`), `FormField` (`Field`, nur um ein natives Feld — warum, steht im Kopf der Datei),
+`CoverageTrack` (`Meter`), die Seitensteuerung der `DataTable` (`NumberField`). `Card`,
+`KPIStat` und `Pill` sind reines Aussehen; dafür hat Base UI nichts.
 
 **`CoverageTrack` zeichnet auf Wunsch, was zurückkam** (`zurueck`, seit 2026-12-04): ein
 grünes Stück hinter der Füllung, in der Farbe des Rückflusses im `VerlaufChart`
@@ -54,11 +53,10 @@ aus seinem eigenen Namensraum.
 und Stück nicht in die Länge, wechselt die Skala: die ganze Länge ist dann das
 Ausgegebene (Stand netto plus Rückfluss) statt des Ziels, und beide teilen sie sich im
 Verhältnis; die Marke wandert mit. Die Farbe der Füllung sagt weiter, ob netto überzogen
-ist. Zuerst wurde das Stück am Ziel abgeschnitten — gerade der volle Balken, an dem man
-nach einer Erstattung sucht, zeigte dann keine. Wer `over` erzwingt, gibt als `value`
-trotzdem den wirklichen Stand mit und nicht nur „voll": an ihm bemisst sich der Anteil
-des Stücks (so die Karte „Budgets" der Übersicht). Ohne `zurueck` rechnet der Balken
-wie zuvor, auch über dem Ziel.
+ist. Würde das Stück am Ziel abgeschnitten, zeigte gerade der volle Balken, an dem man nach
+einer Erstattung sucht, keine. Wer `over` erzwingt, gibt als `value` trotzdem den wirklichen
+Stand mit und nicht nur „voll": an ihm bemisst sich der Anteil des Stücks (so die Karte
+„Budgets" der Übersicht). Ohne `zurueck` rechnet der Balken wie zuvor, auch über dem Ziel.
 
 `VerlaufChart` zeigt dasselbe senkrecht: über dem Nettobalken eines Monats steht ein
 grünes Stück in der Höhe des Rückflusses, mit einem Pixel Fuge wie im Kostenstapel der
@@ -83,15 +81,14 @@ eigenen Bausteine daneben werden einzeln importiert.
 
 ## `Kaestchen` — ankreuzen, auf Base UI `Checkbox`
 
-Seit 2026-11-10 der Ersatz für `<input type="checkbox">`, das an rund zwanzig Stellen mit
-je eigener Hülle stand, mal mit `accentColor`, mal ohne — also in zwei Farben. Zwei Dinge,
-die man beim Benutzen wissen muss:
+Der Ersatz für `<input type="checkbox">`, das sonst an jeder Stelle seine eigene Hülle
+bekommt, mal mit `accentColor`, mal ohne — also in zwei Farben. Zwei Dinge, die man beim
+Benutzen wissen muss:
 
 - **Der Name.** Mit Text als `children` steht es in einem `<label>`, und der Text ist der
   Name; ohne Text ist `label` Pflicht. Stehen beide da, gilt `label` — und dafür braucht
   es einen Umweg: Base UI verweist per `aria-labelledby` auf das GANZE Label, und das
-  gewinnt gegen `aria-label`. Das Kästchen bekäme sonst den ganzen Absatz daneben als
-  Namen (so geschehen bei den Schaltern in den Einstellungen, bis der Umweg stand).
+  gewinnt gegen `aria-label`. Das Kästchen bekäme sonst den ganzen Absatz daneben als Namen.
 - **`oben`** für Text über mehrere Zeilen: das Kästchen steht dann neben der ersten Zeile
   und nicht neben der Mitte.
 
@@ -105,10 +102,9 @@ gehört dorthin, wo eine Zeile eine kleine Entscheidung trägt.
 **Schmal ist sie grösser** (seit 2026-11-22): 16 px Schrift und 44 px Höhe, wie jedes
 Feld dort — ein natives `select` unter 16 px lässt iOS beim Antippen zoomen, und eine Pille
 trifft kein Finger. Deshalb steht ihr Aussehen in `app.css` (`.zeilenauswahl`) und nicht
-mehr inline: ein Inline-Stil kennt keine Breite.
+inline: ein Inline-Stil kennt keine Breite.
 
-Das Gegenstück im Formular ist heute `Auswahl` (siehe unten) und war früher
-`<select className="field">`; an der Aufgabenteilung ändert das nichts.
+Das Gegenstück im Formular ist `Auswahl` (siehe unten).
 
 Sie ist bewusst **keine Pill-Variante**: eine Pille ist ein Etikett und sagt, was etwas
 IST. Hier wird gewählt, und das muss man ihr ansehen — Rahmen, Zeiger, Auswahlpfeil. Wer
@@ -145,49 +141,42 @@ Zwei Dinge, die man wissen muss:
 
 - **`items` ist nicht optional.** Ohne die Zuordnung Wert → Text zeigt der geschlossene
   Knopf den WERT an, und der ist bei uns fast überall eine UUID.
-- **Die Optionen kommen als Liste, nicht als Kinder.** An den meisten Stellen entstanden
-  die `<option>` ohnehin aus einem `map` über Konten, Kategorien oder Verträge — eine
-  Liste hereinzureichen ist dort weniger Code als vorher, nicht mehr. **Gruppen** gehen
-  über dieselbe Liste (seit 2026-11-22): `gruppe` an der Option, aufeinander folgende mit
-  derselben Überschrift stehen in einem Base-UI-`Select.Group`. Zuerst gebraucht im
-  `RuecklagenwahlBlock` (an der Kategorie / andere Rücklagen).
+- **Die Optionen kommen als Liste, nicht als Kinder.** An den meisten Stellen entstehen die
+  Optionen ohnehin aus einem `map` über Konten, Kategorien oder Verträge — eine Liste
+  hereinzureichen ist dort weniger Code, nicht mehr. **Gruppen** gehen über dieselbe Liste
+  (seit 2026-11-22): `gruppe` an der Option, aufeinander folgende mit derselben Überschrift
+  stehen in einem Base-UI-`Select.Group`. Zuerst gebraucht im `RuecklagenwahlBlock` (an der
+  Kategorie / andere Rücklagen).
 
 **Nicht verwechseln mit `Zeilenauswahl`.** Die ist für eine kleine Entscheidung IN einer
 Tabellenzeile und so gross wie eine Pille daneben; `Auswahl` ist das Formularfeld über die
-volle Breite. Die Unterscheidung ist dieselbe wie vorher zwischen `Zeilenauswahl` und
-`select.field`.
+volle Breite.
 
-**Der Bestand ist gewandert.** Seit 2026-08-25 steht in `ui/` kein natives `<select>`
-mehr — ausser dem einen in `Zeilenauswahl`, und das ist eine Entscheidung: dort ist das
-Feld so gross wie eine Pille daneben, und eine eigene Liste im Portal wäre für drei
-Einträge in einer Tabellenzeile Aufwand ohne Gegenwert.
+**In `ui/` steht kein natives `<select>`** — ausser dem einen in `Zeilenauswahl`, und das
+ist eine Entscheidung: dort ist das Feld so gross wie eine Pille daneben, und eine eigene
+Liste im Portal wäre für drei Einträge in einer Tabellenzeile Aufwand ohne Gegenwert.
 
 ## `Modal` — der Dialog, auf Base UI `Dialog`
 
-**Seit 2026-11-10 liegt Base UI darunter**, und `Dialog.jsx` aus der Vorlage ist darin
-aufgegangen (es hatte keinen anderen Nutzer). Der Eigenbau davor hatte Escape, Klick
-daneben und ein Portal — und sonst nichts, was einen Dialog mit der Tastatur benutzbar
-macht. Jetzt dazu: Fokus beim Öffnen IM Dialog, Tabulatortaste bleibt darin, Fokus beim
-Schliessen zurück an den Auslöser, Seite dahinter gesperrt, Name über den Titel, ein
-benannter Schliessknopf statt eines blossen „✕". Das „+" im Kopf ist weg — es stand auch
-beim Bearbeiten da.
+**Base UI liegt darunter**, weil Escape, Klick daneben und ein Portal nicht reichen, um
+einen Dialog mit der Tastatur benutzbar zu machen. Von dort kommen: Fokus beim Öffnen IM
+Dialog, Tabulatortaste bleibt darin, Fokus beim Schliessen zurück an den Auslöser, Seite
+dahinter gesperrt, Name über den Titel, ein benannter Schliessknopf statt eines blossen „✕".
+Ein „+" steht nicht im Kopf — der Dialog geht auch zum Bearbeiten auf.
 
 **Der Layer hängt per Portal am `document.body`.** Ein Modal wird dort gerendert, wo es
 aufgeht — seit die Kategorie in der Auszugszeile wählbar ist, also mitten in einer
 Tabellenzelle. Steht über ihm irgendwo eine `opacity` (der Auszug dämpft damit Zeilen,
 deren Buchungstag noch vor uns liegt), erbt ein `position: fixed`-Kind sie: der Dialog
 erscheint durchscheinend, liegt im Stapel der Zeile statt über der Seite, und der Scrim
-deckt nur die Tabelle ab. Das Portal von Base UI nimmt ihn aus dem Baum, wie vorher das
-eigene.
+deckt nur die Tabelle ab. Das Portal von Base UI nimmt ihn aus dem Baum.
 
-**Escape schliesst nur den OBERSTEN Dialog** — den auslösenden nie. Der Eigenbau brauchte
-dafür einen Stapel offener Nummern (und scheiterte zuerst daran, dass React die Effekte
-von innen nach aussen ausführt). Base UI kennt verschachtelte Dialoge selbst — **unter
-einer Bedingung: der innere wird IM äusseren gerendert**, im React-Baum, nicht daneben.
-So entsteht die Verschachtelung in der App ohnehin (Buchungsdialog → Kategorie-Picker).
-Und Base UI **verbraucht** die Taste (`preventDefault`); erst damit stimmt, worauf die
-Schublade in `AppShell` sich verlässt — der Eigenbau las `defaultPrevented` nur und setzte
-es nie, eine Escape schloss Dialog und Schublade zugleich.
+**Escape schliesst nur den OBERSTEN Dialog** — den auslösenden nie. Base UI kennt
+verschachtelte Dialoge selbst — **unter einer Bedingung: der innere wird IM äusseren
+gerendert**, im React-Baum, nicht daneben. So entsteht die Verschachtelung in der App
+ohnehin (Buchungsdialog → Kategorie-Picker). Und Base UI **verbraucht** die Taste
+(`preventDefault`); erst damit stimmt, worauf die Schublade in `AppShell` sich verlässt —
+sonst schlösse eine Escape Dialog und Schublade zugleich.
 
 **Wohin der Fokus beim Öffnen geht, entscheidet `Modal`, nicht Base UI.** Base UI nimmt
 das erste fokussierbare Element — bei uns der Schliessknopf im Kopf. Wer einen Dialog
@@ -196,8 +185,8 @@ Reihenfolge: das Feld mit `data-erstes-feld` (und beschreibbar); sonst das erste
 (`input` für Text oder Zahl, `textarea` — nicht gesperrt, nicht nur lesbar, nicht
 versteckt); sonst das erste Ziel im Inhalt; und erst wenn dort keins ist, den Standard.
 Das Feld steht vor dem ersten Ziel, weil vorn oft ein Knopf sitzt (eine `Auswahl`, ein
-`Umschalter`, eine `Optionsgruppe`) — dann stand der Zeiger beim Öffnen in keinem Feld,
-obwohl es eines gab.
+`Umschalter`, eine `Optionsgruppe`) — dann stünde der Zeiger beim Öffnen in keinem Feld,
+obwohl es eines gibt.
 
 **Steht das gemeinte Feld nicht vorn, sagt der Dialog es mit `data-erstes-feld`.** Der
 häufige Fall: ein vorbelegtes Datum vor dem Betrag (Umbuchung, Kontostand festhalten,
@@ -224,9 +213,9 @@ stellen die Abfrage selbst (`Modal.test.tsx`).
 
 **Enter in einem Eingabefeld löst die Hauptaktion aus** (seit 2026-12-01) — einmal hier,
 nicht an jedem Feld. Die Dialoge sind kein `<form>`, das Absenden per Enter gibt es also
-nicht geschenkt, und einzeln nachgerüstet fehlte es an fast allen. Was „Hauptaktion"
-heisst, liest `Modal` am Aufbau ab: **der EINE `variant="primary"`-Knopf im `footer`**,
-ersatzweise im Inhalt. Daraus folgt für jeden Dialog, der etwas speichert:
+nicht geschenkt, und einzeln nachgerüstet fehlt es an fast allen. Was „Hauptaktion" heisst,
+liest `Modal` am Aufbau ab: **der EINE `variant="primary"`-Knopf im `footer`**, ersatzweise
+im Inhalt. Daraus folgt für jeden Dialog, der etwas speichert:
 
 - **Genau ein `primary`, und er steht im `footer`.** Bei zweien rät `Modal` nicht und tut
   nichts; ist er gesperrt (`disabled`, `laeuft`), geht es auch mit Enter nicht.
@@ -246,13 +235,12 @@ ersatzweise im Inhalt. Daraus folgt für jeden Dialog, der etwas speichert:
 
 **Ereignisse aus einem Portal kommen im KOMPONENTENBAUM an, nicht im Dokument.** Das Portal
 nimmt den Dialog aus dem DOM seiner Tabellenzelle — für React bleibt er ihr Kind, und ein
-Klick oder eine Taste darin erreicht jeden Handler darüber. Zweimal war das ein Fehler,
-beide Male mit dem Kategorie-Wähler: die klickbare Auszugszeile hielt den Klick auf eine
-Kategorie für ihren eigenen und öffnete die Buchung, und ein äusserer Dialog hätte die
-Enter aus der Suche als sein Speichern gelesen. Wer oberhalb einer Stelle, an der ein
-Dialog aufgehen kann, auf Klick oder Taste hört, prüft deshalb, ob das Ziel in seinem
-eigenen DOM liegt — für Tabellenzeilen steht das in `zeilenklick.ts`, für den Dialog in
-`Modal` selbst.
+Klick oder eine Taste darin erreicht jeden Handler darüber. Am Kategorie-Wähler sieht man
+beides: eine klickbare Auszugszeile hielte den Klick auf eine Kategorie für ihren eigenen
+und öffnete die Buchung, und ein äusserer Dialog läse die Enter aus der Suche als sein
+Speichern. Wer oberhalb einer Stelle, an der ein Dialog aufgehen kann, auf Klick oder Taste
+hört, prüft deshalb, ob das Ziel in seinem eigenen DOM liegt — für Tabellenzeilen steht das
+in `zeilenklick.ts`, für den Dialog in `Modal` selbst.
 
 **`warnung` macht ihn zum `AlertDialog`** — für Rückfragen vor etwas, das nicht
 zurückgeht (`Loeschfrage`). Die Vorlesehilfe meldet eine Warnung, und ein Klick NEBEN
@@ -271,12 +259,11 @@ wirkte er nicht, weil nur ein positioniertes Element einen z-Index annimmt.
 
 ## `Buchungsliste` — dieselben Buchungen sehen überall gleich aus
 
-Bis 2026-11-12 zeigten Übersicht, Budget-Verlauf und Analyse dieselben Buchungen mit
-verschiedenen Spalten, Namen und Vorzeichen: zwei Komponenten, zwei Zeilentypen, zwei
-Namensregeln. Der Umbau vom 09.11. hatte nur die Fläche vereinheitlicht. Jetzt gibt es
-EINE Zeile (`Buchungszeile`, `application/buchung/buchungszeile.ts`) und EINE Liste
-darauf, mit festen Spalten: Datum · Buchung (mit Vertragspille) · Kategorie ·
-Verwendungszweck · Konto · Betrag mit Vorzeichen.
+Übersicht, Budget-Verlauf und Analyse zeigen dieselben Buchungen; mit eigenen Komponenten
+zeigten sie sie mit verschiedenen Spalten, Namen und Vorzeichen. Deshalb gibt es EINE Zeile
+(`Buchungszeile`, `application/buchung/buchungszeile.ts`) und EINE Liste darauf, mit festen
+Spalten: Datum · Buchung (mit Vertragspille) · Kategorie · Verwendungszweck · Konto · Betrag
+mit Vorzeichen.
 
 Drei Dinge, die man wissen muss:
 
@@ -363,8 +350,7 @@ deshalb ein Baustein, und der Knopf darunter ein zweiter:
   und in den geladenen Teil gehört (einsortieren hiesse, die Reihenfolge selbst zu kennen),
   wenn gerade eine Seite läuft (eine ältere Antwort zu flicken, hiesse raten) oder wenn die
   Liste nicht mehr da ist. Zwei Abgleiche laufen nacheinander, damit die spätere Antwort
-  nicht von der früheren überschrieben wird. Bis Leitung 11 hiess das `ersetzen`, ohne Filter
-  und ohne Kopf — es taugte nur für den Prüf-Marker, der nichts ändert, wonach gefiltert wird.
+  nicht von der früheren überschrieben wird.
 - **Die jüngste Frage gewinnt, ein Fehler wird gemeldet**, wie bei `useNachladen`.
 - **`WeitereLaden` steht nur da, wenn es mehr gibt**, mit „n von m geladen" daneben: wer
   sonst ans Ende scrollt, hielte die letzte Zeile für die älteste. Eigener Namensraum
@@ -397,9 +383,9 @@ beim Scrollen stehen bleibt, klickbare Zeilen, optionaler Fuss. Benutzt wird sie
 `Aufklappflaeche` ist nur die Fläche — für Inhalt, der mit den Spalten der Zeile darüber
 fluchten muss und deshalb kein eigenes Raster haben darf (die Monatskarten).
 
-Bis 2026-11-09 gab es davon drei Fassungen mit drei Polsterungen, Zeilenhöhen und Köpfen.
 **Eine neue Stelle, die etwas unter einer Zeile aufklappt, nimmt eine der beiden** und
-erweitert sie bei Bedarf.
+erweitert sie bei Bedarf — eine eigene Fassung brächte eigene Polsterungen, Zeilenhöhen und
+Köpfe mit.
 
 Die Zeile ist ein `tr` und kann kein Knopf sein. Klickbar trägt sie deshalb
 `role="button"`, `tabIndex` und reagiert auf Enter und Leertaste — ohne das wäre sie für
@@ -407,9 +393,8 @@ jeden, der nicht mit der Maus arbeitet, gar nicht da.
 
 **`Umschalter`** (Base UI `ToggleGroup`) ist die Leiste „Alle · Ausgaben · Einnahmen" oder
 „Fluss · Saldo · Tabelle": genau einer gedrückt, EIN Halt für die Tabulatortaste,
-Pfeiltasten dazwischen. Bis 2026-11-10 stand sie viermal von Hand da, in zwei Formen.
-Nicht verwechseln mit `Registerleiste`: die wechselt, WAS gezeigt wird; ein Umschalter
-zeigt dieselben Daten anders und steht in der Karte, die er einstellt.
+Pfeiltasten dazwischen. Nicht verwechseln mit `Registerleiste`: die wechselt, WAS gezeigt
+wird; ein Umschalter zeigt dieselben Daten anders und steht in der Karte, die er einstellt.
 
 **`Klappblock`** ist ein Abschnitt in einem Dialog: Trennlinie, Titel mit ▸/▾, Inhalt.
 Gesteuert von aussen (`offen`, `onUmschalten`), weil ein Block beim ersten Aufklappen
@@ -448,8 +433,7 @@ kleines Etikett in der Grösse einer `Zeilenauswahl`. Das Modal bleibt dasselbe.
 
 **Nicht durch eine `Zeilenauswahl` ersetzen**, auch wenn es in der Zeile danach aussieht:
 die ist für eine Handvoll fester Werte gebaut. Ein Kategoriebaum braucht Gruppierung und
-Suche, und die flach in eine Liste zu kippen war genau das, woran die native Fassung
-gescheitert ist.
+Suche, und flach in eine Liste gekippt verliert er beides.
 
 Er steht in der Kategoriespalte des Kontoauszugs, und das ist kein Beiwerk: die Kategorie
 ist die Angabe, die nach einem Import am häufigsten nicht stimmt. Eine Spalte, die sie nur
@@ -474,11 +458,9 @@ Zwei Entscheidungen dazu, die man kennen muss:
 Der Ersatz für `<input type="date">`. Der Wert ist immer ISO (`yyyy-mm-dd`) oder leer;
 angezeigt und gelesen wird in der Sprache des Nutzers.
 
-**Es ist eine EINGABE mit Kalenderknopf, kein blosser Knopf.** Der erste Entwurf war
-letzteres — schöner anzusehen und im Gebrauch ein Rückschritt: wer ein Datum kennt, tippt
-es schneller, als er es im Kalender sucht, und das native Feld konnte das. Aufgefallen ist
-es daran, dass ein bestehender Screen-Test das Datum eintippte und rot wurde. Der Test
-hatte recht.
+**Es ist eine EINGABE mit Kalenderknopf, kein blosser Knopf.** Ein Knopf wäre schöner
+anzusehen und im Gebrauch ein Rückschritt: wer ein Datum kennt, tippt es schneller, als er
+es im Kalender sucht, und das native Feld konnte das.
 
 **Warum hier selbst gebaut, wo `Auswahl` eine Bibliothek benutzt:** Base UI hat keinen
 Datepicker (nachgesehen, nicht vermutet). Das wiegt weniger schwer, als es klingt — die
@@ -506,8 +488,6 @@ Vier Dinge, die man beim Anfassen wissen muss:
 `DataTable` kann per `onRowClick` die ganze Zeile klickbar machen, und **das sieht man ihr
 nicht an**: der Cursor wechselt, sonst nichts. Wer eine Tabelle vor sich hat, probiert
 nicht jede Zeile durch — er sieht keine Möglichkeit und geht davon aus, dass es keine gibt.
-Genau so ist die Verwaltung lange dagesessen, vier Register voller Tabellen, in denen
-nichts zu klicken schien.
 
 Ein Link im Bezeichner zeigt sich dagegen selbst an. Er ist die kleinere Trefferfläche und
 trotzdem der bessere Weg, weil man ihn überhaupt findet.
@@ -537,14 +517,12 @@ Sonst gilt: die Fensterbreite ist eine Frage, die CSS selbst beantwortet, und in
 steht die schmale Form ohne Abfrage da. Das reicht, solange sich nur das AUSSEHEN ändert.
 
 **Benutzt wird es von `DataTable`, `SchmalKlappblock` und den Bereichen Übersicht,
-Buchungen und Rücklagen.** Der `Dialog`
-hing bis 2026-11-10 auch daran und zeichnete seine schmale Form über Inline-Stile — obwohl
-sich dort nur das Aussehen ändert. Er steht jetzt in CSS. Ein Screen, der schmal nur
-anders AUSSIEHT, tut das in `app.css`. Die Übersicht (seit 2026-11-22) ändert schmal ihr
-Markup: „Damit die Zahlen stimmen" wird eine Zeile, die aufklappt, und rückt unter den
-laufenden Monat (`uebersicht/CLAUDE.md`). Buchungen und Rücklagen ebenso: Karten rücken
-um und klappen ein, im Kopf des Auszugs steht ein Auswahlfeld statt des Namens
-(`../CLAUDE.md`, „Mobile first").
+Buchungen und Rücklagen.** Der `Dialog` gehört nicht dazu: dort ändert sich nur das
+Aussehen, und das steht in CSS. Ein Screen, der schmal nur anders AUSSIEHT, tut das in
+`app.css`. Die Übersicht (seit 2026-11-22) ändert schmal ihr Markup: „Damit die Zahlen
+stimmen" wird eine Zeile, die aufklappt, und rückt unter den laufenden Monat
+(`uebersicht/CLAUDE.md`). Buchungen und Rücklagen ebenso: Karten rücken um und klappen ein,
+im Kopf des Auszugs steht ein Auswahlfeld statt des Namens (`../CLAUDE.md`, „Mobile first").
 
 Es reicht nicht, wo sich das **Markup** ändert. `DataTable` wird unter 700 px aus einer
 Tabelle mit sechs Spalten eine mit zwei, in der die übrigen Werte als zweite Zeile unter
@@ -567,10 +545,10 @@ Bild.
 
 ## `DataTable` schmal: zwei Spalten, und die Vorgabe wirft nichts weg
 
-Auf einem Telefon war der Scrollrahmen bisher die ganze Antwort: man sah die ersten Spalten
-und musste seitwärts schieben, um an den Betrag zu kommen — also an das, wofür man
-hingesehen hat. Schmal fällt die Tabelle deshalb auf zwei Spalten zusammen: links der
-Bezeichner mit den verschobenen Werten gedämpft darunter, rechts die eine Zahl.
+Ein Scrollrahmen allein genügt auf einem Telefon nicht: man sähe die ersten Spalten und
+müsste seitwärts schieben, um an den Betrag zu kommen — also an das, wofür man hingesehen
+hat. Schmal fällt die Tabelle deshalb auf zwei Spalten zusammen: links der Bezeichner mit
+den verschobenen Werten gedämpft darunter, rechts die eine Zahl.
 
 **Es bleibt eine Tabelle und wird keine Kartenliste.** Die Zahl steht in jeder Zeile an
 derselben Stelle, und damit bleibt das Einzige erhalten, wofür eine Tabelle da ist: eine
@@ -589,52 +567,51 @@ Sobald EINE Spalte das setzt, gilt nur noch das Gesetzte und der Rest fällt weg
 Mechanismus ermöglicht das Wegräumen, er nimmt es nicht vorweg.
 
 **In der zweiten Zeile trägt eine Zahl ihren Namen, ein Bedienteil bleibt ganz** (seit
-2026-11-22). Vorher stand dort eine abgeschnittene Kette ohne Namen: bei den
-Rücklagenvorschlägen `— · 30,00 · 5 ✓ ✕`, unter „Wartet auf Zuordnung" statt der Auswahl
-nur `…` — zuordnen ging am Telefon nicht. Zwei Regeln seitdem:
+2026-11-22). Sonst stünde dort eine abgeschnittene Kette ohne Namen (`— · 30,00 · 5 ✓ ✕`)
+oder statt einer Auswahl nur `…`, und zuordnen ginge am Telefon nicht. Die Regeln dazu:
 
 - **Rechtsbündig heisst beschriftet.** Eine rechtsbündige Spalte trägt eine Zahl, und
   „30,00" sagt nicht, ob es die Rate ist oder der Stand; ihr Spaltenkopf geht ihr deshalb
   voran (`.zweitzeile-beschriftung`). Eine linksbündige trägt, was für sich spricht —
-  Pille, Datum, Name — und bleibt ohne. Weil das aus `align` folgt, wurde der Bestand
-  ohne Zutun lesbarer; wer es je Spalte anders will, setzt `zweitzeileName` (`true`,
-  `false` oder ein eigener Name, etwa ohne das € des Kopfes wie im Bericht).
+  Pille, Datum, Name — und bleibt ohne. Das folgt aus `align`; wer es je Spalte anders will,
+  setzt `zweitzeileName` (`true`, `false` oder ein eigener Name, etwa ohne das € des Kopfes
+  wie im Bericht).
 - **Jeder Wert ist ein Stück, das als Ganzes umbricht** (`.datentabelle-zweitteil`).
   Gekürzt wird nur ein einzelner Text, der allein breiter ist als die Zeile; ein Stück mit
   einem Bedienteil darin nie (`:has(…)` in `app.css`) — auch `overflow: hidden` bleibt
   dort weg, sonst schnitte es den Fokusrahmen ab. Die Zeile wird dadurch höher, und das
   ist der Preis: eine Zeile, die ihre Höhe hält und dabei den Knopf verliert, wäre der
   teurere Fehler.
-- **Der Trenner „·" steht nie am Rand einer Zeile** (seit 2026-11-22). Er hing vorher als
-  Text hinter seinem Stück — und stand, sobald das nächste Stück (oft ein Bedienteil)
-  umbrach, allein am Ende der oberen Zeile. Jetzt ist er ein `::before` VOR jedem Stück
-  ausser dem ersten, so breit wie der Abstand, und das Stück rückt um diese Breite nach
-  links. Mitten in der Zeile liegt er im Abstand; beginnt ein Stück eine neue Zeile,
-  ragt er links hinaus, und `clip-path` an der Zeile schneidet ihn ab. Kein JavaScript
-  muss messen, wo umgebrochen wurde. Zwei Dinge daran: das Polster von 4 px links
-  (mit gleich grossem negativem Rand) hält den Fokusrahmen eines Bedienteils am
-  Zeilenanfang ganz, und ein Stück mit Bedienteil ist selbst ein Flex-Behälter —
-  sonst läge der Punkt auf der Unterkante eines Symbols und läse sich als Schlusspunkt.
+- **Der Trenner „·" steht nie am Rand einer Zeile** (seit 2026-11-22). Als Text hinter
+  seinem Stück stünde er, sobald das nächste Stück (oft ein Bedienteil) umbricht, allein am
+  Ende der oberen Zeile. Er ist deshalb ein `::before` VOR jedem Stück ausser dem ersten, so
+  breit wie der Abstand, und das Stück rückt um diese Breite nach links. Mitten in der Zeile
+  liegt er im Abstand; beginnt ein Stück eine neue Zeile, ragt er links hinaus, und
+  `clip-path` an der Zeile schneidet ihn ab. Kein JavaScript muss messen, wo umgebrochen
+  wurde. Zwei Dinge daran: das Polster von 4 px links (mit gleich grossem negativem Rand)
+  hält den Fokusrahmen eines Bedienteils am Zeilenanfang ganz, und ein Stück mit Bedienteil
+  ist selbst ein Flex-Behälter — sonst läge der Punkt auf der Unterkante eines Symbols und
+  läse sich als Schlusspunkt.
 
 **Die Wertspalte ist so breit wie ihr längster Wert, der Titel bekommt den Rest** (seit
-2026-11-22). Davor lag schmal `table-layout: fixed` an und die Wertspalte stand fest auf
-`12ch`: ein langer Name konnte die Tabelle so nicht aus dem Bild ziehen, aber jeder Betrag
-mit Tausenderstelle stand als `+27.14…` da und jeder längere Spaltenkopf als `BEWEG…` —
-abgeschnitten war ausgerechnet die Zahl, wegen der man hinsieht. Jetzt rechnet die Tabelle
-wieder selbst (`auto`), und der Schutz gegen den langen Namen sitzt am Titel: seine Hülle
-trägt `contain: inline-size` und meldet der Tabelle damit keine Eigenbreite, die Zelle
-nimmt per `width: 100%` den Rest und kürzt darin. Das ist spezifiziertes Verhalten (CSS
-Containment), anders als `max-width` an einer Zelle. Ein Spaltenkopf bricht schmal um,
-statt gekürzt zu werden; der Sortierpfeil hängt per geschütztem Leerzeichen am letzten
-Wort. Als Fangnetz trägt der Wert eine Obergrenze von `50vw` — ein Betrag erreicht sie
-nie, ein Text als Wert soll dem Titel trotzdem nicht die ganze Zeile nehmen.
+2026-11-22). Mit `table-layout: fixed` und einer Wertspalte fester Breite könnte ein langer
+Name die Tabelle zwar nicht aus dem Bild ziehen, aber jeder Betrag mit Tausenderstelle und
+jeder längere Spaltenkopf würde gekürzt — abgeschnitten wäre ausgerechnet die Zahl, wegen
+der man hinsieht. Die Tabelle rechnet deshalb selbst (`auto`), und der Schutz gegen den
+langen Namen sitzt am Titel: seine Hülle trägt `contain: inline-size` und meldet der Tabelle
+damit keine Eigenbreite, die Zelle nimmt per `width: 100%` den Rest und kürzt darin. Das ist
+spezifiziertes Verhalten (CSS Containment), anders als `max-width` an einer Zelle. Ein
+Spaltenkopf bricht schmal um, statt gekürzt zu werden; der Sortierpfeil hängt per
+geschütztem Leerzeichen am letzten Wort. Als Fangnetz trägt der Wert eine Obergrenze von
+`50vw` — ein Betrag erreicht sie nie, ein Text als Wert soll dem Titel trotzdem nicht die
+ganze Zeile nehmen.
 
 ## `Modal` schmal: ueber die ganze Hoehe, Fusszeile bleibt stehen
 
-Breit ist er eine 680er Box mit 48 px Luft darueber. Auf einem Telefon hiess das:
-Formular ausfüllen, scrollen, „Speichern" suchen — und der Knopf lag unter dem Bildrand,
-**ohne dass man das sieht**: der Dialog ist ein eigener Scrollbereich, der Rest der Seite
-steht still, es gibt also kein Anzeichen, dass da noch etwas kommt.
+Breit ist er eine 680er Box mit 48 px Luft darueber. Auf einem Telefon hiesse das: Formular
+ausfüllen, scrollen, „Speichern" suchen — und der Knopf läge unter dem Bildrand, **ohne dass
+man das sieht**: der Dialog ist ein eigener Scrollbereich, der Rest der Seite steht still,
+es gibt also kein Anzeichen, dass da noch etwas kommt.
 
 Schmal füllt er deshalb den Bildschirm und wird zu drei Teilen, von denen nur der mittlere
 scrollt: Kopf, Inhalt, Fusszeile. Damit ist die Handlung immer sichtbar — dieselbe Regel
@@ -647,14 +624,13 @@ Zwei Dinge, die man beim Anfassen wissen muss:
   Scrollbereich, in dem nichts scrollt; das Sticky hätte keine Wirkung, und man sähe es ihm
   nicht an. Drei Teile mit einem scrollenden Mittelstück sagen, was gemeint ist.
 - **`min-height: 0` am Inhalt ist Pflicht.** Ein Flex-Kind besteht sonst auf seiner
-  Inhaltshöhe und schiebt die Fusszeile aus dem Bild — genau der Fehler, der behoben werden
-  sollte, nur eine Ebene tiefer.
+  Inhaltshöhe und schiebt die Fusszeile aus dem Bild — genau der Fehler von oben, nur eine
+  Ebene tiefer.
 
-**Es steht in CSS (`.dialog-*` in `app.css`), nicht mehr hinter `useSchmal`** — schmal ist
-die Grundform, breit kommt per `min-width: 700px` dazu. Am Markup ändert sich nichts, und
-dann ist es eine Frage für CSS (siehe `useSchmal` oben). Der Preis: jsdom wendet keine
-Medienabfragen an, `Modal.test.tsx` prüft deshalb nur noch die drei Teile, nicht ihre
-Masse.
+**Es steht in CSS (`.dialog-*` in `app.css`), nicht hinter `useSchmal`** — schmal ist die
+Grundform, breit kommt per `min-width: 700px` dazu. Am Markup ändert sich nichts, und dann
+ist es eine Frage für CSS (siehe `useSchmal` oben). Der Preis: jsdom wendet keine
+Medienabfragen an, `Modal.test.tsx` prüft deshalb nur die drei Teile, nicht ihre Masse.
 
 Die Ränder folgen `env(safe-area-inset-*)`: schmal liegt der Dialog unter der Kerbe und
 über der Wischleiste, und beide sind je nach Gerät verschieden hoch.
@@ -700,10 +676,10 @@ Und der Name bleibt trotzdem `aria-label`: eine Vorlesehilfe liest in einer Zeil
 Aktionen hintereinander, dort ist kurz und gleichförmig richtig. ARIA gewinnt ohnehin gegen
 `title`, das Verhältnis ist also eindeutig und nicht zu verwechseln.
 
-**Ein Knopf, dessen Normalfall eine Absage ist, gehört nicht in eine Zeile.** Gemessen am
-Löschen eines Kontos: der Mülleimer konnte für jedes Konto mit Geschichte nur ablehnen, und
-eine ehrliche Absage ist immer noch eine Absage. Was möglich ist, entscheidet der Dialog,
-bevor jemand klickt — in der Zeile steht dann EIN Symbol, immer dasselbe.
+**Ein Knopf, dessen Normalfall eine Absage ist, gehört nicht in eine Zeile.** Am Löschen
+eines Kontos: ein Mülleimer könnte für jedes Konto mit Geschichte nur ablehnen, und eine
+ehrliche Absage ist immer noch eine Absage. Was möglich ist, entscheidet der Dialog, bevor
+jemand klickt — in der Zeile steht dann EIN Symbol, immer dasselbe.
 
 Daran hängt die zweite Hälfte derselben Regel: **ein wechselnder Icon-Satz ist keine
 Auskunft.** Verschiedene Zustände einer Zeile sollen nicht verschieden viele Symbole zeigen;

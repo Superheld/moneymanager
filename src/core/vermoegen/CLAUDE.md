@@ -128,13 +128,12 @@ gegen eine engere Auswahl desselben Bestands:
   Investment (`istVorsorgekonto`), die Depots und die Vermögenswerte, die dem Ziel
   zugeordnet sind (`vorsorgezielId` an beiden). Keine zweite Summe, die von der ersten
   weglaufen könnte. Schulden werden nicht abgezogen.
-- **Je Depot wählbar, seit Migration 83.** Bis dahin zählte jedes Depot. Die Migration
-  ordnete deshalb jedes bestehende Depot dem vorhandenen Ziel zu, damit sich keine Zahl
-  änderte, und dieselbe Vorgabe gilt weiter an zwei Stellen: ein **neu abgerufenes**
-  Depot zählt zum Ziel (`vorsorgezielFuerNeueDepots`, dem Abruf hereingereicht — er
-  kennt den Bereich Vermögen nicht), und das **Anlegen** des Ziels ordnet alle Depots zu.
-  Ein Depot, das still NICHT zählte, fiele erst auf, wenn die Sparrate schon zu hoch
-  dastand; abwählen lässt es sich in der Liste der Depots im Bereich Vermögen.
+- **Je Depot wählbar, seit Migration 83.** Vorgabe ist, dass ein Depot zählt, und sie gilt
+  an zwei Stellen: ein **neu abgerufenes** Depot zählt zum Ziel
+  (`vorsorgezielFuerNeueDepots`, dem Abruf hereingereicht — er kennt den Bereich Vermögen
+  nicht), und das **Anlegen** des Ziels ordnet alle Depots zu. Ein Depot, das still NICHT
+  zählte, fiele erst auf, wenn die Sparrate schon zu hoch dastand; abwählen lässt es sich in
+  der Liste der Depots im Bereich Vermögen.
 - **Das Verrechnungskonto eines Depots zählt über seine Klasse, sonst über nichts**
   (`depot.verrechnungskonto_id`, ohne Vorbelegung). Ist es kein Konto der Klassen
   Vorsorge oder Investment, zählt es nicht mit, und die Oberfläche sagt das samt dem Weg

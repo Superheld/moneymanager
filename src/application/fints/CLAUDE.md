@@ -4,9 +4,9 @@ Gilt für den Abruf und für alles, was Vormerkungen liest. Die Bibliothek dahin
 
 ## Eine Vormerkung ist eine Beobachtung, keine Buchung
 
-Seit 2026-09-05 liest der Abruf das ZWEITE Feld der Antwort mit: die Zahlungen, die die
-Bank kennt und noch nicht gebucht hat. Sie kommen ohne eigenen Abruf, ohne TAN und ohne
-Wartezeit — sie standen die ganze Zeit in derselben Antwort und wurden weggeworfen.
+Der Abruf liest das ZWEITE Feld der Antwort mit: die Zahlungen, die die Bank kennt und noch
+nicht gebucht hat. Sie kommen ohne eigenen Abruf, ohne TAN und ohne Wartezeit, weil sie in
+derselben Antwort stehen.
 
 **Sie landen in `vormerkung` und nicht in `umsatz_roh`**, und das ist der ganze Punkt.
 Eine Vormerkung wird in ein bis drei Tagen zu einer Buchung — mit möglicherweise anderem

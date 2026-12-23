@@ -25,10 +25,10 @@ erledigt ist, sagt die Zuordnung zum Vertrag, und die kennt die Buchung nicht.
 Dazu zwei Dateien, die **genau zwischen zwei Bereichen stehen**, weil
 Rücklagen keine Budgets kennen (`CLAUDE.md` des Projekts, „Modulgrenzen"):
 `zustaendigkeit.ts` wägt ab, wer einen Anteil trägt — ein Budget oder eine Rücklage — und
-hält die Sicht dafür (`Zustaendigkeitssicht`, bis 2026-11-16 `BudgetSicht`);
-`fortschreibung.ts` hält die Form eines Monats (`Fortschreibungsmonat`, vorher
-`Budgetmonat`), die Budget und Rücklage beide schreiben. Was nur die Rücklage betrifft —
-ihre Zuordnungen, an welchen Tagen sie findet —, liegt in `ruecklagen/zuordnung.ts`.
+hält die Sicht dafür (`Zustaendigkeitssicht`); `fortschreibung.ts` hält die Form eines
+Monats (`Fortschreibungsmonat`), die Budget und Rücklage beide schreiben. Was nur die
+Rücklage betrifft — ihre Zuordnungen, an welchen Tagen sie findet —, liegt in
+`ruecklagen/zuordnung.ts`.
 
 ## Geld
 
@@ -89,9 +89,8 @@ Einzelfälle, damit die nächste betroffene Stelle auffällt.
 ## Auszahlung und Kosten — zwei Sichten auf dieselbe Buchung
 
 Der Charakter oben sagt, OB eine Zahlung das Ergebnis berührt. Diese Unterscheidung sagt,
-WANN. Sie ist die Grundlage der kaufmännischen Rechnung, auf die der Kern umgebaut wird
-(beschlossen 2026-11-15), und sie steht hier, bevor der erste Code dazu entsteht, damit
-jedes Paket dieselben Wörter benutzt.
+WANN. Sie ist die Grundlage der kaufmännischen Rechnung (beschlossen 2026-11-15) und steht
+hier, damit überall dieselben Wörter benutzt werden.
 
 | | Frage | Jahresbeitrag 600 € im Januar | Gerät für 960 €, alle 8 Jahre |
 |---|---|---|---|
@@ -142,21 +141,20 @@ auf" ausführbar macht.
   Fundfenster (`findet_ab`); das ist der Normalweg, und eine Buchung trägt dafür nichts.
   Hängen MEHRERE Rücklagen an derselben Kategorie, wartet die Buchung, bis jemand sagt,
   welche es war (`ruecklage_zuordnung`, je Anteil über seine Kategorie benannt; seit
-  Paket 3 des Umbaus, ADR-0006 Entscheidung 5). Bis dahin stand hier, ein Feld an der
-  Buchung („woraus bezahlt") sei geprüft und verworfen; verworfen bleibt ein solches Feld
-  als Normalweg — die Zuordnung ist keine zweite Kategorie, sondern die Antwort auf genau
-  eine Frage, die die Kategorie allein nicht beantwortet. Verworfen ist auch, je Rücklage
-  eine eigene Unterkategorie zu verlangen (viele kleine Kategorien, nur um der Rechnung
-  willen). Ein monatliches Budget und eine Rücklage an derselben Kategorie lässt die App
-  nicht neu anlegen; im Altfall gewinnt das Budget.
-  **Seit 2026-11-22 klärt die Zuordnung auch eine zweite Frage** (Nachtrag zu ADR-0006):
-  eine Ausgabe darf einer Rücklage gehören, die an einer ANDEREN Kategorie hängt — der
-  Fernseher unter „Elektronik" der Rücklage „Fernseher". Zur Wahl steht dafür nur eine,
-  die abgeschlossen wird, noch läuft und am Tag der Buchung schon begonnen hat
-  (`fremdeRuecklagen`, Begründung in `ruecklagen/CLAUDE.md`). Es bleibt dieselbe Zeile in
-  `ruecklage_zuordnung` und dieselbe Regel in `zustaendigkeit.ts`: die Zuordnung kommt
-  vor der Kategorie. Ein Feld „woraus bezahlt" an der Buchung ist das weiterhin nicht —
-  der Normalweg bleibt die Kategorie, die Zuordnung die Ausnahme.
+  Paket 3 des Umbaus, ADR-0006 Entscheidung 5). Verworfen ist ein Feld an der Buchung
+  („woraus bezahlt") als Normalweg — die Zuordnung ist keine zweite Kategorie, sondern die
+  Antwort auf genau eine Frage, die die Kategorie allein nicht beantwortet. Verworfen ist
+  auch, je Rücklage eine eigene Unterkategorie zu verlangen (viele kleine Kategorien, nur um
+  der Rechnung willen). Ein monatliches Budget und eine Rücklage an derselben Kategorie
+  lässt die App nicht neu anlegen; im Altfall gewinnt das Budget. **Seit 2026-11-22 klärt
+  die Zuordnung auch eine zweite Frage** (Nachtrag zu ADR-0006): eine Ausgabe darf einer
+  Rücklage gehören, die an einer ANDEREN Kategorie hängt — der Fernseher unter „Elektronik"
+  der Rücklage „Fernseher". Zur Wahl steht dafür nur eine, die abgeschlossen wird, noch
+  läuft und am Tag der Buchung schon begonnen hat (`fremdeRuecklagen`, Begründung in
+  `ruecklagen/CLAUDE.md`). Es bleibt dieselbe Zeile in `ruecklage_zuordnung` und dieselbe
+  Regel in `zustaendigkeit.ts`: die Zuordnung kommt vor der Kategorie. Ein Feld „woraus
+  bezahlt" an der Buchung ist das weiterhin nicht — der Normalweg bleibt die Kategorie, die
+  Zuordnung die Ausnahme.
 - **Vorsorge ist Kosten, keine Verwendung des Überschusses.** Als Verwendung sähe ein
   Monat, in dem nichts zurückgelegt wurde, BESSER aus. Gerechnet wird die Rate, die das
   Ziel verlangt; ob sie überwiesen wurde, zeigt die Überleitung.
@@ -197,12 +195,11 @@ Drei Dinge daran:
 Die **Planrechnung** (`planrechnung`, Register in der Analyse) ist dieselbe Rechnung
 über zwölf Monate ab dem laufenden: der PLAN je Zeile und als Summe, Verträge im Monat
 ihrer Fälligkeit. „Ungeplant" fehlt dort, weil sein Plan immer null ist — eine Zeile
-voller Nullen läse sich, als sei nichts Ungeplantes zu erwarten. Bis 2026-12-01 rechnete
-sie anteilig; das ist zurückgenommen, weil zwölf gleich grosse Monate verbargen, in
-welchem es eng wird. **Ihre Summe ist deshalb, was im Fenster FÄLLIG wird**, nicht was
-es anteilig kostet: gleich für jeden Vertrag, der durchläuft, verschieden am Rand — ein
-Jahresvertrag, der im Fenster beginnt, steht ganz da, einer, dessen letzte Zahlung davor
-lag, gar nicht mehr.
+voller Nullen läse sich, als sei nichts Ungeplantes zu erwarten. Anteilig rechnet sie
+bewusst nicht, weil zwölf gleich grosse Monate verbärgen, in welchem es eng wird. **Ihre
+Summe ist deshalb, was im Fenster FÄLLIG wird**, nicht was es anteilig kostet: gleich für
+jeden Vertrag, der durchläuft, verschieden am Rand — ein Jahresvertrag, der im Fenster
+beginnt, steht ganz da, einer, dessen letzte Zahlung davor lag, gar nicht mehr.
 
 **Die Einordnung ist abgeleitet, nicht gespeichert.** Sie folgt aus Kategorie, Vertrag,
 Budget, `budgetrelevant` und der Klasse des Gegenkontos. Ein gespeicherter Wert könnte
