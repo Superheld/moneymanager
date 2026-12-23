@@ -61,7 +61,7 @@ describe("Dieselbe Zahl wie überall", () => {
     expect(s.monatlich.length).toBeGreaterThan(2);
     expect(s.monatlich).toEqual(uebersicht.budgets);
     expect(d.monatlich).toEqual(s.monatlich);
-    expect(s.offen).toBe(uebersicht.offen.budgets);
+    expect(s.offen).toBe(summe(uebersicht.budgets, (b) => b.offen));
     for (const b of s.monatlich) expect(await blatt(b.id)).toMatchObject({ offen: b.offen, verbraucht: b.verbraucht, betrag: b.betrag, ueber: Math.max(0, b.verbraucht - b.betrag) });
   });
 
