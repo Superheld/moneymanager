@@ -245,8 +245,9 @@ Was das für den Code hier heisst:
   jeder Breite hinter seiner Frage. An einer, die abgeschlossen wird, steht „abschließen"
   (`AbschlussDialog`, ohne Buchungswahl, seit Paket 5) — nur beim Altbestand ohne Kategorie
   weiter „ausgebucht" (`AusbuchungDialog`, mit Buchungswahl). Welcher Knopf, sagt die Sicht
-  (`abschlussweg`). `RuecklageDialog` legt beide an: Kategorie Pflicht, Sorte beim Anlegen
-  wählbar und danach nur angezeigt, Ziel mit Frist ODER Rate als Reihe mit „gilt ab". Ein
+  (`abschlussweg`). `RuecklageDialog` legt beide an: die Kategorie ist freiwillig (ein Wertverlust hat das
+  Feld nicht), die Art (Sparrate oder Wertverlust) ist die erste Frage und lässt sich später
+  ändern, Ziel mit Frist ODER Rate als Reihe mit „gilt ab". Ein
   übernommener Rücklagenvorschlag (`VorschlaegeKarte`) öffnet ihn vorbelegt. Er liegt in
   `ruecklagen/`, weil nur dieser Bereich ihn öffnet.
 - **Jeder Bereich schlägt nur vor, was in ihm landet** (seit 2026-11-16): Budgets nur
@@ -763,8 +764,8 @@ nächsten Abruf käme die echte Zeile zusätzlich dazu.
 **Eine Ist-Buchung entsteht nur auf zwei Wegen: aus dem Abruf/Import oder von Hand.** Eine
 Hochrechnung ist kein dritter. Geprüft in `interaktion.test.tsx`.
 
-**Der Typ `PlanRef`** identifiziert eine PROJIZIERTE Zeile im Kontoregister und sonst
-nichts. Dass eine Buchung einen Plan-Posten belegt, lässt sich nicht speichern: die Spalten
+**Der Typ `PlanRef`** identifiziert eine PROJIZIERTE Zeile (Kontoregister,
+kontoübergreifende Vorschau) und sonst nichts; er ist in `core/buchung/istbuchung.ts` definiert. Dass eine Buchung einen Plan-Posten belegt, lässt sich nicht speichern: die Spalten
 dafür (`plan_quelle_id`, `plan_faelligkeit`) hat Migration 62 entfernt.
 
 ## Mobile first — und was das heute schon heisst

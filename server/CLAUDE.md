@@ -52,7 +52,6 @@ vergessener Rest:
 
 | fehlt | Stufe | warum es nicht „nebenbei" dazukommt |
 |---|---|---|
-| **Der Vermittler auf dem Pi** | 3e | die nftables-Sperre (`haertung/sperre.nft`) lässt den Server heute nichts nach draussen; der Abruf funktioniert dort erst, wenn ein Vermittler nur die Bankadressen der DK-Liste durchlässt |
 | **Passphrase-Hülle** | offen | siehe unten |
 | **Neuverschlüsseln, Schlüsselwechsel, Zeitsperre** | offen | die App kann es, der Server nicht; er hat keinen Nutzer, der entsperrt |
 
@@ -913,8 +912,9 @@ Gerät einrichten“). Die Gründe stehen jeweils dabei:
   (`softwareAuthenticator.ts`: P-256, Authenticator-Daten mit UP und UV, DER-Signatur) und
   zeigen für jeden Fehler (Herkunft, RP-ID, fehlendes UV, fremde Credential, Wiederholung),
   dass die Prüfung ihn findet.
-- **Nicht geprüft:** ein echtes iPhone mit Face ID. Die Zeremonie ist gegen die Bibliothek
-  des Servers und einen Software-Authenticator bewiesen, nicht gegen Safari.
+- **Nicht geprüft:** die Zeremonie selbst gegen Safari. Sie ist gegen die Bibliothek des
+  Servers und einen Software-Authenticator bewiesen; am echten iPhone wurde nur beobachtet,
+  dass die Sitzung im Cookie ohne Face ID wieder offen war (siehe „Die Sitzung“).
 
 **Was es im Fenster nicht gibt:** was nur die Desktop-App hat (der Export kommt über die Verwaltung und wird dort als Download angeboten): Updater,
 Passphrase und Zeitsperre (in `LOKAL_IM_SERVERBETRIEB`, im Fenster „nicht da“, `seiteImFenster`),

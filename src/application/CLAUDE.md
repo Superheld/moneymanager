@@ -52,7 +52,7 @@ Modell) —, liegt in `klassifikator/`. Der Baum braucht nichts Fachliches, das 
 Zahlungsspuren und Verträge; in einem Ordner stünde der Baum mit über der Buchung.
 
 Direkt in `src/application/` bleibt, was keinem Bereich gehört: `index.ts` (Fassade zur UI), `ports.ts`
-(die Interfaces, von 76 Stellen benutzt), `bootstrap.ts`, `einstellungen.ts` und die
+(die Interfaces, von vielen Stellen benutzt), `bootstrap.ts`, `einstellungen.ts` und die
 querliegenden Sichten `uebersicht.ts` und `analysesichten.ts` — die rechnen absichtlich über
 mehrere Bereiche.
 Und `abrufAusfuehren.ts`, die Klammer um einen Bankabruf: es holt über `fints/` und schickt
