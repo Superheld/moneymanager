@@ -116,7 +116,7 @@ function Eingabe({ wahl, idee, onFertig }: { wahl: Wahl; idee?: Vertragsidee; on
               name={t("neu.vertraege.nachKonto")}
               wert={werte.nachKontoId}
               onAendern={(w) => aendern("nachKontoId", w)}
-              optionen={[...(werte.nachKontoId ? [] : [{ wert: KEINE, text: t("neu.konten.waehlen") }]), ...optionen]}
+              optionen={[{ wert: KEINE, text: t("neu.konten.waehlen") }, ...optionen]}
             />
           ) : (
             <>

@@ -528,8 +528,10 @@ describe("Zu erledigen", () => {
     const { kuendigungen } = await dienste.aufgaben({ ab: 0, anzahl: 1 }, HEUTE);
     expect(kuendigungen.length).toBeGreaterThan(0);
     const u = oeffnen("aufgaben");
-    await u.click(await screen.findByRole("button", { name: new RegExp(`^${kuendigungen[0].name}`) }));
-    expect(alterScreen).toHaveBeenCalledWith("vertraege");
+    await screen.findByRole("heading", { name: t("neu.bereich.vertraege") });
+    await u.click(zeileVon(kuendigungen[0].name).getByRole("button", { name: t("neu.ansehen") }));
+    const blatt = within(await screen.findByRole("dialog", { name: kuendigungen[0].name }));
+    expect(await blatt.findByText(t("neu.vertraege.frage"))).toBeInTheDocument();
   });
 
   it("zwei gleiche: „Es sind zwei“ behält beide und fragt nicht wieder", async () => {

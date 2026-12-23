@@ -65,7 +65,8 @@ function Eingabe({ v, wahl, onSchliessen, onEntfernt }: { v: Vertragsblatt; wahl
   const weiter = useSchreiben();
   // Ein stillgelegtes Konto steht nicht mehr zur Wahl, das eingetragene schon.
   const konten = [...wahl.konten, ...[v.konto, v.nachKonto].flatMap((k) => (k && !wahl.konten.some((x) => x.id === k.id) ? [k] : []))];
-  const optionen = (gewaehlt: string) => [...(gewaehlt ? [] : [{ wert: KEINE, text: t("neu.vertraege.ohneKonto") }]), ...konten.map((k) => ({ wert: k.id, text: k.name }))];
+  // Nach dem, was eingetragen IST: fiele der Eintrag mit der Wahl weg, setzte die Auswahl sich zurück.
+  const optionen = (bisher: string) => [...(bisher ? [] : [{ wert: KEINE, text: t("neu.vertraege.ohneKonto") }]), ...konten.map((k) => ({ wert: k.id, text: k.name }))];
   const konto = (id: string) => konten.find((k) => k.id === id)?.name;
 
   const speichern = async () => {
@@ -98,8 +99,8 @@ function Eingabe({ v, wahl, onSchliessen, onEntfernt }: { v: Vertragsblatt; wahl
             <Textfeld name={t("neu.vertraege.name")} wert={werte.name} onAendern={(w) => aendern("name", w)} pflicht hoechstens={60} />
             <Turnusfeld wert={werte.rhythmus} onAendern={(w) => aendern("rhythmus", w)} />
             <Datumfeld name={t("neu.vertraege.naechste")} wert={werte.naechste} onAendern={(w) => aendern("naechste", w)} />
-            <Wahlfeld name={t("neu.vertraege.konto")} wert={werte.kontoId} onAendern={(w) => aendern("kontoId", w)} optionen={optionen(werte.kontoId)} />
-            {v.art === "umbuchung" && <Wahlfeld name={t("neu.vertraege.nachKonto")} wert={werte.nachKontoId} onAendern={(w) => aendern("nachKontoId", w)} optionen={optionen(werte.nachKontoId)} />}
+            <Wahlfeld name={t("neu.vertraege.konto")} wert={werte.kontoId} onAendern={(w) => aendern("kontoId", w)} optionen={optionen(vorher.kontoId)} />
+            {v.art === "umbuchung" && <Wahlfeld name={t("neu.vertraege.nachKonto")} wert={werte.nachKontoId} onAendern={(w) => aendern("nachKontoId", w)} optionen={optionen(vorher.nachKontoId)} />}
             <Kategoriefeld art={v.art} wert={werte.kategorieId} kategorien={wahl.kategorien} onAendern={(w) => aendern("kategorieId", w)} />
             {v.art !== "umbuchung" && <Kuendigungsfelder werte={kuendigung.werte} aendern={kuendigung.aendern} />}
             {v.ende ? (

@@ -44,6 +44,16 @@ heute. Die Kennzahl `nochBisMonatsende` summiert die offenen Zahlungen bis zum
 Monatsletzten über dieselben Verträge wie die Fixkosten (Aufwand, keine Einnahmen, keine
 Umbuchungen), aber an ihrem Tag statt anteilig.
 
+**Eine Buchung mit einem Tag nach heute geht noch ab** (`offeneZahlungen`, entschieden am
+2026-12-23), wie in der Monatsplanung: heute steht sie unter „noch", an ihrem Tag unter
+„abgegangen", nie in beiden. Ihre Fälligkeit gilt als erledigt, doppelt zählt sie deshalb
+nicht. In „frei je Konto" ist sie dagegen KEIN Abzug: sie steckt schon im Kontostand, und ein
+zweiter Abzug nähme dasselbe Geld zweimal.
+
+**Was Verträge kosten, Zahlung für Zahlung, sagt `vertragskosten.ts`** — für den laufenden
+Monat und für die zwölf eines Jahres dieselbe Rechnung, damit derselbe Monat überall dieselbe
+Summe trägt. Zurück zählt das Gebuchte, nach vorn die Vorschau, immer nur Ausgaben.
+
 ## Kündigen: ein Ende als Datum, der Status abgeleitet
 
 Ein gekündigter Vertrag wird nicht gelöscht, er bekommt ein `ende` — den letzten Tag, an
@@ -64,6 +74,14 @@ Kündigung fast immer in der Zukunft wirkt: bis dahin wird weiter gezahlt und ge
   Ende zu: eine Schlusserstattung gehört dazu, und eine Abbuchung nach der Kündigung soll
   auffallen, statt als neuer Vorschlag aufzutauchen. Löschen nähme beides mit.
 - **Ein gekündigter Vertrag hat keinen Kündigungstermin mehr** — das ist erledigt.
+- **Wer ihn behält, wird zu diesem Termin nicht mehr erinnert, zum nächsten wieder**
+  (`Vertrag.behaltenZum`, Migration 99; `wirdBehalten`). Gemerkt wird der TERMIN (sein Ende),
+  kein Schalter: der bliebe stehen und verschwiege auch den nächsten. Und nicht der letzte Tag
+  zum Kündigen: eine andere Frist macht aus demselben Termin keinen neuen. Ein jederzeit
+  kündbarer Vertrag hat keinen Termin, den man verpasst; dort gilt das Behalten weiter. Die
+  Regel sitzt in `kuendigungsterminNaht`, also schweigen alle Stellen zugleich, auch die alte
+  Oberfläche und `/mcp`. Geschrieben wird sie nur von `vertragBehalten`; die alte Maske kennt
+  das Feld nicht und lässt es stehen.
 - **Ohne Angabe zur Kündigung gibt es keinen Termin und keine Warnung**
   (`angabeZurKuendigung` in `vertrag.ts`): „automatisch" ohne Monate, ohne Frist und ohne
   Mindestlaufzeit heisst „nichts eingetragen", nicht „jederzeit kündbar". Die Maske belegt
@@ -73,6 +91,16 @@ Kündigung fast immer in der Zukunft wirkt: bis dahin wird weiter gezahlt und ge
 Schlüssel, bleibt der Bestand; ein leerer Text leert. Die Maske schickt geleerte Felder als
 `undefined` MIT Schlüssel, und das leert — ausser bei Vertragsnummer und Notizen, die sie
 nicht kennt. Eine Maske mit weniger Feldern lässt den Schlüssel also weg.
+
+**Die neue Oberfläche schreibt über `vertragPflege.ts`**: Kennung und Änderung, was nicht
+genannt ist, bleibt. Zwei Dinge daran:
+
+- **Geändert wird der NÄCHSTE Tag, nicht der erste** (`ersteZahlungFuer`): die Reihe rückt mit
+  und reicht so weit zurück wie vorher. Setzte man den Beginn auf den neuen Tag, verlöre der
+  Plan alles davor.
+- **Beim Anlegen liest der Ort der Daten die bisherigen Zahlungen selbst nach** (`vertragsspur`):
+  seit wann, Gläubiger-ID, Spanne und Fenster für die Erkennung kommen nicht aus dem Formular.
+  Liegt der gewählte Tag im Takt dieser Zahlungen, beginnt der Vertrag mit der ersten.
 
 ## Ein Vertrag hat zwei Beträge: was abgeht und was er kostet
 

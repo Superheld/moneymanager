@@ -1,5 +1,6 @@
 // Was mehrere Seiten der Verträge gleich zeigen, und „Zu erledigen" mit ihnen.
 
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import type { Kuendigungsaufgabe, Vertragsposten, Zahlungsart } from "../../../../application";
 import { vertragBehalten } from "../../../dienstzugang";
@@ -71,10 +72,26 @@ export function Kuendigungsliste({ kuendigungen, onAnsehen }: { kuendigungen: re
   );
 }
 
+/**
+ * Eine Antwort, nach der die Frage verschwindet. Geschrieben steht sie noch da, bis die Liste
+ * neu geholt ist; so lange gilt kein weiterer Tipp, sonst antwortete ein Doppeltipp zweimal.
+ */
+export function useAntwort(): { gesperrt: boolean; fehler: string | null; antworten: (tun: () => Promise<unknown>) => Promise<void> } {
+  const { laeuft, fehler, schreiben } = useSchreiben();
+  const beantwortet = useRef(false);
+  return {
+    gesperrt: laeuft,
+    fehler,
+    antworten: async (tun) => {
+      if (!beantwortet.current && (await schreiben(tun))) beantwortet.current = true;
+    },
+  };
+}
+
 function Kuendigungszeile({ k, giltTipp, onAnsehen }: { k: Kuendigungsaufgabe; giltTipp: () => boolean; onAnsehen: () => void }) {
   const { t } = useTranslation();
   const datum = useDatum();
-  const { laeuft, fehler, schreiben } = useSchreiben();
+  const { gesperrt, fehler, antworten } = useAntwort();
   return (
     <Zeile
       name={<b>{k.name}</b>}
@@ -83,7 +100,7 @@ function Kuendigungszeile({ k, giltTipp, onAnsehen }: { k: Kuendigungsaufgabe; g
       aktionen={
         <>
           <Knopfreihe>
-            <Knopf gesperrt={laeuft} onKlick={() => giltTipp() && void schreiben(() => vertragBehalten(k.vertragId, k.endeDatum))}>
+            <Knopf gesperrt={gesperrt} onKlick={() => giltTipp() && void antworten(() => vertragBehalten(k.vertragId, k.endeDatum))}>
               ✓ {t("neu.vertraege.behalten")}
             </Knopf>
             <Knopf zweit onKlick={() => giltTipp() && onAnsehen()}>

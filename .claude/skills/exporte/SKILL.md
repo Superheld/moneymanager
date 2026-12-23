@@ -110,6 +110,12 @@ zu kurz: ein Konto zeigt über `inhaberIds` auf Personen, eine Buchung zusätzli
 `bestandsexport.test.ts` hält das fest, indem es jeden Verweis einer Buchung in der Datei
 wiederfindet.
 
+**Vom Vertrag kommen Name, Kategorie, `ende` und `behaltenZum`** (Fassung 7: für welchen
+Kündigungstermin entschieden ist, ihn zu behalten) — die beiden letzten sind Entscheidungen.
+Die Konditionen (Laufzeit, Frist) bleiben draussen, sie beschreiben, was vereinbart ist. Der
+Konfigurationsexport kennt nur Kategorien und damit keinen Vertrag. Zurück kommt der Abschnitt
+nicht: der Wiedereinlesende liest Buchungen.
+
 **Der Bestand kommt seit 2026-09-22 auch wieder HEREIN**, und zwar nicht über einen
 eigenen Weg, sondern als QUELLE des Imports (`adapters/import/bestandsAdapter.ts`). Das ist
 die ganze Entscheidung dahinter: der Import hat bereits alles, was ein Wiedereinlesen

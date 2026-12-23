@@ -21,12 +21,12 @@ import { Knopf, Knopfreihe } from "../bausteine/Knopf";
 import { Block, Liste, Zeile } from "../bausteine/Liste";
 import { useRahmen } from "../bausteine/rahmenKontext";
 import { Saeulen } from "../bausteine/Saeulen";
-import { Klage, useSchreiben } from "../bausteine/Schreiben";
+import { Klage } from "../bausteine/Schreiben";
 import { WeitereZeilen } from "../bausteine/WeitereZeilen";
 import { Betrag, GrosseZahl } from "../bausteine/Zahlen";
 import { heute, useMonat } from "../bausteine/zeit";
 import { Fehlgeschlagen, Geladenes, Laedt } from "../bausteine/Zustaende";
-import { useKontosatz, type VertragAngabe } from "./teile";
+import { useAntwort, useKontosatz, type VertragAngabe } from "./teile";
 import { VertragAendern, VertragBeenden } from "./VertragAendern";
 
 /** Das Blatt als Liste, die seitenweise wächst: geblättert wird in den angesehenen Buchungen. */
@@ -77,6 +77,7 @@ export function VertragBlatt({ vertrag, onSchliessen }: { vertrag: VertragAngabe
             </Block>
           )}
           <Angaben v={v} />
+          <Verlauf v={v} />
           {(s.zeilen.length > 0 || v.ansehen.treffer === 0) && (
             <Block titel={t("neu.vertraege.bisher")}>
               <Liste leer={t("neu.vertraege.keineBuchungen")}>
@@ -87,7 +88,6 @@ export function VertragBlatt({ vertrag, onSchliessen }: { vertrag: VertragAngabe
               <WeitereZeilen geladen={s.zeilen.length} treffer={s.treffer} laedt={liste.laedt} onLaden={liste.weitereLaden} />
             </Block>
           )}
-          <Verlauf v={v} />
           <Aufklapper text={t("neu.vertraege.fehltEine")}>
             <Passende id={v.id} />
           </Aufklapper>
@@ -110,7 +110,7 @@ function Kopf({ v }: { v: Vertragsblatt }) {
 function Entscheiden({ id, k, onGekuendigt }: { id: string; k: NonNullable<Vertragsblatt["kuendigung"]>; onGekuendigt: () => void }) {
   const { t } = useTranslation();
   const datum = useDatum();
-  const { laeuft, fehler, schreiben } = useSchreiben();
+  const { gesperrt, fehler, antworten } = useAntwort();
   return (
     <Block titel={t("neu.bereich.aufgaben")}>
       <Liste>
@@ -120,7 +120,7 @@ function Entscheiden({ id, k, onGekuendigt }: { id: string; k: NonNullable<Vertr
           aktionen={
             <>
               <Knopfreihe>
-                <Knopf gesperrt={laeuft} onKlick={() => void schreiben(() => vertragBehalten(id, k.endeDatum))}>
+                <Knopf gesperrt={gesperrt} onKlick={() => void antworten(() => vertragBehalten(id, k.endeDatum))}>
                   ✓ {t("neu.vertraege.behalten")}
                 </Knopf>
                 <Knopf zweit onKlick={onGekuendigt}>
@@ -211,8 +211,8 @@ function Passend({ vertragId, buchung, name, giltTipp }: { vertragId: string; bu
   const { t } = useTranslation();
   const datum = useDatum();
   const benannt = useBuchungsname();
-  const { laeuft, fehler, schreiben } = useSchreiben();
-  const zuordnen = (zu: string | null) => giltTipp() && void schreiben(() => vertragZuordnenVonHand(buchung.id, zu));
+  const { gesperrt, fehler, antworten } = useAntwort();
+  const zuordnen = (zu: string | null) => giltTipp() && void antworten(() => vertragZuordnenVonHand(buchung.id, zu));
   return (
     <Zeile
       name={<b>{benannt(name)}</b>}
@@ -221,10 +221,10 @@ function Passend({ vertragId, buchung, name, giltTipp }: { vertragId: string; bu
       aktionen={
         <>
           <Knopfreihe>
-            <Knopf gesperrt={laeuft} onKlick={() => zuordnen(vertragId)}>
+            <Knopf gesperrt={gesperrt} onKlick={() => zuordnen(vertragId)}>
               {t("neu.vertraege.gehoertDazu")}
             </Knopf>
-            <Knopf zweit gesperrt={laeuft} onKlick={() => zuordnen(null)}>
+            <Knopf zweit gesperrt={gesperrt} onKlick={() => zuordnen(null)}>
               {t("neu.vertraege.zuKeinem")}
             </Knopf>
           </Knopfreihe>

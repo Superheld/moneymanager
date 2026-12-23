@@ -92,7 +92,7 @@ export function naechsterTermin(
 export function ersteZahlungFuer(naechste: string, rhythmus: Rhythmus, bisher: string): string {
   const schritt = RHYTHMUS_MONATE[rhythmus];
   const ziel = parseIso(naechste);
-  for (let k = Math.round(monateZwischen(bisher, naechste) / schritt); k > 0; k--) {
+  for (let k = Math.floor(monateZwischen(bisher, naechste) / schritt); k > 0; k--) {
     const erste = addMonate(ziel, -k * schritt);
     if (toIso(addMonate(erste, k * schritt)) === naechste) return toIso(erste);
   }

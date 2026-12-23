@@ -964,6 +964,17 @@ describe("Migration 95 — Passkeys und Eingang eines Geräts", () => {
   });
 });
 
+describe("Migration 99 — einen Vertrag behalten", () => {
+  it("legt eine leere Spalte an: über keinen bestehenden Vertrag ist entschieden", () => {
+    const db = new SQL.Database();
+    apply(db, 0, 98);
+    db.run("INSERT INTO vertrag (id, anbieter, beginn, verlaengerung) VALUES ('v1', 'Ohlert', '2025-01-01', 'automatisch')");
+    apply(db, 98, 99);
+    expect(db.exec("SELECT id, anbieter, behalten_zum FROM vertrag")[0].values).toEqual([["v1", "Ohlert", null]]);
+    db.close();
+  });
+});
+
 describe("Migration 97 — Index auf die Beine einer Umbuchung", () => {
   it("legt den Teilindex an, und die Frage nach einer transfer_id nimmt ihn", () => {
     const db = new SQL.Database();
