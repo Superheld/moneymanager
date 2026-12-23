@@ -864,6 +864,7 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
   konstanten: [
     "ABRUF_QUELLEN",
     "AUFGABENSEITE_HOECHSTENS",
+    "AUSGABENSEITE_HOECHSTENS",
     "BUCHUNGSLISTE_HOECHSTENS",
     "BUDGETSEITE_HOECHSTENS",
     "ENTWURF_VERTRAG_ID",
@@ -886,6 +887,7 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
     "MAX_VORSCHLAG_TAGE",
     "MINDESTLAENGE",
     "ZEITSPERRE_STUFEN",
+    "VERLAUFSSPANNEN",
   ],
   // Der Fehler mit fachlichem Schlüssel: die Oberfläche erkennt ihn und übersetzt ihn.
   fehler: ["FachlicherFehler"],

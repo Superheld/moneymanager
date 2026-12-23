@@ -4,9 +4,10 @@
 // Das Tor davor (Passphrase, Passkey, Serverstörung, Zeitsperre) steht in `App.tsx` und gilt
 // für beide Oberflächen; wer hier ankommt, ist entsperrt.
 //
-// **Alle Formen sind EIN Baum** (`bausteine/form.ts`). In zwei Spalten stehen die Seiten
-// nebeneinander statt hinter der Seitenwahl, sonst ändert sich das Aussehen (`neu.css`). Zwei
-// Renderwege verlören beim Drehen des Tablets jede offene Eingabe.
+// **Alle Formen sind EIN Baum** (`bausteine/form.ts`). In zwei Spalten steht die erste Seite
+// links und die zweite rechts; gibt es mehr, teilen sie sich die rechte, und die Seitenwahl
+// darüber nennt nur sie. Sonst ändert sich das Aussehen (`neu.css`). Zwei Renderwege verlören
+// beim Drehen des Tablets jede offene Eingabe.
 
 import { Button } from "@base-ui/react/button";
 import { Tabs } from "@base-ui/react/tabs";
@@ -61,16 +62,22 @@ export function NeueOberflaeche({
   const [zuletzt, setZuletzt] = useState<Partial<Record<BereichId, string>>>({});
   const aktiv = seiten.find((s) => s.id === zuletzt[bereich.id]) ?? seiten[0];
   const stelle = seiten.indexOf(aktiv);
+  // Was in zwei Spalten rechts steht. Abgeleitet und nicht gemerkt: wer das Tablet nur dreht,
+  // steht danach wieder auf der ersten Seite.
+  const rechts = stelle > 0 ? aktiv : seiten[1];
+  const geteilt = nebeneinander && seiten.length > 2;
+  const zuSehen = nebeneinander ? [seiten[0], ...(rechts ? [rechts] : [])] : [aktiv];
+  const zurWahl = geteilt ? seiten.slice(1) : nebeneinander || seiten.length === 1 ? [] : seiten;
 
   // Geladen wird, was schon einmal zu sehen war. Beim Wechsel des Bereichs beginnt das neu:
   // seine Seiten werden abgebaut und holen beim nächsten Besuch den Stand von dann.
-  const [besucht, setBesucht] = useState<{ bereich: BereichId; seiten: readonly string[] }>({ bereich: bereich.id, seiten: [aktiv.id] });
-  if (besucht.bereich !== bereich.id) setBesucht({ bereich: bereich.id, seiten: [aktiv.id] });
+  const [besucht, setBesucht] = useState<{ bereich: BereichId; seiten: readonly string[] }>({ bereich: bereich.id, seiten: [] });
+  const bisher = besucht.bereich === bereich.id ? besucht.seiten : [];
+  const neue = zuSehen.map((s) => s.id).filter((id) => !bisher.includes(id));
+  const geladen = [...bisher, ...neue];
+  if (besucht.bereich !== bereich.id || neue.length > 0) setBesucht({ bereich: bereich.id, seiten: geladen });
 
-  const seiteZeigen = (id: string) => {
-    setZuletzt((v) => ({ ...v, [bereich.id]: id }));
-    setBesucht((v) => (v.seiten.includes(id) ? v : { ...v, seiten: [...v.seiten, id] }));
-  };
+  const seiteZeigen = (id: string) => setZuletzt((v) => ({ ...v, [bereich.id]: id }));
 
   const [mehr, setMehr] = useState(false);
   const wisch = useWischen({ bereich: bereich.id, stelle, nebeneinander, onStelle: (i) => seiten[i] && seiteZeigen(seiten[i].id) });
@@ -125,7 +132,7 @@ export function NeueOberflaeche({
 
   return (
     <RahmenKontext.Provider value={rahmen}>
-      <Tabs.Root className="n-app" value={aktiv.id} onValueChange={(id) => seiten.some((s) => s.id === id) && seiteZeigen(String(id))}>
+      <Tabs.Root className="n-app" value={geteilt ? rechts.id : aktiv.id} onValueChange={(id) => zurWahl.some((s) => s.id === id) && seiteZeigen(String(id))}>
         <header className="n-kopf">
           {!leiste && bereich.platz === "mehr" && (
             <Rundknopf name={t("neu.zurUebersicht")} onKlick={zurUebersicht}>
@@ -140,9 +147,10 @@ export function NeueOberflaeche({
           )}
         </header>
 
-        {!nebeneinander && seiten.length > 1 && (
-          <Tabs.List className="n-seitenwahl" aria-label={t("neu.seitenwahl")}>
-            {seiten.map((s) => (
+        {zurWahl.length > 0 && (
+          // In zwei Spalten liegt sie unter dem Blatt, wie die Seite, die sie wählt.
+          <Tabs.List className="n-seitenwahl" aria-label={t("neu.seitenwahl")} inert={geteilt && blattOffen}>
+            {zurWahl.map((s) => (
               <Tabs.Tab key={s.id} value={s.id}>
                 {t(s.name)}
               </Tabs.Tab>
@@ -152,8 +160,9 @@ export function NeueOberflaeche({
 
         <main className="n-wisch" key={bereich.id} ref={wisch.ref} onScroll={wisch.beiScroll} onPointerDown={wisch.beiGriff} onWheel={wisch.beiGriff}>
           {seiten.map((s, i) => {
-            const zuSehen = nebeneinander || seiten.length === 1;
             const verdeckt = nebeneinander && blattOffen && i > 0;
+            // Ohne Eintrag in der Seitenwahl ist die Seite kein Reiterinhalt, sondern immer da.
+            const immerDa = !zurWahl.includes(s);
             return (
               <Tabs.Panel
                 key={s.id}
@@ -161,11 +170,11 @@ export function NeueOberflaeche({
                 keepMounted
                 className="n-seite"
                 // Base UI nimmt die nicht gewählte Seite aus Fokus und Vorlesen (`inert`); das
-                // ist in einer Spalte richtig, sie liegt ausserhalb des Bildes. In zweien sind
-                // beide da, und nur die Details weichen dem Blatt.
-                {...(zuSehen ? { role: "region", "aria-labelledby": undefined, "aria-label": t(s.name), inert: verdeckt, hidden: false } : {})}
+                // ist in einer Spalte richtig, sie liegt ausserhalb des Bildes, und ebenso rechts,
+                // wo sich mehrere eine Spalte teilen. Was immer da ist, weicht nur dem Blatt.
+                {...(immerDa ? { role: "region", "aria-labelledby": undefined, "aria-label": t(s.name), inert: verdeckt, hidden: false } : verdeckt ? { inert: true } : {})}
               >
-                {(nebeneinander || s.id === aktiv.id || (besucht.bereich === bereich.id && besucht.seiten.includes(s.id))) && (
+                {geladen.includes(s.id) && (
                   <Fehlergrenze ruecksetzenBei={bereich.id}>{s.Seite ? <s.Seite /> : <NochNicht bereich={bereich.id} />}</Fehlergrenze>
                 )}
               </Tabs.Panel>

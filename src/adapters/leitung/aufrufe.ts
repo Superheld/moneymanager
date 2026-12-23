@@ -187,6 +187,11 @@ export const ERLAUBT: readonly string[] = [
   "kontowochen",
   "aufgaben",
   "buchungsblatt",
+  // Analyse: ein Monat je Kategorie, eine Kategorie, die Monate davor, das Geld je Woche.
+  "ausgabenmonat",
+  "ausgabenblatt",
+  "ausgabenverlauf",
+  "geldausblick",
   // Budgets: Stand, ein Monat, ein Budget, und was das Formular annimmt; die beiden letzten schreiben.
   "budgetsstand",
   "budgetdetails",
