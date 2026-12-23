@@ -500,6 +500,8 @@ export interface DepotRepository {
 export interface VermoegenRepository {
   gegenstaende(): Promise<Vermoegensgegenstand[]>;
   gegenstandSpeichern(gegenstand: Vermoegensgegenstand): Promise<void>;
+  /** Stammsatz und erster Wert zusammen: beide oder keiner. */
+  gegenstandAnlegen(gegenstand: Vermoegensgegenstand, wert: Vermoegenswert, erfasstAm: string): Promise<void>;
   /** Nimmt die Wertreihe mit und löst den Verweis der Schulden, die darauf zeigen. */
   gegenstandLoeschen(id: string): Promise<void>;
   werte(): Promise<Vermoegenswert[]>;
@@ -508,6 +510,8 @@ export interface VermoegenRepository {
 
   verbindlichkeiten(): Promise<Verbindlichkeit[]>;
   verbindlichkeitSpeichern(verbindlichkeit: Verbindlichkeit): Promise<void>;
+  /** Stammsatz und erste Restschuld zusammen: beide oder keine. */
+  verbindlichkeitAnlegen(verbindlichkeit: Verbindlichkeit, stand: Verbindlichkeitsstand, erfasstAm: string): Promise<void>;
   /** Nimmt die Reihe der Restschulden mit. */
   verbindlichkeitLoeschen(id: string): Promise<void>;
   staende(): Promise<Verbindlichkeitsstand[]>;

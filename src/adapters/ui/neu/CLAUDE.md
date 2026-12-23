@@ -68,7 +68,7 @@ steht es nie da. Eine Liste, die mit dem Bestand wächst, nimmt `useSeitenweise`
 
 `Marke` am Bereich zeichnet, was neben seinem Namen steht (wie viel zu erledigen ist).
 
-Gebaut sind die Übersicht, die Verträge, die Budgets, die Rücklagen, die Vorsorge, die Konten und „Zu erledigen"; sie sind die Vorlage
+Gebaut sind die Übersicht, die Verträge, die Budgets, die Rücklagen, die Vorsorge, das Vermögen, die Konten und „Zu erledigen"; sie sind die Vorlage
 für die nächsten. Was man ihnen nicht ansieht:
 
 - **Eine Kategorie setzt nur `kategorieSetzen`** (Kennung und Kategorie, hakt mit ab). Keine
@@ -103,11 +103,23 @@ für die nächsten. Was man ihnen nicht ansieht:
 - **Budgets, Details:** die sechs Säulen enden mit dem gezeigten Monat, nicht mit dem laufenden.
   Die letzte ist so immer die Summe der Liste darüber.
 - **Vorsorge: was je Monat dazukommt, fragt niemand ab**, es steht in den Verträgen; was
-  mitzählt, ändert man noch in der alten Oberfläche (Knopf in den Details). Eine Schätzung ist
+  mitzählt, ändert das Blatt `VorsorgeWahl` aus dem Vermögen (Knopf in den Details). Eine Schätzung ist
   als solche zu erkennen: „voraussichtlich" über der grossen Zahl, `Liste` mit `geplant` in „So
   ist das gerechnet". Die Rendite ist nie vorbelegt (`src/core/vermoegen/CLAUDE.md`).
 - **„Es gibt keins" ist eine Antwort.** `Geladenes` hält `null` für „hat nicht geklappt"; ein
-  Aufruf, der `null` liefern darf, wird deshalb eingepackt (`alsAntwort`, `vorsorge/teile.ts`).
+  Aufruf, der `null` liefern darf, wird deshalb eingepackt (`alsAntwort`, `vermoegen/teile.tsx`).
+- **Vermögen, Stand:** jede Liste geht auf ihre Summe auf. Deshalb stehen dort auch ein
+  stillgelegtes Konto mit Rest und Verkauftes am Tag seines letzten Werts; danach steht es unter
+  den Einträgen, die nicht mehr mitzählen.
+- **Vermögen: ein Eintrag entsteht mit seinem ersten Betrag, in einem Zug.** Die Art schlägt der
+  Name vor (`vermoegensartVorschlag`), sie steht im Satz. „Zählt zur Vorsorge" ist nie
+  vorbelegt, auch nicht bei einer Versicherung.
+- **`VorsorgeWahl` ist die eine Stelle für alles, was zur Vorsorge zählt.** Ein Konto fragt vorher
+  und sagt, was sich sonst ändert: es hat EINE Klasse, und die sagt auch, ob sein Geld zum Alltag
+  gehört. Wieder dazugenommen bekommt es `vorsorge`, auch wenn es vorher `investment` war.
+- **Die Säulen eines Eintrags sind seine letzten sechs Beträge, nicht sechs Monate**: dazwischen
+  hat niemand etwas gesagt. Deshalb steht das Jahr dabei.
+- **In die alte Oberfläche führt beim Vermögen** nur der Verlauf über mehrere Jahre.
 - **Die Übersicht zeigt zuerst, was passiert ist und was noch kommt**, dann Konten und Budgets:
   das ist der erste Blick des Eigentümers. Was noch kommt, steht in `Liste` mit `geplant`
   (gestrichelt, ohne Fläche); eine Umbuchung zwischen eigenen Konten ist EINE Zeile ohne

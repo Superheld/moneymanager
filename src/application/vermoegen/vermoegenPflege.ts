@@ -70,7 +70,7 @@ function bezeichnungVon(roh: string): string {
   return bezeichnung;
 }
 
-function pruefeStichtag(stichtag: string, heute: string): void {
+export function pruefeStichtag(stichtag: string, heute: string): void {
   // Die Form hier, die Existenz im Kern: `parseIso` wirft bei einem 31. Februar.
   if (!/^\d{4}-\d{2}-\d{2}$/.test(stichtag ?? "")) throw new FachlicherFehler("datum.ungueltig");
   parseIso(stichtag);
@@ -79,13 +79,13 @@ function pruefeStichtag(stichtag: string, heute: string): void {
 
 // --- Vermögenswerte ----------------------------------------------------------
 
-function baueGegenstand(e: VermoegenswertEingabe, id: string, aktiv: boolean): Vermoegensgegenstand {
+export function baueGegenstand(e: VermoegenswertEingabe, id: string, aktiv: boolean): Vermoegensgegenstand {
   const bezeichnung = bezeichnungVon(e.bezeichnung);
   if (!VERMOEGENSARTEN.includes(e.art)) throw new FachlicherFehler("vermoegen.artUnbekannt");
   return { id, bezeichnung, art: e.art, aktiv, ...(e.vorsorgezielId ? { vorsorgezielId: e.vorsorgezielId } : {}) };
 }
 
-async function gegenstandHolen(repo: VermoegenRepository, id: string): Promise<Vermoegensgegenstand> {
+export async function gegenstandHolen(repo: VermoegenRepository, id: string): Promise<Vermoegensgegenstand> {
   const g = (await repo.gegenstaende()).find((x) => x.id === id);
   if (!g) throw new FachlicherFehler("vermoegen.unbekannt");
   return g;
@@ -162,7 +162,7 @@ export async function wertEntfernen(
 
 // --- Schulden ----------------------------------------------------------------
 
-async function baueVerbindlichkeit(
+export async function baueVerbindlichkeit(
   deps: VermoegenPflegeDeps,
   e: SchuldEingabe,
   id: string,
@@ -184,7 +184,7 @@ async function baueVerbindlichkeit(
   return { id, bezeichnung, art: e.art, vertragId, gegenstandId, aktiv };
 }
 
-async function verbindlichkeitHolen(repo: VermoegenRepository, id: string): Promise<Verbindlichkeit> {
+export async function verbindlichkeitHolen(repo: VermoegenRepository, id: string): Promise<Verbindlichkeit> {
   const v = (await repo.verbindlichkeiten()).find((x) => x.id === id);
   if (!v) throw new FachlicherFehler("vermoegen.unbekannt");
   return v;

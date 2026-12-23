@@ -71,9 +71,10 @@ describe("Schalter alt/neu", () => {
     render(<App />);
     await neueNavigation();
     await u.click(screen.getByRole("button", { name: t("neu.mehr") }));
-    // Ein Bereich, den es hier noch nicht gibt.
     await u.click(await screen.findByRole("button", { name: new RegExp(`^${t("neu.bereich.vermoegen")}`) }));
-    await u.click(await screen.findByRole("button", { name: t("neu.nochNicht.knopf") }));
+    // Was es hier noch nicht gibt: der lange Verlauf.
+    await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
+    await u.click(await screen.findByRole("button", { name: new RegExp(`^${t("neu.vermoegen.lang")}`) }));
     await alteDa();
     expect(screen.getByRole("heading", { level: 1, name: t("vermoegen.titel") })).toBeInTheDocument();
     expect(oberflaeche()).toBe("neu");

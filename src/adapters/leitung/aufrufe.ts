@@ -201,6 +201,20 @@ export const ERLAUBT: readonly string[] = [
   "vorsorgedetails",
   "vorsorgeAendern",
   "vorsorgeAnnahmeLoeschen",
+  // Vermögen: Stand, Details, das Blatt eines Eintrags und eines Depots, was zur Wahl steht;
+  // die letzten sechs schreiben.
+  "vermoegensstand",
+  "vermoegensdetails",
+  "vermoegensblatt",
+  "vermoegenswahl",
+  "depotblatt",
+  "vorsorgewahl",
+  "vermoegenswertErstellen",
+  "vermoegenswertAngabenAendern",
+  "schuldErstellen",
+  "schuldAngabenAendern",
+  "depotAngabenAendern",
+  "vorsorgeZaehlt",
   // Verträge: Stand, ein Jahr und einer seiner Monate, alle Verträge, einer, und was das
   // Formular annimmt; die letzten drei schreiben.
   "vertragsstand",

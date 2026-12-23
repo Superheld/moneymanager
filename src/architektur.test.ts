@@ -918,6 +918,8 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
     "kannVorfall",
     "kategorisieren",
     "klasseVorschlag",
+    "vermoegensartVorschlag",
+    "schuldartVorschlag",
     "monatsRuecklage",
     "nachRang",
     "speicherzeitraumTage",

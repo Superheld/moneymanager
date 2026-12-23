@@ -205,6 +205,35 @@ import {
   type DepotEingabe,
   type VermoegenswertEingabe,
 } from "../application/vermoegen/vermoegenPflege";
+import {
+  depotAngabenAendern as depotAngabenAendernUseCase,
+  schuldAngabenAendern as schuldAngabenAendernUseCase,
+  schuldErstellen as schuldErstellenUseCase,
+  vermoegenswertAngabenAendern as vermoegenswertAngabenAendernUseCase,
+  vermoegenswertErstellen as vermoegenswertErstellenUseCase,
+  vorsorgeZaehlt as vorsorgeZaehltUseCase,
+  type Depotaenderung,
+  type NeuerVermoegenswert,
+  type NeueSchuld,
+  type Schuldaenderung,
+  type Vermoegenswertaenderung,
+  type Vorsorgewahl,
+} from "../application/vermoegen/vermoegensangaben";
+import {
+  depotblattLaden,
+  vermoegensblattLaden,
+  vermoegensdetailsLaden,
+  vermoegensstandLaden,
+  vermoegenswahlLaden,
+  vorsorgewahlLaden,
+  type Depotblatt,
+  type Eintragsart,
+  type Vermoegensblatt,
+  type Vermoegensdetails,
+  type Vermoegensstand,
+  type Vermoegenswahl,
+  type Vorsorgewahlposten,
+} from "../application/vermoegen/vermoegensseiten";
 import { sqliteVermoegenRepository } from "./persistence/sqliteVermoegenRepository";
 import { sqliteVorsorgeRepository } from "./persistence/sqliteVorsorgeRepository";
 import {
@@ -850,7 +879,8 @@ export function depots(): Promise<Depotdaten> {
 // --- Vermögen --------------------------------------------------------------
 //
 // Der Bereich liest quer — Konten, Buchungen, Depots — und schreibt nur in seine eigenen
-// vier Tabellen. Kein Schreibweg hier fasst ein Konto oder eine Buchung an.
+// vier Tabellen, mit einer Ausnahme (`vorsorgeZaehlt` ändert die Klasse eines Kontos). Kein
+// Schreibweg hier fasst eine Buchung an.
 
 const VERMOEGEN_PFLEGE = {
   vermoegenRepo: sqliteVermoegenRepository,
@@ -912,6 +942,60 @@ export function vorsorgeAendern(zielId: string, aenderung: Vorsorgeaenderung): P
 
 export function vorsorgeAnnahmeLoeschen(zielId: string, abMonat: string, heute: string): Promise<void> {
   return vorsorgeAnnahmeLoeschenUseCase(VORSORGE_DEPS, zielId, abMonat, heute);
+}
+
+// Die Seiten des Vermögens in der neuen Oberfläche; wer ändert, nennt Kennung und Änderung.
+
+/** Vermögen, Stand: was da ist, was geschuldet wird, und jede Zeile dazu. */
+export function vermoegensstand(heute: string): Promise<Vermoegensstand> {
+  return vermoegensstandLaden(VORSORGE_DEPS, heute);
+}
+
+/** Vermögen, Details: sechs Monate und die Papiere in den Depots. */
+export function vermoegensdetails(heute: string): Promise<Vermoegensdetails> {
+  return vermoegensdetailsLaden(VORSORGE_DEPS, heute);
+}
+
+export function vermoegensblatt(art: Eintragsart, id: string, heute: string): Promise<Vermoegensblatt | null> {
+  return vermoegensblattLaden(VORSORGE_DEPS, art, id, heute);
+}
+
+export function vermoegenswahl(schuldId: string | null, heute: string): Promise<Vermoegenswahl> {
+  return vermoegenswahlLaden(VORSORGE_DEPS, schuldId, heute);
+}
+
+export function depotblatt(id: string, heute: string): Promise<Depotblatt | null> {
+  return depotblattLaden(VORSORGE_DEPS, id, heute);
+}
+
+/** Jedes Depot, Konto und jeder Vermögenswert, mit der Auskunft, ob es zur Vorsorge zählt. */
+export function vorsorgewahl(heute: string): Promise<readonly Vorsorgewahlposten[] | null> {
+  return vorsorgewahlLaden(VORSORGE_DEPS, heute);
+}
+
+export function vermoegenswertErstellen(neu: NeuerVermoegenswert, heute: string): Promise<string> {
+  return vermoegenswertErstellenUseCase(VORSORGE_DEPS, neu, heute, new Date().toISOString());
+}
+
+export function vermoegenswertAngabenAendern(id: string, aenderung: Vermoegenswertaenderung): Promise<void> {
+  return vermoegenswertAngabenAendernUseCase(VORSORGE_DEPS, id, aenderung);
+}
+
+export function schuldErstellen(neu: NeueSchuld, heute: string): Promise<string> {
+  return schuldErstellenUseCase(VERMOEGEN_PFLEGE, neu, heute, new Date().toISOString());
+}
+
+export function schuldAngabenAendern(id: string, aenderung: Schuldaenderung): Promise<void> {
+  return schuldAngabenAendernUseCase(VERMOEGEN_PFLEGE, id, aenderung);
+}
+
+export function depotAngabenAendern(id: string, aenderung: Depotaenderung): Promise<void> {
+  return depotAngabenAendernUseCase(VORSORGE_DEPS, id, aenderung);
+}
+
+/** Der einzige Weg hier, der ein Konto anfasst: seine Klasse sagt, ob es zur Vorsorge zählt. */
+export function vorsorgeZaehlt(was: Vorsorgewahl, zaehlt: boolean): Promise<void> {
+  return vorsorgeZaehltUseCase(VORSORGE_DEPS, was, zaehlt);
 }
 
 /** Verrechnungskonto und Vorsorgeziel eines Depots — die beiden Angaben, die nur der Nutzer kennt. */

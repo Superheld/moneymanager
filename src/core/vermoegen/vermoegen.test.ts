@@ -6,6 +6,8 @@ import { describe, expect, it } from "vitest";
 import type { IstBuchung } from "../buchung/istbuchung";
 import type { Zahlungskonto } from "../konten/konto";
 import {
+  schuldartVorschlag,
+  vermoegensartVorschlag,
   beobachtungAm,
   ersteBeobachtung,
   juengsteBeobachtung,
@@ -260,4 +262,23 @@ describe("ersteBeobachtung", () => {
   it("kennt ohne Beobachtung keinen", () => {
     expect(ersteBeobachtung([], [])).toBeUndefined();
   });
+});
+
+describe("Die Art aus dem Namen", () => {
+  it.each([
+    ["Lebensversicherung", "versicherung"],
+    ["Autoversicherung", "versicherung"],
+    ["Mein Auto", "fahrzeug"],
+    ["Wohnwagen", "fahrzeug"],
+    ["Ferienwohnung", "immobilie"],
+    ["Haushaltsgeräte", "sonstiges"],
+    ["Goldmünzen", "sonstiges"],
+  ])("%s ist %s", (name, art) => expect(vermoegensartVorschlag(name)).toBe(art));
+
+  it.each([
+    ["Hypothek", "immobilienkredit"],
+    ["Autokredit", "ratenkredit"],
+    ["Geld von den Eltern", "privat"],
+    ["Offenes", "sonstiges"],
+  ])("die Schuld %s ist %s", (name, art) => expect(schuldartVorschlag(name)).toBe(art));
 });

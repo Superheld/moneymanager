@@ -228,7 +228,7 @@ describe("Details", () => {
     return u;
   };
 
-  it("zeigt, was zählt, und führt zum Ändern in die alte Oberfläche", async () => {
+  it("zeigt, was zählt, und ändert es im Blatt des Vermögens", async () => {
     spielstand();
     // Das Verrechnungskonto verliert seine Klasse: es steht da, zählt aber nicht.
     db.run("UPDATE zahlungskonto SET klasse = 'liquide' WHERE id = 'konto-fall-verrechnung'");
@@ -238,7 +238,11 @@ describe("Details", () => {
     expect(konto.closest("li")).toHaveAttribute("data-tiefe", "1");
     expect(within(screen.getByRole("list", { name: t("neu.vorsorge.verlauf", { symbol: "€" }) })).getAllByRole("listitem")).toHaveLength(6);
     await u.click(screen.getByRole("button", { name: t("neu.vorsorge.wasZaehlt") }));
-    expect(alterScreen).toHaveBeenCalledWith("vermoegen");
+    const wahl = await blatt(t("neu.vermoegen.wahlVorsorge.titel"));
+    await u.click(await wahl.findByRole("button", { name: /^Kapitalversicherung/ }));
+    await u.click(wahl.getByRole("button", { name: t("neu.schliessen") }));
+    await waitFor(() => expect(screen.queryByText("Kapitalversicherung")).toBeNull());
+    expect(alterScreen).not.toHaveBeenCalled();
   });
 
   it("öffnet den Vertrag, der einzahlt, und das Konto", async () => {
