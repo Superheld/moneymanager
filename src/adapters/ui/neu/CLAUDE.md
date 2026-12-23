@@ -81,6 +81,8 @@ für die nächsten. Was man ihnen nicht ansieht:
   gilt für das Blatt eines Vertrags (`useRahmen().VertragBlatt`).
 - **Verträge, Stand:** nur Ausgaben, damit die beiden Karten die Summen der Listen darunter
   sind. Einnahmen und Umbuchungen stehen in den Details unter „Alle Verträge".
+- **Verträge: nach „Kündigen oder behalten" fragt niemand.** Der Termin ist eine Angabe im Blatt;
+  „Vertrag beenden" steht dort darunter und noch einmal hinter dem Stift.
 - **Verträge, Details:** vergangene Monate zeigen das Gebuchte, kommende den Plan. Der laufende
   ist die Summe der beiden Karten im Stand.
 - **Eine Antwort, nach der die Frage verschwindet, gilt einmal** (`useAntwort`,

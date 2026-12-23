@@ -2,9 +2,8 @@
 // was das Formular „Neuer Vertrag" annimmt. Je Seite ein Aufruf, und er trägt nur, was dort steht.
 //
 // Keine Zahl entsteht hier: was abging und was noch abgeht, kommt aus `vertragskosten`, der
-// nächste Termin aus `offeneZahlungen` wie in der alten Liste und in der Übersicht, der
-// Kündigungstermin aus `kuendigungsaufgaben` wie in „Zu erledigen". Dass sie überall gleich
-// sind, prüft `adapters/vertragsseiten.test.ts`.
+// nächste Termin aus `offeneZahlungen` wie in der alten Liste und in der Übersicht. Dass sie
+// überall gleich sind, prüft `adapters/vertragsseiten.test.ts`.
 
 import {
   addMonate,
@@ -12,7 +11,6 @@ import {
   istAktiv,
   istLiquide,
   jederzeitKuendbar,
-  kuendigungsterminNaht,
   monateZwischen,
   naechsterKuendigungstermin,
   naechsterTermin,
@@ -24,7 +22,6 @@ import {
   vertragskandidaten,
   vertragskosten,
   vertragsstatus,
-  wirdBehalten,
   type Cent,
   type Charakter,
   type IstBuchung,
@@ -62,32 +59,6 @@ const summe = <T>(liste: readonly T[], wert: (x: T) => Cent): Cent => liste.redu
 export type Zahlungsart = "ausgabe" | "einnahme" | "umbuchung";
 
 const ART: Readonly<Record<Charakter, Zahlungsart>> = { Aufwand: "ausgabe", Ertrag: "einnahme", Umschichtung: "umbuchung" };
-
-// ── Kündigen oder behalten ───────────────────────────────────────────────────────────
-
-/** Ein Vertrag, über den bald zu entscheiden ist. */
-export interface Kuendigungsaufgabe {
-  readonly vertragId: string;
-  readonly name: string;
-  /** Spätester Tag, an dem die Kündigung raus sein muss. */
-  readonly kuendigenBis: string;
-  /** Der Tag, zu dem der Vertrag dann endet; für ihn gilt ein „Behalten". */
-  readonly endeDatum: string;
-  /** Kündbar an jedem Tag: `kuendigenBis` ist heute und kein letzter Tag. */
-  readonly jederzeit?: true;
-}
-
-function kuendigungsaufgabe(v: Vertrag, heute: string): Kuendigungsaufgabe | null {
-  const termin = naechsterKuendigungstermin(v, heute);
-  return termin && { vertragId: v.id, name: v.anbieter, ...termin, ...(jederzeitKuendbar(v) ? { jederzeit: true as const } : {}) };
-}
-
-/** Worüber bald zu entscheiden ist, der nächste Termin zuerst. */
-export function kuendigungsaufgaben(vertraege: readonly Vertrag[], heute: string): Kuendigungsaufgabe[] {
-  return vertraege
-    .flatMap((v) => (kuendigungsterminNaht(v, heute) ? (kuendigungsaufgabe(v, heute) ?? []) : []))
-    .sort((a, b) => a.kuendigenBis.localeCompare(b.kuendigenBis) || a.name.localeCompare(b.name));
-}
 
 // ── Was alle Seiten lesen ────────────────────────────────────────────────────────────
 
@@ -177,7 +148,6 @@ export interface Vertragsstand {
   /** Was diesen Monat noch abgeht, und was schon abging: Σ der Listen darunter, nur Ausgaben. */
   readonly offen: Cent;
   readonly abgegangen: Cent;
-  readonly kuendigungen: readonly Kuendigungsaufgabe[];
   /** Nach Tag, überfällige zuerst. */
   readonly offene: readonly Standposten[];
   /** Neueste zuerst. */
@@ -209,7 +179,6 @@ export async function vertragsstandLaden(deps: VertragsstandDeps, heute: string)
     leer: b.vertraege.length === 0,
     offen: summe(offene, (p) => p.kosten),
     abgegangen: summe(abgegangene, (p) => p.kosten),
-    kuendigungen: kuendigungsaufgaben(b.vertraege, heute),
     offene: offene.map((p) => {
       const zuletzt = letzteBis(je.get(p.vertragId), heute);
       return { ...p, ...(zuletzt ? { zuletzt } : {}) };
@@ -333,6 +302,16 @@ export const VERTRAG_ANSEHEN_HOECHSTENS = 8;
 /** So viele Zahlungen zeigt der Verlauf. */
 const VERLAUF_ZAHLUNGEN = 6;
 
+/** Der nächste Kündigungstermin, eine reine Angabe: ob man den Vertrag behält, fragt niemand. */
+export interface Kuendigungsangabe {
+  /** Spätester Tag, an dem die Kündigung raus sein muss. */
+  readonly kuendigenBis: string;
+  /** Der Tag, zu dem der Vertrag dann endet. */
+  readonly endeDatum: string;
+  /** Kündbar an jedem Tag: `kuendigenBis` ist heute und kein letzter Tag. */
+  readonly jederzeit?: true;
+}
+
 export interface Vertragsblatt {
   readonly id: string;
   readonly name: string;
@@ -349,8 +328,7 @@ export interface Vertragsblatt {
   /** Gekündigt: der letzte Tag. */
   readonly ende?: string;
   readonly beendet?: true;
-  /** Der nächste Kündigungstermin; `fragt`, solange die App daran erinnert. */
-  readonly kuendigung?: Omit<Kuendigungsaufgabe, "vertragId" | "name"> & { readonly fragt?: true; readonly behalten?: true };
+  readonly kuendigung?: Kuendigungsangabe;
   /** Was das Formular zum Ändern sonst noch braucht. */
   readonly angaben: {
     /** Der nächste Termin nach dem Turnus; er kann in der Zukunft liegen, auch wenn einer überfällig ist. */
@@ -359,7 +337,6 @@ export interface Vertragsblatt {
     readonly mindestMonate?: number;
     readonly fristMonate?: number;
     readonly verlaengerungMonate?: number;
-    readonly erinnern: boolean;
   };
   /** Die letzten Zahlungen, die älteste zuerst, ohne Vorzeichen; ohne Erstattungen. */
   readonly verlauf: readonly { readonly id: string; readonly datum: string; readonly betrag: Cent }[];
@@ -415,7 +392,6 @@ export async function vertragsblattLaden(deps: VertragsblattDeps, vertragId: str
       ...(v.mindestlaufzeitMonate ? { mindestMonate: v.mindestlaufzeitMonate } : {}),
       ...(v.kuendigungsfristMonate ? { fristMonate: v.kuendigungsfristMonate } : {}),
       ...(v.verlaengerung === "automatisch" && v.verlaengerungMonate ? { verlaengerungMonate: v.verlaengerungMonate } : {}),
-      erinnern: (v.art ?? "abo") === "abo",
     },
     verlauf: buchungen
       .filter((x) => x.datum <= heute && (!z || Math.sign(x.betrag) === Math.sign(z.betrag)))
@@ -429,16 +405,8 @@ export async function vertragsblattLaden(deps: VertragsblattDeps, vertragId: str
 
 function kuendigungZu(v: Vertrag, heute: string): Pick<Vertragsblatt, "kuendigung"> {
   // Eine Umbuchung zwischen eigenen Konten kündigt niemand.
-  const k = v.art === "umbuchung" ? null : kuendigungsaufgabe(v, heute);
-  if (!k) return {};
-  const { vertragId: _id, name: _name, ...termin } = k;
-  return {
-    kuendigung: {
-      ...termin,
-      ...(kuendigungsterminNaht(v, heute) ? { fragt: true as const } : {}),
-      ...(wirdBehalten(v, termin) ? { behalten: true as const } : {}),
-    },
-  };
+  const termin = v.art === "umbuchung" ? null : naechsterKuendigungstermin(v, heute);
+  return termin ? { kuendigung: { ...termin, ...(jederzeitKuendbar(v) ? { jederzeit: true as const } : {}) } } : {};
 }
 
 // ── Ein neuer Vertrag: was die App dazu schon weiss ──────────────────────────────────

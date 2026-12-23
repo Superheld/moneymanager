@@ -56,7 +56,7 @@ import type {
  * Zwei Dateien, die sich unabhängig entwickeln, teilen keine Versionsnummer: sonst steigt
  * die eine, weil sich an der anderen etwas geändert hat, und `fassung` sagt nichts mehr.
  */
-export const BESTANDSEXPORT_FASSUNG = 7;
+export const BESTANDSEXPORT_FASSUNG = 6;
 
 /** Ein Konto, wie es in der Datei steht. Mit IBAN und Saldo — daher die Warnung oben. */
 export interface ExportKonto {
@@ -96,11 +96,6 @@ export interface ExportVertrag {
    * Export womöglich schon falsch.
    */
   readonly ende: string | null;
-  /**
-   * Der Kündigungstermin, für den entschieden ist, den Vertrag zu behalten, oder null. Seit
-   * Fassung 7. Keine Kondition, sondern wie `ende` etwas, das jemand entschieden hat.
-   */
-  readonly behaltenZum: string | null;
 }
 
 /** Der Beleg zu einer Buchung, soweit es einen gibt. Rein aus `umsatz_roh`. */
@@ -364,7 +359,6 @@ export function vertraegeInExportform(vertraege: readonly Vertrag[]): ExportVert
       anbieter: v.anbieter,
       kategorieId: leer(v.kategorieId),
       ende: leer(v.ende),
-      behaltenZum: leer(v.behaltenZum),
     }));
 }
 

@@ -523,17 +523,6 @@ describe("Zu erledigen", () => {
     await waitFor(() => expect(offene()).not.toContain("eine"));
   });
 
-  it("führt von einem nahen Kündigungstermin zum Vertrag", async () => {
-    spielstand();
-    const { kuendigungen } = await dienste.aufgaben({ ab: 0, anzahl: 1 }, HEUTE);
-    expect(kuendigungen.length).toBeGreaterThan(0);
-    const u = oeffnen("aufgaben");
-    await screen.findByRole("heading", { name: t("neu.bereich.vertraege") });
-    await u.click(zeileVon(kuendigungen[0].name).getByRole("button", { name: t("neu.ansehen") }));
-    const blatt = within(await screen.findByRole("dialog", { name: kuendigungen[0].name }));
-    expect(await blatt.findByText(t("neu.vertraege.frage"))).toBeInTheDocument();
-  });
-
   it("zwei gleiche: „Es sind zwei“ behält beide und fragt nicht wieder", async () => {
     spielstand();
     doppeltBuchen();

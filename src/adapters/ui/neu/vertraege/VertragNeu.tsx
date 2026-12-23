@@ -41,7 +41,7 @@ export function VertragNeu({ idee, onSchliessen }: { /** Ein angenommener Vorsch
 /** So lange nach dem letzten Buchstaben wird nachgesehen: jede Frage geht über die Leitung. */
 const PAUSE_MS = 300;
 const ARTEN: readonly Zahlungsart[] = ["ausgabe", "einnahme", "umbuchung"];
-const OHNE_KUENDIGUNG: Kuendigungswerte = { seit: "", mindestMonate: "", fristMonate: "", verlaengerungMonate: "", erinnern: "ja" };
+const OHNE_KUENDIGUNG: Kuendigungswerte = { seit: "", mindestMonate: "", fristMonate: "", verlaengerungMonate: "" };
 
 function Eingabe({ wahl, idee, onFertig }: { wahl: Wahl; idee?: Vertragsidee; onFertig: () => void }) {
   const { t } = useTranslation();

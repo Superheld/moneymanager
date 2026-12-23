@@ -212,7 +212,6 @@ export const ERLAUBT: readonly string[] = [
   "vertragsannahme",
   "vertragErstellen",
   "vertragAendern",
-  "vertragBehalten",
   // Was der Kontoauszug nachfragt, statt aus einer mitgeschickten Sicht selbst zu rechnen
   // (seit Leitung 3): das Gebuchte eines Kontos seitenweise, der Vergleich eines Verdachts.
   "kontoauszug",

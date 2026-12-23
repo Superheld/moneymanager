@@ -986,6 +986,19 @@ describe("Migration 100 — der Tag, an dem der Turnus gewechselt hat", () => {
   });
 });
 
+describe("Migration 101 — nach dem Behalten fragt niemand mehr", () => {
+  it("nimmt nur die Spalte weg, auch wo etwas darin stand; der Vertrag bleibt", () => {
+    const db = new SQL.Database();
+    apply(db, 0, 100);
+    db.run("INSERT INTO vertrag (id, anbieter, beginn, verlaengerung, ende, turnus_seit, behalten_zum) VALUES ('v1', 'Ohlert', '2025-01-01', 'automatisch', '2026-12-31', '2026-02-01', '2027-01-01')");
+    const vorher = spalten(db, "vertrag");
+    apply(db, 100, 101);
+    expect(spalten(db, "vertrag")).toEqual(vorher.filter((s) => s !== "behalten_zum"));
+    expect(db.exec("SELECT id, anbieter, ende, turnus_seit FROM vertrag")[0].values).toEqual([["v1", "Ohlert", "2026-12-31", "2026-02-01"]]);
+    db.close();
+  });
+});
+
 describe("Migration 97 — Index auf die Beine einer Umbuchung", () => {
   it("legt den Teilindex an, und die Frage nach einer transfer_id nimmt ihn", () => {
     const db = new SQL.Database();

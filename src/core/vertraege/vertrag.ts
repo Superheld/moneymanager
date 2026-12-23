@@ -126,15 +126,6 @@ export interface Vertrag {
    */
   readonly ende?: string;
   /**
-   * Der Kündigungstermin (`Kuendigungstermin.endeDatum`), für den entschieden ist, den
-   * Vertrag zu BEHALTEN: an ihn erinnert die App nicht mehr, an den nächsten wieder.
-   *
-   * Der Termin und kein Schalter: ein Schalter bliebe stehen und verschwiege auch den
-   * nächsten. Und das Ende, nicht der letzte Tag zum Kündigen: ändert jemand die Frist,
-   * bleibt es derselbe Termin.
-   */
-  readonly behaltenZum?: string;
-  /**
    * Kategorie der Zahlungen dieses Vertrags.
    *
    * Sie sitzt hier und nicht (nur) an der Zahlungsregel, weil die Vertragszuordnung auf
@@ -266,17 +257,6 @@ export function jederzeitKuendbar(v: Vertrag): boolean {
   return ganzeMonate(v.mindestlaufzeitMonate) === 0 && (v.verlaengerung === "keine" || ganzeMonate(v.verlaengerungMonate) === 0);
 }
 
-/**
- * Ist für diesen Termin schon entschieden, den Vertrag zu behalten?
- *
- * Bei einem jederzeit kündbaren gilt die Entscheidung weiter: er hat keinen Termin, den man
- * verpassen könnte, und sein „nächster" wandert mit jedem Tag. Verglichen mit dem Datum,
- * stünde die Frage am Tag nach der Antwort wieder da.
- */
-export function wirdBehalten(v: Vertrag, termin: Kuendigungstermin): boolean {
-  return v.behaltenZum !== undefined && (v.behaltenZum === termin.endeDatum || jederzeitKuendbar(v));
-}
-
 /** Monatsangabe aus einem Freitextfeld → ganze, nicht-negative Monate. */
 function ganzeMonate(wert: number | undefined): number {
   const n = Math.round(Number(wert));
@@ -382,7 +362,7 @@ export function pflichtenJeMonat(
   return { fixkosten, einnahmen, nachPflichten: einnahmen + fixkosten };
 }
 
-/** Naht ein Kündigungstermin, über den noch niemand entschieden hat (kuendigenBis innerhalb `warnTage` ab heute)? */
+/** Naht ein Kündigungstermin (kuendigenBis innerhalb `warnTage` ab heute)? */
 export function kuendigungsterminNaht(v: Vertrag, heute: string, warnTage = 45): boolean {
   // Ein Dauervertrag wird nicht „bald kündbar" — die Warnung gehört den Abos. Der Termin
   // selbst bleibt abrufbar (naechsterKuendigungstermin), er ist nur keine Aufforderung.
@@ -391,7 +371,7 @@ export function kuendigungsterminNaht(v: Vertrag, heute: string, warnTage = 45):
   // sich trotzdem — über `ende`, wie jeden anderen Vertrag.
   if (v.art === "dauervertrag" || v.art === "umbuchung") return false;
   const t = naechsterKuendigungstermin(v, heute);
-  if (!t || wirdBehalten(v, t)) return false;
+  if (!t) return false;
   const diff = tageBis(heute, t.kuendigenBis);
   return diff >= 0 && diff <= warnTage;
 }

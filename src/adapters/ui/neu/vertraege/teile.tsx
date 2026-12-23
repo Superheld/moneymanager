@@ -1,14 +1,11 @@
-// Was mehrere Seiten der Verträge gleich zeigen, und „Zu erledigen" mit ihnen.
+// Was mehrere Seiten der Verträge gleich zeigen.
 
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import type { Kuendigungsaufgabe, Vertragsposten, Zahlungsart } from "../../../../application";
-import { vertragBehalten } from "../../../dienstzugang";
+import type { Vertragsposten, Zahlungsart } from "../../../../application";
 import { useDatum } from "../../bausteine/einstellungenKontext";
-import { useNachruecken } from "../bausteine/Abhakliste";
-import { Knopf, Knopfreihe } from "../bausteine/Knopf";
-import { Liste, Zeile } from "../bausteine/Liste";
-import { Klage, useSchreiben } from "../bausteine/Schreiben";
+import { Zeile } from "../bausteine/Liste";
+import { useSchreiben } from "../bausteine/Schreiben";
 import { Betrag } from "../bausteine/Zahlen";
 import { heute } from "../bausteine/zeit";
 
@@ -60,18 +57,6 @@ export function Postenzeile({ p, dazu, onKlick }: { p: Vertragsposten; /** Was k
   );
 }
 
-export function Kuendigungsliste({ kuendigungen, onAnsehen }: { kuendigungen: readonly Kuendigungsaufgabe[]; onAnsehen: (v: VertragAngabe) => void }) {
-  // Nach „Behalten" rückt der nächste an dieselbe Stelle.
-  const giltTipp = useNachruecken(kuendigungen.map((k) => k.vertragId).join(" "));
-  return (
-    <Liste>
-      {kuendigungen.map((k) => (
-        <Kuendigungszeile key={k.vertragId} k={k} giltTipp={giltTipp} onAnsehen={() => onAnsehen({ id: k.vertragId, name: k.name })} />
-      ))}
-    </Liste>
-  );
-}
-
 /**
  * Eine Antwort, nach der die Frage verschwindet. Geschrieben steht sie noch da, bis die Liste
  * neu geholt ist; so lange gilt kein weiterer Tipp, sonst antwortete ein Doppeltipp zweimal.
@@ -86,30 +71,4 @@ export function useAntwort(): { gesperrt: boolean; fehler: string | null; antwor
       if (!beantwortet.current && (await schreiben(tun))) beantwortet.current = true;
     },
   };
-}
-
-function Kuendigungszeile({ k, giltTipp, onAnsehen }: { k: Kuendigungsaufgabe; giltTipp: () => boolean; onAnsehen: () => void }) {
-  const { t } = useTranslation();
-  const datum = useDatum();
-  const { gesperrt, fehler, antworten } = useAntwort();
-  return (
-    <Zeile
-      name={<b>{k.name}</b>}
-      klein={t("neu.aufgaben.kuendigen")}
-      wert={k.jederzeit ? t("neu.vertraege.jederzeit") : t("neu.aufgaben.bis", { datum: datum.mitJahr(k.kuendigenBis) })}
-      aktionen={
-        <>
-          <Knopfreihe>
-            <Knopf amOrt gesperrt={gesperrt} onKlick={() => giltTipp() && void antworten(() => vertragBehalten(k.vertragId, k.endeDatum))}>
-              ✓ {t("neu.vertraege.behalten")}
-            </Knopf>
-            <Knopf zweit onKlick={() => giltTipp() && onAnsehen()}>
-              {t("neu.ansehen")}
-            </Knopf>
-          </Knopfreihe>
-          <Klage fehler={fehler} />
-        </>
-      }
-    />
-  );
 }

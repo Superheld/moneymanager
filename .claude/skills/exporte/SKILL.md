@@ -110,8 +110,7 @@ zu kurz: ein Konto zeigt über `inhaberIds` auf Personen, eine Buchung zusätzli
 `bestandsexport.test.ts` hält das fest, indem es jeden Verweis einer Buchung in der Datei
 wiederfindet.
 
-**Vom Vertrag kommen Name, Kategorie, `ende` und `behaltenZum`** (Fassung 7: für welchen
-Kündigungstermin entschieden ist, ihn zu behalten) — die beiden letzten sind Entscheidungen.
+**Vom Vertrag kommen Name, Kategorie und `ende`** — das letzte ist eine Entscheidung.
 Die Konditionen (Laufzeit, Frist) bleiben draussen, sie beschreiben, was vereinbart ist; ebenso
 die Zahlung mit Betrag und Turnus, und mit ihr der Tag, an dem der Turnus gewechselt hat. Der
 Konfigurationsexport kennt nur Kategorien und damit keinen Vertrag. Zurück kommt der Abschnitt

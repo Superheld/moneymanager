@@ -355,7 +355,6 @@ import {
 } from "../application/vertraege/vertragAnlegen";
 import {
   vertragAendern as vertragAendernUseCase,
-  vertragBehalten as vertragBehaltenUseCase,
   vertragErstellen as vertragErstellenUseCase,
   type NeuerVertrag,
   type Vertragsaenderung,
@@ -1508,11 +1507,6 @@ export function vertragAendern(vertragId: string, aenderung: Vertragsaenderung, 
   return danachPflegen(() => vertragAendernUseCase(VERTRAG_DEPS, vertragId, aenderung, heute));
 }
 
-/** Bis zum nächsten Kündigungstermin nicht mehr erinnern. */
-export function vertragBehalten(vertragId: string, termin: string): Promise<void> {
-  return vertragBehaltenUseCase(sqliteVertragRepository, vertragId, termin);
-}
-
 export function vertragsvorschlagIgnorieren(schluessel: string) {
   return vertragsvorschlagIgnorierenUseCase(sqliteEinstellungenRepository, schluessel);
 }
@@ -1972,7 +1966,6 @@ const AUFGABEN_DEPS = {
   ledger: sqliteLedgerRepository,
   umsatzRepo: sqliteUmsatzRepository,
   freigabeRepo: sqliteDublettenfreigabeRepository,
-  vertragRepo: sqliteVertragRepository,
   kontoRepo: sqliteZahlungskontoRepository,
   kategorieRepo: sqliteKategorieRepository,
 };
@@ -2013,9 +2006,9 @@ export function kontowochen(kontoId: string, heute: string): Promise<Kontoausbli
   return kontowochenLaden(ANALYSE_DEPS, kontoId, heute);
 }
 
-/** Zu erledigen: Buchungen zum Ansehen (seitenweise), nahe Kündigungstermine, Doppelte. */
-export function aufgaben(seite: Seitenwahl, heute: string): Promise<Aufgabensicht> {
-  return aufgabenLaden(AUFGABEN_DEPS, seite, heute);
+/** Zu erledigen: Buchungen zum Ansehen (seitenweise) und Doppelte. */
+export function aufgaben(seite: Seitenwahl): Promise<Aufgabensicht> {
+  return aufgabenLaden(AUFGABEN_DEPS, seite);
 }
 
 /** Eine Buchung mit Budget, Vertrag und weiteren vom selben Empfänger; `null`, wenn sie weg ist. */

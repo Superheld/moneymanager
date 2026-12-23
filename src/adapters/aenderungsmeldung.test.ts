@@ -314,7 +314,6 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   budgetAendern: direkt(() => dienste.budgetAendern("budget-freizeit", { betrag: { cent: 21000, abMonat: "2026-06" }, art: { art: "uebertrag", abMonat: "2026-06" }, kontoId: "konto-tagesgeld" })),
   vertragErstellen: direkt(() => dienste.vertragErstellen({ name: "Ohlert", art: "ausgabe", betrag: 1300, rhythmus: "monatlich", naechste: "2026-07-05", kontoId: "konto-giro" }, HEUTE)),
   vertragAendern: direkt(() => dienste.vertragAendern("vertrag-internet", { betrag: 4900, ende: "2026-12-31" }, HEUTE)),
-  vertragBehalten: direkt(() => dienste.vertragBehalten("vertrag-internet", "2026-12-31")),
   budgetvorschlagVerwerfen: direkt(() => dienste.budgetvorschlagVerwerfen("kat-sport")),
   regionSetzen: direkt(() => dienste.regionSetzen("en-US")),
   experimentSetzen: direkt(() => dienste.experimentSetzen("training", true)),

@@ -15,7 +15,7 @@ import { Klage, useSchreiben } from "../bausteine/Schreiben";
 import { Betrag, Karte, Karten } from "../bausteine/Zahlen";
 import { heute, useMonat } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
-import { Kuendigungsliste, Postenzeile, useTag, type VertragAngabe } from "./teile";
+import { Postenzeile, useTag, type VertragAngabe } from "./teile";
 import { VertragBlatt } from "./VertragBlatt";
 import { VertragNeu } from "./VertragNeu";
 
@@ -65,11 +65,6 @@ function Monat({ s, onOeffnen }: { s: Vertragsstand; onOeffnen: (v: VertragAngab
         <Karte name={t("neu.vertraege.nochOffen")} wert={<Betrag cent={s.offen} />} />
         <Karte name={t("neu.vertraege.abgegangen")} wert={<Betrag cent={s.abgegangen} />} />
       </Karten>
-      {s.kuendigungen.length > 0 && (
-        <Block titel={t("neu.bereich.aufgaben")}>
-          <Kuendigungsliste kuendigungen={s.kuendigungen} onAnsehen={onOeffnen} />
-        </Block>
-      )}
       <Block titel={t("neu.vertraege.offenIm", { monat })}>
         <Liste geplant leer={t("neu.vertraege.nichtsOffen")}>
           {s.offene.map(zeile)}

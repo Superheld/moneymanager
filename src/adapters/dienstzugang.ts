@@ -289,7 +289,6 @@ export const vertragswahl = weiche("vertragswahl");
 export const vertragsannahme = weiche("vertragsannahme");
 export const vertragErstellen = weiche("vertragErstellen");
 export const vertragAendern = weiche("vertragAendern");
-export const vertragBehalten = weiche("vertragBehalten");
 export const kontoauszug = weiche("kontoauszug");
 export const kontoauszugzeilen = weiche("kontoauszugzeilen");
 export const dublettenvergleich = weiche("dublettenvergleich");

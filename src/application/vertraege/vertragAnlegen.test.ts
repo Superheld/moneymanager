@@ -137,8 +137,7 @@ describe("vertragAktualisieren — was die Eingabe nicht nennt", () => {
 
   it("lässt jedes freiwillige Feld stehen, dessen Schlüssel fehlt", async () => {
     const vr = memVertrag();
-    const vertrag = { ...(await vertragAnlegen(vr, voll())).vertrag, behaltenZum: "2027-01-01" };
-    await vr.speichern(vertrag);
+    const { vertrag } = await vertragAnlegen(vr, voll());
     await vertragAktualisieren(vr, vertrag.id, {
       anbieter: "Petrossen", beginn: "2026-01-01", verlaengerung: "automatisch",
       betrag: euroZuCent(60), rhythmus: "monatlich", charakter: "Umschichtung",

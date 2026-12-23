@@ -96,14 +96,12 @@ Kündigung fast immer in der Zukunft wirkt: bis dahin wird weiter gezahlt und ge
   Ende zu: eine Schlusserstattung gehört dazu, und eine Abbuchung nach der Kündigung soll
   auffallen, statt als neuer Vorschlag aufzutauchen. Löschen nähme beides mit.
 - **Ein gekündigter Vertrag hat keinen Kündigungstermin mehr** — das ist erledigt.
-- **Wer ihn behält, wird zu diesem Termin nicht mehr erinnert, zum nächsten wieder**
-  (`Vertrag.behaltenZum`, Migration 99; `wirdBehalten`). Gemerkt wird der TERMIN (sein Ende),
-  kein Schalter: der bliebe stehen und verschwiege auch den nächsten. Und nicht der letzte Tag
-  zum Kündigen: eine andere Frist macht aus demselben Termin keinen neuen. Ein jederzeit
-  kündbarer Vertrag hat keinen Termin, den man verpasst; dort gilt das Behalten weiter. Die
-  Regel sitzt in `kuendigungsterminNaht`, also schweigen alle Stellen zugleich, auch die alte
-  Oberfläche und `/mcp`. Geschrieben wird sie nur von `vertragBehalten`; die alte Maske kennt
-  das Feld nicht und lässt es stehen.
+- **Die neue Oberfläche fragt nie, ob man einen Vertrag behält** (entschieden am 2026-12-23, für
+  jeden Turnus): er gilt als behalten, bis ihn jemand beendet. Der Termin steht als Angabe im
+  Blatt und hinter dem Filter „Kündbar", nicht unter „Zu erledigen". Eine gemerkte Antwort
+  („behalten bis zum nächsten Termin", Migration 99) ist deshalb mit Migration 101 wieder weg.
+  `kuendigungsterminNaht` lesen nur noch die alte Oberfläche und `/mcp`. Auch die Vertragsart
+  (`abo`, `dauervertrag`) wirkt nur dort; die neue legt `abo` an und lässt sie sonst stehen.
 - **Ohne Angabe zur Kündigung gibt es keinen Termin und keine Warnung**
   (`angabeZurKuendigung` in `vertrag.ts`): „automatisch" ohne Monate, ohne Frist und ohne
   Mindestlaufzeit heisst „nichts eingetragen", nicht „jederzeit kündbar". Die Maske belegt

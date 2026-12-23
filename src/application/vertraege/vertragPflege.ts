@@ -1,4 +1,4 @@
-// Einen Vertrag anlegen, ändern, beenden und behalten, wie es die neue Oberfläche tut.
+// Einen Vertrag anlegen, ändern und beenden, wie es die neue Oberfläche tut.
 //
 // Zwei Unterschiede zu `vertragAnlegen`, das weiter die alte Maske bedient: beim Ändern kommen
 // Kennung und Änderung herein, gelesen wird der frische Stand, und was nicht genannt ist,
@@ -35,7 +35,6 @@ export interface Kuendigungsangaben {
   readonly mindestMonate?: number | null;
   readonly fristMonate?: number | null;
   readonly verlaengerungMonate?: number | null;
-  readonly erinnern?: boolean;
 }
 
 export interface NeuerVertrag {
@@ -163,7 +162,7 @@ export async function vertragErstellen(deps: VertragErstellenDeps, e: NeuerVertr
       // „Automatisch" ohne Monate heisst: nichts eingetragen (`naechsterKuendigungstermin`).
       verlaengerung: "automatisch",
       verlaengerungMonate: e.kuendigung?.verlaengerungMonate ?? undefined,
-      art: e.art === "umbuchung" ? "umbuchung" : e.kuendigung?.erinnern === false ? "dauervertrag" : "abo",
+      art: e.art === "umbuchung" ? "umbuchung" : "abo",
       betrag: e.betrag,
       rhythmus: e.rhythmus,
       charakter,
@@ -194,7 +193,7 @@ export async function vertragAendern(deps: VertragPflegeDeps, vertragId: string,
     ...(a.name !== undefined ? { anbieter: namePruefen(a.name) } : {}),
     ...(a.kategorieId !== undefined ? { kategorieId: a.kategorieId ?? undefined } : {}),
     ...(a.ende !== undefined ? { ende: a.ende ?? undefined } : {}),
-    ...(a.kuendigung ? kuendigungAus(a.kuendigung, v) : {}),
+    ...(a.kuendigung ? kuendigungAus(a.kuendigung) : {}),
     zahlung: await zahlungAus(deps, v, a, heute),
   };
   if (neu.ende !== v.ende && neu.ende !== undefined) tagPruefen(neu.ende, "ende.ungueltig");
@@ -202,7 +201,7 @@ export async function vertragAendern(deps: VertragPflegeDeps, vertragId: string,
   await deps.vertragRepo.speichern(neu);
 }
 
-function kuendigungAus(k: Kuendigungsangaben, v: Vertrag): Partial<Vertrag> {
+function kuendigungAus(k: Kuendigungsangaben): Partial<Vertrag> {
   kuendigungPruefen(k);
   return {
     ...(k.seit !== undefined ? { beginn: k.seit } : {}),
@@ -213,8 +212,6 @@ function kuendigungAus(k: Kuendigungsangaben, v: Vertrag): Partial<Vertrag> {
     ...(k.verlaengerungMonate !== undefined
       ? { verlaengerungMonate: k.verlaengerungMonate ?? undefined, ...(k.verlaengerungMonate ? { verlaengerung: "automatisch" as const } : {}) }
       : {}),
-    // Eine Umbuchung bleibt eine: an ihr hängt, dass sie am Weg erkannt wird.
-    ...(k.erinnern !== undefined && v.art !== "umbuchung" ? { art: k.erinnern ? ("abo" as const) : ("dauervertrag" as const) } : {}),
   };
 }
 
@@ -248,15 +245,4 @@ async function zahlungAus(deps: VertragPflegeDeps, v: Vertrag, a: Vertragsaender
     ...(kontoId !== undefined ? { kontoId } : {}),
     ...(umbuchung && nachKontoId !== undefined ? { gegenkontoId: nachKontoId } : {}),
   };
-}
-
-/**
- * „Behalten": zu diesem Kündigungstermin erinnert die App nicht mehr, zum nächsten wieder.
- * `termin` ist der, der dastand (`Kuendigungsaufgabe.endeDatum`). Rechnete ihn erst der Ort der
- * Daten, gälte ein Blatt von gestern für einen Termin, den niemand gesehen hat.
- */
-export async function vertragBehalten(repo: VertragRepository, vertragId: string, termin: string): Promise<void> {
-  tagPruefen(termin, "datum.ungueltig");
-  const v = await vertragLesen(repo, vertragId);
-  await repo.speichern({ ...v, behaltenZum: termin });
 }

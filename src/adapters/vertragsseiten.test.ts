@@ -161,44 +161,18 @@ describe("Das Blatt", () => {
   });
 });
 
-describe("Kündigen oder behalten", () => {
-  // Endet am 1. Oktober, zu kündigen bis 1. Juli.
-  beforeEach(() => void db.run("UPDATE vertrag SET beginn = '2024-10-01', mindestlaufzeit_monate = 24, verlaengerung_monate = 12, kuendigungsfrist_monate = 3 WHERE id = 'vertrag-internet'"));
-  const wo = async (heute = HEUTE) => ({
-    stand: (await dienste.vertragsstand(heute)).kuendigungen.map((k) => k.vertragId),
-    aufgaben: (await dienste.aufgaben({ ab: 0, anzahl: 1 }, heute)).kuendigungen.map((k) => k.vertragId),
-    alt: (await dienste.vertraege(heute)).zeilen.filter((z) => z.kuendigungNaht).map((z) => z.vertrag.id),
-    fragt: !!(await dienste.vertragsblatt("vertrag-internet", SEITE, heute))!.kuendigung?.fragt,
-  });
-
-  it("Behalten: zu diesem Termin erinnert nichts mehr, zum nächsten wieder", async () => {
-    const vorher = await wo();
-    for (const liste of [vorher.stand, vorher.aufgaben, vorher.alt]) expect(liste).toContain("vertrag-internet");
-    expect(vorher.fragt).toBe(true);
-    const { anzahl } = await dienste.aufgaben({ ab: 0, anzahl: 1 }, HEUTE);
-    const rest = { ...vertrag("vertrag-internet"), behalten_zum: "2026-10-01" };
-
-    const { kuendigung } = await blatt("vertrag-internet");
-    expect(kuendigung).toEqual({ kuendigenBis: "2026-07-01", endeDatum: "2026-10-01", fragt: true });
-    await dienste.vertragBehalten("vertrag-internet", kuendigung!.endeDatum);
-    expect(vertrag("vertrag-internet")).toEqual(rest);
-    const danach = await wo();
-    for (const liste of [danach.stand, danach.aufgaben, danach.alt]) expect(liste).not.toContain("vertrag-internet");
-    expect((await dienste.aufgaben({ ab: 0, anzahl: 1 }, HEUTE)).anzahl).toBe(anzahl - 1);
-    expect((await blatt("vertrag-internet")).kuendigung).toEqual({ kuendigenBis: "2026-07-01", endeDatum: "2026-10-01", behalten: true });
-    expect((await wo("2027-06-15")).stand).toContain("vertrag-internet");
-  });
-
-  it("überlebt das Speichern in der alten Maske", async () => {
-    await dienste.vertragBehalten("vertrag-internet", "2026-10-01");
-    await dienste.vertragAktualisieren("vertrag-internet", { anbieter: "Halvern", beginn: "2024-10-01", verlaengerung: "automatisch", betrag: 4900, rhythmus: "monatlich", charakter: "Aufwand" }, HEUTE);
-    expect(vertrag("vertrag-internet")).toMatchObject({ betrag: -4900, behalten_zum: "2026-10-01" });
-  });
-
-  it("weist einen unbekannten Vertrag und einen Tag ab, den es nicht gibt", async () => {
-    await expect(dienste.vertragBehalten("weg", "2026-10-01")).rejects.toThrow("vertrag.unbekannt");
-    await expect(dienste.vertragBehalten("vertrag-internet", "2026-02-31")).rejects.toThrow("datum.ungueltig");
-    expect(vertrag("vertrag-internet").behalten_zum).toBeNull();
+describe("Der Kündigungstermin ist eine Angabe, keine Frage", () => {
+  it.each(["monatlich", "jaehrlich"])("naht er, steht er im Blatt und in der alten Oberfläche, und zu erledigen ist nichts (%s)", async (rhythmus) => {
+    const anzahl = async () => [(await dienste.aufgaben({ ab: 0, anzahl: 1 })).anzahl, (await dienste.uebersichtsstand(HEUTE)).aufgaben];
+    db.run("UPDATE vertrag SET kuendigungsfrist_monate = NULL, verlaengerung_monate = NULL, mindestlaufzeit_monate = NULL, rhythmus = ? WHERE id = 'vertrag-internet'", [rhythmus]);
+    expect((await blatt("vertrag-internet")).kuendigung).toBeUndefined();
+    const vorher = await anzahl();
+    // Endet am 1. Oktober, zu kündigen bis 1. Juli.
+    db.run("UPDATE vertrag SET beginn = '2024-10-01', mindestlaufzeit_monate = 24, verlaengerung_monate = 12, kuendigungsfrist_monate = 3 WHERE id = 'vertrag-internet'");
+    expect((await dienste.vertraege(HEUTE)).zeilen.find((z) => z.vertrag.id === "vertrag-internet")!.kuendigungNaht).toBe(true);
+    expect((await blatt("vertrag-internet")).kuendigung).toEqual({ kuendigenBis: "2026-07-01", endeDatum: "2026-10-01" });
+    expect((await dienste.vertragsuebersicht(HEUTE)).find((v) => v.id === "vertrag-internet")!.kuendbar).toBe(true);
+    expect(await anzahl()).toEqual(vorher);
   });
 });
 
@@ -209,12 +183,18 @@ describe("Ändern: nur was genannt ist", () => {
     [{ kategorieId: null }, { kategorie_id: null }],
     [{ kontoId: "konto-tagesgeld" }, { konto_id: "konto-tagesgeld" }],
     [{ ende: "2026-12-31" }, { ende: "2026-12-31" }],
-    [{ kuendigung: { fristMonate: 1, erinnern: false } }, { kuendigungsfrist_monate: 1, art: "dauervertrag" }],
+    [{ kuendigung: { fristMonate: 1 } }, { kuendigungsfrist_monate: 1 }],
     [{ kuendigung: { verlaengerungMonate: null } }, { verlaengerung_monate: null }],
   ])("%o", async (aenderung, erwartet) => {
     const vorher = vertrag("vertrag-internet");
     await dienste.vertragAendern("vertrag-internet", aenderung, HEUTE);
     expect(vertrag("vertrag-internet")).toEqual({ ...vorher, ...erwartet });
+  });
+
+  it("die Vertragsart bleibt, wie sie ist, auch wenn die Kündigung sich ändert", async () => {
+    db.run("UPDATE vertrag SET art = 'dauervertrag' WHERE id = 'vertrag-internet'");
+    await dienste.vertragAendern("vertrag-internet", { betrag: 4900, kuendigung: { fristMonate: 1, verlaengerungMonate: 12 } }, HEUTE);
+    expect(vertrag("vertrag-internet")).toMatchObject({ art: "dauervertrag", kuendigungsfrist_monate: 1 });
   });
 
   it("ein anderer Tag verschiebt den Takt und lässt den Beginn, wo er war", async () => {
@@ -235,7 +215,6 @@ describe("Ändern: nur was genannt ist", () => {
     await dienste.vertragAendern("vertrag-internet", { rhythmus: "jaehrlich", naechste: "2026-07-20" }, HEUTE);
     expect(tag()).toBe(HEUTE);
     await dienste.vertragAendern("vertrag-internet", { betrag: 5000, naechste: "2026-08-01" }, "2026-06-20");
-    await dienste.vertragBehalten("vertrag-internet", "2026-10-01");
     await dienste.vertragAktualisieren("vertrag-internet", { ...alt, rhythmus: "jaehrlich" }, "2026-06-21");
     expect(tag()).toBe(HEUTE);
     await dienste.vertragAktualisieren("vertrag-internet", { ...alt, rhythmus: "quartalsweise" }, "2026-06-22");
@@ -283,7 +262,7 @@ describe("Ändern: nur was genannt ist", () => {
 
   it("eine Umbuchung bleibt eine, und ihre Konten sind verschieden", async () => {
     await expect(dienste.vertragAendern("vertrag-sparrate", { nachKontoId: "konto-giro" }, HEUTE)).rejects.toThrow("konten.verschieden");
-    await dienste.vertragAendern("vertrag-sparrate", { betrag: 25000, kuendigung: { erinnern: true } }, HEUTE);
+    await dienste.vertragAendern("vertrag-sparrate", { betrag: 25000, kuendigung: { fristMonate: 1 } }, HEUTE);
     expect(vertrag("vertrag-sparrate")).toMatchObject({ betrag: -25000, art: "umbuchung", gegenkonto_id: "konto-tagesgeld" });
   });
 });
@@ -291,9 +270,9 @@ describe("Ändern: nur was genannt ist", () => {
 describe("Ein neuer Vertrag", () => {
   const NEU: NeuerVertrag = { name: "Ohlert", art: "ausgabe", betrag: 1300, rhythmus: "monatlich", naechste: "2026-07-05", kontoId: "konto-giro" };
 
-  it("ohne Angaben zur Kündigung erinnert er an nichts", async () => {
+  it("ohne Angaben zur Kündigung hat er keinen Termin", async () => {
     const id = await dienste.vertragErstellen(NEU, HEUTE);
-    expect(vertrag(id)).toMatchObject({ anbieter: "Ohlert", betrag: -1300, beginn: HEUTE, erste_zahlung: "2026-07-05", kuendigungsfrist_monate: null, verlaengerung_monate: null, art: "abo", behalten_zum: null });
+    expect(vertrag(id)).toMatchObject({ anbieter: "Ohlert", betrag: -1300, beginn: HEUTE, erste_zahlung: "2026-07-05", kuendigungsfrist_monate: null, verlaengerung_monate: null, art: "abo" });
     expect((await blatt(id)).kuendigung).toBeUndefined();
     expect(zeilen(`SELECT count(*) FROM vertrag_erkennung WHERE vertrag_id = '${id}'`)).toEqual([[1]]);
   });

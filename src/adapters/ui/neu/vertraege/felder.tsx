@@ -49,7 +49,6 @@ export interface Kuendigungswerte {
   readonly mindestMonate: string;
   readonly fristMonate: string;
   readonly verlaengerungMonate: string;
-  readonly erinnern: "ja" | "nein";
 }
 
 const MONATSFELDER = ["fristMonate", "mindestMonate", "verlaengerungMonate"] as const;
@@ -62,12 +61,6 @@ export function Kuendigungsfelder({ werte, aendern }: { werte: Kuendigungswerte;
         <Textfeld key={f} name={t(`neu.vertraege.${f}`)} wert={werte[f]} onAendern={(w) => aendern(f, w)} nurZiffern hoechstens={3} />
       ))}
       <Datumfeld name={t("neu.vertraege.seit")} wert={werte.seit} onAendern={(w) => aendern("seit", w)} />
-      <Wahlfeld
-        name={t("neu.vertraege.erinnern")}
-        wert={werte.erinnern}
-        onAendern={(w) => aendern("erinnern", w as "ja" | "nein")}
-        optionen={(["ja", "nein"] as const).map((w) => ({ wert: w, text: t(`neu.${w}`) }))}
-      />
     </Aufklapper>
   );
 }
@@ -77,6 +70,5 @@ export function kuendigungGeaendert(vorher: Kuendigungswerte, jetzt: Kuendigungs
   const raus: { -readonly [K in keyof Kuendigungsangaben]: Kuendigungsangaben[K] } = {};
   for (const f of MONATSFELDER) if (jetzt[f].trim() !== vorher[f]) raus[f] = jetzt[f].trim() ? Number(jetzt[f]) : null;
   if (jetzt.seit && jetzt.seit !== vorher.seit) raus.seit = jetzt.seit;
-  if (jetzt.erinnern !== vorher.erinnern) raus.erinnern = jetzt.erinnern === "ja";
   return Object.keys(raus).length > 0 ? raus : undefined;
 }

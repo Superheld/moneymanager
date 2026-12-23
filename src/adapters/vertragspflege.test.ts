@@ -368,7 +368,6 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   vertragZuordnenVonHand: "Eine Handzuordnung überspringt der Abgleich; nachgezogen wird nur für Verträge ohne Regel, und die gibt es nach einer Pflege nur als Umbuchungsvertrag, der keine bekommt.",
   vertragskategorieUebertragen: "Schreibt Kategorien; die Erkennung fragt nach Empfänger, Zweck, Gläubiger-ID, Betrag, Datum und Weg.",
   vertragsvorschlagIgnorieren: "Schreibt eine Einstellung.",
-  vertragBehalten: "Merkt sich nur, für welchen Kündigungstermin entschieden ist.",
   buchungenSammelbearbeiten: "Ändert nur Kategorie und Notiz.",
   kategorieSetzen: "Ändert nur Kategorie und Prüfmarke.",
   pruefmarkerSetzen: "Setzt die Prüfmarke einer Buchung.",
