@@ -1,8 +1,7 @@
 // Einstellungen, Agent: was ein Programm über `/mcp` lesen darf, und welche Zugänge es gibt.
 //
 // **Hier wird nichts erlaubt.** Lesen ist das einzige Recht eines Agenten (`server/mcp/rechte.ts`),
-// und vergeben wird es beim Anlegen, mit dem Server-Passwort. Das Token steht dabei genau einmal
-// da; dieser Weg bleibt in der alten Oberfläche. Wegnehmen geht hier.
+// und vergeben wird es beim Anlegen, mit dem Server-Passwort (`AgentNeu.tsx`).
 //
 // Die Liste sagt in Alltagsworten, was die Werkzeuge herausgeben (`server/mcp/werkzeuge.ts`).
 // Wer dort eines ergänzt, ergänzt sie.
@@ -15,25 +14,29 @@ import { Blatt } from "../bausteine/Blatt";
 import { useFrisch } from "../bausteine/frisch";
 import { Knopf } from "../bausteine/Knopf";
 import { Block, Liste, Zeile } from "../bausteine/Liste";
-import { useRahmen } from "../bausteine/rahmenKontext";
 import { Rueckfrage } from "../bausteine/Rueckfrage";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
+import { AgentNeu } from "./AgentNeu";
+import { Server } from "./Server";
 import { betriebsart, darfVerwalten } from "./teile";
 
 const LIEST = ["konten", "buchungen", "plan"] as const;
 
 export function EinstellungenAgent() {
   const { t } = useTranslation();
-  const { altOeffnen } = useRahmen();
+  const [verbinden, setVerbinden] = useState(false);
   const art = betriebsart();
   if (art === "allein" || art === "vorschau") {
     return (
-      <Leer
-        titel={t("neu.einstellungen.agentOhneServer")}
-        aktion={art === "allein" && <Knopf onKlick={() => altOeffnen("einstellungen")}>{t("neu.einstellungen.serverVerbinden")}</Knopf>}
-      >
-        {t("neu.einstellungen.agentOhneServerText")}
-      </Leer>
+      <>
+        <Leer
+          titel={t("neu.einstellungen.agentOhneServer")}
+          aktion={art === "allein" && <Knopf onKlick={() => setVerbinden(true)}>{t("neu.einstellungen.serverVerbinden")}</Knopf>}
+        >
+          {t("neu.einstellungen.agentOhneServerText")}
+        </Leer>
+        {verbinden && <Server onSchliessen={() => setVerbinden(false)} />}
+      </>
     );
   }
   return (
@@ -55,34 +58,38 @@ export function EinstellungenAgent() {
 
 function Zugaenge() {
   const { t } = useTranslation();
-  const { altOeffnen } = useRahmen();
   const { stand, nochmal } = useFrisch(
     async () => ((await darfVerwalten()) ? { agenten: (await verwaltungGeraete()).filter((z) => z.art === "agent" && z.zustand === "freigegeben") } : { agenten: null }),
     "agenten",
     {},
   );
   const [offen, setOffen] = useState<VerwaltungZugang | null>(null);
+  const [neu, setNeu] = useState(false);
   const benutzt = useBenutzt();
   return (
-    <Geladenes stand={stand} onNochmal={nochmal}>
-      {({ agenten }) =>
-        agenten === null ? (
-          <p className="n-leise">{t("neu.einstellungen.nurVerwalter")}</p>
-        ) : (
-          <>
-            <Liste leer={t("neu.einstellungen.keinAgent")}>
-              {agenten.map((a) => (
-                <Zeile key={a.kennung} name={a.name} klein={benutzt(a)} weiter={t("neu.ansehen")} onKlick={() => setOffen(a)} />
-              ))}
-            </Liste>
-            <Knopf zweit onKlick={() => altOeffnen("einstellungen")}>
-              {t("neu.einstellungen.agentAnlegen")}
-            </Knopf>
-            {offen && <AgentBlatt agent={offen} onEntzogen={nochmal} onSchliessen={() => setOffen(null)} />}
-          </>
-        )
-      }
-    </Geladenes>
+    <>
+      <Geladenes stand={stand} onNochmal={nochmal}>
+        {({ agenten }) =>
+          agenten === null ? (
+            <p className="n-leise">{t("neu.einstellungen.nurVerwalter")}</p>
+          ) : (
+            <>
+              <Liste leer={t("neu.einstellungen.keinAgent")}>
+                {agenten.map((a) => (
+                  <Zeile key={a.kennung} name={a.name} klein={benutzt(a)} weiter={t("neu.ansehen")} onKlick={() => setOffen(a)} />
+                ))}
+              </Liste>
+              <Knopf zweit onKlick={() => setNeu(true)}>
+                {t("neu.einstellungen.agentAnlegen")}
+              </Knopf>
+              {offen && <AgentBlatt agent={offen} onEntzogen={nochmal} onSchliessen={() => setOffen(null)} />}
+            </>
+          )
+        }
+      </Geladenes>
+      {/* Ausserhalb von `Geladenes`: scheitert das Neuladen der Liste, bleibt das Token stehen. */}
+      {neu && <AgentNeu onAngelegt={nochmal} onSchliessen={() => setNeu(false)} />}
+    </>
   );
 }
 

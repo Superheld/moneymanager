@@ -192,7 +192,8 @@ brauchen nichts über dem Abruf. Was beide zeigen, die Herkunft der Zeilen eines
 | Eine von mehreren Antworten | `Optionsgruppe` mit `Option` — bisher nur im Buchungsdialog |
 | Knopf | `Button` — `primary` Hauptaktion, `link` gedämpfte Nebenaktion („Abbrechen"), `laeuft` sperrt während einer Handlung; Zeilenaktion als Icon: `IconButton` |
 | Dialog | `Modal` (Base UI `Dialog`; `warnung` für Rückfragen); vor dem Löschen: `Loeschfrage` |
-| Server-Passwort abfragen | `Passwortdialog` — je Handlung neu, nie gemerkt; ein Fehler bleibt im Dialog stehen |
+| Server-Passwort abfragen | `Passwortdialog` — je Handlung neu, nie gemerkt; ein Fehler bleibt im Dialog stehen; mit `geheimnis` fragt er auch einen Wert, der nur hingeht (PIN, Produktnummer) |
+| Die Frist der Zeitsperre ändern | `sperrfristSetzen` (`bausteine/sperrfrist.ts`), nie `zeitsperreSetzen` direkt: sonst gilt sie erst ab dem nächsten Entsperren |
 | Fehler, den kein Screen am Ort zeigen kann | `fehlerMelden` aus `Meldungen` (Base UI `Toast`) — nie still `.catch(() => [])` |
 | Bankabruf, TAN | `AbrufDialog`, `TanDialog` |
 | Geld, Prozent, Farbe | `useGeld()`, `useProzent()`, `geldFarbe.ts` (unten) |

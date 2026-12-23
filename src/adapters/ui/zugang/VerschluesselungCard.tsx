@@ -13,11 +13,11 @@ import { Auswahl } from "../bausteine/Auswahl";
 import { Feldzeile } from "../bausteine/Feldzeile";
 import { Stapel } from "../bausteine/Anordnung";
 import { Passwortfeld } from "./Passwortfeld";
+import { sperrfristSetzen } from "../bausteine/sperrfrist";
 import { MINDESTLAENGE } from "../../../application/zugang";
 import { ZEITSPERRE_STUFEN } from "../../../application/einstellungen";
 import {
   zeitsperre,
-  zeitsperreSetzen,
   zugangCodeZeigen,
   zugangPassphraseWechseln,
   zugangSchluesselWechseln,
@@ -143,7 +143,7 @@ export function VerschluesselungCard({ onSperren }: { onSperren?: () => void }) 
                   aufAenderung={(v) => {
                     const m = Number(v);
                     setMinuten(m);
-                    void zeitsperreSetzen(m);
+                    void sperrfristSetzen(m);
                   }}
                   optionen={ZEITSPERRE_STUFEN.map((m) => ({
                     wert: String(m),

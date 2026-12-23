@@ -362,7 +362,9 @@ Körpergrösse 4 KiB, JSON), CORS und Vorabfrage erledigt die Leitung für ganz 
   betrifft nur es selbst.
 - **Im Protokoll stehen Namen (wer hat wen freigegeben), nie Token, Passwort oder Code.**
 - Die Oberfläche zeigt den Abschnitt nur mit dem Recht und nur, wenn die App ohnehin mit dem
-  Server arbeitet (Schalter an) oder im Fenster läuft: die App klopft nicht von selbst an.
+  Server arbeitet (Schalter an) oder im Fenster läuft: die App klopft nicht von selbst an. In der
+  neuen steht er unter „Server und Geräte“ (`ui/neu/einstellungen/Serververwaltung.tsx`), das
+  Anlegen eines Agenten auf der Seite „Agent“ (`AgentNeu.tsx`).
 
 ## Exporte über die Verwaltung
 
@@ -406,7 +408,8 @@ den ganzen Bestand auf ein Gerät zu ziehen.
   legt nur Kategorien an und zieht nichts heraus.
 - **Die Oberfläche:** die Export-Karten fragen mit `ich` nach dem Recht; ohne es ist der Knopf
   ausgegraut und sagt warum, mit ihm öffnet er den Passwortdialog der Verwaltung
-  (`ui/einstellungen/ExportKnopf.tsx`).
+  (`ui/einstellungen/ExportKnopf.tsx`). In der neuen Oberfläche steht ohne das Recht ein Satz statt
+  des Knopfs (`ui/neu/einstellungen/Ausfuhr.tsx`).
 
 ## Die Produktnummer trägt der Betreiber ein
 

@@ -132,14 +132,23 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   Desktop-App allein, die Desktop-App am Server, das Fenster, die Vorschau. Was in einer nicht
   geht, steht dort nicht, auch nicht gesperrt. Ob ein Gerät den Server verwalten darf, sagt der
   Server (`darfVerwalten`); gefragt wird nur, wenn mit ihm gearbeitet wird.
-- **Einstellungen: kein Geheimnis bekommt hier eine Maske.** Passphrase, Wiederherstellungscode,
-  PIN, Produktnummer, Token eines Agenten und die Freigabe von Geräten bleiben an ihrer einen
-  Stelle in der alten Oberfläche (`AltZeile`). Einzige Ausnahme ist das Server-Passwort bei der
-  Ausfuhr, im gemeinsamen `ui/bausteine/Passwortdialog`. Fällt die alte Oberfläche weg, ziehen
-  diese Masken vorher um, mit ihren Prüfungen und Tests.
-- **In die alte Oberfläche führen bei den Einstellungen ausserdem**: Personen, Unfertiges
-  (Experimente), eine Kategorie löschen, einen Bankzugang anlegen oder prüfen, Kategorien
-  exportieren und einlesen.
+- **Einstellungen: ein Geheimnis lebt nur mit seinem Blatt.** Passphrase, Wiederherstellungscode
+  und das Token eines Agenten stehen im Zustand des Blatts, das sie zeigt oder fragt, nie auf der
+  Seite: die bleibt stehen, wenn jemand weitergeht. Das Server-Passwort, die PIN und die
+  Produktnummer fragt nur der gemeinsame `ui/bausteine/Passwortdialog`, je Aktion neu; PIN und
+  Produktnummer leeren dabei beide Felder mit dem Senden. Das Token eines Agenten wird ausserhalb
+  von `Geladenes` gezeichnet, sonst nähme ein gescheitertes Neuladen der Liste es mit. Von einer
+  Störung in Rust zeigt die Verschlüsselung nie den Text.
+- **Einstellungen: das Blatt bleibt offen, solange der Bestand neu verschlüsselt wird**; der neue
+  Code kommt erst mit der Antwort.
+- **Einstellungen: ein Gerät sperren fragt nach, ein Verwalter verlangt das Passwort.** Ein
+  wartendes Gerät steht ohne Code in der Liste, den liest man am neuen Gerät ab.
+- **Eine geänderte Sperrfrist gilt sofort** (`ui/bausteine/sperrfrist.ts`): sie wird nur dort
+  gesetzt, weil die Sperre in `App.tsx` läuft und die Frist sonst erst beim Entsperren läse.
+- **Das Training öffnet sich aus „Unfertiges ausprobieren“** (`TrainingBesuch.tsx`, `training` am
+  `Ort`), ohne die alte Oberfläche. Seinen Inhalt reicht `App.tsx` herein.
+- **In die alte Oberfläche führt bei den Einstellungen** nur noch, einen Bankzugang anzulegen oder
+  zu prüfen.
 - **Hell oder dunkel hat keinen Schalter**, die Zeile sagt nur, dass die App dem Gerät folgt
   (`../CLAUDE.md`, „Farben nur über Tokens").
 - **Analyse: zwei Rechnungen, zwei Wörter.** „Ausgegeben" (Seite Ausgaben) ist, was gebucht ist,
@@ -242,7 +251,7 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | farbige Zeile, die auf etwas zeigt | `Hinweis` (`Bedienung`) |
 | selten Gebrauchtes | `Aufklapper` (`Bedienung`) |
 | vor etwas, das sich nicht zurücknehmen lässt | `Rueckfrage` |
-| Formular | `Formular` mit `Textfeld`, `Betragsfeld`, `Prozentfeld`, `Wahlfeld`, `Datumfeld` (`Formular`) |
+| Formular | `Formular` mit `Textfeld`, `Geheimfeld` (nur Punkte), `Betragsfeld`, `Prozentfeld`, `Wahlfeld`, `Datumfeld` (`Formular`) |
 | einen Monat wählen: ab wann, seit wann; bis wann | `Monatsfeld`, `Zielmonatsfeld` (`Monatsfeld`) |
 | lädt, nichts da, hat nicht geklappt | `Geladenes` um `useNachladen`; einzeln `Laedt`, `Leer`, `Fehlgeschlagen` (`Zustaende`) |
 

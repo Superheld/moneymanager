@@ -411,6 +411,25 @@
 .n-umbruch {
   overflow-wrap: anywhere;
 }
+/* Ein Code, den jemand abschreibt, vergleicht oder kopiert: ein Klick markiert ihn ganz. */
+.n-code {
+  margin: 0;
+  padding: 12px var(--n-innen);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  font-family: var(--font-mono);
+  line-height: 1.6;
+  letter-spacing: 0.04em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.n-code--gross {
+  font-size: var(--fs-h1);
+  letter-spacing: 0.1em;
+  text-align: center;
+}
 .n-zeile-aktionen {
   padding: 0 var(--n-innen) 12px;
 }
@@ -856,6 +875,11 @@ button > .n-saeule-flaeche:has(> .n-saeule-zahl) {
   flex: 1;
   min-height: 0;
   height: auto;
+}
+/* Das Training (`TrainingBesuch.tsx`) hat keinen Rahmen der alten Oberfläche um sich. */
+.n-besuch > .main {
+  flex: 1;
+  min-height: 0;
 }
 .n-besuch-zurueck {
   flex: none;

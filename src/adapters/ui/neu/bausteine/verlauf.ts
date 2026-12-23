@@ -22,6 +22,8 @@ export interface Ort {
   /** Was der Bereich zeigen soll, z. B. die Kennung eines Kontos. */
   readonly angabe?: string;
   readonly alt?: boolean;
+  /** Das Training ist offen, aus den Einstellungen heraus (`TrainingBesuch.tsx`). */
+  readonly training?: boolean;
 }
 
 interface Eintrag extends Ort {
@@ -60,12 +62,12 @@ function ortLesen(): Ort {
 }
 
 function gleich(a: Ort, b: Ort): boolean {
-  return a.bereich === b.bereich && a.angabe === b.angabe && !!a.alt === !!b.alt;
+  return a.bereich === b.bereich && a.angabe === b.angabe && !!a.alt === !!b.alt && !!a.training === !!b.training;
 }
 
 function ortSetzen(neu: Ort): void {
   if (gleich(ortLesen(), neu)) return;
-  ort = { bereich: neu.bereich, angabe: neu.angabe, alt: neu.alt };
+  ort = { bereich: neu.bereich, angabe: neu.angabe, alt: neu.alt, training: neu.training };
   for (const h of [...hoerer]) h();
 }
 
@@ -163,6 +165,11 @@ export function zurUebersicht(): void {
 /** Aus der alten Oberfläche dorthin zurück, wo man in der neuen war. */
 export function altVerlassen(): void {
   if (ortLesen().alt) window.history.back();
+}
+
+/** Aus dem Training zurück in die Einstellungen. */
+export function trainingVerlassen(): void {
+  if (ortLesen().training) window.history.back();
 }
 
 /** Solange die Komponente gezeichnet ist, schliesst „Zurück" sie, bevor es weitergeht. */

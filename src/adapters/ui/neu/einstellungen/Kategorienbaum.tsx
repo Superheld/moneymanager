@@ -1,18 +1,22 @@
-// Die Kategorien als Baum: anlegen, umbenennen, woanders einhängen. Löschen bleibt in der alten
-// Oberfläche; Training und Erkennung haben hier nichts zu suchen.
+// Die Kategorien als Baum: anlegen, umbenennen, woanders einhängen, löschen, und als Datei
+// weitergeben oder einlesen. Training und Erkennung haben hier nichts zu suchen.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Charakter, Kategorie } from "../../../../application";
-import { kategorieAendern, kategorieAnlegen, kategorienliste, standardkategorienAnlegen } from "../../../dienstzugang";
+import { kategorieAendern, kategorieAnlegen, kategorieLoeschen, kategorienliste, standardkategorienAnlegen } from "../../../dienstzugang";
+import { Aufklapper } from "../bausteine/Bedienung";
 import { Blatt } from "../bausteine/Blatt";
 import { Formular, Textfeld, useAnnahmen, Wahlfeld } from "../bausteine/Formular";
 import { useFrisch } from "../bausteine/frisch";
 import { Knopf } from "../bausteine/Knopf";
 import { Liste, Zeile } from "../bausteine/Liste";
+import { Rueckfrage } from "../bausteine/Rueckfrage";
 import { Klage, useSchreiben } from "../bausteine/Schreiben";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
-import { AltZeile } from "./teile";
+import { Ausfuhr } from "./Ausfuhr";
+import { KategorienEinlesen } from "./KategorienEinlesen";
+import { betriebsart } from "./teile";
 
 const ARTEN: readonly Charakter[] = ["Aufwand", "Ertrag", "Umschichtung"];
 
@@ -36,6 +40,7 @@ export function Kategorienbaum({ onSchliessen }: { onSchliessen: () => void }) {
   const { t } = useTranslation();
   const { stand, nochmal } = useFrisch(kategorienliste, "kategorien", { bereiche: ["kategorien"] });
   const [offen, setOffen] = useState<Kategorie | "neu" | null>(null);
+  const [datei, setDatei] = useState<"ausgeben" | "einlesen" | null>(null);
   const standard = useSchreiben();
   const neu = <Knopf onKlick={() => setOffen("neu")}>{t("neu.einstellungen.kategorieNeu")}</Knopf>;
   return (
@@ -67,15 +72,19 @@ export function Kategorienbaum({ onSchliessen }: { onSchliessen: () => void }) {
               </>
             )}
             {alle.length === 0 && neu}
-            {alle.length > 0 && (
+            <Aufklapper text={t("neu.einstellungen.kategorienWeitergeben")}>
               <Liste>
-                <AltZeile name={t("neu.einstellungen.kategorieLoeschen")} />
+                {/* Die Vorschau hat keinen Ort, an den sie eine Datei schreiben könnte. */}
+                {alle.length > 0 && betriebsart() !== "vorschau" && <Zeile name={t("neu.einstellungen.kategorienDatei")} weiter={t("neu.oeffnen")} onKlick={() => setDatei("ausgeben")} />}
+                <Zeile name={t("neu.einstellungen.einlesen")} weiter={t("neu.oeffnen")} onKlick={() => setDatei("einlesen")} />
               </Liste>
-            )}
+            </Aufklapper>
             {offen && <KategorieForm k={offen === "neu" ? null : offen} alle={alle} onSchliessen={() => setOffen(null)} />}
           </>
         )}
       </Geladenes>
+      {datei === "ausgeben" && <Ausfuhr was="konfiguration" onSchliessen={() => setDatei(null)} />}
+      {datei === "einlesen" && <KategorienEinlesen onSchliessen={() => setDatei(null)} />}
     </Blatt>
   );
 }
@@ -86,6 +95,7 @@ function KategorieForm({ k, alle, onSchliessen }: { k: Kategorie | null; alle: r
   const { t } = useTranslation();
   const [name, setName] = useState(k?.name ?? "");
   const [eltern, setEltern] = useState(k?.elternId ?? OBEN);
+  const [loeschen, setLoeschen] = useState(false);
   // Eine neue zählt wie die, unter der sie hängt; eine vorhandene behält, was sie ist.
   const { werte, aendern } = useAnnahmen({ art: k?.defaultCharakter ?? alle.find((x) => x.id === eltern)?.defaultCharakter ?? "Aufwand" });
   // Unter sich selbst kann sie nicht hängen.
@@ -134,6 +144,26 @@ function KategorieForm({ k, alle, onSchliessen }: { k: Kategorie | null; alle: r
           onAendern={setEltern}
         />
       </Formular>
+      {k && (
+        <Knopf zweit onKlick={() => setLoeschen(true)}>
+          {t("neu.einstellungen.kategorieLoeschen")}
+        </Knopf>
+      )}
+      {k && loeschen && (
+        <Rueckfrage
+          titel={t("neu.einstellungen.loeschenTitel", { name: k.name })}
+          knopf={t("neu.einstellungen.kategorieLoeschen")}
+          onTun={() => kategorieLoeschen(k.id)}
+          onFertig={onSchliessen}
+          onSchliessen={() => setLoeschen(false)}
+        >
+          {/* Was die Fremdschlüssel tun: SET NULL an Buchung, Vertrag, Rücklage und Unterkategorie,
+              CASCADE am Budget; an einer aufgeteilten Buchung hält der Schlüssel das Löschen auf. */}
+          <p>{t("neu.einstellungen.kategorieLoeschenText")}</p>
+          {eigene.size > 1 && <p>{t("neu.einstellungen.kategorieLoeschenKinder")}</p>}
+          <p className="n-leise">{t("neu.einstellungen.kategorieLoeschenGeteilt")}</p>
+        </Rueckfrage>
+      )}
     </Blatt>
   );
 }

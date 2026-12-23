@@ -10,7 +10,9 @@ Was überall gilt, steht in der Wurzel-`CLAUDE.md`.
 ## Zwei Exporte, zwei Zusicherungen (Experiment)
 
 Seit 2026-08-30, beide hinter `experiment.export`, beide im selben Register
-**Einstellungen → Export** — untereinander, damit man den Unterschied sieht:
+**Einstellungen → Export** — untereinander, damit man den Unterschied sieht. In der neuen Oberfläche braucht es den Schalter
+nicht: der Bestand steht unter Einstellungen → Daten, die Ordnung bei den Kategorien
+(`ui/neu/einstellungen/Ausfuhr.tsx`), je in einem eigenen Blatt:
 
 | Datei | enthält | darf man weitergeben |
 |---|---|---|
@@ -67,7 +69,8 @@ Passkeys noch `server_geheimnis` stehen in einem Export. `konfigurationExport` u
 bleiben von der Leitung ausgeschlossen (`server/CLAUDE.md`, „Exporte über die Verwaltung“).
 
 **Den Import der ORDNUNG gibt es seit 2026-09-22** (`application/konfigurationsimport.ts`,
-Karte `ui/einstellungen/KonfigurationImportCard.tsx`). Er stand lange als die schwierigere
+Karte `ui/einstellungen/KonfigurationImportCard.tsx`, in der neuen Oberfläche
+`ui/neu/einstellungen/KategorienEinlesen.tsx`). Er stand lange als die schwierigere
 Hälfte da — eingelesene Kategorien treffen auf vorhandene, IDs kollidieren, Bäume müssen
 zusammengeführt werden —, und die Antwort besteht aus drei Entscheidungen:
 
