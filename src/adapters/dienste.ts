@@ -68,6 +68,7 @@ import { buchungenPflegen, GEZIELT_HOECHSTENS, vertraegePflegen } from "../appli
 import type {
   BelegeNachBuchung,
   BuchungenNachId,
+  BuchungenSammelspeichern,
   DublettenfreigabeRepository,
   LedgerPort,
   RuecklagenzuordnungRepository,
@@ -234,6 +235,17 @@ import {
   type Registerfilter,
   type Seitenwahl,
 } from "../application/kontensichten";
+import { uebersichtsstandLaden, type Uebersichtsstand } from "../application/uebersichtsstand";
+import {
+  kontomonatLaden,
+  kontostandLaden,
+  type Kontomonat,
+  type Kontostandsicht,
+  type Monatsfilter,
+} from "../application/kontoseiten";
+import { kontowochenLaden, type Kontoausblick } from "../application/geldwochensicht";
+import { aufgabenLaden, type Aufgabensicht } from "../application/aufgabensicht";
+import { buchungsblattLaden, type Buchungsblatt } from "../application/buchungsblatt";
 import { buchungsdetailLaden, type Buchungsdetail, type Buchungsdetailfrage } from "../application/buchungsdetail";
 import {
   gegenbeinkandidatenLaden,
@@ -265,7 +277,7 @@ import {
   type Herkunftsseite,
   type Laufseite,
 } from "../application/herkunftsicht";
-import { pruefmarkerSetzen as pruefmarkerSetzenUseCase } from "../application/buchung/pruefmarker";
+import { buchungenAbhaken as buchungenAbhakenUseCase, pruefmarkerSetzen as pruefmarkerSetzenUseCase } from "../application/buchung/pruefmarker";
 import { buchungSplitten as buchungSplittenUseCase, splitAufheben as splitAufhebenUseCase } from "../application/buchung/buchungSplitten";
 import { paarungLoesen as paarungLoesenUseCase } from "../application/buchung/umbuchungAusBuchung";
 import {
@@ -1085,7 +1097,7 @@ function danachPflegen<T>(schreiben: (m: Mitschrift) => Promise<T>): Promise<T> 
  * Umbau genau diese zweite Zeile. Am Port sieht man jede.
  */
 interface Mitschrift {
-  readonly ledger: LedgerPort & BuchungenNachId;
+  readonly ledger: LedgerPort & BuchungenNachId & BuchungenSammelspeichern;
   readonly umsatzRepo: UmsatzRepository & BelegeNachBuchung;
   readonly zuordnungRepo: VertragszuordnungRepository & ZuordnungenNachBuchung;
   readonly ruecklagenzuordnungRepo: RuecklagenzuordnungRepository;
@@ -1134,6 +1146,12 @@ function mitschreiben(meldung: Aenderungsmitschrift): Mitschrift {
       const alt = await vorher(b.id);
       await sqliteLedgerRepository.speichern(b);
       meldung.schritt(alt, b);
+    },
+    async speichernViele(bs) {
+      for (const b of bs) merken(b.id);
+      const alte = new Map((meldung.einzeln ? await sqliteLedgerRepository.nachIds(bs.map((b) => b.id)) : []).map((b) => [b.id, b]));
+      await sqliteLedgerRepository.speichernViele(bs);
+      for (const b of bs) meldung.schritt(alte.get(b.id), b);
     },
     async loeschen(id) {
       merken(id);
@@ -1729,6 +1747,64 @@ export function kontodetail(kontoId: string): Promise<Kontodetail | null> {
   return kontodetailLaden(KONTEN_DEPS, kontoId);
 }
 
+// Die Seiten der neuen Oberfläche: je Seite EIN Aufruf mit genau dem, was dort steht.
+
+const FREI_DEPS = {
+  ...BUDGET_DEPS,
+  kontoRepo: sqliteZahlungskontoRepository,
+  regelRepo: sqliteZahlungsregelRepository,
+  vormerkungRepo: sqliteVormerkungRepository,
+  erkennungRepo: sqliteVertragserkennungRepository,
+  // Damit ein Depot seinen Wert zeigt statt des gebuchten Stands.
+  depotRepo: sqliteDepotRepository,
+  kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
+};
+
+const AUFGABEN_DEPS = {
+  ledger: sqliteLedgerRepository,
+  umsatzRepo: sqliteUmsatzRepository,
+  freigabeRepo: sqliteDublettenfreigabeRepository,
+  vertragRepo: sqliteVertragRepository,
+  kontoRepo: sqliteZahlungskontoRepository,
+  kategorieRepo: sqliteKategorieRepository,
+};
+
+/** Übersicht, Stand: was frei und was offen ist, Konten, monatliche Budgets, Zahl der Aufgaben. */
+export function uebersichtsstand(heute: string): Promise<Uebersichtsstand> {
+  return uebersichtsstandLaden({ ...FREI_DEPS, ...AUFGABEN_DEPS }, heute);
+}
+
+/** Konto, Stand: ein Konto mit jedem Abzug, dazu die Auswahl aller Konten. `null`: das erste. */
+export function kontostand(kontoId: string | null, heute: string): Promise<Kontostandsicht> {
+  return kontostandLaden(FREI_DEPS, kontoId, heute);
+}
+
+/** Konto, Buchungen eines Monats („YYYY-MM"): eine Seite, mit Stand am Anfang und am Ende. */
+export function kontomonat(
+  kontoId: string,
+  monat: string,
+  filter: Monatsfilter,
+  seite: Seitenwahl,
+  heute: string,
+): Promise<Kontomonat | null> {
+  return kontomonatLaden(KONTEN_DEPS, kontoId, monat, filter, seite, heute);
+}
+
+/** Konto, die nächsten Wochen — erst, wenn jemand sie aufklappt. */
+export function kontowochen(kontoId: string, heute: string): Promise<Kontoausblick | null> {
+  return kontowochenLaden(ANALYSE_DEPS, kontoId, heute);
+}
+
+/** Zu erledigen: Buchungen zum Ansehen (seitenweise), nahe Kündigungstermine, Doppelte. */
+export function aufgaben(seite: Seitenwahl, heute: string): Promise<Aufgabensicht> {
+  return aufgabenLaden(AUFGABEN_DEPS, seite, heute);
+}
+
+/** Eine Buchung mit Budget, Vertrag und weiteren vom selben Empfänger; `null`, wenn sie weg ist. */
+export function buchungsblatt(istId: string, heute: string): Promise<Buchungsblatt | null> {
+  return buchungsblattLaden(BUDGETZEILEN_DEPS, istId, heute);
+}
+
 /** Das Gebuchte eines Kontos, neueste zuerst, gefiltert über das ganze Register — eine Seite davon. */
 export function kontoauszug(
   kontoId: string,
@@ -1915,6 +1991,11 @@ export function buchungLoeschen(id: string) {
 /** Setzt den „noch ansehen"-Marker einer Buchung oder nimmt ihn weg. */
 export function pruefmarkerSetzen(istbuchungId: string, vorgemerkt: boolean) {
   return gemeldet((m) => pruefmarkerSetzenUseCase(m.ledger, istbuchungId, vorgemerkt));
+}
+
+/** Nimmt den Marker von mehreren Buchungen: alle oder keine. */
+export function buchungenAbhaken(istbuchungIds: readonly string[]) {
+  return gemeldet((m) => buchungenAbhakenUseCase(m.ledger, istbuchungIds));
 }
 
 export function umbuchungLoeschen(transferId: string) {

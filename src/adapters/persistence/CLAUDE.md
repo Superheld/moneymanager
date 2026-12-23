@@ -242,6 +242,10 @@ aussen wie Fehler aus:
   „hat sich etwas geändert" bei jedem Speichern an, weil `SELECT *` die Spalten in
   Tabellenreihenfolge liefert und ein Objektliteral in seiner eigenen. Gemessen.
 
+**Mehrere Buchungen auf einmal: `speichernViele`**, eine Transaktion über alle. `speichern` und
+`speichernViele` nehmen dieselben Anweisungen (`speicherAnweisungen`), damit das Journal bei
+beiden gleich aussieht.
+
 Buchung und Aufteilungen werden **in einer Transaktion** geschrieben. Bräche es zwischen
 einzelnen Statements ab, stünde die Buchung ohne ihre Teile da, und Σ Teile ≠ Betrag — eine
 Invariante, die der Kern voraussetzt.

@@ -78,6 +78,14 @@ export function buchungsname(notiz: string | undefined, umsatz: Umsatz | undefin
   return notiz || umsatz?.gegenpartei || umsatz?.verwendungszweck || "";
 }
 
+/**
+ * Derselbe Name in der Liste EINES Kontos: ein Bein ohne Notiz und ohne Beleg heisst dort
+ * „Umbuchung" — ohne die Stufe stünde die Zeile leer da.
+ */
+export function zeilenname(b: IstBuchung, umsatz: Umsatz | undefined): string {
+  return buchungsname(b.notiz, umsatz) || (b.gegenkontoId ? "Umbuchung" : "");
+}
+
 export function buchungszeile(
   buchung: IstBuchung,
   betrag: Cent,

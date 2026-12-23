@@ -35,7 +35,7 @@ import { kodieren } from "./leitung/kodierung";
 import { ERLAUBT } from "./leitung/aufrufe";
 import { GROESSE_ALTLAST, GROESSE_AUSNAHMEN } from "../architektur.altlast";
 import { SCHREIBEND } from "../testwerkzeug/schreibwege";
-import type { IstBuchung, Merkmalskonfiguration, Vertragserkennung } from "../application";
+import { AUFGABENSEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
 import type { Umsatz } from "../application/import";
 
 const halter = vi.hoisted(() => {
@@ -189,6 +189,13 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   konten: () => [],
   // Was nur das gewählte Konto betrifft (seit Leitung 10): Vormerkungen, Depot.
   kontodetail: () => ["konto-giro"],
+  // Die Seiten der neuen Oberfläche, mit der grössten Seite, die sie hergeben.
+  uebersichtsstand: () => [HEUTE],
+  kontostand: () => ["konto-giro", HEUTE],
+  kontomonat: () => ["konto-giro", "2026-05", AUSZUG_FILTER, { ab: 0, anzahl: MONATSSEITE_HOECHSTENS }, HEUTE],
+  kontowochen: () => ["konto-giro", HEUTE],
+  aufgaben: () => [{ ab: 0, anzahl: AUFGABENSEITE_HOECHSTENS }, HEUTE],
+  buchungsblatt: (k) => [k.buchung.id, HEUTE],
   // Der Kategorienbaum allein, für die Auswahlfelder des Kontoauszugs (seit Leitung 10).
   kategorienliste: () => [],
   // Die erste Seite: eine Seite, egal wie lange das Konto schon gebucht ist.

@@ -79,6 +79,30 @@ Liquiditätsvorschau nach Wochen. Der Abgleich und der Kontostands-Anker
 Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bereich (`kontoAnlegen` in
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
 
+**Die Seiten der neuen Oberfläche: je Seite EIN Aufruf, und er trägt nur, was dort steht**
+(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts`):
+
+| Aufruf | Use-Case | zeigt |
+|---|---|---|
+| `uebersichtsstand` | `uebersichtsstand.ts` | frei, offen, Zahl der Aufgaben, Konten, monatliche Budgets |
+| `kontostand` | `kontoseiten.ts` | ein Konto mit jedem Abzug, dazu die Auswahl aller Konten |
+| `kontomonat` | `kontoseiten.ts` | die Buchungen eines Monats, mit Stand am Anfang und am Ende |
+| `kontowochen` | `geldwochensicht.ts` | die nächsten fünf Wochen, erst auf Nachfrage |
+| `aufgaben` | `aufgabensicht.ts` | „Zu erledigen": Buchungen zum Ansehen, Kündigungstermine, Doppelte |
+| `buchungsblatt` | `buchungsblatt.ts` | eine Buchung mit Budget, Vertrag und weiteren vom selben Empfänger |
+
+Drei Regeln, die für jede weitere Seite gelten:
+
+- **Was dasselbe meint, kommt aus derselben Funktion**, nicht aus einer zweiten Rechnung: frei
+  aus `freiJeKontoAus`, der Budgetrest aus `budgetstaende`, die Aufgaben aus `aufgabenAus`.
+  Die Seiten stehen nebeneinander, und ein Unterschied sähe aus wie ein Fehler im Geld.
+- **Ein Aufruf liest eine grosse Tabelle höchstens einmal ganz.** Deshalb gibt es
+  `freibestandLaden` neben `freiJeKontoLaden`: wer mehr als `frei` zeigt, rechnet aus demselben
+  Lesen weiter.
+- **Eine Buchung in einer Liste ist eine `Kurzzeile`** (`buchung/kurzzeile.ts`), nicht die
+  ganze Buchung: wer etwas mit ihr tut, schickt ihre Kennung (`buchungenAbhaken`), und der
+  Ort der Daten liest den frischen Stand.
+
 **Kontoauszug und Herkunft liefern seit 2026-12-07 Seiten** (`kontoauszugLaden`,
 `herkunftszeilenLaden`, `herkunftslaeufeLaden`): gefiltert und gerechnet wird über alle
 Zeilen des Kontos, auch der laufende Saldo, und zurück kommt ein Ausschnitt mit der Zahl

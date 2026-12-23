@@ -361,6 +361,7 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   vertragsvorschlagIgnorieren: "Schreibt eine Einstellung.",
   buchungenSammelbearbeiten: "Ändert nur Kategorie und Notiz.",
   pruefmarkerSetzen: "Setzt die Prüfmarke einer Buchung.",
+  buchungenAbhaken: "Nimmt die Prüfmarke von Buchungen.",
   kategorieAbgleichAnwenden: "Schreibt Kategorien.",
   umsaetzeSammelKategorisieren: "Schreibt den Kategorievorschlag offener Belege.",
   umsaetzeSammelVerwerfen: "Verwirft offene Belege; an ihnen hängt noch keine Buchung.",

@@ -25,7 +25,7 @@
 // Depot (`depot`), die Vertragsnamen (`vertraege`) und den Rücklagenbestand für die
 // Einordnung (`ruecklagen`). Im Bereich `konten` kannte das Konto alles über ihm.
 
-import { buchungsname } from "./buchung/buchungszeile";
+import { zeilenname } from "./buchung/buchungszeile";
 import { belegZuBuchung } from "./buchung/belegZuBuchung";
 import {
   einordnungJeBuchung,
@@ -657,12 +657,8 @@ async function registerLaden(deps: KontenDeps, kontoId: string, heute: string): 
       saldo: zeile.saldo,
       zukuenftig: !!zeile.zukuenftig,
       // Dieselbe Namensregel wie in jeder Buchungsliste (`buchungsname`: Notiz →
-      // Empfänger → Verwendungszweck). Nur hier gibt es danach noch eine Stufe: der Name
-      // aus dem Register („Umbuchung" bei einem Bein ohne Notiz). „Buchung" ist Füllwort
-      // aus dem Register und zählt als leer.
-      bezeichnung:
-        buchungsname(buchung.notiz, umsatz) ||
-        (zeile.bezeichnung && zeile.bezeichnung !== "Buchung" ? zeile.bezeichnung : ""),
+      // Empfänger → Verwendungszweck), danach „Umbuchung" für ein Bein ohne beides.
+      bezeichnung: zeilenname(buchung, umsatz),
       verwendungszweck: umsatz?.verwendungszweck ?? "",
       kategorieName: buchung.kategorieId ? kategorieNamen.get(buchung.kategorieId) ?? "" : "",
       // Nur gesetzt, wenn es etwas gibt: ein leeres Feld ginge über die Leitung als eigener
@@ -715,11 +711,14 @@ async function einordnen(
   });
 }
 
+/** Was der Filter von einer Zeile liest — mehr muss niemand bauen, der ihn benutzt. */
+export type Filterzeile = Pick<Zeilenstamm, "buchung" | "bezeichnung" | "verwendungszweck" | "kategorieName" | "dublette">;
+
 /**
  * Passt eine Zeile zum Filter? Dieselben vier Fragen, die bis 2026-12-07 die Oberfläche
  * selbst stellte (`useRegisterfilter`), in derselben Reihenfolge.
  */
-function registerfilter(f: Registerfilter): (r: Zeilenstamm) => boolean {
+export function registerfilter(f: Registerfilter): (r: Filterzeile) => boolean {
   const q = f.suche.trim().toLowerCase();
   // „12,50" soll die Zeile über 12,50 € finden, egal ob sie ein Zu- oder Abfluss ist.
   // Zwei Wege nebeneinander, weil beide gebraucht werden: der geparste Betrag trifft

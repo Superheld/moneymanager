@@ -16,9 +16,14 @@ export interface Seitenwahl {
   readonly anzahl: number;
 }
 
-/** Eine Seitenwahl kommt von aussen (im Server-Betrieb über die Leitung) und wird geprüft. */
-export function seitePruefen(s: Seitenwahl): void {
-  if (!Number.isInteger(s.ab) || s.ab < 0 || !Number.isInteger(s.anzahl) || s.anzahl < 1) {
+/**
+ * Eine Seitenwahl kommt von aussen (im Server-Betrieb über die Leitung) und wird geprüft.
+ *
+ * `hoechstens`: die grösste Seite, die ein Aufruf hergibt. Mehr zu verlangen ist ein Fehler
+ * und wird nicht still gekürzt — wer hundert fragt und zwanzig bekommt, blättert falsch weiter.
+ */
+export function seitePruefen(s: Seitenwahl, hoechstens = Infinity): void {
+  if (!Number.isInteger(s.ab) || s.ab < 0 || !Number.isInteger(s.anzahl) || s.anzahl < 1 || s.anzahl > hoechstens) {
     throw new Error(`Ungültige Seitenwahl: ab ${s.ab}, anzahl ${s.anzahl}`);
   }
 }

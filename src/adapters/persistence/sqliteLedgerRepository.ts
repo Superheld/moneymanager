@@ -2,9 +2,11 @@
 
 import type { Aufteilung, Charakter, IstBuchung, IstQuelle, Kategorieherkunft } from "../../core";
 import type {
+  BuchungenNachEmpfaenger,
   BuchungenNachId,
   BuchungenNachKonto,
   BuchungenNachTransfer,
+  BuchungenSammelspeichern,
   BuchungenVorhanden,
   LedgerPort,
 } from "../../application/ports";
@@ -237,10 +239,61 @@ function zuBuchungen(zeilen: readonly Zeile[], teile: readonly AufteilungZeile[]
   );
 }
 
+/**
+ * Was das Speichern einer Buchung schreibt: Journal, Zeile, Aufteilungen — für eine wie für
+ * viele (`speichern`, `speichernViele`), damit beide dasselbe ins Journal schreiben.
+ */
+async function speicherAnweisungen(db: Awaited<ReturnType<typeof getDb>>, b: IstBuchung): Promise<Anweisung[]> {
+  const vorher = await standLesen(db, b.id);
+  const nachher = standAus(b, vorher);
+
+  return [
+    ...journalAnweisung(b.id, vorher, nachher),
+    {
+      sql: `INSERT INTO ist_buchung
+       (id, datum, betrag, konto_id, kategorie_id, kategorie_herkunft, charakter, quelle, notiz, transfer_id, gegenkonto_id, roh_hash, zu_pruefen, budgetrelevant)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+     ON CONFLICT(id) DO UPDATE SET datum = excluded.datum, betrag = excluded.betrag,
+       konto_id = excluded.konto_id, kategorie_id = excluded.kategorie_id,
+       kategorie_herkunft = excluded.kategorie_herkunft,
+       charakter = excluded.charakter, quelle = excluded.quelle, notiz = excluded.notiz,
+       transfer_id = excluded.transfer_id, gegenkonto_id = excluded.gegenkonto_id,
+       roh_hash = excluded.roh_hash, zu_pruefen = excluded.zu_pruefen,
+       budgetrelevant = excluded.budgetrelevant`,
+      werte: [
+        b.id, b.datum, b.betrag, b.kontoId, b.kategorieId ?? null,
+        // Die Spalte ist NOT NULL: ein fehlendes Feld heißt „automatisch" (siehe
+        // core/istbuchung#Kategorieherkunft) und wird hier explizit dazu gemacht.
+        b.kategorieHerkunft ?? "automatisch",
+        b.charakter, b.quelle, b.notiz ?? null, b.transferId ?? null, b.gegenkontoId ?? null,
+        b.rohHash ?? null,
+        b.zuPruefen ? 1 : 0,
+        b.budgetrelevant === false ? 0 : 1,
+      ],
+    },
+    // Aufteilungen: ersetzen statt abgleichen. Sie sind Value Objects ohne eigene
+    // Identität — welche Zeile „dieselbe" ist, ist keine sinnvolle Frage, und ein
+    // Abgleich würde nur Ordnung und Ids ohne Nutzen bewahren.
+    //
+    // Das Löschen und das Neuanlegen stehen jetzt in derselben Klammer wie die Buchung.
+    // Vorher waren es einzelne Statements: brach es dazwischen ab, stand die Buchung
+    // ohne ihre Teile da, und Σ Teile ≠ Betrag — eine Invariante, die der Kern
+    // voraussetzt und die niemand nachträglich reparieren kann.
+    { sql: "DELETE FROM ist_buchung_aufteilung WHERE istbuchung_id = $1", werte: [b.id] },
+    ...(b.aufteilungen ?? []).map((a): Anweisung => ({
+      sql: `INSERT INTO ist_buchung_aufteilung (id, istbuchung_id, kategorie_id, betrag, notiz)
+       VALUES ($1, $2, $3, $4, $5)`,
+      werte: [crypto.randomUUID(), b.id, a.kategorieId, a.betrag, a.notiz ?? null],
+    })),
+  ];
+}
+
 export const sqliteLedgerRepository: LedgerPort &
   BuchungenNachId &
   BuchungenNachKonto &
   BuchungenNachTransfer &
+  BuchungenNachEmpfaenger &
+  BuchungenSammelspeichern &
   BuchungenVorhanden = {
   async alle() {
     const db = await getDb();
@@ -325,50 +378,36 @@ export const sqliteLedgerRepository: LedgerPort &
     );
     return new Set(zeilen.map((z) => z.id));
   },
+  /**
+   * Die jüngsten Buchungen eines Empfängers — für die Einzelheiten einer Buchung. Ein Lauf
+   * über die Belege in der Datenbank (für den Empfänger gibt es keinen Index), aber nur die
+   * wenigen Treffer kommen heraus.
+   */
+  async vomEmpfaenger(gegenpartei, ausser, hoechstens) {
+    const db = await getDb();
+    const treffer = await db.select<{ id: string }[]>(
+      `SELECT id FROM ist_buchung
+        WHERE id <> $2
+          AND id IN (SELECT v.istbuchung_id
+                       FROM umsatz_roh r
+                            JOIN umsatz_verarbeitung v ON v.umsatz_id = COALESCE(r.zahlung_id, r.id)
+                      WHERE r.gegenpartei = $1)
+        ORDER BY datum DESC, rowid DESC LIMIT $3`,
+      [gegenpartei, ausser, hoechstens],
+    );
+    return (await sqliteLedgerRepository.nachIds(treffer.map((t) => t.id))).reverse();
+  },
   async speichern(b: IstBuchung) {
     const db = await getDb();
-    const vorher = await standLesen(db, b.id);
-    const nachher = standAus(b, vorher);
-
-    await inTransaktion(db, [
-      ...journalAnweisung(b.id, vorher, nachher),
-      {
-        sql: `INSERT INTO ist_buchung
-         (id, datum, betrag, konto_id, kategorie_id, kategorie_herkunft, charakter, quelle, notiz, transfer_id, gegenkonto_id, roh_hash, zu_pruefen, budgetrelevant)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
-       ON CONFLICT(id) DO UPDATE SET datum = excluded.datum, betrag = excluded.betrag,
-         konto_id = excluded.konto_id, kategorie_id = excluded.kategorie_id,
-         kategorie_herkunft = excluded.kategorie_herkunft,
-         charakter = excluded.charakter, quelle = excluded.quelle, notiz = excluded.notiz,
-         transfer_id = excluded.transfer_id, gegenkonto_id = excluded.gegenkonto_id,
-         roh_hash = excluded.roh_hash, zu_pruefen = excluded.zu_pruefen,
-         budgetrelevant = excluded.budgetrelevant`,
-        werte: [
-          b.id, b.datum, b.betrag, b.kontoId, b.kategorieId ?? null,
-          // Die Spalte ist NOT NULL: ein fehlendes Feld heißt „automatisch" (siehe
-          // core/istbuchung#Kategorieherkunft) und wird hier explizit dazu gemacht.
-          b.kategorieHerkunft ?? "automatisch",
-          b.charakter, b.quelle, b.notiz ?? null, b.transferId ?? null, b.gegenkontoId ?? null,
-          b.rohHash ?? null,
-          b.zuPruefen ? 1 : 0,
-          b.budgetrelevant === false ? 0 : 1,
-        ],
-      },
-      // Aufteilungen: ersetzen statt abgleichen. Sie sind Value Objects ohne eigene
-      // Identität — welche Zeile „dieselbe" ist, ist keine sinnvolle Frage, und ein
-      // Abgleich würde nur Ordnung und Ids ohne Nutzen bewahren.
-      //
-      // Das Löschen und das Neuanlegen stehen jetzt in derselben Klammer wie die Buchung.
-      // Vorher waren es einzelne Statements: brach es dazwischen ab, stand die Buchung
-      // ohne ihre Teile da, und Σ Teile ≠ Betrag — eine Invariante, die der Kern
-      // voraussetzt und die niemand nachträglich reparieren kann.
-      { sql: "DELETE FROM ist_buchung_aufteilung WHERE istbuchung_id = $1", werte: [b.id] },
-      ...(b.aufteilungen ?? []).map((a): Anweisung => ({
-        sql: `INSERT INTO ist_buchung_aufteilung (id, istbuchung_id, kategorie_id, betrag, notiz)
-         VALUES ($1, $2, $3, $4, $5)`,
-        werte: [crypto.randomUUID(), b.id, a.kategorieId, a.betrag, a.notiz ?? null],
-      })),
-    ]);
+    await inTransaktion(db, await speicherAnweisungen(db, b));
+  },
+  /** Alle in EINER Transaktion — scheitert eine, ist keine geschrieben. */
+  async speichernViele(buchungen) {
+    const db = await getDb();
+    const anweisungen: Anweisung[] = [];
+    // Erst alles lesen, dann schreiben: in der Transaktion wird nur geschrieben (`transaktion.ts`).
+    for (const b of buchungen) anweisungen.push(...(await speicherAnweisungen(db, b)));
+    if (anweisungen.length > 0) await inTransaktion(db, anweisungen);
   },
   async loeschen(id: string) {
     const db = await getDb();

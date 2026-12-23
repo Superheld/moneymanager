@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { analyseLiquiditaet, type Analysebasis } from "./analysesichten";
-import { analyseGeldJeWoche } from "./geldwochensicht";
+import { analyseGeldJeWoche, kontoausblickAus } from "./geldwochensicht";
 
 // Ein Mittwoch.
 const HEUTE = "2026-06-03";
@@ -75,5 +75,28 @@ describe("analyseGeldJeWoche", () => {
 
   it("kommt ohne liquides Konto ohne Wochen zurueck", () => {
     expect(analyseGeldJeWoche(basis({ konten: [] }), HEUTE)).toEqual({ summe: { start: 0, wochen: [] }, konten: [] });
+  });
+});
+
+describe("kontoausblickAus", () => {
+  it("zeigt für ein liquides Konto dieselben ersten fünf Wochen wie die Sicht über alle", () => {
+    const alle = analyseGeldJeWoche(basis(), HEUTE);
+    for (const k of alle.konten) {
+      const einzeln = kontoausblickAus(basis(), k.kontoId, HEUTE)!;
+      expect(einzeln.start).toBe(k.start);
+      expect(einzeln.wochen).toEqual(k.wochen.slice(0, 5).map(({ tage: _, ...w }) => w));
+      expect(einzeln.wochen).toHaveLength(5);
+    }
+  });
+
+  it("rechnet ein Konto, das nicht liquide ist, samt der Umbuchung dorthin", () => {
+    const topf = kontoausblickAus(basis(), "topf", HEUTE)!;
+    expect(topf.start).toBe(300000);
+    expect(topf.wochen[1].posten).toEqual([{ datum: "2026-06-12", bezeichnung: "Umbuchung hinaus", betrag: 5000 }]);
+  });
+
+  it("hat für ein stillgelegtes oder unbekanntes Konto keine Wochen", () => {
+    expect(kontoausblickAus(basis(), "alt", HEUTE)).toBeNull();
+    expect(kontoausblickAus(basis(), "nirgends", HEUTE)).toBeNull();
   });
 });
