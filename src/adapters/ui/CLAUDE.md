@@ -493,7 +493,7 @@ gezeigte Buchung und/oder den Entwurf) und liefert, was der Dialog über diese Z
 Beleg, Lauf, Gegenbuchung, Dublettenbefund samt Zwilling, Freigabe, Vertrag, Einordnung,
 Rücklagenwahl und die Belege, die beim Löschen zurück in den Eingang gehen — dazu die
 Auswahlen der Maske (Konten, Kategorien, Verträge, welche Konten an einer Bank hängen).
- Neu gefragt wird bei jedem Wechsel der Zeile (Gegenbuchung, Zwilling) und nach jeder
+Neu gefragt wird bei jedem Wechsel der Zeile (Gegenbuchung, Zwilling) und nach jeder
 Änderung; bis die Antwort da ist, gelten die Auswahlen der vorigen weiter, die Angaben zur
 Zeile nicht. Speichert er und schliesst, fragt er seine Sicht NICHT mehr neu — die sähe
 niemand. Der Knopf bleibt gesperrt (`laeuft`), bis Schreiben und Nachladen des Bildschirms
