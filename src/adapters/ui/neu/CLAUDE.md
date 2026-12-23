@@ -85,10 +85,10 @@ für die nächsten. Was man ihnen nicht ansieht:
   (gestrichelt, ohne Fläche); eine Umbuchung zwischen eigenen Konten ist EINE Zeile ohne
   Vorzeichen und zählt in keine Summe. Die Summen „offen" stehen nicht mehr als Karten da: die
   Verträge stecken in den Abgängen, die Budgets stehen Zeile für Zeile darunter.
-- **In den Details stehen zwei Rechnungen untereinander.** „Bis heute" (`analysekosten`) fragt
-  nach Kosten und verteilt Verträge auf Monate, „Voraussichtlich am …" (`monatsplan`) nach
-  Fälligkeit. Dieselbe Zeile „Verträge" kann deshalb verschieden viel Gebuchtes tragen; die
-  Sätze darunter sagen es.
+- **In den Details stehen zwei Rechnungen untereinander.** „Bis heute" und „Voraussichtlich
+  am …" kommen aus einer Antwort (`monatsplan`): Verträge mit dem Betrag, der wirklich abging,
+  und eine Buchung mit einem Tag nach heute erst unter „noch". Die Säulen der Monate davor
+  (`analysekosten`) verteilen Verträge weiter auf Monate, wie die Analyse.
 
 ## Was der Rahmen tut (`NeueOberflaeche.tsx`)
 

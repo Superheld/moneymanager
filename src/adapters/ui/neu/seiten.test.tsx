@@ -286,16 +286,17 @@ describe("Übersicht", () => {
 
   it("Details: der laufende Monat bis heute und die Monate davor", async () => {
     spielstand();
-    const { monate } = await dienste.analysekosten("12", HEUTE);
+    const p = await dienste.monatsplan(HEUTE);
     const u = oeffnen("uebersicht");
     // Erst beim Besuch geladen.
     await waitFor(() => expect(gezaehlt(dienste.uebersichtsstand)).toBe(1));
     expect(gezaehlt(dienste.analysekosten)).toBe(0);
     await u.click(screen.getByRole("tab", { name: t("neu.seite.details") }));
-    const jetzt = monate.find((m) => m.laufend)!;
     await steht(t("neu.uebersicht.bisHeute", { monat: "Juni" }));
-    const text = glatt(seite().textContent);
-    for (const betrag of [jetzt.einnahmen, -jetzt.kosten.ungeplant, jetzt.ergebnis]) expect(text).toContain(euro(betrag));
+    const da = zeilen(abschnitt(t("neu.uebersicht.bisHeute", { monat: "Juni" })));
+    const gebucht = p.zeilen.filter((z) => z.art === "einnahmen" || z.gebucht).map((z) => z.gebucht);
+    expect(da).toHaveLength(gebucht.length + 1);
+    [...gebucht, p.uebrig.gebucht].forEach((cent, i) => expect(da[i].endsWith(euro(cent)), da[i]).toBe(true));
     expect(within(screen.getByRole("list", { name: t("neu.uebersicht.monateDavor", { symbol: "€" }) })).getAllByRole("listitem")).toHaveLength(6);
   });
 
