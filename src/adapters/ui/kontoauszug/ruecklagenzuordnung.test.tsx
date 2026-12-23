@@ -17,7 +17,7 @@ const halter = vi.hoisted(() => {
 });
 vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
-import { auswahlWaehlen, frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
+import { auswahlListe, auswahlWaehlen, frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import i18n from "../../../i18n/i18n";
 import { KontenScreen } from "./KontenScreen";
 import { sqliteLedgerRepository as ledgerRepo } from "../../persistence/sqliteLedgerRepository";
@@ -131,8 +131,9 @@ describe("Zuordnung zu einer Rücklage", () => {
 
     // Beide Gruppen stehen in der Liste: die eine an der Kategorie, die beiden anderen darunter.
     await nutzer.click(wahl.getByRole("combobox", { name: i18n.t("buchungRuecklage.feld") }));
-    expect(await screen.findByText(i18n.t("buchungRuecklage.gruppeKategorie"))).toBeInTheDocument();
-    expect(screen.getByText(i18n.t("buchungRuecklage.gruppeWeitere"))).toBeInTheDocument();
+    const liste = within(await auswahlListe());
+    expect(liste.getByText(i18n.t("buchungRuecklage.gruppeKategorie"))).toBeInTheDocument();
+    expect(liste.getByText(i18n.t("buchungRuecklage.gruppeWeitere"))).toBeInTheDocument();
     await nutzer.keyboard("{Escape}");
 
     await auswahlWaehlen(nutzer, i18n.t("buchungRuecklage.feld"), "Hallgrimsen", wahl);
