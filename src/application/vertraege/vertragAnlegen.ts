@@ -124,7 +124,7 @@ function endeAus(eingabe: VertragEingabe): string | undefined {
 }
 
 /** Der ganze Vertrag aus einer geprüften Eingabe — für Anlegen und Ändern derselbe Weg. */
-function vertragAus(id: string, eingabe: VertragEingabe): Vertrag {
+function vertragAus(id: string, eingabe: VertragEingabe, bisher?: Vertrag): Vertrag {
   const anbieter = eingabe.anbieter.trim();
   if (!anbieter) throw new FachlicherFehler("anbieter.fehlt");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(eingabe.beginn)) throw new FachlicherFehler("beginn.ungueltig");
@@ -143,6 +143,8 @@ function vertragAus(id: string, eingabe: VertragEingabe): Vertrag {
     art: eingabe.art ?? "abo",
     kuendigungsfristMonate: eingabe.kuendigungsfristMonate,
     ende,
+    // Steht in keiner Maske; entschieden wird es für sich (`vertragBehalten`).
+    behaltenZum: bisher?.behaltenZum,
     // Die Kategorisierungs-Kette fragt den Vertrag danach, weil die Vertragszuordnung
     // auf ihn zeigt; die Planung liest dieselbe Kategorie über die gebaute Regel.
     kategorieId: eingabe.kategorieId || undefined,
@@ -225,7 +227,7 @@ export async function vertragAktualisieren(
 ): Promise<VertragErgebnis> {
   const bisher = (await vertragRepo.alle()).find((v) => v.id === vertragId);
   if (!bisher) throw new FachlicherFehler("vertrag.unbekannt");
-  return sichern(vertragRepo, vertragAus(vertragId, ergaenztAusBestand(eingabe, bisher)), eingabe, zuordnung);
+  return sichern(vertragRepo, vertragAus(vertragId, ergaenztAusBestand(eingabe, bisher), bisher), eingabe, zuordnung);
 }
 
 /** Löscht einen Vertrag samt seiner Zahlung und seiner Zuordnungen. */
