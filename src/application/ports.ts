@@ -527,6 +527,8 @@ export interface VorsorgeRepository {
   zielLoeschen(id: string): Promise<void>;
   annahmen(): Promise<Vorsorgezielannahme[]>;
   annahmeSpeichern(annahme: Vorsorgezielannahme): Promise<void>;
+  /** Danach gilt ab diesem Monat wieder die Zeile davor. */
+  annahmeLoeschen(zielId: string, abMonat: string): Promise<void>;
 }
 
 /**

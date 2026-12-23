@@ -81,7 +81,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
 
 **Die Seiten der neuen Oberfläche: je Seite EIN Aufruf, und er trägt nur, was dort steht**
-(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/vertragsseiten.test.ts` und `src/adapters/ruecklagenseiten.test.ts`):
+(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/vertragsseiten.test.ts`, `src/adapters/vorsorgeseiten.test.ts` und `src/adapters/ruecklagenseiten.test.ts`):
 
 | Aufruf | Use-Case | zeigt |
 |---|---|---|
@@ -101,6 +101,8 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `ruecklagendetails` | ebenda | die Rücklagen je Art, alle zusammen über sechs Monate, was diesen Monat eingegangen ist |
 | `ruecklageblatt` | ebenda | eine Rücklage: Stand, was wartet, Buchungen seit dem Beginn, Verlauf, Beträge |
 | `ruecklagenformular` | ebenda | das Formular „Neue Rücklage": Konten und Kategorien zur Wahl |
+| `vorsorgeueberblick` | `vorsorge/vorsorgeseiten.ts` | reicht es, was ist da, was kommt je Monat dazu, und die Rechnung dahinter mit ihren Annahmen |
+| `vorsorgedetails` | ebenda | jeder Posten, der zählt, jeder Vertrag, der einzahlt, sechs Monatsstände |
 | `vertragsstand` | `vertraege/vertragsseiten.ts` | was diesen Monat noch abgeht und was schon abging, Kündigungstermine, Vorschläge |
 | `vertragsjahr`, `vertragsmonat` | ebenda | ein Jahr nach Monaten; die Zahlungen eines Monats, erst wenn er gewählt ist |
 | `vertragsuebersicht` | ebenda | alle Verträge mit Turnus, letzter und nächster Buchung |

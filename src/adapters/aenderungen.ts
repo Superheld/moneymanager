@@ -93,6 +93,8 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   // Vermögen und Depot
   vorsorgezielFestlegen: weg("keine", "vermoegen"),
   vorsorgezielLoeschen: weg("keine", "vermoegen", "depot"),
+  vorsorgeAendern: weg("keine", "vermoegen"),
+  vorsorgeAnnahmeLoeschen: weg("keine", "vermoegen"),
   depotAendern: weg("keine", "depot"),
   vermoegenswertAnlegen: weg("keine", "vermoegen"),
   vermoegenswertAendern: weg("keine", "vermoegen"),

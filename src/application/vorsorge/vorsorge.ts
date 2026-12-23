@@ -65,6 +65,16 @@ export async function vorsorgeLaden(deps: VorsorgeDeps, heute: string): Promise<
     deps.vorsorgeRepo.annahmen(),
     vermoegensbestandLaden(deps),
   ]);
+  return vorsorgeAus(ziele, annahmen, bestand, heute);
+}
+
+/** Dieselbe Rechnung für jede Seite, die sie zeigt; geladen hat der Aufrufer. */
+export function vorsorgeAus(
+  ziele: readonly Vorsorgeziel[],
+  annahmen: readonly Vorsorgezielannahme[],
+  bestand: VermoegensEingabe,
+  heute: string,
+): Vorsorgesicht | null {
   const ziel = ziele[0];
   if (!ziel) return null;
   const annahme = annahmeIm(
@@ -146,6 +156,15 @@ function ganzzahlIn(wert: unknown, von: number, bis: number): wert is number {
   return typeof wert === "number" && Number.isInteger(wert) && wert >= von && wert <= bis;
 }
 
+/** Prüft, was genannt ist: beim Anlegen alles, beim Ändern ein Teil. */
+export function annahmenPruefen(e: Partial<Omit<VorsorgezielEingabe, "bezeichnung">>): void {
+  if ("zielMonat" in e && !/^\d{4}-(0[1-9]|1[0-2])$/.test(e.zielMonat ?? "")) throw new FachlicherFehler("vorsorge.zielMonatUngueltig");
+  if ("wunschMonatlich" in e && !(istCent(e.wunschMonatlich) && e.wunschMonatlich > 0)) throw new FachlicherFehler("vorsorge.wunschUngueltig");
+  if ("renteMonatlich" in e && !(istCent(e.renteMonatlich) && e.renteMonatlich >= 0)) throw new FachlicherFehler("vorsorge.renteUngueltig");
+  if ("entnahmeJahre" in e && !ganzzahlIn(e.entnahmeJahre, 1, ENTNAHME_JAHRE_HOECHSTENS)) throw new FachlicherFehler("vorsorge.entnahmeUngueltig");
+  if ("renditeBp" in e && !ganzzahlIn(e.renditeBp, 0, RENDITE_BP_HOECHSTENS)) throw new FachlicherFehler("vorsorge.renditeUngueltig");
+}
+
 /**
  * Legt das Ziel an oder ändert es. Die Annahmen gelten ab dem Monat von `heute`.
  *
@@ -163,11 +182,8 @@ export async function vorsorgezielFestlegen(
 ): Promise<Vorsorgeziel> {
   const bezeichnung = (e.bezeichnung ?? "").trim();
   if (!bezeichnung) throw new FachlicherFehler("bezeichnung.fehlt");
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(e.zielMonat ?? "")) throw new FachlicherFehler("vorsorge.zielMonatUngueltig");
-  if (!istCent(e.wunschMonatlich) || e.wunschMonatlich <= 0) throw new FachlicherFehler("vorsorge.wunschUngueltig");
-  if (!istCent(e.renteMonatlich) || e.renteMonatlich < 0) throw new FachlicherFehler("vorsorge.renteUngueltig");
-  if (!ganzzahlIn(e.entnahmeJahre, 1, ENTNAHME_JAHRE_HOECHSTENS)) throw new FachlicherFehler("vorsorge.entnahmeUngueltig");
-  if (!ganzzahlIn(e.renditeBp, 0, RENDITE_BP_HOECHSTENS)) throw new FachlicherFehler("vorsorge.renditeUngueltig");
+  const { zielMonat, wunschMonatlich, renteMonatlich, entnahmeJahre, renditeBp } = e;
+  annahmenPruefen({ zielMonat, wunschMonatlich, renteMonatlich, entnahmeJahre, renditeBp });
 
   const bisher = (await deps.vorsorgeRepo.ziele())[0];
   const ziel: Vorsorgeziel = { id: bisher?.id ?? crypto.randomUUID(), bezeichnung };

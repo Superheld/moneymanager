@@ -230,6 +230,37 @@ export function Betragsfeld({ name, cent, onAendern, ...rest }: Feldangaben & { 
   );
 }
 
+/** „2,5" oder „2.5" als Basispunkte; ein Minus ist hier immer ein Versehen. */
+function prozentLesen(text: string): number | null {
+  const t = text.replace("%", "").trim().replace(",", ".");
+  return /^\d+(\.\d+)?$/.test(t) ? Math.round(Number(t) * 100) : null;
+}
+
+/** Ein Prozentsatz: hinein und hinaus gehen Basispunkte (250 = 2,5 %). */
+export function Prozentfeld({ name, bp, onAendern, ...rest }: Feldangaben & { bp: number | null; onAendern: (bp: number | null) => void }) {
+  const { t } = useTranslation();
+  const { locale } = useGeld();
+  const form = (wert: number | null) => (wert === null ? "" : (wert / 100).toLocaleString(locale, { maximumFractionDigits: 2 }));
+  const [text, setText] = useState(form(bp));
+  // Wie beim Betrag: was von aussen neu kommt, zieht das Feld nach, was getippt wird, bleibt.
+  useEffect(() => {
+    setText((da) => (prozentLesen(da) === bp ? da : form(bp)));
+  }, [bp, locale]);
+  return (
+    <Schreibfeld
+      {...rest}
+      name={t("neu.inWaehrung", { name, symbol: "%" })}
+      text={text}
+      tastatur="decimal"
+      onText={(neu) => {
+        setText(neu);
+        onAendern(prozentLesen(neu));
+      }}
+      pruefen={(w) => (prozentLesen(w) === null ? t("neu.keineZahl") : null)}
+    />
+  );
+}
+
 /** Eine Wahl aus einer Liste, auf dem vorhandenen Baustein `Auswahl`. */
 export function Wahlfeld({ name, wert, optionen, onAendern }: { name: string; wert: string; optionen: readonly AuswahlOption[]; onAendern: (wert: string) => void }) {
   return (

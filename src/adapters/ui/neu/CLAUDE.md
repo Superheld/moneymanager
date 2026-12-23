@@ -68,7 +68,7 @@ steht es nie da. Eine Liste, die mit dem Bestand wächst, nimmt `useSeitenweise`
 
 `Marke` am Bereich zeichnet, was neben seinem Namen steht (wie viel zu erledigen ist).
 
-Gebaut sind die Übersicht, die Verträge, die Budgets, die Rücklagen, die Konten und „Zu erledigen"; sie sind die Vorlage
+Gebaut sind die Übersicht, die Verträge, die Budgets, die Rücklagen, die Vorsorge, die Konten und „Zu erledigen"; sie sind die Vorlage
 für die nächsten. Was man ihnen nicht ansieht:
 
 - **Eine Kategorie setzt nur `kategorieSetzen`** (Kennung und Kategorie, hakt mit ab). Keine
@@ -98,6 +98,12 @@ für die nächsten. Was man ihnen nicht ansieht:
   ohne Kategorie zuordnen.
 - **Budgets, Details:** die sechs Säulen enden mit dem gezeigten Monat, nicht mit dem laufenden.
   Die letzte ist so immer die Summe der Liste darüber.
+- **Vorsorge: was je Monat dazukommt, fragt niemand ab**, es steht in den Verträgen; was
+  mitzählt, ändert man noch in der alten Oberfläche (Knopf in den Details). Eine Schätzung ist
+  als solche zu erkennen: „voraussichtlich" über der grossen Zahl, `Liste` mit `geplant` in „So
+  ist das gerechnet". Die Rendite ist nie vorbelegt (`src/core/vermoegen/CLAUDE.md`).
+- **„Es gibt keins" ist eine Antwort.** `Geladenes` hält `null` für „hat nicht geklappt"; ein
+  Aufruf, der `null` liefern darf, wird deshalb eingepackt (`alsAntwort`, `vorsorge/teile.ts`).
 - **Die Übersicht zeigt zuerst, was passiert ist und was noch kommt**, dann Konten und Budgets:
   das ist der erste Blick des Eigentümers. Was noch kommt, steht in `Liste` mit `geplant`
   (gestrichelt, ohne Fläche); eine Umbuchung zwischen eigenen Konten ist EINE Zeile ohne
@@ -157,9 +163,8 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | farbige Zeile, die auf etwas zeigt | `Hinweis` (`Bedienung`) |
 | selten Gebrauchtes | `Aufklapper` (`Bedienung`) |
 | vor etwas, das sich nicht zurücknehmen lässt | `Rueckfrage` |
-| Formular | `Formular` mit `Textfeld`, `Betragsfeld`, `Wahlfeld`, `Datumfeld` (`Formular`) |
+| Formular | `Formular` mit `Textfeld`, `Betragsfeld`, `Prozentfeld`, `Wahlfeld`, `Datumfeld` (`Formular`) |
 | einen Monat wählen: ab wann, seit wann; bis wann | `Monatsfeld`, `Zielmonatsfeld` (`Monatsfeld`) |
-| bevor etwas verloren geht | `Rueckfrage` |
 | lädt, nichts da, hat nicht geklappt | `Geladenes` um `useNachladen`; einzeln `Laedt`, `Leer`, `Fehlgeschlagen` (`Zustaende`) |
 
 **Formulare fragen nur, was die App nicht wissen kann.** Alles andere nimmt sie an, sagt es

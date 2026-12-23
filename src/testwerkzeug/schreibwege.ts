@@ -39,6 +39,8 @@ export const SCHREIBEND: readonly string[] = [
   "kontoVollstaendigLoeschen",
   "vorsorgezielFestlegen",
   "vorsorgezielLoeschen",
+  "vorsorgeAendern",
+  "vorsorgeAnnahmeLoeschen",
   "depotAendern",
   "vermoegenswertAnlegen",
   "vermoegenswertAendern",

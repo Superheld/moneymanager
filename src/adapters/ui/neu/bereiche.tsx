@@ -19,6 +19,8 @@ import { UebersichtDetails } from "./uebersicht/UebersichtDetails";
 import { UebersichtStand } from "./uebersicht/UebersichtStand";
 import { VertraegeDetails } from "./vertraege/VertraegeDetails";
 import { VertraegeStand } from "./vertraege/VertraegeStand";
+import { VorsorgeDetails } from "./vorsorge/VorsorgeDetails";
+import { VorsorgeStand } from "./vorsorge/VorsorgeStand";
 
 export interface Seiteneintrag {
   readonly id: string;
@@ -90,7 +92,7 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     platz: "fuss",
     // Die alte Oberfläche hat dafür keinen eigenen Bereich: die Vorsorge steht im Vermögen.
     alt: "vermoegen",
-    seiten: [STAND, DETAILS],
+    seiten: [{ ...STAND, Seite: VorsorgeStand }, { ...DETAILS, Seite: VorsorgeDetails }],
   },
   {
     id: "aufgaben",

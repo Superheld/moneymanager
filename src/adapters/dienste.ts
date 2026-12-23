@@ -215,6 +215,12 @@ import {
   type Vorsorgesicht,
   type VorsorgezielEingabe,
 } from "../application/vorsorge/vorsorge";
+import { vorsorgedetailsLaden, vorsorgeueberblickLaden, type Vorsorgedetails, type Vorsorgeueberblick } from "../application/vorsorge/vorsorgeseiten";
+import {
+  vorsorgeAendern as vorsorgeAendernUseCase,
+  vorsorgeAnnahmeLoeschen as vorsorgeAnnahmeLoeschenUseCase,
+  type Vorsorgeaenderung,
+} from "../application/vorsorge/vorsorgePflege";
 import {
   analyseaufschluesselungLaden,
   analyseausblickLaden,
@@ -887,6 +893,26 @@ export function vorsorgezielFestlegen(eingabe: VorsorgezielEingabe, heute: strin
 
 export function vorsorgezielLoeschen() {
   return vorsorgezielLoeschenUseCase({ vorsorgeRepo: sqliteVorsorgeRepository });
+}
+
+const VORSORGESEITEN_DEPS = { ...VORSORGE_DEPS, regelRepo: sqliteZahlungsregelRepository };
+
+/** Vorsorge, Stand: reicht es, was ist da, was kommt dazu, und die Rechnung dahinter. */
+export function vorsorgeueberblick(heute: string): Promise<Vorsorgeueberblick | null> {
+  return vorsorgeueberblickLaden(VORSORGESEITEN_DEPS, heute);
+}
+
+/** Vorsorge, Details: jeder Posten, jeder Vertrag und die letzten Monate. */
+export function vorsorgedetails(heute: string): Promise<Vorsorgedetails | null> {
+  return vorsorgedetailsLaden(VORSORGESEITEN_DEPS, heute);
+}
+
+export function vorsorgeAendern(zielId: string, aenderung: Vorsorgeaenderung): Promise<void> {
+  return vorsorgeAendernUseCase(VORSORGE_DEPS, zielId, aenderung);
+}
+
+export function vorsorgeAnnahmeLoeschen(zielId: string, abMonat: string, heute: string): Promise<void> {
+  return vorsorgeAnnahmeLoeschenUseCase(VORSORGE_DEPS, zielId, abMonat, heute);
 }
 
 /** Verrechnungskonto und Vorsorgeziel eines Depots — die beiden Angaben, die nur der Nutzer kennt. */

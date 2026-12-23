@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { Zahlungskonto } from "../konten/konto";
 import {
+  angespart,
   annahmeIm,
   hochgerechnet,
   kapitalbedarf,
@@ -11,6 +12,7 @@ import {
   noetigeSparrate,
   reichweiteMonate,
   versorgungsluecke,
+  vorsorgeaussicht,
   vorsorgestand,
   vorsorgeposten,
   vorsorgevermoegen,
@@ -269,5 +271,57 @@ describe("vorsorgeposten", () => {
     const posten = vorsorgeposten(bestand as never, "z1", "2025-06-15");
     expect(posten[2].verrechnungskonto).toMatchObject({ id: "verr-giro", betrag: 200_00, zaehlt: false });
     expect(vorsorgevermoegen(bestand as never, "z1", "2025-06-15").konten).toBe(350_00 + 1_000_00);
+  });
+});
+
+describe("angespart", () => {
+  it("ist die Umkehrung der nötigen Rate", () => {
+    for (const bp of [0, 250, 700]) {
+      const rate = noetigeSparrate(10_000_000, 240, bp)!;
+      expect(angespart(rate, 240, bp)).toBeGreaterThanOrEqual(10_000_000);
+      expect(angespart(rate - 1, 240, bp)).toBeLessThan(10_000_000);
+    }
+  });
+
+  it("ist ohne Rate oder ohne Zeit nichts", () => {
+    expect(angespart(0, 12, 300)).toBe(0);
+    expect(angespart(100, 0, 300)).toBe(0);
+  });
+});
+
+describe("vorsorgeaussicht", () => {
+  // Ohne Rendite von Hand nachzurechnen: 1000 im Monat über 10 Jahre sind 120000.
+  const a: Vorsorgeannahmen = { zielMonat: "2036-01", wunschMonatlich: 300000, renteMonatlich: 200000, entnahmeMonate: 120, renditeBp: 0 };
+  const stand = (heute: string, da: number) => vorsorgestand(a, da, heute);
+
+  it("rechnet die laufenden Raten dazu und sagt, was dann noch fehlt", () => {
+    expect(vorsorgeaussicht(a, stand("2026-01-01", 3_000_000), [{ jeMonat: 50000 }])).toEqual({
+      ausSparen: 6_000_000, zusammen: 9_000_000, uebrig: -3_000_000, mehr: 25000, prozent: 75, monatlich: 200000 + 75000,
+    });
+  });
+
+  it("hört mit einer Rate auf, die vorher endet, auch wenn sie schon geendet hat", () => {
+    const s = stand("2026-01-01", 0);
+    expect(vorsorgeaussicht(a, s, [{ jeMonat: 50000, monate: 12 }]).ausSparen).toBe(600_000);
+    expect(vorsorgeaussicht(a, s, [{ jeMonat: 50000, monate: 999 }]).ausSparen).toBe(6_000_000);
+    expect(vorsorgeaussicht(a, s, [{ jeMonat: 50000, monate: -3 }]).ausSparen).toBe(0);
+  });
+
+  it("verzinst weiter, was eine beendete Rate gebracht hat", () => {
+    const mit = { ...a, renditeBp: 300 };
+    const s = vorsorgestand(mit, 0, "2026-01-01");
+    expect(vorsorgeaussicht(mit, s, [{ jeMonat: 50000, monate: 12 }]).ausSparen).toBe(hochgerechnet(angespart(50000, 12, 300), 108, 300));
+  });
+
+  it("zeigt 100 erst, wenn es reicht, und darüber, wie viel mehr da ist", () => {
+    expect(vorsorgeaussicht(a, stand("2026-01-01", 11_999_999), []).prozent).toBe(99);
+    expect(vorsorgeaussicht(a, stand("2026-01-01", 12_000_000), [])).toMatchObject({ prozent: 100, mehr: 0, uebrig: 0 });
+    expect(vorsorgeaussicht(a, stand("2026-01-01", 18_000_000), [])).toMatchObject({ prozent: 150, mehr: 0 });
+  });
+
+  it("kennt keine Rate mehr, wenn die Zeit um ist, und braucht keine, wenn die Rente reicht", () => {
+    expect(vorsorgeaussicht(a, stand("2036-01-01", 100), [{ jeMonat: 50000 }])).toMatchObject({ mehr: null, ausSparen: 0 });
+    const satt = { ...a, wunschMonatlich: 200000 };
+    expect(vorsorgeaussicht(satt, vorsorgestand(satt, 0, "2026-01-01"), [])).toMatchObject({ mehr: 0, prozent: 100, monatlich: 200000 });
   });
 });

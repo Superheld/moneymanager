@@ -207,6 +207,8 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   ruecklagendetails: () => [HEUTE],
   ruecklageblatt: () => ["rue-fall-reise", { ab: 0, anzahl: RUECKLAGENSEITE_HOECHSTENS }, HEUTE],
   ruecklagenformular: () => [],
+  vorsorgeueberblick: () => [HEUTE],
+  vorsorgedetails: () => [HEUTE],
   vertragsstand: () => [HEUTE],
   vertragsjahr: () => [2026, HEUTE],
   vertragsmonat: () => ["2026-05", HEUTE],

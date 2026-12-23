@@ -257,6 +257,8 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
       ["ruecklagendetails", [heute]],
       ["ruecklageblatt", ["rue-fall-reise", { ab: 0, anzahl: 5 }, heute]],
       ["ruecklagenformular", []],
+      ["vorsorgeueberblick", [heute]],
+      ["vorsorgedetails", [heute]],
       ["vertragsstand", [heute]],
       ["vertragsjahr", [Number(heute.slice(0, 4)), heute]],
       ["vertragsmonat", [heute.slice(0, 7), heute]],
