@@ -14,7 +14,7 @@
 //   • **Ziel mit Frist ODER Rate**, nie beides. Die Rate ist eine Reihe mit dem Monat, ab
 //     dem sie gilt — wie der Budgetbetrag: eine Änderung schreibt die Vergangenheit nicht um.
 
-import { FachlicherFehler, freieRate, hatZiel, istAltbestand, istCent, wertverlustplan, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagengruppe } from "../../core";
+import { FachlicherFehler, freieRate, hatZiel, istAltbestand, istCent, ruecklagengruppe, wertverlustplan, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagengruppe } from "../../core";
 import type { BudgetRepository, LedgerPort, RuecklagenAusbuchung, RuecklagenRepository } from "../ports";
 
 /**
@@ -75,6 +75,12 @@ export interface RuecklagenEingabe {
    * (`kaufbuchungPruefen`, `zustaendigkeit`). An einer Sparrate fällt sie weg.
    */
   kaufBuchungId?: string;
+  /**
+   * Nur beim ANLEGEN einer Sparrate: was am Beginn schon da ist. Es kostet keinen Monat
+   * (`Ruecklage.anfangsbestand`); `ziel` ist dann nur, was die Raten noch bringen sollen.
+   * Beim Bearbeiten bleibt der gespeicherte.
+   */
+  anfangsbestand?: Cent;
   /**
    * Der Altbestand (ohne Kategorie, ohne Fundfenster) wird auf ausdrücklichen Wunsch ein
    * Sparziel ohne Kategorie: das Speichern setzt `findetAb` auf `heute`. Nur beim
@@ -227,8 +233,10 @@ export async function ruecklageAnlegen(
   const gebaut = baue(e, crypto.randomUUID(), w.plan);
   await kaufbuchungPruefen(repo, ledger, w.kauf?.buchungId, undefined);
   await kategoriePruefen(budgetRepo, gebaut.kategorieId);
+  if (e.anfangsbestand != null && (!istCent(e.anfangsbestand) || e.anfangsbestand < 0)) throw new FachlicherFehler("ruecklage.angespartUngueltig");
   const r: Ruecklage = {
     ...gebaut,
+    ...(w.gruppe === "sparrate" && e.anfangsbestand ? { anfangsbestand: e.anfangsbestand } : {}),
     rate: undefined,
     kauf: w.kauf,
     gruppe: w.gruppe,
@@ -267,7 +275,8 @@ export async function ruecklageAktualisieren(
   const vorher = (await repo.alle()).find((r) => r.id === ruecklageId);
   // Ein Wertverlust wird bei JEDEM Speichern auf seinen Beginn neu gerechnet: Anfangsbestand,
   // Ziel und Frist folgen aus Wert, Stichtag und Haltbarkeit. Wer auf Sparrate stellt,
-  // verliert den Anfangsbestand — er gehörte der Sache, nicht der Rate.
+  // verliert den Anfangsbestand — er gehörte der Sache, nicht der Rate. Der einer Sparrate ist
+  // eingetragen und bleibt: ein Speichern, das ihn nicht nennt, nähme ihn sonst still weg.
   const w = planFuer(e, e.gruppe ?? vorher?.gruppe ?? "sparrate");
   const gebaut = baue(e, ruecklageId, w.plan);
   await kaufbuchungPruefen(repo, ledger, w.kauf?.buchungId, vorher);
@@ -294,8 +303,10 @@ export async function ruecklageAktualisieren(
       );
     }
   }
+  const mitgebracht = w.gruppe === "sparrate" && vorher && ruecklagengruppe(vorher) === "sparrate" ? vorher.anfangsbestand : undefined;
   const r: Ruecklage = {
     ...gebaut,
+    ...(mitgebracht ? { anfangsbestand: mitgebracht } : {}),
     rate: undefined,
     kauf: w.kauf,
     gruppe: w.gruppe,

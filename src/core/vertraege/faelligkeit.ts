@@ -42,6 +42,21 @@ export function naechstgelegeneFaelligkeit(
 }
 
 /**
+ * Wie viele Tage vor ihrem Termin eine Zahlung eine Fälligkeit höchstens begleicht: ein
+ * halbes Vierteljahr.
+ *
+ * Ohne die Grenze genügte „näher an dieser als an der davor", und das ist beim Jahrestakt
+ * ein halbes Jahr. Nach einem Wechsel von monatlich auf jährlich galt so die letzte
+ * Monatsrate als die Jahresrate des nächsten Jahres, und die Zahlung fehlte in jeder
+ * Vorschau. Eine vorgezogene Abbuchung kommt Tage oder Wochen früher, nicht Monate.
+ *
+ * Der Wert ist die Hälfte des längsten Vierteljahrs (92 Tage): im monatlichen und im
+ * vierteljährlichen Takt greift die Grenze damit nie. Was näher liegt, kann auch hier eine
+ * Rate des alten Turnus sein; das entscheidet `Zahlungsregel.turnusSeit`, wo es gesetzt ist.
+ */
+const HOECHSTENS_VORAUS_TAGE = 46;
+
+/**
  * Die Fälligkeiten einer Regel, zu denen schon eine Zahlung gebucht ist.
  *
  * `zahlungen` sind die Buchungen, die dem Vertrag der Regel ZUGEORDNET sind — die Auswahl
@@ -50,7 +65,7 @@ export function naechstgelegeneFaelligkeit(
  * WELCHE Fälligkeit eine solche Zahlung erledigt: die, die ihr am nächsten liegt —
  * dieselbe Messung wie im Zuordnungsvorschlag und in der Erkennung der Umbuchungen.
  *
- * Drei Dinge daran:
+ * Fünf Dinge daran:
  *
  *   • **Nur die Richtung der Regel zählt.** Eine Erstattung gehört zum Vertrag, ist aber
  *     keine Rate — sie erledigt keine Fälligkeit.
@@ -59,9 +74,16 @@ export function naechstgelegeneFaelligkeit(
  *     Regel, deren Beginn jemand nach vorn gesetzt hat, gälte als bezahlt, bevor sie
  *     anfängt. Rückwärts verlängert liegt die nächste Fälligkeit nie weiter weg als
  *     einen halben Takt; was dabei vor dem Beginn landet, gibt es in keiner Projektion.
- *   • **Eine Zahlung, die mehr als einen halben Takt zu spät kommt, zählt für die
- *     FOLGENDE Fälligkeit.** Das ist die Grenze der Messung, nicht ihr Fehler: an der
- *     Buchung steht der Vertrag, nicht der Termin, für den gezahlt wurde.
+ *   • **Im Voraus zählt sie nur bis `HOECHSTENS_VORAUS_TAGE`.** Kommt sie früher,
+ *     begleicht sie nichts.
+ *   • **Bis zum Wechsel des Turnus nur, was bis dahin fällig war** (`turnusSeit`). Eine Rate
+ *     des alten Turnus ist keine des neuen, auch wenn dessen erste schon am nächsten Tag
+ *     folgt. Fälligkeiten bis zum Wechsel begleicht sie weiter: wer den Turnus erst umstellt,
+ *     wenn die erste neue Rate schon gebucht ist, hat sie damit bezahlt.
+ *   • **Eine Zahlung, die mehr als einen halben Takt zu spät kommt, begleicht ihre
+ *     Fälligkeit nicht mehr.** Sie zählt für die FOLGENDE, sobald sie nah genug an ihr
+ *     liegt. Das ist die Grenze der Messung, nicht ihr Fehler: an der Buchung steht der
+ *     Vertrag, nicht der Termin, für den gezahlt wurde.
  */
 export function gebuchteFaelligkeiten(
   regel: Zahlungsregel,
@@ -70,7 +92,10 @@ export function gebuchteFaelligkeiten(
   const gebucht = new Set<string>();
   for (const z of zahlungen) {
     if (Math.sign(z.betrag) !== Math.sign(regel.betrag)) continue;
-    gebucht.add(naechstgelegeneFaelligkeit(regel, z.datum, true).faelligkeit);
+    const { faelligkeit, tage } = naechstgelegeneFaelligkeit(regel, z.datum, true);
+    if (tage < -HOECHSTENS_VORAUS_TAGE) continue;
+    if (regel.turnusSeit && z.datum <= regel.turnusSeit && faelligkeit > regel.turnusSeit) continue;
+    gebucht.add(faelligkeit);
   }
   return gebucht;
 }

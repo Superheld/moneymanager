@@ -17,7 +17,7 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { hatZiel, minorZuMajor, type Ruecklage } from "../../../application";
+import { hatZiel, minorZuMajor, zielGesamt, type Ruecklage } from "../../../application";
 import { abschlussvorschau, ruecklageAbschliessen } from "../../dienstzugang";
 import { useNachladen } from "../bausteine/useNachladen";
 import { Button, FormField } from "../bausteine";
@@ -43,7 +43,9 @@ export function AbschlussDialog({
   const geld = useGeld();
   const [datum, setDatum] = useState(heute);
   const [folge, setFolge] = useState<Folge>(hatZiel(ruecklage) ? "neu" : "ende");
-  const [ziel, setZiel] = useState(ruecklage.ziel == null ? "" : String(minorZuMajor(ruecklage.ziel, geld.waehrung)));
+  // Der neue Zyklus beginnt bei null: sein Ziel ist das ganze, auch wenn der alte schon etwas mitbrachte.
+  const bisher = hatZiel(ruecklage) ? zielGesamt(ruecklage) : undefined;
+  const [ziel, setZiel] = useState(bisher == null ? "" : String(minorZuMajor(bisher, geld.waehrung)));
   const [fehler, setFehler] = useState<string | null>(null);
   const { wert: vorschau, laedt } = useNachladen(() => abschlussvorschau(ruecklage.id, datum), [ruecklage.id, datum]);
 

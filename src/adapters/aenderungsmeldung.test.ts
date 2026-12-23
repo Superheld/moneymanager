@@ -313,7 +313,7 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   budgetErstellen: direkt(() => dienste.budgetErstellen({ wofuer: { neu: "Ohlert" }, art: "monatlich", betrag: 5000, kontoId: "konto-giro", abMonat: "2026-06" })),
   budgetAendern: direkt(() => dienste.budgetAendern("budget-freizeit", { betrag: { cent: 21000, abMonat: "2026-06" }, art: { art: "uebertrag", abMonat: "2026-06" }, kontoId: "konto-tagesgeld" })),
   vertragErstellen: direkt(() => dienste.vertragErstellen({ name: "Ohlert", art: "ausgabe", betrag: 1300, rhythmus: "monatlich", naechste: "2026-07-05", kontoId: "konto-giro" }, HEUTE)),
-  vertragAendern: direkt(() => dienste.vertragAendern("vertrag-internet", { betrag: 4900, ende: "2026-12-31" })),
+  vertragAendern: direkt(() => dienste.vertragAendern("vertrag-internet", { betrag: 4900, ende: "2026-12-31" }, HEUTE)),
   vertragBehalten: direkt(() => dienste.vertragBehalten("vertrag-internet", "2026-12-31")),
   budgetvorschlagVerwerfen: direkt(() => dienste.budgetvorschlagVerwerfen("kat-sport")),
   regionSetzen: direkt(() => dienste.regionSetzen("en-US")),
@@ -366,6 +366,8 @@ const FAELLE: Readonly<Record<string, Fall>> = {
       beginn: r.beginn, kategorieId: r.kategorieId, kontoId: r.kontoId,
     }, HEUTE),
   ),
+  ruecklageErstellen: direkt(() => dienste.ruecklageErstellen({ name: "Ohlert", form: { ziel: 60000, bis: "2026-12" }, seit: "2026-03", angespart: 10000, kontoId: "konto-tagesgeld" })),
+  ruecklageAendern: direkt(() => dienste.ruecklageAendern("rue-fall-lager", { name: "Lager", jeMonat: { cent: 4000, abMonat: "2026-06" }, kontoId: null })),
   ruecklageRateLoeschen: fall(
     async () => db.run("INSERT INTO ruecklage_rate (ruecklage_id, ab_monat, betrag) VALUES ('rue-fall-lager', '2026-05', 4000)"),
     () => dienste.ruecklageRateLoeschen("rue-fall-lager", "2026-05"),
@@ -382,7 +384,7 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   ),
   ruecklageLoeschen: direkt(() => dienste.ruecklageLoeschen("rue-fall-rennrad")),
   vertragAnlegen: direkt(() => dienste.vertragAnlegen(KESSELMANN)),
-  vertragAktualisieren: fall(async () => (await dienste.vertragAnlegen(KESSELMANN)).vertrag.id, (id) => dienste.vertragAktualisieren(id, { ...KESSELMANN, betrag: 2490 })),
+  vertragAktualisieren: fall(async () => (await dienste.vertragAnlegen(KESSELMANN)).vertrag.id, (id) => dienste.vertragAktualisieren(id, { ...KESSELMANN, betrag: 2490 }, HEUTE)),
   vertragLoeschen: direkt(() => dienste.vertragLoeschen("vertrag-internet")),
   vertragsvorschlagIgnorieren: direkt(() => dienste.vertragsvorschlagIgnorieren("probe")),
   vertragskategorieUebertragen: fall(

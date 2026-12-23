@@ -120,6 +120,9 @@
 // 11 aus, ohne dass sich für sie etwas geändert hat. Ein Server, der die Angaben noch nicht
 // kennt, überginge sie still — den gibt es nur auf Entwicklungsständen, denn Version 12 stand
 // bis hierher in keiner ausgelieferten Fassung.
+//
+// Und ebenso: `vertragAktualisieren` und `vertragAendern` nehmen als letztes Argument den
+// heutigen Tag. Fehlt er, merkt sich der Vertrag einen Wechsel des Turnus nicht, wie vorher.
 
 export const LEITUNG_VERSION = 12;
 

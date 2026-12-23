@@ -161,6 +161,15 @@ describe("vertragAktualisieren — was die Eingabe nicht nennt", () => {
     expect(v2.zahlung?.gegenkontoId).toBeUndefined();
   });
 
+  it("ein Gerät, das den Tag nicht mitschickt, wechselt den Turnus wie bisher", async () => {
+    const vr = memVertrag();
+    const { vertrag } = await vertragAnlegen(vr, eingabe());
+    const { vertrag: v2 } = await vertragAktualisieren(vr, vertrag.id, eingabe({ rhythmus: "jaehrlich" }));
+    expect(v2.zahlung).toMatchObject({ rhythmus: "jaehrlich" });
+    expect(v2.zahlung?.turnusSeit).toBeUndefined();
+    await expect(vertragAktualisieren(vr, vertrag.id, eingabe(), undefined, "morgen")).rejects.toThrow("datum.ungueltig");
+  });
+
   it("weist einen unbekannten Vertrag ab, statt ihn neu anzulegen", async () => {
     const vr = memVertrag();
     await expect(vertragAktualisieren(vr, "v-weg", eingabe())).rejects.toThrow("vertrag.unbekannt");

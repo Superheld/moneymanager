@@ -83,7 +83,7 @@ function Eingabe({ v, wahl, onSchliessen, onEntfernt }: { v: Vertragsblatt; wahl
       ...(werte.kategorieId !== vorher.kategorieId ? { kategorieId: werte.kategorieId || null } : {}),
       ...(k ? { kuendigung: k } : {}),
     };
-    if (Object.keys(a).length > 0) await vertragAendern(v.id, a);
+    if (Object.keys(a).length > 0) await vertragAendern(v.id, a, heute());
     onSchliessen();
   };
 
@@ -105,7 +105,7 @@ function Eingabe({ v, wahl, onSchliessen, onEntfernt }: { v: Vertragsblatt; wahl
             {v.art !== "umbuchung" && <Kuendigungsfelder werte={kuendigung.werte} aendern={kuendigung.aendern} />}
             {v.ende ? (
               <>
-                <Knopf zweit gesperrt={weiter.laeuft} onKlick={async () => void ((await weiter.schreiben(() => vertragAendern(v.id, { ende: null }))) && onSchliessen())}>
+                <Knopf zweit gesperrt={weiter.laeuft} onKlick={async () => void ((await weiter.schreiben(() => vertragAendern(v.id, { ende: null }, heute()))) && onSchliessen())}>
                   {t("neu.vertraege.dochWeiter")}
                 </Knopf>
                 <Klage fehler={weiter.fehler} />
@@ -140,7 +140,7 @@ export function VertragBeenden({ v, onFertig, onSchliessen }: { v: Vertragsblatt
   const [ende, setEnde] = useState(v.kuendigung?.endeDatum ?? heute());
   const speichern = async () => {
     if (!ende) return t("neu.fehlt");
-    await vertragAendern(v.id, { ende });
+    await vertragAendern(v.id, { ende }, heute());
     onFertig();
   };
   return (

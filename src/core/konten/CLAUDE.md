@@ -269,8 +269,9 @@ Konten) gilt dasselbe. Was „gebucht" heisst, ist keine eigene Regel der Vorsch
   `core/vertraege/faelligkeit.ts`, über `naechstgelegeneFaelligkeit` — dieselbe Messung
   wie im Zuordnungsvorschlag). Nur Zahlungen in der Richtung der Regel zählen; eine
   Erstattung ist keine Rate.
-- **Die Grenze:** eine Zahlung, die mehr als einen halben Takt zu spät kommt, zählt für
-  die folgende Fälligkeit.
+- **Zwei Grenzen:** eine Zahlung, die mehr als einen halben Takt zu spät kommt, begleicht
+  ihre Fälligkeit nicht mehr, und im Voraus zählt sie höchstens ein halbes Vierteljahr
+  (`src/core/vertraege/CLAUDE.md`, „Was noch aussteht, sagt eine Rechnung").
 
 **Eine Rate, die als Vormerkung schon im Startwert steckt, fällt ebenso heraus** (seit
 2026-12-04). Die Vormerkung ist keine Buchung und trägt keine Zuordnung; zugerechnet wird
@@ -304,8 +305,8 @@ der Kurve „überfällig seit …").
 
 - **Die Grenze nach hinten ist ein halber Takt** und folgt aus der Messung oben:
   überfällig ist die Fälligkeit, der eine Zahlung von HEUTE zugerechnet würde
-  (`ueberfaelligeFaelligkeit`). Liegt heute schon näher an der folgenden, zählte jede
-  Zahlung für die — die alte könnte nie mehr als erledigt gelten. Es ist deshalb
+  (`ueberfaelligeFaelligkeit`). Liegt heute schon näher an der folgenden, zählte keine
+  Zahlung mehr für die alte — sie könnte nie mehr als erledigt gelten. Es ist deshalb
   höchstens eine je Vertrag.
 - **Nichts vor dem Beginn des Vertrags und nichts nach seinem Ende.**
 - **Was das kostet:** ein Vertrag, dessen Zahlungen ihm nicht zugeordnet sind (die

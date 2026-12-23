@@ -9,7 +9,7 @@
 import { addTage, artIm, budgetBuchungen, budgetStand, parseIso, toIso, type Budget, type Cent, type IstBuchung, type Zustaendigkeitssicht } from "../core";
 import { belegZuBuchung } from "./buchung/belegZuBuchung";
 import { kurzzeile, type Kurzzeile } from "./buchung/kurzzeile";
-import { budgetsichtLaden, uebertragstaende, type BudgetsichtDeps } from "./budgets/budgetsichten";
+import { budgetsichtLaden, budgetstaende, uebertragstaende, type BudgetsichtDeps } from "./budgets/budgetsichten";
 import { budgetname } from "./kontobelegung";
 import type {
   BelegeNachBuchung,
@@ -50,6 +50,13 @@ export interface Buchungsblatt extends Kurzzeile {
   readonly budgets: readonly Blattbudget[];
   readonly vertrag?: { readonly id: string; readonly name: string };
   /**
+   * Nur bei einer Ausgabe, die noch niemand angesehen hat: die Kategorien, für die es ein
+   * monatliches Budget gibt, in deren Reihenfolge. Dorthin geht das meiste; das Blatt schlägt
+   * sie vor. Von hier und nicht aus einem eigenen Aufruf, weil das Blatt auch bei den Rücklagen
+   * aufgeht, und die kennen keine Budgets.
+   */
+  readonly geplanteKategorien?: readonly string[];
+  /**
    * Die jüngsten anderen Buchungen mit demselben Empfänger im Beleg, über alle Konten. Leer
    * auch bei einer Buchung von Hand: sie hat keinen Beleg und damit keinen Empfänger.
    */
@@ -79,9 +86,11 @@ export async function buchungsblattLaden(deps: BuchungsblattDeps, istId: string,
   const vertrag = vertragId ? vertraege.find((v) => v.id === vertragId) : undefined;
   const beleg = belegZuBuchung(belege).get(istId);
   // Nur Ausgaben ohne Vertrag zählen gegen ein Budget (`zustaendigkeit.ts`); für alles andere
-  // muss der Bestand nicht gelesen werden.
+  // muss der Bestand nicht gelesen werden, ausser das Blatt fragt noch nach der Kategorie.
+  const zaehlt = buchung.charakter === "Aufwand";
+  const fragt = !!buchung.zuPruefen && buchung.betrag < 0 && !buchung.gegenkontoId && !buchung.aufteilungen?.length;
   const [sicht, andere] = await Promise.all([
-    buchung.charakter === "Aufwand" && !vertragId ? budgetsichtLaden(deps) : null,
+    (zaehlt || fragt) && !vertragId ? budgetsichtLaden(deps) : null,
     beleg?.gegenpartei ? deps.ledger.vomEmpfaenger(beleg.gegenpartei, istId, WEITERE_HOECHSTENS) : [],
   ]);
   const andereBelege = belegZuBuchung(await deps.umsatzRepo.zuBuchungen(andere.map((b) => b.id)));
@@ -97,8 +106,9 @@ export async function buchungsblattLaden(deps: BuchungsblattDeps, istId: string,
       ? { teile: buchung.aufteilungen.map((a) => ({ kategorie: kategorieNamen.get(a.kategorieId) ?? null, betrag: a.betrag })) }
       : {}),
     ...(buchung.gegenkontoId ? { gegenkonto: { id: buchung.gegenkontoId, name: kontoName(buchung.gegenkontoId) } } : {}),
-    budgets: sicht ? budgetsZu(sicht, buchung, kategorieNamen, heute) : [],
+    budgets: sicht && zaehlt ? budgetsZu(sicht, buchung, kategorieNamen, heute) : [],
     ...(vertrag ? { vertrag: { id: vertrag.id, name: vertrag.anbieter } } : {}),
+    ...(sicht && fragt ? { geplanteKategorien: budgetstaende(sicht, heute).map((s) => s.budget.kategorieId) } : {}),
     weitere: andere.map((b) => kurzzeile(b, andereBelege.get(b.id), kategorieNamen)),
   };
 }
