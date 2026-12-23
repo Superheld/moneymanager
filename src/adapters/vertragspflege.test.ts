@@ -377,7 +377,7 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   kontoWiederaufnehmen: "Wie kontoStilllegen.",
   ruecklageAusbuchen: "Setzt an der Buchung nur, ob sie gegen ein Budget zählt.",
   ...Object.fromEntries([
-    "budgetLoeschen", "budgetBetragLoeschen", "budgetAnlegen", "budgetvorschlagVerwerfen", "regionSetzen",
+    "budgetLoeschen", "budgetBetragLoeschen", "budgetAnlegen", "budgetErstellen", "budgetAendern", "budgetvorschlagVerwerfen", "regionSetzen",
     "experimentSetzen", "personAnlegen", "bereichskontenSetzen", "kategorieAnlegen", "standardkategorienAnlegen",
     "bankzugangSpeichern", "bankzugangLoeschen", "kontozuordnungSpeichern", "kontozuordnungLoeschen", "personLoeschen",
     "kategorieLoeschen", "vorsorgezielFestlegen", "vorsorgezielLoeschen", "depotAendern", "vermoegenswertAnlegen",

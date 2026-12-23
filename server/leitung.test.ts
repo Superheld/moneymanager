@@ -248,6 +248,11 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
       ["kontowochen", [konto, heute]],
       ["aufgaben", [seite, heute]],
       ["buchungsblatt", ["buchung-0001", heute]],
+      ["budgetsstand", [heute]],
+      ["budgetdetails", [heute.slice(0, 7), heute]],
+      ["budgetblatt", ["budget-lebensmittel", { ab: 0, anzahl: 5 }, heute]],
+      ["budgetwahl", [heute]],
+      ["budgetannahme", ["kat-schule-lernen", heute]],
     ];
     for (const [name, argumente] of aufrufe) {
       const antwort = await aufruf(token, name, argumente);

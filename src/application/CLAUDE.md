@@ -80,7 +80,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
 
 **Die Seiten der neuen Oberfläche: je Seite EIN Aufruf, und er trägt nur, was dort steht**
-(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts`):
+(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts` und `src/adapters/budgetseiten.test.ts`):
 
 | Aufruf | Use-Case | zeigt |
 |---|---|---|
@@ -92,6 +92,10 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `kontowochen` | `geldwochensicht.ts` | die nächsten fünf Wochen, erst auf Nachfrage |
 | `aufgaben` | `aufgabensicht.ts` | „Zu erledigen": Buchungen zum Ansehen, Kündigungstermine, Doppelte |
 | `buchungsblatt` | `buchungsblatt.ts` | eine Buchung mit Budget, Vertrag und weiteren vom selben Empfänger |
+| `budgetsstand` | `budgets/budgetseiten.ts` | beide Arten von Budgets, die zwei Summen, Vorschläge |
+| `budgetdetails` | ebenda | die Budgets eines Monats, alle monatlichen zusammen über sechs Monate |
+| `budgetblatt` | ebenda | ein Budget: Stand, Buchungen des Monats, Verlauf, Beträge |
+| `budgetwahl`, `budgetannahme` | ebenda | das Formular „Neues Budget": was zur Wahl steht, und was sich aus einer Kategorie annehmen lässt |
 
 Drei Regeln, die für jede weitere Seite gelten:
 

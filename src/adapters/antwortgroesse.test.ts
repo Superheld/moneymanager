@@ -35,7 +35,7 @@ import { kodieren } from "./leitung/kodierung";
 import { ERLAUBT } from "./leitung/aufrufe";
 import { GROESSE_ALTLAST, GROESSE_AUSNAHMEN } from "../architektur.altlast";
 import { SCHREIBEND } from "../testwerkzeug/schreibwege";
-import { AUFGABENSEITE_HOECHSTENS, KOMMT_SEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
+import { AUFGABENSEITE_HOECHSTENS, BUDGETSEITE_HOECHSTENS, KOMMT_SEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
 import type { Umsatz } from "../application/import";
 
 const halter = vi.hoisted(() => {
@@ -198,6 +198,11 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   kontowochen: () => ["konto-giro", HEUTE],
   aufgaben: () => [{ ab: 0, anzahl: AUFGABENSEITE_HOECHSTENS }, HEUTE],
   buchungsblatt: (k) => [k.buchung.id, HEUTE],
+  budgetsstand: () => [HEUTE],
+  budgetdetails: () => ["2026-05", HEUTE],
+  budgetblatt: () => ["budget-lebensmittel", { ab: 0, anzahl: BUDGETSEITE_HOECHSTENS }, HEUTE],
+  budgetwahl: () => [HEUTE],
+  budgetannahme: () => ["kat-lebensmittel", HEUTE],
   // Der Kategorienbaum allein, für die Auswahlfelder des Kontoauszugs (seit Leitung 10).
   kategorienliste: () => [],
   // Die erste Seite: eine Seite, egal wie lange das Konto schon gebucht ist.

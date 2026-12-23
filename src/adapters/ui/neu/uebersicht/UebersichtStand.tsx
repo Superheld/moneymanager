@@ -15,6 +15,7 @@ import { useRahmen } from "../bausteine/rahmenKontext";
 import { Betrag, GrosseZahl } from "../bausteine/Zahlen";
 import { heute } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
+import { BudgetBlatt } from "../budgets/BudgetBlatt";
 import { KommtBlock, Zuletztliste } from "./Geldzeilen";
 
 export function UebersichtStand() {
@@ -22,6 +23,7 @@ export function UebersichtStand() {
   const datum = useDatum();
   const { oeffnen, altOeffnen } = useRahmen();
   const { stand, nochmal } = useFrisch(() => uebersichtsstand(heute()), "stand", HAENGT_AN_ALLEM);
+  const [budget, setBudget] = useState<Standbudget | null>(null);
   const [offen, setOffen] = useState<Buchungswahl | null>(null);
   return (
     <Geladenes stand={stand} onNochmal={nochmal}>
@@ -52,10 +54,11 @@ export function UebersichtStand() {
             <Block titel={t("neu.bereich.budgets")}>
               <Liste leer={t("neu.uebersicht.keineBudgets")}>
                 {s.budgets.map((b) => (
-                  <Budgetzeile key={b.id} b={b} />
+                  <Budgetzeile key={b.id} b={b} onKlick={() => setBudget(b)} />
                 ))}
               </Liste>
             </Block>
+            {budget && <BudgetBlatt budget={budget} onSchliessen={() => setBudget(null)} />}
             {offen && <BuchungBlatt buchung={offen} onSchliessen={() => setOffen(null)} />}
           </>
         )
@@ -88,13 +91,14 @@ function Kontozeile({ k, onKlick }: { k: Standkonto; onKlick: () => void }) {
   );
 }
 
-function Budgetzeile({ b }: { b: Standbudget }) {
+function Budgetzeile({ b, onKlick }: { b: Standbudget; onKlick: () => void }) {
   const { t } = useTranslation();
   const drueber = b.verbraucht > b.betrag;
   return (
     <BalkenZeile
       name={b.name}
       tiefe={b.tiefe}
+      onKlick={onKlick}
       wert={<Betrag cent={drueber ? b.verbraucht - b.betrag : b.offen} />}
       wertZusatz={t(drueber ? "neu.uebersicht.drueber" : "neu.uebersicht.offen")}
       ueber={drueber}

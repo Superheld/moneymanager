@@ -247,6 +247,11 @@ export interface BudgetRepository {
   loeschen(id: string): Promise<void>;
 }
 
+/** Ein neues Budget, auf Wunsch zusammen mit der Kategorie, an der es hängt: beides oder nichts. */
+export interface BudgetAnlegen {
+  anlegen(budget: Budget, neueKategorie?: Kategorie): Promise<void>;
+}
+
 /**
  * Eine Ausbuchung: die Rücklage ist gebraucht worden.
  *

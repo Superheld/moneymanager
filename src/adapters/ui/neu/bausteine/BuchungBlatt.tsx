@@ -36,7 +36,16 @@ export interface Buchungswahl {
 
 const MEHR = "mehr";
 
-export function BuchungBlatt({ buchung, onSchliessen }: { buchung: Buchungswahl; onSchliessen: () => void }) {
+export function BuchungBlatt({
+  buchung,
+  ausBudget,
+  onSchliessen,
+}: {
+  buchung: Buchungswahl;
+  /** Von diesem Budget aus geöffnet: sein Blatt liegt schon darunter und geht nicht noch einmal auf. */
+  ausBudget?: string;
+  onSchliessen: () => void;
+}) {
   const { t } = useTranslation();
   const name = useBuchungsname();
   const [gewaehlt, setGewaehlt] = useState(buchung);
@@ -78,7 +87,7 @@ export function BuchungBlatt({ buchung, onSchliessen }: { buchung: Buchungswahl;
         {({ blatt }) =>
           blatt ? (
             <>
-              <Inhalt b={blatt} />
+              <Inhalt b={blatt} ausBudget={ausBudget} />
               {!alle && <Klage fehler={zuordnung.fehler} />}
               {/* Erst wenn alle da sind: ein Knopf, der nachträglich dazwischenrutscht, schiebt den unter dem Finger weg. */}
               {fragt && (kategorien.laedt || budgets.laedt) && <Laedt />}
@@ -132,11 +141,12 @@ export function BuchungBlatt({ buchung, onSchliessen }: { buchung: Buchungswahl;
   );
 }
 
-function Inhalt({ b }: { b: Buchungsblatt }) {
+function Inhalt({ b, ausBudget }: { b: Buchungsblatt; ausBudget?: string }) {
   const { t } = useTranslation();
   const datum = useDatum();
   const wort = useKategoriewort();
-  const { altOeffnen } = useRahmen();
+  const { altOeffnen, BudgetBlatt } = useRahmen();
+  const [budget, setBudget] = useState<Buchungsblatt["budgets"][number] | null>(null);
   return (
     <>
       <GrosseZahl wert={<Betrag cent={b.betrag} vorzeichen />} unter={`${datum.mitJahr(b.datum)}, ${b.kontoName}`} />
@@ -158,10 +168,12 @@ function Inhalt({ b }: { b: Buchungsblatt }) {
             klein={x.name}
             wert={<Betrag cent={x.offen} />}
             wertKlein={t(x.art === "uebertrag" ? "neu.buchung.angespart" : "neu.buchung.nochOffen")}
+            {...(BudgetBlatt && x.id !== ausBudget ? { onKlick: () => setBudget(x) } : {})}
           />
         ))}
         {b.vertrag && <Zeile name={t("neu.buchung.vertrag")} wert={b.vertrag.name} onKlick={() => altOeffnen("vertraege")} />}
       </Liste>
+      {budget && BudgetBlatt && <BudgetBlatt budget={budget} onSchliessen={() => setBudget(null)} />}
     </>
   );
 }

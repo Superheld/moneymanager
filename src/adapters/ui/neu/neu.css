@@ -269,6 +269,15 @@
 }
 
 /* --- Abschnitt, Liste, Zeile --- */
+.n-vorschlag {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 2px solid var(--accent);
+  border-radius: 16px;
+  background: var(--surface);
+}
 .n-block {
   display: flex;
   flex-direction: column;

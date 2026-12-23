@@ -68,13 +68,18 @@ steht es nie da. Eine Liste, die mit dem Bestand wächst, nimmt `useSeitenweise`
 
 `Marke` am Bereich zeichnet, was neben seinem Namen steht (wie viel zu erledigen ist).
 
-Gebaut sind die Übersicht, die Konten und „Zu erledigen"; sie sind die Vorlage für die
-nächsten. Vier Entscheidungen, die man ihnen nicht ansieht:
+Gebaut sind die Übersicht, die Budgets, die Konten und „Zu erledigen"; sie sind die Vorlage
+für die nächsten. Was man ihnen nicht ansieht:
 
 - **Eine Kategorie setzt nur `kategorieSetzen`** (Kennung und Kategorie, hakt mit ab). Keine
   Seite schickt eine ganze Buchung zurück: sie kann seit Minuten offen sein.
-- **Rückt eine Liste nach, gilt einen Augenblick lang kein Tipp** (`review/Aufgaben.tsx`): der
+- **Rückt eine Liste nach, gilt einen Augenblick lang kein Tipp** (`useNachruecken`, `bausteine/Abhakliste.tsx`): der
   zweite eines Doppeltipps hakte sonst eine Buchung ab, die niemand gesehen hat.
+- **Das Blatt eines Budgets reicht der Rahmen herein** (`useRahmen().BudgetBlatt`): das Blatt
+  einer Buchung öffnet es, ist aber ein Baustein, den auch die Rücklagen zeigen, und die kennen
+  keine Budgets. Ein Bereich über den Budgets (die Übersicht) importiert es direkt.
+- **Budgets, Details:** die sechs Säulen enden mit dem gezeigten Monat, nicht mit dem laufenden.
+  Die letzte ist so immer die Summe der Liste darüber.
 - **Die Übersicht zeigt zuerst, was passiert ist und was noch kommt**, dann Konten und Budgets:
   das ist der erste Blick des Eigentümers. Was noch kommt, steht in `Liste` mit `geplant`
   (gestrichelt, ohne Fläche); eine Umbuchung zwischen eigenen Konten ist EINE Zeile ohne
@@ -124,6 +129,7 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | eine Kategorie wählen | `Kategorienblatt`, die naheliegenden: `naheliegende` (`Kategorienwahl`) |
 | etwas ansehen oder ändern | `Blatt`; Ändern aus dem Ansehen: ein `Blatt` IM `Blatt`; wechselt der Inhalt, mit `stelle` |
 | laden und nach einer Änderung neu laden | `useFrisch` (`frisch`) |
+| Buchungen zum Abhaken, einzeln und alle gezeigten | `Abhakliste` |
 | ein Knopf, der schreibt | `useSchreiben` mit `Klage` (`Schreiben`): einmal je Tipp, der Fehler steht am Ort |
 | unter einer Liste, die seitenweise kommt | `WeitereZeilen` |
 | heute, ein Monatsname, der Monat davor | `heute`, `useMonat`, `monatVersetzt` (`zeit`) |

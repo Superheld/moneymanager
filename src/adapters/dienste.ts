@@ -33,6 +33,24 @@ import {
   budgetBetragLoeschen as budgetBetragLoeschenUseCase,
   type BudgetEingabe,
 } from "../application/budgets/budgetAnlegen";
+import {
+  budgetAendern as budgetAendernUseCase,
+  budgetErstellen as budgetErstellenUseCase,
+  type Budgetaenderung,
+  type NeuesBudget,
+} from "../application/budgets/budgetPflege";
+import {
+  budgetannahmeLaden,
+  budgetblattLaden,
+  budgetdetailsLaden,
+  budgetsstandLaden,
+  budgetwahlLaden,
+  type Budgetannahme,
+  type Budgetblatt,
+  type Budgetdetails,
+  type Budgetsstand,
+  type Budgetwahl,
+} from "../application/budgets/budgetseiten";
 import { budgetvorschlagIgnorieren } from "../application/budgets/budgetvorschlaege";
 import {
   abrufAusfuehren,
@@ -479,6 +497,43 @@ export function budgetBetragLoeschen(budgetId: string, abMonat: string): Promise
 
 export function budgetAnlegen(eingabe: BudgetEingabe, id?: string) {
   return budgetAnlegenUseCase(sqliteBudgetRepository, eingabe, id, sqliteRuecklagenRepository);
+}
+
+// Die Budgets der neuen Oberfläche: je Seite EIN Aufruf (`application/budgets/budgetseiten.ts`).
+
+/** Budgets, Stand: beide Arten, was offen und was angespart ist, und wofür sich eines lohnt. */
+export function budgetsstand(heute: string): Promise<Budgetsstand> {
+  return budgetsstandLaden({ ...BUDGETZEILEN_DEPS, einstellungenRepo: sqliteEinstellungenRepository }, heute);
+}
+
+/** Budgets, Details: ein Monat („YYYY-MM") und alle monatlichen zusammen über sechs Monate. */
+export function budgetdetails(monat: string, heute: string): Promise<Budgetdetails> {
+  return budgetdetailsLaden(BUDGET_DEPS, monat, heute);
+}
+
+/** Ein Budget mit seinen Buchungen dieses Monats (seitenweise) und seinem Verlauf; `null`, wenn es weg ist. */
+export function budgetblatt(budgetId: string, seite: Seitenwahl, heute: string): Promise<Budgetblatt | null> {
+  return budgetblattLaden(BUDGETZEILEN_DEPS, budgetId, seite, heute);
+}
+
+/** Was das Formular „Neues Budget" anbietet: Kategorien (und warum eine nicht geht) und Konten. */
+export function budgetwahl(heute: string): Promise<Budgetwahl> {
+  return budgetwahlLaden(BUDGETZEILEN_DEPS, heute);
+}
+
+/** Was sich aus den Ausgaben einer Kategorie annehmen lässt: Betrag, Art, Konto. */
+export function budgetannahme(kategorieId: string, heute: string): Promise<Budgetannahme> {
+  return budgetannahmeLaden(BUDGETZEILEN_DEPS, kategorieId, heute);
+}
+
+/** Ein Budget anlegen, mit einer neuen Kategorie zusammen oder gar nicht. Gibt die Kennung zurück. */
+export function budgetErstellen(neu: NeuesBudget): Promise<string> {
+  return budgetErstellenUseCase({ ...BUDGETZEILEN_DEPS, budgetRepo: sqliteBudgetRepository }, neu);
+}
+
+/** Betrag (ab einem Monat) oder Konto ändern; was nicht genannt ist, bleibt. */
+export function budgetAendern(budgetId: string, aenderung: Budgetaenderung): Promise<void> {
+  return budgetAendernUseCase(BUDGETZEILEN_DEPS, budgetId, aenderung);
 }
 
 /** Einen Budgetvorschlag verwerfen — nur im Bereich Budgets. */

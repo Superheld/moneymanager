@@ -8,6 +8,8 @@
 import type { ComponentType, ReactNode } from "react";
 import type { ScreenId } from "../bausteine/AppShell";
 import type { BereichId } from "./bausteine/rahmenKontext";
+import { BudgetsDetails } from "./budgets/BudgetsDetails";
+import { BudgetsStand } from "./budgets/BudgetsStand";
 import { KontenBuchungen } from "./kontoauszug/KontenBuchungen";
 import { KontenStand } from "./kontoauszug/KontenStand";
 import { Aufgaben, AufgabenMarke } from "./review/Aufgaben";
@@ -67,7 +69,7 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     ),
     platz: "fuss",
     alt: "budgets",
-    seiten: [STAND, DETAILS],
+    seiten: [{ ...STAND, Seite: BudgetsStand }, { ...DETAILS, Seite: BudgetsDetails }],
   },
   {
     id: "ruecklagen",

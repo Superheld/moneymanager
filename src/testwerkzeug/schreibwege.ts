@@ -16,6 +16,8 @@ export const SCHREIBEND: readonly string[] = [
   "budgetLoeschen",
   "budgetBetragLoeschen",
   "budgetAnlegen",
+  "budgetErstellen",
+  "budgetAendern",
   "budgetvorschlagVerwerfen",
   "regionSetzen",
   "experimentSetzen",
