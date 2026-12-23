@@ -32,11 +32,11 @@ unterstützt das hier installierte TypeScript 7 nicht (Peer bis `<6.1.0`). Der z
 schwerer, weil er auch für die Linter gilt, denen die TypeScript-Version egal ist (oxlint,
 Biome — beide bringen einen eigenen Parser mit): **an dieser Codebasis finden sie nichts.**
 
-Am 2026-08-20 durchgemessen. Der Standard-Regelsatz meldete zwei Kleinigkeiten, beide in
-kopierten Design-System-Dateien. `react-in-jsx-scope` ist bei `jsx: "react-jsx"` schlicht
-falsch. Und `exhaustive-deps`, die einzige Regel mit echtem Potenzial, meldete zwölf
-Stellen — durchweg Memos, deren Hilfsfunktionen über Werte schließen, die im Dep-Array
-bereits stehen. Formal fehlt die Funktion, praktisch ist die Abhängigkeit abgedeckt.
+Der Standard-Regelsatz meldet nur Kleinigkeiten in kopierten Design-System-Dateien.
+`react-in-jsx-scope` ist bei `jsx: "react-jsx"` schlicht falsch. Und `exhaustive-deps`, die
+einzige Regel mit echtem Potenzial, meldet durchweg Memos, deren Hilfsfunktionen über Werte
+schließen, die im Dep-Array bereits stehen. Formal fehlt die Funktion, praktisch ist die
+Abhängigkeit abgedeckt.
 
 Ein Linter, dessen Bestandsmeldungen man erst einzeln wegdrücken muss, erzieht dazu,
 Meldungen wegzudrücken. Wird hier je eine echte Fehlerklasse sichtbar, die der Compiler
@@ -92,7 +92,6 @@ Sie liegen als `*.test.ts` **neben dem Code**, es gibt keinen Testordner —
 - **Keine deutschen Anführungszeichen in Testnamen.** `it("nimmt 0 als „aus"", …)` bricht
   den Parser: das schliessende `"` beendet die Zeichenkette, das folgende `"` steht dann
   allein. Gemeldet wird „no tests" — und zwar für die GANZE Datei, nicht für den Testfall.
-  Zweimal passiert, beide Male suchte man zuerst beim Testfall.
 
 ### Kein E2E — und was stattdessen trägt
 
@@ -104,11 +103,11 @@ Browser ansehen.
 
 ### `npm run vorschau` — die App im Browser
 
-`npm run dev` allein half dafür nicht: ohne die Tauri-Shell scheitert der allererste
-Aufruf (`zugang_stand`), die App bleibt im Zustand „lädt" und rendert `null` — eine
-**weisse Seite** ohne Meldung. `src/testwerkzeug/browservorschau.ts` legt deshalb eine
-Attrappe der Tauri-Naht (`window.__TAURI_INTERNALS__`) und beantwortet die Kommandos aus
-einer sql.js-Datenbank im Speicher, gefüllt mit demselben Spielstand wie `npm run seed`.
+`npm run dev` allein hilft dafür nicht: ohne die Tauri-Shell scheitert der allererste Aufruf
+(`zugang_stand`), die App bleibt im Zustand „lädt" und rendert `null` — eine **weisse
+Seite** ohne Meldung. `src/testwerkzeug/browservorschau.ts` legt deshalb eine Attrappe der
+Tauri-Naht (`window.__TAURI_INTERNALS__`) und beantwortet die Kommandos aus einer
+sql.js-Datenbank im Speicher, gefüllt mit demselben Spielstand wie `npm run seed`.
 
 `--host` gehört zum Befehl: der Zweck ist, die Oberfläche vom **Handy** aus über das eigene
 Netz aufzurufen. Kein Produktivcode wird dafür angefasst — `invoke` fragt genau dieses eine
@@ -157,13 +156,11 @@ einer echten Bank.
 
 ## Was der Wächter kann — und was nicht
 
-**Bis zum 30.08.2026 stand hier mehr.** `src/privatsphaere.test.ts` las die Merkmale zur
-Laufzeit aus der echten Datenbank und prüfte den Arbeitsbaum dagegen, `.githooks/pre-push`
-zusätzlich die ausgehenden Commit-Texte. Dieser Wert-Abgleich ist ausgebaut — warum, steht
-in `../scripts/CLAUDE.md` unter „Der Wert-Abgleich ist weg, und was das kostet". Die Kurzfassung:
-er brauchte den Datenschlüssel im Klartext und sperrte ohne ihn jeden Push.
+**Einen Abgleich gegen die Werte des echten Bestands gibt es nicht** (ausgebaut am
+30.08.2026): er brauchte den Datenschlüssel im Klartext und sperrte ohne ihn jeden Push.
+Ausführlich in `../scripts/CLAUDE.md` unter „Der Wert-Abgleich ist weg, und was das kostet".
 
-Was bleibt, sind **Formen**:
+Geprüft werden **Formen**:
 
 - `scripts/privacy-guard.mjs` — IBAN, SEPA-Gläubiger-ID, Token, E-Mail, Produkt-ID,
   Beträge in Prosa, verbotene Dateitypen.
@@ -186,11 +183,8 @@ Eintragen den Wert kurz in den Arbeitsbaum setzen und nachsehen, ob der Guard ro
 danach wieder entfernen. Das kostet eine Minute und ist der einzige Beleg, dass die neue
 Zeile trifft.
 
-Am 2026-08-21 ist der Fall real gewesen, damals noch mit dem alten Wächter: die
-Depot-Tabellen kamen dazu, er kannte sie nicht, und ein Depotwert aus dem echten Bestand
-stand als Erwartung in einem Screen-Test. Gefunden wurde er von Hand, nicht vom Testlauf.
-Diese Lücke ist mit dem Ausbau nicht grösser geworden — sie ist jetzt nur die Regel statt
-der Ausnahme.
+Neue Tabellen sind der Moment, in dem das zählt: ein Wert daraus, der als Erwartung in einem
+Test landet, wird von Hand gefunden oder gar nicht.
 
 Warum das Repo überhaupt so behandelt wird und was die Wächter im Einzelnen tun, steht in
 `../CLAUDE.md` unter „Nichts aus dem echten Bestand ins Repo".

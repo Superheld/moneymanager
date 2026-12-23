@@ -56,12 +56,10 @@ in der App durch eine **Schemasitzung** (eine festgehaltene Verbindung,
 Ablauf ist damit an beiden Orten wortgleich, und `migrations.test.ts` prüft die
 Rücknahme an JEDER Version.
 
-**Bis dahin hiess die Regel „keine Transaktionen, jedes Statement wiederholbar".** Der
-Grund stammte aus der Zeit von tauri-plugin-sql: jedes `execute` holte eine beliebige
-Verbindung aus dem Pool, ein `BEGIN` landete auf der einen, die Statements auf anderen.
-Seit dem eigenen Pool galt er nicht mehr — die Regel blieb trotzdem stehen, weil nichts
-sie in Frage stellte. Wiederholbarkeit ist ein Versprechen, das jede Migration von Hand
-neu halten muss; die Transaktion hält es für alle.
+**Wiederholbare Statements allein genügen nicht:** Wiederholbarkeit ist ein Versprechen, das
+jede Migration von Hand neu halten muss; die Transaktion hält es für alle. Voraussetzung ist
+die festgehaltene Verbindung — holte jedes `execute` eine beliebige aus dem Pool, landete
+ein `BEGIN` auf der einen, die Statements auf anderen.
 
 **Die Wiederholbarkeit bleibt als zweites Netz**, und für neue Versionen als gute
 Gewohnheit — die bestehenden sind darauf gebaut, und ein Bestand, der unter dem alten
@@ -105,11 +103,11 @@ npx vite-node scripts/migrationsprobe.mjs -- /pfad/kopie.db
 Es fährt `migrate()` selbst (über `src/testwerkzeug/migrationsprobe.ts`), so wie die App
 beim Öffnen: Fremdschlüssel aus, je Version eine Transaktion samt Eintrag in `_migration`,
 `fremdschluesselPruefen` nach der Kette. Dazu meldet es jede Tabelle, deren Zeilenzahl
-sich verändert hat, und nennt die Tabellen verletzter Fremdschlüssel. Bis 2026-11-22 baute
-es die Schleife nach und wich dabei ab (keine Transaktion, keine Versionen, kein
-`@wennSpalte`); `migrationsprobe.test.ts` hält es jetzt gegen `migrate()` auf einer frischen
-Datenbank. **Das ist kein Ersatz für `npm test`, sondern die Prüfung, die
-`npm test` nicht leisten kann** — der Grund steht unten bei den Fremdschlüsseln.
+sich verändert hat, und nennt die Tabellen verletzter Fremdschlüssel. Eine nachgebaute
+Schleife wiche davon leicht ab (keine Transaktion, keine Versionen, kein `@wennSpalte`);
+`migrationsprobe.test.ts` hält das Skript deshalb gegen `migrate()` auf einer frischen
+Datenbank. **Das ist kein Ersatz für `npm test`, sondern die Prüfung, die `npm test` nicht
+leisten kann** — der Grund steht unten bei den Fremdschlüsseln.
 
 **Die Kopie muss ein ÄLTERES Schema tragen, sonst prüft sie nichts.** Ein frisch geseedeter
 Spielstand steht schon im Zielschema, und einen, den die App geöffnet hat, liest sql.js
@@ -163,8 +161,8 @@ und nach der Kette holt `fremdschluesselPruefen` sie nach. In der App braucht es
 die festgehaltene Verbindung, weil `PRAGMA foreign_keys` pro Verbindung gilt.
 
 Genau diese Asymmetrie ist der Grund, warum so etwas lange unentdeckt bleibt: sql.js hat
-Fremdschlüssel aus, der Test war grün, und die App wäre gescheitert. **Wer am Schema
-arbeitet, setzt im Test `PRAGMA foreign_keys = ON`** — das ist die Prüfung, die bleibt.
+Fremdschlüssel aus, der Test ist grün, und die App scheitert. **Wer am Schema arbeitet,
+setzt im Test `PRAGMA foreign_keys = ON`** — das ist die Prüfung, die bleibt.
 
 ## Gezielt lesen: dieselbe Reihenfolge wie `alle()`
 
@@ -181,7 +179,7 @@ lesen"). Drei Regeln, damit sie dasselbe ergeben wie das volle Lesen mit Filter:
   sind nicht mehr nach Datum geordnet. Das Umfeld der Dublettenprüfung ist deshalb EINE
   Abfrage mit Teilmengen (`umfeldAbfrage`), nicht mehrere zusammengefügte.
 - **Jede Abfrage je Konto trifft einen Index.** Für die Beine einer Umbuchung kam dafür
-  `ix_ist_buchung_transfer` dazu (Migration 97); vorher gab es keinen Weg dorthin ausser
+  `ix_ist_buchung_transfer` dazu (Migration 97); ohne ihn gibt es keinen Weg dorthin ausser
   über das ganze Ledger.
 
 Geprüft in `src/adapters/kontoauszugGezielt.test.ts` gegen `alle()` mit Filter.
@@ -194,10 +192,10 @@ nicht ein Fehler, sondern ein **sporadischer**: die erste Abfrage geht, die zwei
 und es sieht nach allem aus ausser nach der Ursache.
 
 Wer so etwas setzt, hält die Verbindung fest (`pool.acquire()`) oder legt es in die
-Verbindungsoptionen. Diese eine Falle hat in diesem Projekt inzwischen vier Bauteile
-gekostet: den Transaktions-Command, die Schemasitzung, den Schlüssel der verschlüsselten
-Datenbank und die Überführung des Altbestands (`ATTACH` und `sqlcipher_export` müssen auf
-DERSELBEN Verbindung laufen, sonst meldet SQLite „unknown database").
+Verbindungsoptionen. Vier Bauteile hängen in diesem Projekt daran: der Transaktions-Command,
+die Schemasitzung, der Schlüssel der verschlüsselten Datenbank und die Überführung des
+Altbestands (`ATTACH` und `sqlcipher_export` müssen auf DERSELBEN Verbindung laufen, sonst
+meldet SQLite „unknown database").
 
 Beim Schlüssel kommt hinzu, dass er das ERSTE Statement sein muss — deshalb steht er in
 den Verbindungsoptionen und nicht im `after_connect`-Haken, der nach sqlx' eigenen
@@ -232,7 +230,7 @@ Redundanz: zwei Wahrheiten über dieselbe 1:1-Beziehung, die auseinanderlaufen k
 **`ist_buchung.roh_hash` ist dafür NICHT gedacht** und trotzdem kein Überbleibsel: er
 überlebt das Löschen der Umsatz-Zeile und lässt einen späteren Bankimport gegen die
 verbuchte Buchung deduppen. Deshalb steht er da, und deshalb ist er seit v46 indiziert —
-die Abfrage lief vorher als Scan über das ganze Ledger, bei jedem Import.
+die Abfrage liefe sonst als Scan über das ganze Ledger, bei jedem Import.
 
 **Jede Änderung am Ledger schreibt ins `buchung_journal`** — Anlegen, Ändern, Löschen, je
 mit dem ganzen Zustand vorher und nachher. Zwei Dinge daran sind Absicht und sehen von
@@ -244,9 +242,9 @@ aussen wie Fehler aus:
   „hat sich etwas geändert" bei jedem Speichern an, weil `SELECT *` die Spalten in
   Tabellenreihenfolge liefert und ein Objektliteral in seiner eigenen. Gemessen.
 
-Buchung und Aufteilungen werden **in einer Transaktion** geschrieben. Vorher waren es
-einzelne Statements: brach es dazwischen ab, stand die Buchung ohne ihre Teile da, und
-Σ Teile ≠ Betrag — eine Invariante, die der Kern voraussetzt.
+Buchung und Aufteilungen werden **in einer Transaktion** geschrieben. Bräche es zwischen
+einzelnen Statements ab, stünde die Buchung ohne ihre Teile da, und Σ Teile ≠ Betrag — eine
+Invariante, die der Kern voraussetzt.
 
 **Repositories werden in Tests nicht ersetzt.** Sie laufen gegen echte In-Memory-SQLite
 (sql.js), damit ein falsches Spalten-Mapping im Test auffällt und nicht erst in der App.

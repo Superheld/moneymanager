@@ -33,8 +33,7 @@ und trägt nur noch `abschliessend`; eine stehengebliebene `fortlaufend`e liest
 Was nach dem Abschliessen folgt (neu beginnen oder beenden), wählt der Nutzer beim
 Abschliessen (unten); nur das Ausbuchen des Altbestands folgt weiter der Form.
 
-**Die Kategorie ist freiwillig** (seit 2026-12-01; von Paket 4 bis dahin war sie für eine
-Sparrate Pflicht). Zwei Beispiele, zwei Wege:
+**Die Kategorie ist freiwillig** (seit 2026-12-01). Zwei Beispiele, zwei Wege:
 
 - **Der Urlaub** bekommt eine eigene Kategorie mit Unterkategorien; die Rücklage hängt
   daran und trägt alles, was dort einsortiert wird, von selbst.
@@ -82,35 +81,29 @@ Ziel oder Rate, nie beides: durchgesetzt an der Anwendungsgrenze
 (`ruecklagenPflege`), nicht im Schema — die Spalten sind nullable, weil SQLite ein „genau
 eines von beiden" nicht ausdrücken kann, ohne dass die Migration zur Fingerübung wird.
 
-Bis zum 31.08.2026 hiess das **Inventar** und meinte einen GEGENSTAND: Wiederbeschaffung ÷
-Nutzungsdauer. Die Rechnung ist geblieben, die Behauptung ist weg, dass am anderen Ende ein
-Ding steht — man legt auch für einen Urlaub zurück.
+Am anderen Ende der Rechnung muss kein GEGENSTAND stehen — man legt auch für einen Urlaub zurück.
 
 **Das Ausbuchen ist eine AUFZEICHNUNG und kein Zustand.** Der Zustand steht an der Rücklage
 selbst (`beginn`, bei der freien Form `beendet_am`);
 `ruecklage_ausbuchung` hält fest, WOFÜR sie draufging — und seit Migration 76, wie der
 Zyklus aussah, den sie beendet hat (`zyklus_beginn`, `zyklus_ziel`, `zyklus_frist`,
-`zyklus_rate`; im Kern `Ruecklagenzyklus`). Daraus rechnet die Ergebnisrechnung zwei
-Dinge, die vorher verloren waren: die Rate der Monate VOR dem Ausbuchen und ob der Kauf
-vom Angesparten gedeckt war (`zyklusSoll`). Eine Ausbuchung von davor trägt NULL in den
-vier Spalten; das heisst „Geschichte unbekannt" und rechnet wie früher — keine Rate
-davor, der Kauf gilt als gedeckt.
+`zyklus_rate`; im Kern `Ruecklagenzyklus`). Daraus rechnet die Ergebnisrechnung zwei Dinge:
+die Rate der Monate VOR dem Ausbuchen und ob der Kauf vom Angesparten gedeckt war
+(`zyklusSoll`). Eine Ausbuchung von davor trägt NULL in den vier Spalten; das heisst
+„Geschichte unbekannt" und rechnet wie früher — keine Rate davor, der Kauf gilt als gedeckt.
 
-**Eine freie Rücklage wird beendet, nicht gelöscht.** Bis Migration 76 verschwand sie
-beim Ausbuchen, und weil `ruecklage_ausbuchung.ruecklage_id` auf `CASCADE` steht, ging
-ihre Ausbuchung im selben Moment mit — die Aufzeichnung, um die es dem Absatz darüber
-geht, gab es für die freie Form also gar nicht. `RuecklagenRepository.alle()` liefert
-Beendete nicht aus: der Filter steht im Repository, damit kein Aufrufer ihn vergessen
-kann. Wer von Hand LÖSCHT, nimmt die Geschichte weiterhin mit; das ist dann gewollt. Der Fremdschlüssel auf `ist_buchung`
-steht deshalb auf `SET NULL` und nicht auf `CASCADE` — dieselbe Überlegung wie beim
-`buchung_journal`, nur eine Nummer kleiner.
+**Eine freie Rücklage wird beendet, nicht gelöscht.** Gelöscht nähme sie ihre Ausbuchung im
+selben Moment mit, weil `ruecklage_ausbuchung.ruecklage_id` auf `CASCADE` steht — die
+Aufzeichnung, um die es dem Absatz darüber geht. `RuecklagenRepository.alle()` liefert
+Beendete nicht aus: der Filter steht im Repository, damit kein Aufrufer ihn vergessen kann.
+Wer von Hand LÖSCHT, nimmt die Geschichte weiterhin mit; das ist dann gewollt. Der
+Fremdschlüssel auf `ist_buchung` steht deshalb auf `SET NULL` und nicht auf `CASCADE` —
+dieselbe Überlegung wie beim `buchung_journal`, nur eine Nummer kleiner.
 
-**Beendete Rücklagen stehen in der Geschichte, nirgends sonst** (seit 2026-11-15). Bis
-dahin waren sie nach dem Ausbuchen in der Oberfläche unsichtbar, obwohl sie in der
-Tabelle standen. Gelesen werden sie über einen EIGENEN Weg,
-`RuecklagenRepository.beendete()`, und nicht über einen Schalter an `alle()`: jede
-laufende Rechnung (Deckung, Rate, Fluss, Ergebnis) soll sie nicht sehen können, ohne es
-ausdrücklich zu wollen.
+**Beendete Rücklagen stehen in der Geschichte, nirgends sonst** (seit 2026-11-15). Gelesen
+werden sie über einen EIGENEN Weg, `RuecklagenRepository.beendete()`, und nicht über einen
+Schalter an `alle()`: jede laufende Rechnung (Deckung, Rate, Fluss, Ergebnis) soll sie nicht
+sehen können, ohne es ausdrücklich zu wollen.
 
 Die Geschichte (`ruecklagenGeschichte` in `application/ruecklagen/ruecklagensichten.ts`,
 in der Oberfläche `AusbuchungenKarte`) ist EINE Liste von Ausbuchungen — laufende und
@@ -128,8 +121,7 @@ Drei Dinge daran sind Entscheidung:
 - **Ungedeckt** ist die Ausgabe über dem Zyklus-Soll am Tag des Ausbuchens
   (`zyklusUngedeckt`). Ohne festgehaltenen Zyklus steht „unbekannt" da, nicht 0 — und der
   Kauf gilt, wie in der Ergebnisrechnung, als gedeckt. Gerechnet wird an EINER Stelle
-  (`altabschlussUngedeckt` in `topf.ts`), die auch die Ergebnisrechnung fragt; bis
-  Paket 3 stand die Regel dort ein zweites Mal inline.
+  (`altabschlussUngedeckt` in `topf.ts`), die auch die Ergebnisrechnung fragt.
 - **Die Zeile öffnet die Buchung nur, wenn eine dranhängt** (`DataTable` mit
   `istKlickbar`). Wiederaufnehmen oder Löschen einer beendeten Rücklage gibt es dort nicht.
 
@@ -154,8 +146,8 @@ seit Paket 5). „Mit dem Kauf" und „am Ende des Urlaubs" sind derselbe Handgr
 gibt keine Buchungswahl: die Ausgaben hat sie über die Kategorie oder die Zuordnung schon
 gefunden. Der Dialog zeigt den Stand am gewählten Tag (`abschlussvorschau`) und lässt
 wählen: **neu beginnen** (ab dem Abschlusstag bei null, mit Ziel auf Wunsch mit neuem Ziel)
-oder **beenden**. Vorbelegt ist, was das Ausbuchen bis Paket 4 von selbst tat — mit Ziel
-neu, frei beenden. Vorgeschlagen wird das Abschliessen nie von selbst.
+oder **beenden**. Vorbelegt ist mit Ziel „neu beginnen", frei „beenden". Vorgeschlagen wird
+das Abschliessen nie von selbst.
 
 Was beim Abschliessen gilt, ist entschieden und keine Mechanik:
 
@@ -278,10 +270,10 @@ zurückgelegt? `Ruecklage.gruppe` (Spalte `gruppe`), vom Nutzer gewählt und ges
 
 Beide heissen Rücklage; der Bereich zeigt sie in zwei Gruppen.
 
-- **Gewählt, nicht abgeleitet.** Einen Tag lang folgte die Gruppe daraus, ob Kaufangaben
-  eingetragen waren — eine Entscheidung, die niemand getroffen hatte. Migration 87 macht
-  jede bestehende Rücklage zur Sparrate, ausser der, an der Kauf und Nutzungsdauer schon
-  standen: die hatte jemand eingetragen, damit ihr Wertverlust gezeigt wird.
+- **Gewählt, nicht abgeleitet.** Aus eingetragenen Kaufangaben abgeleitet wäre die Gruppe
+  eine Entscheidung, die niemand getroffen hat. Migration 87 macht jede bestehende Rücklage
+  zur Sparrate, ausser der, an der Kauf und Nutzungsdauer schon standen: die hatte jemand
+  eingetragen, damit ihr Wertverlust gezeigt wird.
 - **Ein Wertverlust braucht Kauf und Nutzungsdauer** (`gruppePruefen`:
   `ruecklage.wertverlustOhneKauf`). Er steht für eine Sache; ohne die Angaben hätte er
   nichts, woran er misst.
@@ -337,10 +329,9 @@ dagegen jede Ausgabe ihrer Art. Der Dialog zeigt das Feld bei einem Wertverlust 
 - **Eine bestehende Kategorie bleibt, bis jemand sie löst.** Still weggenommen fielen die
   Ausgaben, die sie gefunden hat, zurück in ihre Monate — auch die früheren. Der Dialog
   nennt die Kategorie und bietet das Lösen ausdrücklich an, mit dieser Folge daneben.
-- **Ohne Kategorie ist er kein Altbestand.** „Ohne Kategorie" hiess bis dahin „von vor der
-  Umstellung, wird mit Buchungswahl ausgebucht". Ein Wertverlust wird immer abgeschlossen
-  (`ruecklageAbschliessen` nimmt ihn ohne Kategorie, `ruecklageAusbuchen` weist ihn ab),
-  und die Geschichte erkennt sein Abschliessen auch ohne Kategorie.
+- **Ohne Kategorie ist er kein Altbestand.** Ein Wertverlust wird immer abgeschlossen
+  (`ruecklageAbschliessen` nimmt ihn ohne Kategorie, `ruecklageAusbuchen` weist ihn ab), und
+  die Geschichte erkennt sein Abschliessen auch ohne Kategorie.
 - **Über die Zuordnung findet er nichts** (`nimmtZuordnungenAn` nimmt einen Wertverlust
   ohne Kategorie aus). Was ihm gehört, ist die Buchung seines Kaufs.
 
@@ -407,16 +398,16 @@ welcher Klasse (`ruecklagenKonten`): sie nennt es freiwillig und eigens dafür.
 | Bedarf | `ruecklagenBedarf` (oben) | was die Rechnung diesen Monat verlangt |
 
 `ruecklagenDeckung` hat EINE Liste (`posten`, je Rücklage eine). Die Budgets mit Übertrag
-zählen seit Migration 90 in keiner dieser Kennzahlen (von 2026-11-16 bis dahin taten sie
-es). Liegt eines auf demselben Konto wie eine Rücklage, geht sein Anspruch als
-`weitere` in die Verteilung ein — sonst wäre dasselbe Geld zweimal verteilt —, aber in
-keine Summe. Der Satz „nur Rechnung" steht, wenn keine Rücklage ein Konto nennt.
+zählen seit Migration 90 in keiner dieser Kennzahlen. Liegt eines auf demselben Konto wie
+eine Rücklage, geht sein Anspruch als `weitere` in die Verteilung ein — sonst wäre dasselbe
+Geld zweimal verteilt —, aber in keine Summe. Der Satz „nur Rechnung" steht, wenn keine
+Rücklage ein Konto nennt.
 
-**Seit 2026-12-01 sagt der Bereich, MIT WEM geteilt wird** — die Rechnung ist dieselbe
-geblieben. `ruecklagenDeckung` gibt die weiteren Ansprüche mit heraus (`weitere`, je
-Anspruch mit dem gedeckten Teil) und die Summe derer, die auf einem Konto liegen, auf dem
-eine Rücklage nicht voll gedeckt ist (`teiltMit`). Was diese Ansprüche SIND, weiss die
-Deckung nicht; sie kennt nur „keine Rücklage". An drei Stellen steht es:
+**Der Bereich sagt, MIT WEM geteilt wird** (seit 2026-12-01). `ruecklagenDeckung` gibt die
+weiteren Ansprüche mit heraus (`weitere`, je Anspruch mit dem gedeckten Teil) und die Summe
+derer, die auf einem Konto liegen, auf dem eine Rücklage nicht voll gedeckt ist
+(`teiltMit`). Was diese Ansprüche SIND, weiss die Deckung nicht; sie kennt nur „keine
+Rücklage". An drei Stellen steht es:
 
 | wo | was dabeisteht | woher |
 |---|---|---|
@@ -439,7 +430,7 @@ davon ersetzt einen anderen:
 |---|---|---|
 | **Bedarf** | Σ Monatsraten (`ruecklagenBedarf`: mit Ziel null, sobald die Frist um ist; der Monat, in dem das Fenster beginnt) | was die Rechnung verlangt |
 | **Plan** | Σ Umbuchungsregeln auf Rücklagenkonten | was du eingerichtet hast |
-| **Eingegangen** (`ist`) | jede Einzahlung auf ein Rücklagenkonto im Fenster, Zinsen eingeschlossen; Umbuchungen nur, wenn sie nicht von einem anderen Rücklagenkonto kommen | was tatsächlich angekommen ist — bis 2026-11-08 „geflossen" und nur das abgehende Bein vom liquiden Konto |
+| **Eingegangen** (`ist`) | jede Einzahlung auf ein Rücklagenkonto im Fenster, Zinsen eingeschlossen; Umbuchungen nur, wenn sie nicht von einem anderen Rücklagenkonto kommen | was tatsächlich angekommen ist |
 
 `planposten` nennt die Verträge hinter dem Plan; die Karte „Diesen Monat" zeigt sie unter
 den drei Zahlen, damit die Summe nicht für sich steht. Im Plan zählt ein Vertrag, solange er läuft: ein gekündigter bis zu seinem Ende, ein
@@ -451,11 +442,11 @@ Zahl allein könnte keine dieser Aussagen treffen.
 
 **Wohin gerechnet wird, entscheidet `ruecklagenKonten`:** zurückgelegt ist, was von einem
 liquiden Konto auf ein Konto der Klasse **Rücklage** geht — oder auf eines, dem eine
-Rücklage zugeordnet ist. Die
-Zuordnung kam am 2026-11-09 dazu: allein über die Klasse sah, wer seine Rücklagen auf
-einem Konto der Klasse „Sparen" führte, keinen Eingang und einen Tacho auf null. Dieselbe
-Menge misst der Tacho — den Kontostand der Rücklagenkonten, nicht die Deckung: die
-Faustformel fragt nach dem Notgroschen, nicht danach, welchem Sparziel er gehört.
+Rücklage zugeordnet ist. Die Zuordnung gehört dazu: allein über die Klasse sähe, wer seine
+Rücklagen auf einem Konto der Klasse „Sparen" führt, keinen Eingang und einen Tacho auf
+null. Dieselbe Menge misst der Tacho — den Kontostand der Rücklagenkonten, nicht die
+Deckung: die Faustformel fragt nach dem Notgroschen, nicht danach, welchem Sparziel er
+gehört.
 
 **Der Tacho zählt Geld, das einem weiteren Anspruch gehört, NICHT mit** (seit 2026-12-04;
 `ruecklagenStandOhneWeitere`). Liegt auf einem Rücklagenkonto auch Geld eines Budgets mit
@@ -463,12 +454,10 @@ Faustformel fragt nach dem Notgroschen, nicht danach, welchem Sparziel er gehör
 Rücklagen wirklich zur Verfügung steht. Abgezogen wird der Teil, den die Kontobelegung dem
 weiteren Anspruch zurechnet (`ruecklagenStandWeitere`, sein GEDECKTER Teil) — dieser Bereich
 kennt nur „weitere", das Wort Budget steht allein im Text der Belegung (`konten.belegung.*`).
-Bis dahin zählte der Tacho es mit und nannte es daneben; die Begründung war, dass man dann
-auch die Sparziele abziehen müsse und der Tacho „frei" statt „Stand" mässe. Entschieden ist
-anders: die Sparziele bleiben drin, sie sind das, wofür diese Konten da sind; fremdes Geld
-dort ist es nicht. Der abgezogene Betrag steht weiter daneben, sonst fehlte er im Vergleich
-mit dem Kontostand unbemerkt. Ein Budget auf einem Konto, das kein Rücklagenkonto ist,
-berührt den Tacho nicht.
+Die Sparziele bleiben dagegen drin (entschieden 2026-12-04): sie sind das, wofür diese
+Konten da sind; fremdes Geld dort ist es nicht. Der abgezogene Betrag steht weiter daneben,
+sonst fehlte er im Vergleich mit dem Kontostand unbemerkt. Ein Budget auf einem Konto, das
+kein Rücklagenkonto ist, berührt den Tacho nicht.
 
 Bedarf und Plan sind **Monatsgrössen** und hängen nicht am Fenster; nur `ist` summiert über den
 Zeitraum. Wer sie über mehrere Monate vergleicht, muss die ersten beiden hochrechnen — das
@@ -504,16 +493,16 @@ Drei Entscheidungen:
 Übertrag und was er bis zum Abschlusstag trug, der neue, was er danach trug, und was der
 alte am Abschlusstag noch hatte, steht als `abgeschlossen` am Monat (positiv frei geworden,
 negativ das Minus). So geht der Monat auf: Übertrag + Zuführung − Verbrauch − abgeschlossen
-= Rest, und der Rest ist der Stand des neuen Zyklus. Bis Paket 5 fing die Reihe dort bei
-null an, und der Monat zeigte Buchungen, die in keiner Zahl darüber vorkamen. Die Zeile
-im Verlauf sagt dazu „abgeschlossen, frei geworden …" bzw. „im Minus abgeschlossen".
+= Rest, und der Rest ist der Stand des neuen Zyklus. Finge die Reihe dort bei null an,
+zeigte der Monat Buchungen, die in keiner Zahl darüber vorkommen. Die Zeile im Verlauf sagt
+dazu „abgeschlossen, frei geworden …" bzw. „im Minus abgeschlossen".
 
 ## Was nicht mehr hierher gehört
 
 Der Bereich schlägt nichts vor, und er führt nichts, was weiterläuft: beides gehört seit
-Migration 90 dem Budget mit Übertrag (`../budgets/CLAUDE.md`). Vom 16. bis 30.11.2026
-stand der Vorschlag „für eine Hauptkategorie, in der nur selten etwas anfällt, dann viel"
-hier; er legt jetzt ein Budget an und steht dort.
+Migration 90 dem Budget mit Übertrag (`../budgets/CLAUDE.md`). Auch der Vorschlag „für eine
+Hauptkategorie, in der nur selten etwas anfällt, dann viel" steht dort, weil er ein Budget
+anlegt.
 
 ## Wie der Umbau hierher kam (ADR-0006)
 

@@ -15,16 +15,16 @@ und beim ersten Öffnen nicht zu deuten. Drei Dinge daran:
   Wegklicken stünde sie sonst für jeden da, der keine führt.
 
 **Sie kommt nach einem Abruf nicht wieder** (seit 2026-12-01). Der Schritt „Wofür war das
-Geld?" ist erledigt, sobald eine Zahlung eine Kategorie trägt. Bis dahin verlangte er,
-dass in den letzten Monaten keine ohne Kategorie dasteht — und weil jeder Abruf solche
-bringt, stand die Karte in einem längst eingerichteten Haushalt dauerhaft oben. Neue
-Zahlungen einzusortieren ist laufende Arbeit, keine Einrichtung.
+Geld?" ist erledigt, sobald eine Zahlung eine Kategorie trägt. Verlangte er, dass in den
+letzten Monaten keine ohne Kategorie dasteht, stünde die Karte in einem längst
+eingerichteten Haushalt dauerhaft oben, weil jeder Abruf solche bringt. Neue Zahlungen
+einzusortieren ist laufende Arbeit, keine Einrichtung.
 
 **Schmal (unter 700 px) steht der laufende Monat ganz oben** (seit 2026-11-22), und die
 Karte darunter als EINE Zeile („3 von 6 erledigt ▸"), die aufklappt — vor den beiden
-kommenden Monaten. Am Handy nahm die ganze Liste zwei Bildschirmhöhen, bevor die erste
-Zahl kam, und wer die App öfter als einmal öffnet, will zuerst wissen, wie der Monat
-steht. Drei Dinge daran:
+kommenden Monaten. Am Handy nähme die ganze Liste zwei Bildschirmhöhen, bevor die erste Zahl
+kommt, und wer die App öfter als einmal öffnet, will zuerst wissen, wie der Monat steht.
+Drei Dinge daran:
 
 - **Was eingeklappt wird, folgt den „Drei Rängen"** (`../CLAUDE.md`). Die Fragen und ihr
   Warum sind Erklärung. Der Satz zu Zahlungen ohne Kategorie ist eine Einschränkung — er
@@ -49,15 +49,14 @@ Monat ANSTEHT. Die Begriffe dazu stehen in `src/core/CLAUDE.md` unter „Auszahl
 Kosten".
 
 **Ein Vertrag steht im Monat seiner Fälligkeit mit dem ganzen Betrag** — ein Vertrag
-über 90 € je Quartal mit 90 in einem Monat und in den beiden anderen gar nicht. Bis
-dahin stand er anteilig da, mit 30 in jedem Monat und dem Zusatz „1/3 der Zahlung". Das
-ist die richtige Antwort auf „was kostet ein Monat", aber nicht auf die Frage, mit der
-man die Übersicht öffnet: was steht an, womit muss ich planen. Gerechnet wird dafür
-nichts Eigenes: die Übersicht fragt den Kern mit `nachFaelligkeit` (`ErgebnisOptionen`
-in `core/ergebnis.ts`). Das Register **Planrechnung** der Analyse (zwölf Monate,
-`analysePlanrechnung`) fragt seit 2026-12-01 genauso — es trug die anteilige Rechnung
-neun Tage lang weiter, und zwölf gleich grosse Monate sagten dort nichts. Anteilig
-bleiben die Rechnungen über vergangene Monate: Kostensicht, Bericht, Reichweite.
+über 90 € je Quartal mit 90 in einem Monat und in den beiden anderen gar nicht. Anteilig
+stünden 30 in jedem Monat. Das ist die richtige Antwort auf „was kostet ein Monat", aber
+nicht auf die Frage, mit der man die Übersicht öffnet: was steht an, womit muss ich planen.
+Gerechnet wird dafür nichts Eigenes: die Übersicht fragt den Kern mit `nachFaelligkeit`
+(`ErgebnisOptionen` in `core/ergebnis.ts`). Das Register **Planrechnung** der Analyse (zwölf
+Monate, `analysePlanrechnung`) fragt genauso, weil zwölf gleich grosse Monate dort nichts
+sagten. Anteilig bleiben die Rechnungen über vergangene Monate: Kostensicht, Bericht,
+Reichweite.
 
 Was „nach Fälligkeit" je Zeile heisst:
 
@@ -101,15 +100,13 @@ Keine Summe ändert sich durch den Posten.
 **Ein Budget mit Übertrag steht in der Zeile „Budgets"** (seit Migration 90), und liest
 sich dort wie eine Rate: sein Betrag als Kosten, was daraus bezahlt wurde, daneben
 (`uebertrag` am Posten; die Karte nimmt dafür den Posten mit Namen statt des Balkens
-„Verbrauch gegen Rahmen"). Von 2026-11-15 bis dahin stand es in der Zeile „Rücklagen".
-Die Summe des Monats ist dieselbe; „was der Alltag übrig lässt" ist um seine Kosten
-kleiner.
+„Verbrauch gegen Rahmen"). „Was der Alltag übrig lässt" ist deshalb um seine Kosten kleiner.
 
-**Fixkosten sind, was einem Vertrag ZUGEORDNET ist.** Die alte Karte fand die Zahlung zu
-einem Plan-Posten über Betragsnähe; jetzt entscheidet die Vertragszuordnung der Buchung,
-dieselbe, nach der die Budgetliste rechnet. Eine Vertragszahlung ohne Zuordnung steht
-unter „Ungeplant" (oder in ihrem Budget), und der Vertrag daneben als „offen" — das ist
-kein Fehler der Karte, sondern der Hinweis, dass die Zuordnung fehlt.
+**Fixkosten sind, was einem Vertrag ZUGEORDNET ist.** Nicht die Betragsnähe entscheidet,
+sondern die Vertragszuordnung der Buchung, dieselbe, nach der die Budgetliste rechnet. Eine
+Vertragszahlung ohne Zuordnung steht unter „Ungeplant" (oder in ihrem Budget), und der
+Vertrag daneben als „offen" — das ist kein Fehler der Karte, sondern der Hinweis, dass die
+Zuordnung fehlt.
 
 **Der laufende Monat nennt, womit er voraussichtlich endet** (`hochrechnung` im Kern):
 offene Verträge mit ihrem Plan, gebuchte mit ihrem Ist, monatliche Budgets als
@@ -123,10 +120,9 @@ unterscheiden. Er ist der Beleg, dass die Rechnung darüber gegen die Bank aufge
 gehört deshalb zur Karte und nicht in einen anderen Bereich.
 
 **Die ganze Übersicht rechnet über ALLE Konten.** Kosten hängen nicht daran, von welchem
-Konto bezahlt wurde. Bis 2026-11-15 rechneten die Karten über die liquiden Konten und die
-Budgetliste über alle; dasselbe Budget zeigte in Karte und Liste verschiedene Zahlen, und
-der Untertitel der Seite musste es erklären. Der Satz ist weg, weil der Unterschied weg
-ist.
+Konto bezahlt wurde. Rechneten die Karten nur über die liquiden Konten und die Budgetliste
+über alle, zeigte dasselbe Budget in Karte und Liste verschiedene Zahlen, und der Untertitel
+der Seite müsste es erklären.
 
 **Die Karte „Budgets" zeigt beide Arten von Budgets** — den Rahmen dieses Monats und was
 davon noch da ist. Beim Budget mit Übertrag ist der Rahmen der Übertrag aus dem Vormonat
@@ -140,11 +136,10 @@ ihr Verbrauch zählt dort nicht, und sie steht nicht in derselben Karte.
 **Ein anderer Monat und ein aufgeklapptes Budget werden nachgefragt** (seit 2026-12-06):
 `budgetmonat` liefert die Stände eines vergangenen Monats, `budgetzeilen` die Buchungen
 eines Budgets in einem Monat, `buchungLaden` die Buchung hinter einer Zeile der
-Monatskarten, wenn sie im Dialog aufgehen soll. Bis dahin hiess es hier sinngemäss „ein
-Wechsel soll nicht neu laden": `uebersicht` schickte die ganze Sicht mit, und der Screen
-rechnete daraus jeden Monat selbst. Lokal war das billig; im Server-Betrieb ging dafür bei
-jedem Öffnen der ganze Kontoauszug über die Leitung. Gerechnet wird weiter mit denselben
-Funktionen (`budgetstaende`, `budgetzeilenImMonat`), nur am Ort der Daten. Solange ein
+Monatskarten, wenn sie im Dialog aufgehen soll. Die ganze Sicht mitzuschicken, damit ein
+Wechsel nicht neu lädt, ist nur lokal billig; im Server-Betrieb ginge dafür bei jedem Öffnen
+der ganze Kontoauszug über die Leitung. Gerechnet wird mit denselben Funktionen wie der
+erste Stand (`budgetstaende`, `budgetzeilenImMonat`), nur am Ort der Daten. Solange ein
 Monat geholt wird, steht in der Karte ein Satz dafür und der Wähler bleibt stehen; nach
 jedem Neuladen der Übersicht fragt die Karte neu. Der Empfänger in den Monatskarten kommt
 nur noch für die Buchungen mit, die sie als Posten nennen — beschränkt statt nachgeladen,
@@ -154,8 +149,8 @@ wechselt ihr Fenster weiter ohne Nachladen: sie ist eine kurze Liste. Geprüft i
 
 **Die Depots kommen als Stand, ohne Wertreihe** (seit 2026-12-07, `depots` liefert
 `Depotstand`). Die Karte zeigt Wert, Stichtag, Positionen und die Veränderung zum
-vorletzten Stichtag (`seitLetztemStand`, fertig gerechnet); für Letztere kam bis dahin die
-ganze Reihe jedes Depots mit. Die Entwicklung über einen Zeitraum steht in der Analyse
+vorletzten Stichtag (`seitLetztemStand`, fertig gerechnet, damit nicht die ganze Reihe jedes
+Depots mitkommt). Die Entwicklung über einen Zeitraum steht in der Analyse
 (`depotentwicklung`).
 
 Darunter steht die Karte **„Was da ist"** — die realen Stände je Kontoklasse, über ALLE
@@ -167,8 +162,7 @@ Analyse.
 **Sie zeigt seit 2026-11-15 auch, was GEBUNDEN ist**: unter jeder Klasse die Rücklagen
 und Budgets mit Übertrag (ohne Pille für die Art), die ihr Geld dort haben,
 und was frei bleibt (`bilanzJeKlasse` auf der Kontobelegung). Ein Stand ohne diese Aufteilung liest sich als verfügbar, auch
-wenn er zur Hälfte einer Rücklage gehört. Die Rechnung gab es schon; zu sehen war sie
-nur im Kontoauszug, je Konto. Drei Dinge daran:
+wenn er zur Hälfte einer Rücklage gehört. Drei Dinge daran:
 
 - **Je Konto gerechnet, dann addiert.** Ein Überschuss auf dem einen Konto deckt die
   Lücke auf dem anderen nicht, solange niemand umbucht. Über die Summe der Klasse
@@ -178,16 +172,16 @@ nur im Kontoauszug, je Konto. Drei Dinge daran:
 - **Wo nichts gebunden ist, wird nichts aufgeteilt.** „Gebunden 0, frei alles" sagte
   nur, was die Zeile schon sagt.
 
-**Die Karte „Da ist etwas zu tun" ist seit 2026-11-08 weg.** Sie stand ganz oben, rot
-gerahmt, und meldete Konten, die im Vorschaufenster ins Minus laufen, dazu einen zu lange
-zurückliegenden Abruf. Im Gebrauch war das zu laut für eine Seite, die sagen soll, wie man
-dasteht. Die Rechnung dahinter (`liquiditaetsvorschau` in `core/liquiditaet.ts`)
-hat **seit 2026-11-15 ihren leiseren Ort**: das Register „Ausblick" der Analyse, als
-Tabelle „Reicht das Geld?" (`../analyse/LiquiditaetKarte.tsx`). Sie gehört dorthin und
-nicht zurück in die Übersicht — „reicht es in den nächsten Wochen" ist eine Frage nach
-vorn über einen Zeitraum, und eine Warnung, die nur erscheint, wenn etwas brennt, war
-genau das, was hier zu laut war. `veraltet` am Abrufstand hat weiterhin keine Oberfläche;
-dass die Vorschau nur den letzten Abruf kennt, steht dort als Satz unter der Tabelle.
+**Eine Warnkarte „Da ist etwas zu tun" gibt es hier nicht** (entfernt 2026-11-08). Rot
+gerahmt ganz oben zu melden, welche Konten im Vorschaufenster ins Minus laufen und dass der
+Abruf zu lange zurückliegt, ist zu laut für eine Seite, die sagen soll, wie man dasteht. Die
+Rechnung dahinter (`liquiditaetsvorschau` in `core/liquiditaet.ts`) hat ihren leiseren Ort:
+das Register „Ausblick" der Analyse, als Tabelle „Reicht das Geld?"
+(`../analyse/LiquiditaetKarte.tsx`). Sie gehört dorthin und nicht zurück in die Übersicht —
+„reicht es in den nächsten Wochen" ist eine Frage nach vorn über einen Zeitraum, und eine
+Warnung, die nur erscheint, wenn etwas brennt, ist genau das, was hier zu laut ist.
+`veraltet` am Abrufstand hat keine Oberfläche; dass die Vorschau nur den letzten Abruf
+kennt, steht dort als Satz unter der Tabelle.
 
 **Umbuchungen zwischen erfassten Konten stehen in keiner Zeile** — sie bewegen eigenes
 Geld. Zwei Ausnahmen, und beide sind Vorsorge: die Umbuchung auf ein Konto der Klasse

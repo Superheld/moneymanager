@@ -182,115 +182,17 @@ eine Regel dahinter) **oder die Kodierung, hebt die Version.** Weil der Server d
 mitversteht, lassen sich Server und Geräte nacheinander aktualisieren; ein Handy
 aktualisiert sich nie zugleich mit dem Pi.
 
-**Version 2 nimmt die vorige NICHT an — die erste Ausnahme, am 2026-12-06 vom Eigentümer
-entschieden** (`OHNE_VORGAENGER` in `version.ts`). Mit ihr liefern `uebersicht`,
-`budgetbereich` und `ruecklagen` nur noch, was der Bildschirm sofort zeigt; bis dahin trugen
-sie die Sicht über jede Buchung des Bestands mit (dazu Zeilenkontext und zwei Auswahllisten),
-und die Oberfläche rechnete daraus selbst weiter — im Server-Betrieb ging so bei jedem
-Öffnen dieser Bereiche der ganze Kontoauszug über die Leitung und musste am Handy ausgepackt
-werden. Was die Oberfläche dazu nachfragt, sind eigene, kleine Aufrufe (`budgetmonat`,
-`budgetverlauf`, `budgetzeilen`, `buchungLaden`, `ruecklageVerlauf`, `ruecklagezeilen`,
-`abschlussvorschau`, `buchungswahl`, `kaufsuche`). Die vorige Form weiter zu bedienen hiesse,
-die dicken Sichten als zweiten Weg zu behalten, und genau sie sollten aus der Leitung
-verschwinden. Ein Gerät mit Version 1 bekommt deshalb 426 und meldet „App zu alt“; Version 1
-war nur auf Vorabständen unterwegs.
-
-**Version 3 nimmt die vorige ebenso NICHT an — die zweite Ausnahme, am 2026-12-07, aus
-demselben Grund.** `konten` trug bis dahin jede Buchung, jeden Beleg, jeden Lauf, die
-Einordnungen und die Dublettenurteile des Bestands, und der Kontoauszug rechnete daraus
-Register, Filter und Seiten selbst; `herkunft` trug die Rohzeilen aller Konten. Jetzt
-liefert `konten` nur die Kontoliste mit Stand, Abgleich, Depotstand und Vormerkungen, und
-das Gebuchte kommt seitenweise und gefiltert am Ort der Daten (`kontoauszug`,
-`dublettenvergleich`, `herkunftszeilen`, `herkunftslaeufe`). Ein Gerät mit Version 2 rechnete
-auf Felder, die es nicht mehr gibt, und bekommt 426. Version 2 stand bis dahin in keiner
-ausgelieferten Fassung.
-
-**Version 4 nimmt die vorige ebenso NICHT an — die dritte Ausnahme, am 2026-12-07, aus
-demselben Grund.** `buchungsdetail` trug bis dahin jede Buchung, jeden Beleg, jeden Lauf, jede
-Dublettenfreigabe und die Einordnung aller Buchungen, und der Buchungsdialog suchte sich
-daraus die eine Zeile samt Gegenbein, Dublette und Kandidaten selbst heraus. Jetzt nimmt es
-die Frage (Buchung und/oder Entwurf) und liefert, was der Dialog über diese Zeile zeigt, samt
-den Auswahlen der Maske; die Gegenseiten einer Umbuchung kommen aus `gegenbeinkandidaten`
-und `paarungskandidaten`. Ein Gerät mit Version 3 riefe `buchungsdetail` ohne Frage auf und
-bekommt 426; Version 3 stand in keiner ausgelieferten Fassung.
-
-**Version 5 nimmt die vorige ebenso NICHT an — die vierte Ausnahme, am 2026-12-07, aus
-demselben Grund.** `analyse` trug bis dahin die ganze Analysebasis (jede Buchung, jeden Beleg,
-Verträge, Budgets, Rücklagen, den Vermögensbestand), und die Oberfläche rechnete daraus jedes
-Register selbst; `depots` trug die ganze Wertreihe jedes Depots. Jetzt fragt jedes Register mit
-Zeitraum oder Auswahl nach (`analysekopf`, `analyseverlauf`, `analysekosten`,
-`analyseaufschluesselung`, `analysebuchungen`, `analysekategorien`, `analyseausblick`,
-`analyseplanrechnung`, `analysebefunde`, `analyseungeplant`, `analysebericht`,
-`depotentwicklung`), `analyse` ist weg, und `depots` liefert den Stand je Depot ohne Reihe.
-Ein Gerät mit Version 4 riefe `analyse` auf und läse in der Übersicht eine Reihe, die es nicht
-mehr gibt; es bekommt 426. Version 4 stand in keiner ausgelieferten Fassung.
-
-**Version 6 nimmt die vorige ebenso NICHT an — die fünfte Ausnahme, am 2026-12-07, aus
-demselben Grund.** `vertraege` trug bis dahin je Vertrag alle zugeordneten Zahlungen und alle
-Zuordnungskandidaten, und der Vertragsdialog holte mit `spuren` und `vertragszuordnungen` jede
-Zahlungsspur und jede Zuordnung des Bestands, um Probe und Merkmalsvorschlag selbst zu rechnen.
-Jetzt fragt der Bildschirm nach (`vertragszahlungen`, `zuordnungsvorschlaege`,
-`erkennungsprobe`, `merkmalsvorschlag`); `spuren`, `vertragszuordnungen` und
-`vertragszuordnungenAbgleichen` sind weg. Ein Gerät mit Version 5 riefe beim Öffnen eines
-Vertrags `spuren` auf und bekommt 426. Version 5 stand in keiner ausgelieferten Fassung.
-
-**Version 7 nimmt die vorige ebenso NICHT an — die sechste Ausnahme, am 2026-12-07, aus
-demselben Grund.** Die Review-Inbox holte bis dahin mit `umsaetze` jeden Beleg des Bestands,
-mit `offeneUmsaetze` und `importLaeufe` den Stapel und die Läufe und mit `kategorisierung` die
-Quellen der Kategorisierungskette samt Modell, und rechnete Stapel, Dublettenverdacht und die
-Begründung eines Vorschlags selbst. Jetzt liefert `inbox` eine Seite mit Verdacht und
-Begründung je Zeile und den Zählern über die ganze Inbox, `weggelegte` den Rückweg
-seitenweise; `inboxVerbuchen` und `inboxRestVerwerfen` schreiben über die ganze Inbox, und
-das Anlegen eines Online-Kontos fragt mit `letzterBelegtag` je Konto nach dem jüngsten
-Belegtag. Alle vier alten Aufrufe sind weg. Ein Gerät mit Version 6 riefe beim Öffnen der
-Inbox `offeneUmsaetze` auf und bekommt 426. Version 6 stand in keiner ausgelieferten Fassung.
-
-**Version 8 nimmt die vorige ebenso NICHT an — die siebte Ausnahme, am 2026-12-07, aus
-demselben Grund.** Die Werkbank des Trainings holte bis dahin mit `trainingsdaten` das ganze
-Trainingsmaterial (jedes Beispiel, das Vokabular mit der Verteilung jedes Worts), mit
-`modellStand` das Modell samt Gewichten, mit `laufhistorie` jede Vorhersage der letzten Läufe
-und mit `modellTrainieren` die ganze Bewertung; daraus rechnete sie Wortbestand,
-Verwechslungsmatrix und die Übergänge eines Abgleichs selbst. Jetzt liefert `trainingsdaten`
-nur Zahlen über das Material, `wortbestand` eine Seite der Wörter (gefiltert und sortiert am
-Ort der Daten), `modellStand` und `laufhistorie` kommen ohne Gewichte und Vorhersagen,
-`modellTrainieren` liefert Matrix und Paare fertig, und die Zeilen hinter einem Paar fragt die
-Karte mit `verwechslungszeilen` nach. `kategorieAbgleichVorschau` lieferte jede einzelne
-Änderung des Plans, und `kategorieAbgleichAnwenden` nahm ihn ganz zurück; jetzt kommen
-Zahlen, Übergänge und eine Kennung des Plans, `kategorieAbgleichAnwenden` nimmt nur die
-Kennung, rechnet den Plan am Ort der Daten neu und schreibt nichts, wenn er inzwischen ein
-anderer ist. Ein Gerät mit Version 7 läse an
-`trainingsdaten` Felder, die es nicht mehr gibt, und bekommt 426. Version 7 stand in keiner
-ausgelieferten Fassung.
-
-**Version 9 nimmt die vorige ebenso NICHT an — die achte Ausnahme, am 2026-12-13, aus
-demselben Grund.** Der Kontoauszug lud nach jeder Änderung Kontoliste und alle geladenen
-Seiten neu, auch wenn nur der Prüf-Marker einer Zeile weg war, und jede Zeile trug neben der
-Buchung die Registerzeile des Kerns mit denselben Feldern noch einmal, dazu den
-Verwendungszweck, den nur die Suche am Ort der Daten braucht. Jetzt trägt eine Zeile von
-`kontoauszug` die Buchung, `saldo` und `zukuenftig`, und `kontoauszugzeilen` (Konto,
-Kennungen, Tag) liefert einzelne Zeilen, gerechnet wie eine Seite — der Bildschirm ersetzt
-damit nach dem Prüf-Marker eine Zeile. Ein Gerät mit Version 8 läse an jeder Zeile `zeile`,
-das es nicht mehr gibt, und bekommt 426. Version 8 stand in keiner ausgelieferten Fassung.
-
-**Version 10 nimmt die vorige ebenso NICHT an — die neunte Ausnahme, am 2026-12-13, aus
-demselben Grund.** `konten` trug bis dahin neben der Kontoliste den ganzen Kategorienbaum,
-die Kontonamen und die Vormerkungen aller Konten, und jede Zeile den jüngsten Anker, die
-Lücken zwischen allen Ankern, den Vorschlag für den Anfangsbestand und die Positionen ihres
-Depots — nach jeder Änderung neu, obwohl der Kontoauszug davon nur den Baum (einmal) und
-Vormerkungen und Depot des gewählten Kontos zeigte, Lücken und Vorschlag gar nicht (die
-zeigt der Abgleich). Jetzt trägt eine Zeile Konto, Bewegungen, Stand, `online`, die
-Abweichung am jüngsten Anker und am Depot-Konto den zuletzt gemeldeten Wert; neu sind
-`kontodetail` (ein Konto: Vormerkungen, Depot mit Positionen) und `kategorienliste` (der
-Baum allein). Ein Gerät mit Version 9 läse Kategorien und Vormerkungen aus `konten`, die es
-nicht mehr gibt, und bekommt 426. Version 9 stand in keiner ausgelieferten Fassung.
-
-**Version 11 nimmt die vorige ebenso NICHT an — die zehnte Ausnahme, am 2026-12-13.** Jede
-200 auf `/api/aufruf` trägt seit ihr einen Umschlag mit der Änderungsmeldung (nächster
-Absatz), und `kontoauszugzeilen` nimmt den Filter des Bildschirms (Konto, Kennungen, Filter,
-Tag) und liefert die passenden Zeilen mit ihrer Stelle unter den Treffern samt Kopf statt
-einer Liste. Ein Gerät mit Version 10 läse den Umschlag als Ergebnis, und jede Ansicht bräche
-ab; es bekommt 426. Version 10 stand in keiner ausgelieferten Fassung.
-Ab Version 12 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
+**Die Versionen 2 bis 11 nehmen die vorige NICHT an** (`OHNE_VORGAENGER` in `version.ts`;
+die erste Ausnahme hat der Eigentümer am 2026-12-06 entschieden). Der Grund ist bei 2 bis 10
+derselbe: ihre Aufrufe liefern nur, was der Bildschirm zeigt, statt einer Sicht über den
+Bestand, aus der die Oberfläche selbst weiterrechnet und die im Server-Betrieb bei jedem
+Öffnen ganz über die Leitung ginge (`src/adapters/ui/CLAUDE.md`, „Laden“). Die vorige Form
+weiter zu bedienen hiesse, die dicken Sichten als zweiten Weg zu behalten, und genau sie
+sollen nicht über die Leitung. Version 11 brachte den Umschlag mit der Änderungsmeldung
+(nächster Absatz); ein Gerät mit Version 10 läse ihn als Ergebnis, und jede Ansicht bräche
+ab. Ein Gerät mit einer dieser alten Versionen bekommt 426 und meldet „App zu alt“; Version
+1 war nur auf Vorabständen unterwegs, 2 bis 10 standen in keiner ausgelieferten Fassung. Ab
+Version 12 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
 
 **Die Änderungsmeldung im Umschlag** (seit Version 11). Der Server legt jedem Ergebnis bei,
 was der Aufruf geändert hat (`application/aenderungsmeldung.ts`; `null` bei einem lesenden).
@@ -371,9 +273,9 @@ Was dabei gilt, jeweils mit Grund:
   Herkunft, nie `*`, und `Vary: Origin`. Es ist keine Sicherheitsgrenze, sondern
   das Durchlassen der eigenen App: die Desktop-App ruft mit dem Token im Kopf, und das hat
   keine fremde Seite; das Cookie des Fensters bekommt nie ein `allow-credentials` und geht
-  deshalb nie an eine fremde Herkunft. Dass die Freigabe erst mit dem Client kam, war
-  Absicht — sie lässt sich nachziehen, aber nicht zurücknehmen, wenn sich jemand darauf
-  verlassen hat.
+  deshalb nie an eine fremde Herkunft. Eine Herkunft wird erst freigegeben, wenn es ihren
+  Client gibt: die Freigabe lässt sich nachziehen, aber nicht zurücknehmen, wenn sich jemand
+  darauf verlassen hat.
 - **Aufrufe laufen nebeneinander, die Naht hintereinander.** Zwei Anfragen können zwischen
   zwei Datenbankzugriffen eines Use-Cases dazwischenfahren; jede Transaktion ist trotzdem
   ein Block (`transaktion`). Ein Use-Case, der über mehrere `await`s „lesen, dann
@@ -381,9 +283,9 @@ Was dabei gilt, jeweils mit Grund:
 
 ## Server verwalten (Stufe 3a)
 
-Freigeben, Widerrufen und Agenten anlegen gingen anfangs nur am Server (`moneymanager-geraete`,
-mit sudo). Jetzt geht es auch aus der App, von einem Gerät mit dem Recht `verwalten`. Die
-Kommandozeile bleibt: sie ist der **Anker** und der Notausgang.
+Freigeben, Widerrufen und Agenten anlegen geht am Server (`moneymanager-geraete`, mit sudo)
+und aus der App, von einem Gerät mit dem Recht `verwalten`. Die Kommandozeile bleibt: sie
+ist der **Anker** und der Notausgang.
 
 **Das Recht `verwalten`** (Art `geraet`, in der Spalte `geraet.rechte`) ist das stärkste, das es
 gibt: wer es hat, kann jedem den Bestand öffnen. Kein Gerät vergibt es sich selbst — das ERSTE
@@ -855,10 +757,8 @@ Einstellungen → Karte „Server“. Wie das gebaut ist, jeweils mit Grund:
   verändert (`letztesKonto`): geht er durch, ist das Gerät freigegeben.
 - **Ein Wechsel lädt die Oberfläche neu.** Der Betrieb gilt je Sitzung; ein Wechsel mitten
   drin liesse Ergebnisse aus zwei Beständen in einem Screen zusammenkommen.
-- **`kategorisierung` ging von 2b-1 bis Leitung 7 über die Leitung** (Stufe 2a hatte es
-  ausgeschlossen, weil es „Funktionen“ liefere): es lieferte Karten, Regeln und das Modell,
-  also Daten, und die Review-Inbox rechnete damit die Begründung eines Vorschlags. Seit
-  Leitung 7 rechnet sie der Server (`inbox`), und `kategorisierung` ist kein Aufruf mehr.
+- **`kategorisierung` ist kein Aufruf der Leitung:** es lieferte Karten, Regeln und das
+  Modell. Die Begründung eines Vorschlags rechnet der Server (`inbox`).
 
 ## Das Fenster (Stufe 2b-2)
 
@@ -908,19 +808,18 @@ Server nennt ihn nur einmal); dann meldet man sich neu an, das alte wartende Ger
 nach einer Stunde.
 
 **Kein Passphrase-Bildschirm im Fenster.** Der Server ist mit seiner Schlüsseldatei offen,
-und das Gerät weist sich per Cookie aus — **und seit Migration 95 zusätzlich mit einem
-Passkey** (nächster Absatz). Bis dahin stand hier: „Wer das Handy entsperrt in der Hand hat,
-hat den Bestand“; das gilt nicht mehr. Bei Verlust schützt jetzt Face ID bzw. der Gerätecode,
-und danach der Betreiber: er widerruft das Gerät am Server, und das Cookie öffnet nichts mehr.
+und das Gerät weist sich per Cookie aus — **und zusätzlich mit einem Passkey** (nächster
+Absatz). Bei Verlust schützt Face ID bzw. der Gerätecode, und danach der Betreiber: er
+widerruft das Gerät am Server, und das Cookie öffnet nichts mehr.
 
 **Die App-Sperre: ohne Passkey kein Zugriff (seit Migration 95).** Das Geräte-Cookie
-(`mm_geraet`, ein Jahr) sagt, WELCHES Gerät ruft; es reichte bis dahin für alles, und ein
-entsperrtes, gestohlenes Handy hatte damit den ganzen Bestand. Jetzt braucht ein Fenster
-**zusätzlich eine Sitzung**, die ein Passkey eröffnet hat (WebAuthn: Face ID, Touch ID oder
-Gerätecode). Ohne sie antworten Leitung, Verwaltung und alles unter `/api/` mit
+(`mm_geraet`, ein Jahr) sagt, WELCHES Gerät ruft; allein öffnet es nichts, sonst hätte ein
+entsperrtes, gestohlenes Handy den ganzen Bestand. Deshalb braucht ein Fenster **zusätzlich
+eine Sitzung**, die ein Passkey eröffnet hat (WebAuthn: Face ID, Touch ID oder Gerätecode).
+Ohne sie antworten Leitung, Verwaltung und alles unter `/api/` mit
 `401 {"fehler":"appGesperrt","passkey":"fehlt"|"vorhanden"|"nichtKonfiguriert"}`; die
-Oberfläche erkennt das und zeigt den Sperrbildschirm („Entsperren“, beim ersten Mal „Face ID
-für dieses Gerät einrichten“). Die Gründe stehen jeweils dabei:
+Oberfläche erkennt das und zeigt den Sperrbildschirm („Entsperren“, beim ersten Mal „Face ID für dieses
+Gerät einrichten“). Die Gründe stehen jeweils dabei:
 
 - **Auf dem Server, nicht im Browser.** Eine Sperre, die nur die Oberfläche zeichnet, liesse
   sich mit dem Cookie und `curl` umgehen. Das Tor (`tor.ts`) steht VOR der Leitung und der
@@ -970,28 +869,29 @@ für dieses Gerät einrichten“). Die Gründe stehen jeweils dabei:
   Minuten gültig, je Gerät und Zweck eine, im Speicher. Fehlversuche beim Bestätigen bremst
   die `Sperre` (fünf in 15 Minuten, dann 15 Minuten zu — auch für den richtigen Versuch).
 - **Die Sitzung** (`sitzung.ts`): ein zufälliges Token, im Server nur als SHA-256 und nur im
-  Speicher. **Jeder Start der App fragt nach dem Passkey** (Entscheidung des Eigentümers, am
-  echten iPhone nötig geworden: mit der Sitzung im Cookie `mm_sitzung` öffnete ein beendeter
-  und neu gestarteter Browser ohne Face ID). Deshalb lebt sie **nur im Arbeitsspeicher der
-  laufenden Seite**: der Server gibt das Token einmal im Körper der Antwort von
-  `einrichten-ende`/`entsperren-ende` heraus (`{"zustand":"entsperrt","sitzung":"…"}`) und setzt
-  **kein** Cookie; das Fenster hält es in einer Variable (`src/adapters/leitung/sitzungsspeicher.ts`,
-  nie in `localStorage`, `sessionStorage`, IndexedDB oder einem Cookie) und schickt es in
-  `x-mm-sitzung` mit — `senden` im Client tut das für jede Anfrage des Fensters (Aufrufe,
-  Verwaltung, Passkey, Abmelden). Neuladen, Kaltstart und Beenden verlieren es; dann ist der
-  Passkey wieder nötig. **Das Geräte-Cookie bleibt, wie es war** (`HttpOnly`, ein Jahr): ein
-  Fenster-Gerät braucht weiter BEIDES, und die Sitzung gilt nur für das Gerät, mit dem sie
-  eröffnet wurde. Ein mitgeschicktes `mm_sitzung`-Cookie zählt **nicht** als Sitzung (nur der
-  Kopf zählt); der Server setzt es beim nächsten Kontakt unter `/api/` abgelaufen (`Path=/`,
-  wie es gesetzt wurde), damit nichts liegen bleibt. Der Preis gegenüber dem `HttpOnly`-Cookie:
-  ein Skript der Seite könnte das Token lesen. Es gilt aber höchstens 15 Minuten ohne Anfrage
+  Speicher. **Jeder Start der App fragt nach dem Passkey** (Entscheidung des Eigentümers:
+  mit der Sitzung in einem Cookie öffnet ein beendeter und neu gestarteter Browser am iPhone
+  ohne Face ID). Deshalb lebt sie **nur im Arbeitsspeicher der laufenden Seite**: der Server
+  gibt das Token einmal im Körper der Antwort von `einrichten-ende`/`entsperren-ende` heraus
+  (`{"zustand":"entsperrt","sitzung":"…"}`) und setzt **kein** Cookie; das Fenster hält es
+  in einer Variable (`src/adapters/leitung/sitzungsspeicher.ts`, nie in `localStorage`,
+  `sessionStorage`, IndexedDB oder einem Cookie) und schickt es in `x-mm-sitzung` mit —
+  `senden` im Client tut das für jede Anfrage des Fensters (Aufrufe, Verwaltung, Passkey,
+  Abmelden). Neuladen, Kaltstart und Beenden verlieren es; dann ist der Passkey wieder
+  nötig. **Das Geräte-Cookie bleibt, wie es war** (`HttpOnly`, ein Jahr): ein Fenster-Gerät
+  braucht weiter BEIDES, und die Sitzung gilt nur für das Gerät, mit dem sie eröffnet wurde.
+  Ein mitgeschicktes `mm_sitzung`-Cookie zählt **nicht** als Sitzung (nur der Kopf zählt);
+  der Server setzt es beim nächsten Kontakt unter `/api/` abgelaufen (`Path=/`, wie es
+  gesetzt wurde), damit nichts liegen bleibt. Der Preis gegenüber dem `HttpOnly`-Cookie: ein
+  Skript der Seite könnte das Token lesen. Es gilt aber höchstens 15 Minuten ohne Anfrage
   und nur zusammen mit dem Geräte-Cookie, das kein Skript sieht — und ein Cookie, das das
-  Beenden überlebt, wäre genau der Fehler, den es zu beheben gilt. **15 Minuten ohne Anfrage**
-  (gleitend) und **höchstens 12 Stunden**, beides Konstanten ohne Umgebungsvariable (eine
-  Sicherheitsgrenze, die man aufdrehen kann, wird aufgedreht). Ein Neustart des Servers beendet
-  alle Sitzungen, gewollt. Das Tor fragt bei jeder Anfrage auch, ob das
-  Gerät noch einen Passkey hat: setzt jemand sie am Server zurück (ein anderer Prozess,
-  der die Sitzungen im Speicher nicht kennt), gilt die laufende Sitzung sofort nicht mehr.
+  Beenden überlebt, wäre genau das, was hier verhindert werden soll. **15 Minuten ohne
+  Anfrage** (gleitend) und **höchstens 12 Stunden**, beides Konstanten ohne
+  Umgebungsvariable (eine Sicherheitsgrenze, die man aufdrehen kann, wird aufgedreht). Ein
+  Neustart des Servers beendet alle Sitzungen, gewollt. Das Tor fragt bei jeder Anfrage
+  auch, ob das Gerät noch einen Passkey hat: setzt jemand sie am Server zurück (ein anderer
+  Prozess, der die Sitzungen im Speicher nicht kennt), gilt die laufende Sitzung sofort
+  nicht mehr.
 - **Zurücksetzen**, wenn der Passkey weg ist (neues Handy, gelöschter Schlüsselbund):
   `node server.mjs geraete passkey-zuruecksetzen <kennung>` oder in der Verwaltung „Passkey
   zurücksetzen“ (verlangt das Server-Passwort). Das Gerät richtet beim nächsten Öffnen einen
@@ -1015,7 +915,6 @@ für dieses Gerät einrichten“). Die Gründe stehen jeweils dabei:
   dass die Prüfung ihn findet.
 - **Nicht geprüft:** ein echtes iPhone mit Face ID. Die Zeremonie ist gegen die Bibliothek
   des Servers und einen Software-Authenticator bewiesen, nicht gegen Safari.
-
 
 **Was es im Fenster nicht gibt:** was nur die Desktop-App hat (der Export kommt über die Verwaltung und wird dort als Download angeboten): Updater,
 Passphrase und Zeitsperre (in `LOKAL_IM_SERVERBETRIEB`, im Fenster „nicht da“, `seiteImFenster`),
@@ -1265,12 +1164,12 @@ Produktnummer der DK und PIN je Bankzugang liegen in `server_geheimnis` (`bankge
 die Namen sind dort Konstanten: `dk.produktnummer` und `bankzugang.pin.<kennung>`) und gehen
 über die Verwaltung hinein, **nie heraus**.
 
-**Regeländerung: die PIN darf auf den Server — NUR auf den Server.** Bis dahin galt überall
-„die PIN lebt nur in der Sitzung“ (sie steht noch so in `abrufPort.ts`, im Kopf der
-Bankzugang-Repositories und im `AbrufDialog`). Für die Desktop-App gilt das weiter. Der Server
-ruft nachts ab und hat keinen Menschen, der sie tippt; und weil die Bank die PIN GESENDET
-bekommt, nützt kein Hash. Sie liegt deshalb im Klartext im verschlüsselten Bestand (SQLCipher,
-dieselbe Datei wie alles andere). Was die Ausnahme begrenzt:
+**Die PIN darf auf den Server — NUR auf den Server.** Für die Desktop-App gilt „die PIN lebt
+nur in der Sitzung“ (so steht es in `abrufPort.ts`, im Kopf der Bankzugang-Repositories und
+im `AbrufDialog`). Der Server ruft nachts ab und hat keinen Menschen, der sie tippt; und
+weil die Bank die PIN GESENDET bekommt, nützt kein Hash. Sie liegt deshalb im Klartext im
+verschlüsselten Bestand (SQLCipher, dieselbe Datei wie alles andere). Was die Ausnahme
+begrenzt:
 
 - **Nur schreiben.** Es gibt keinen Endpunkt, keine Liste, kein `ich`, kein MCP-Werkzeug und
   keinen Aufruf der Leitung, der PIN oder Produktnummer zurückgibt; die Fehlermeldungen sind
@@ -1299,7 +1198,7 @@ dieselbe Datei wie alles andere). Was die Ausnahme begrenzt:
 **Die Bankzugänge gehen über die Leitung, aber nicht unverändert (`schnitt.ts`).** Erlaubt
 sind `bankzugaenge`, `bankzugangSpeichern`, `bankzugangLoeschen` und die vier
 `kontozuordnung*`-Aufrufe. PIN und Produktnummer sind nicht Teil von `Bankzugang`; der
-Ausweis (`token`, der Hanseatic-Weg) steht aber an ihm und wäre mit herausgekommen. Deshalb
+Ausweis (`token`, der Hanseatic-Weg) steht aber an ihm und käme sonst mit heraus. Deshalb
 schneidet der Server drei Aufrufe zu: `bankzugaenge` liefert ohne `token`,
 `bankzugangSpeichern` weist einen mitgebrachten `token` ab und behält den vorhandenen (die
 Gegenstelle kennt ihn nicht und würde ihn mit dem Zurückschreiben sonst löschen), und
@@ -1373,9 +1272,9 @@ Menschen.**
 - **Abbrechen** beendet den Auftrag sofort; eine laufende Anfrage bei der Bank lässt sich nicht
   unterbrechen — die nächste Rückfrage bekommt keine Antwort, und der Lauf endet meist dort (bei einem Abruf stehen die
   Rückfragen vor dem Holen).
-- **Die Leitung blieb dafür bei Version 1.** Neue Endpunkte ändern die Bedeutung keines bestehenden Aufrufs; eine
-  App mit Abruf gegen einen Server ohne ihn bekommt `aufrufUnbekannt`. (Versionen 2 und 3 kamen später
-  aus einem anderen Grund, siehe „Die Version“.)
+- **Ein neuer Endpunkt hebt die Version der Leitung nicht.** Er ändert die Bedeutung keines
+  bestehenden Aufrufs; eine App mit Abruf gegen einen Server ohne ihn bekommt
+  `aufrufUnbekannt`.
 
 **Die Probebank** (`src/adapters/fints/probebank.ts`) ist ein erfundener Adapter für die Entwicklung: zwei
 Konten (IBANs der Bankleitzahlen `999999xx`), erfundene Umsätze mit sektorneutralen Namen, beim Anmelden einmal
@@ -1411,9 +1310,9 @@ Der Server ruft einmal je Tag selbst bei den Banken ab (`zeitplan.ts`, Zustand i
   trotzdem am Server (sie dient dem Abruf von Hand ohne Tippen), aber nachts wird gar nicht erst angefragt.
 
 **Wer nachts abgerufen wird:** Art FinTS, Schalter „Täglicher Abruf“ an, PIN hinterlegt, mindestens ein
-aktives zugeordnetes Konto, Produktnummer da. **Die PIN allein ist keine Zustimmung mehr.** Fehlt die PIN,
-steht der Zugang als `pinFehlt` da; fehlt die Produktnummer, läuft nichts und der Zugang steht als `fehler`
-mit dem Schlüssel `produktnummerFehlt` da.
+aktives zugeordnetes Konto, Produktnummer da. **Die PIN allein ist keine Zustimmung.** Fehlt
+die PIN, steht der Zugang als `pinFehlt` da; fehlt die Produktnummer, läuft nichts und der
+Zugang steht als `fehler` mit dem Schlüssel `produktnummerFehlt` da.
 
 **Der Schalter liegt als Spalte `taeglicher_abruf` an `bankzugang`** (Migration 96, Vorgabe 0), nicht in der
 Zustandstabelle und nicht in `server_geheimnis`. Grund: er ist eine Eigenschaft des Zugangs, wird beim

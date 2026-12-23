@@ -39,10 +39,9 @@ verbrauchter Rest wird übertragen statt zu verfallen).
 | Migration 90 | eine Rücklage der Sorte `fortlaufend` („läuft weiter"), seit 2026-11-30 in der Oberfläche schon wieder bei den Budgets |
 | heute | ein Budget der Art `uebertrag` |
 
-Einen Tag lang (30.11.2026) nannte sich eine Rücklage in der Oberfläche Budget, während
-sie als Rücklage gespeichert und gerechnet war. Zwei Bereiche zählten dann dieselbe Sache,
-und jede Summe musste wissen, ob sie sie mitnimmt. Deshalb die Trennung: der Bereich
-Rücklagen kennt nur noch, was abgeschlossen wird.
+Es in der Oberfläche Budget zu nennen und als Rücklage zu speichern und zu rechnen, geht
+nicht gut aus: zwei Bereiche zählen dann dieselbe Sache, und jede Summe muss wissen, ob sie
+sie mitnimmt. Deshalb die Trennung: der Bereich Rücklagen kennt nur, was abgeschlossen wird.
 
 Die Rechnung (`uebertrag.ts`), klein, weil es keine Zyklen gibt:
 
@@ -59,13 +58,11 @@ Was daran Entscheidung ist:
 
 - **Es steht in der Ergebnisrechnung in der Zeile der Budgets** (`laufend`), mit seinem
   Betrag als Kosten; was daraus bezahlt wurde, steht am Posten (`entnahme`) und in der
-  Überleitung. Bis Migration 90 stand es in der Zeile „Rücklagen". Die Summe jedes Monats
-  ist dieselbe geblieben; „was der Alltag übrig lässt" ist um seine Kosten kleiner, und
-  die Sparquote zählt es nicht mehr als Zurückgelegtes.
+  Überleitung. „Was der Alltag übrig lässt" ist um seine Kosten kleiner, und die Sparquote
+  zählt es nicht als Zurückgelegtes.
 - **An seiner Kategorie trägt es, wie jedes Budget** (`core/zustaendigkeit.ts`, Art
   `uebertrag`). Hängt dort auch eine Rücklage, findet sie nur, was ihr ausdrücklich
-  zugeordnet ist. Als es noch eine Rücklage war, wartete eine Buchung dort auf eine
-  Zuordnung; das gibt es an der Kategorie eines Budgets nicht mehr.
+  zugeordnet ist. Auf eine Zuordnung wartet an der Kategorie eines Budgets keine Buchung.
 - **`traegtAb`: ein neu angelegtes trägt erst ab seinem Start.** Was davor auf der
   Kategorie lag, zählt es nicht in seinen Stand; trüge es die Ausgabe trotzdem, hätte sie
   nie etwas gekostet. Die früheren aufbauenden haben kein `traegtAb` und tragen zu jedem
@@ -110,8 +107,8 @@ Was daran Entscheidung ist:
 
 Die Karte unter Liste und Verlauf (`ui/budgets/BudgetbelegungKarte`) zeigt je Konto, auf
 dem ein Budget mit Übertrag etwas beansprucht, die Belegung dieses Kontos — Ansprüche,
-gedeckt, Stand, gebunden, frei. Das Gegenstück zu „Wo das Geld liegt" im Bereich
-Rücklagen; bis dahin fehlte diese Richtung ganz. Vier Dinge daran sind Entscheidung:
+gedeckt, Stand, gebunden, frei. Das Gegenstück zu „Wo das Geld liegt" im Bereich Rücklagen.
+Vier Dinge daran sind Entscheidung:
 
 - **Dieselbe Sicht wie „Gebunden auf …" im Kontoauszug** (`belegungssicht`), mit
   derselben Tabelle (`ui/bausteine/BelegungTabelle`). Eine Rücklage auf demselben Konto
@@ -169,15 +166,14 @@ Zwei weitere Folgen der beiden Arten:
 Die Zeilen des Bereichs sind ALLE Ausgabenkategorien in Baumordnung, und an jeder steht,
 welches Budget sie trägt (monatlich oder mit Übertrag) oder dass keines gilt
 (`kategoriezeilen` in `application/budgets/budgetsichten.ts`, gezeichnet von
-`ui/budgets/KategorienListe.tsx`). Vorher waren die Budgets die Zeilen, und was ein Dach
-nicht trägt, stand als Halbsatz daran — welche Kategorie wohin gehört und wofür gar
-nichts gilt, war nicht abzulesen.
+`ui/budgets/KategorienListe.tsx`). Wären die Budgets die Zeilen und was ein Dach nicht trägt
+ein Halbsatz daran, liesse sich nicht ablesen, welche Kategorie wohin gehört und wofür gar
+nichts gilt.
 
 **Es ist trotzdem eine Budgetübersicht, keine Kategorienübersicht** (seit 2026-12-01):
-geplant wird hier ein Budget anhand der Kategorien. Zwei Tage lang stand an jeder Zeile
-der ganze Aufwand der Kategorie, darunter „davon Vertrag", und eine Rücklage stand als
-Träger in der Zeile, mit eigenem Filter und eigener Marke. Beides beantwortet „was ist
-auf dieser Kategorie los" — eine Frage der Analyse. Wer ein Budget plant, braucht die
+geplant wird hier ein Budget anhand der Kategorien. Der ganze Aufwand der Kategorie mit
+einem „davon Vertrag" darunter oder eine Rücklage als Träger in der Zeile beantworteten „was
+ist auf dieser Kategorie los" — eine Frage der Analyse. Wer ein Budget plant, braucht die
 Zahl, gegen die es zählt, und eine Summe mit einem Abzug daneben muss er erst umrechnen.
 
 Daraus folgt für alles, was der Bereich neben einem Budget zeigt:
@@ -193,9 +189,9 @@ Daraus folgt für alles, was der Bereich neben einem Budget zeigt:
   der Knopf zum Anlegen fehlt dort (`anlegbar`), weil `budgetAnlegen` es abwiese. **Seit
   2026-12-04 nennt die Zeile den Grund:** an der Stelle von „kein Budget" steht „Rücklage:
   <Name>" (`Kategoriezeile.ruecklage`), und ein Klick führt in den Bereich Rücklagen.
-  Ohne den Namen stand dort ein „kein Budget" ohne Knopf, und man musste raten, warum.
-  Das Budget darf die Rücklage kennen (Rang 8 über 7); der Name ist eine Auskunft, die
-  Zahl der Zeile ändert er nicht, und die Rücklage selbst nennt kein Budget.
+  Ohne den Namen stünde dort ein „kein Budget" ohne Knopf, und man müsste raten, warum. Das
+  Budget darf die Rücklage kennen (Rang 8 über 7); der Name ist eine Auskunft, die Zahl der
+  Zeile ändert er nicht, und die Rücklage selbst nennt kein Budget.
 - **Dasselbe gilt für die beiden Vorschlagskarten**: „bisher / Monat" ist der Betrag ohne
   Vertragsraten (`steuerbar` am Vorschlag), eine Spalte „davon Vertrag" gibt es nicht.
   Der Vorschlag selbst rechnet wie zuvor.
@@ -216,10 +212,10 @@ Drei Dinge an der Liste sind Entscheidung:
   steht „davon in diesem Budget" an der Zeile.
 - **Die Linie am Rand ist Zeichnung**, sie folgt aus der Reihenfolge der sichtbaren
   Zeilen und liegt deshalb in der Oberfläche. Was eine Zeile trägt, entscheidet sie nicht.
-  **Sie ist das einzige Zeichen dafür, was zusammengehört.** Bis 2026-12-01 hob zusätzlich
-  der Zeiger die Zeilen eines Budgets hervor und dämpfte alle anderen; beim langsamen
-  Überfahren wechselte das von Zeile zu Zeile, mehrere Hauptkategorien wirkten zugleich
-  markiert, und die Liste wurde unruhiger statt klarer.
+  **Sie ist das einzige Zeichen dafür, was zusammengehört.** Der Zeiger hebt die Zeilen
+  eines Budgets nicht zusätzlich hervor: beim langsamen Überfahren wechselt das von Zeile zu
+  Zeile, mehrere Hauptkategorien wirken zugleich markiert, und die Liste wird unruhiger
+  statt klarer.
 
 Der leere Bereich (kein einziges Budget) zeigt weiter den Einstieg und nicht die Liste.
 
@@ -251,21 +247,17 @@ Ausgaben in genug Monaten → ein **monatliches Budget** (Median), nur selten, d
 ein **Budget mit Übertrag** (Durchschnitt über alle beobachteten Monate). Heraus kommen
 zwei Listen mit eigenen Typen (`Budgetvorschlag`, `Uebertragvorschlag`), und der Bereich
 Budgets zeigt beide in ZWEI Karten untereinander (`ui/budgets/UebertragVorschlaege` für
-die zweite). Vom 16. bis 30.11.2026 stand die zweite im Bereich Rücklagen — dort, wo ihr
-Ergebnis damals landete; die Regel dahinter gilt unverändert: ein Vorschlag steht in dem
-Bereich, in dem sein Ergebnis steht.
+die zweite). Die Regel dahinter: ein Vorschlag steht in dem Bereich, in dem sein Ergebnis
+steht. Sonst öffnet er den Dialog eines anderen, und wer ein Budget erwartet, findet das
+Ergebnis woanders.
 
-Bis 2026-11-16 war es EINE Liste mit einem Feld `art`, und sie stand ganz im Bereich
-Budgets: ein Vorschlag „Rücklage" öffnete dort den Dialog einer Rücklage, und wer ein
-Budget erwartete, fand das Ergebnis in einem anderen Bereich. Drei Dinge daran sind
-Entscheidung:
+Drei Dinge daran sind Entscheidung:
 
 - **Die Einstufung bleibt eine Rechnung** (`core/budgets/ausgabenvorschlaege.ts`,
-  geladen in `application/budgets/ausgabenvorschlaege.ts`). Vom 16.11.2026 bis Migration
-  90 lag sie direkt im Ordner der Schicht, weil sie zwei Bereichen diente; seit beide
-  Listen Budgets vorschlagen, liegt sie wieder hier. Zwei
-  Funktionen mit je einer Hälfte der Schwelle könnten auseinanderlaufen, und eine
-  Kategorie stünde in beiden Karten oder in keiner.
+  geladen in `application/budgets/ausgabenvorschlaege.ts`). Sie liegt hier und nicht direkt
+  im Ordner der Schicht, weil beide Listen Budgets vorschlagen. Zwei Funktionen mit je einer
+  Hälfte der Schwelle könnten auseinanderlaufen, und eine Kategorie stünde in beiden Karten
+  oder in keiner.
 - **Die Zahlen sind dieselben wie vorher**: dieselbe Kategorie bekommt denselben Betrag,
   nur im richtigen Bereich (`ausgabenvorschlaege.test.ts`).
 - **Der Merkzettel ist je Karte getrennt** — mit einer Ausnahme: die Karte für
@@ -280,10 +272,10 @@ ohne Zeile dort ist keins — die letzte Version lässt sich nicht löschen, nur
 Budget.
 
 Der Grund ist derselbe wie beim Beleg: **eine Änderung darf die Vergangenheit nicht
-umschreiben.** Vorher stand der Betrag als Spalte an `budget`, und wer im August von 400 auf
-450 ging, sah rückwirkend jeden Monat mit 450 geplant — nicht mehr feststellbar, wogegen er
-damals gemessen hatte. Bei einem Budget mit Übertrag rechnete es zusätzlich alles
-Angesammelte neu; es summiert deshalb über die Reihe (`uebertragZugefuehrtBis`).
+umschreiben.** Stünde der Betrag als Spalte an `budget`, sähe, wer im August von 400 auf 450
+geht, rückwirkend jeden Monat mit 450 geplant — nicht mehr feststellbar, wogegen er damals
+gemessen hat. Bei einem Budget mit Übertrag rechnete das zusätzlich alles Angesammelte neu;
+es summiert deshalb über die Reihe (`uebertragZugefuehrtBis`).
 
 **MONAT und nicht Datum.** Ein Budget ist eine Monatsgrösse; ein Wechsel mitten im Monat
 müsste anteilig gerechnet werden, und dafür gibt es keinen fachlichen Grund. Geändert wird
@@ -296,11 +288,10 @@ nie gab. Aus demselben Grund summiert die Ratenreihe einer Rücklage über die M
 statt zu multiplizieren (`ratenBis` in `../ruecklagen/topf.ts`).
 
 **Wann die erste Version anfängt, sagt beim Anlegen der Nutzer.** Der Dialog zeigt seit
-2026-09-13 ein Feld „Gilt ab", vorbelegt mit dem laufenden Monat. Vorher stand es nur
-beim Aufbauenden (dort als Sammelanker `start`), und ein monatliches Budget
-begann zwangsläufig im laufenden Monat — wer eines für etwas anlegte, das seit dem Frühjahr
-läuft, sah jeden Monat davor mit Rahmen 0 und in der Auswertung lauter Überziehungen, die
-nie welche waren.
+2026-09-13 ein Feld „Gilt ab", vorbelegt mit dem laufenden Monat. Begänne ein Budget
+zwangsläufig im laufenden Monat, sähe, wer eines für etwas anlegt, das seit dem Frühjahr
+läuft, jeden Monat davor mit Rahmen 0 und in der Auswertung lauter Überziehungen, die nie
+welche waren.
 
 Das widerspricht der 0 oben nicht, sondern schärft sie: **eine Angabe ist keine Annahme.**
 Rückwirkend von selbst zu füllen — etwa ab der ersten Buchung — bliebe verboten; der Monat
@@ -312,13 +303,12 @@ Dialog der Rücklage.
 
 ## Ein Dach gilt für alles ausser seinen Unterbudgets
 
-Seit 2026-11-09, und das ist die Bedeutung, die gemeint war: „Mobilität" mit 50 €,
-darunter „Tanken" mit 100 € heisst 50 € für alles in Mobilität ausser Tanken, und 100 €
-fürs Tanken. Zwei Rahmen, zusammen 150 € im Monat. Das Unterbudget nimmt dem Dach
-seine Kategorien weg (`budgetKategorien`, nur für den Verbrauch) und sonst nichts.
+Seit 2026-11-09 gilt: „Mobilität" mit 50 €, darunter „Tanken" mit 100 € heisst 50 €
+für alles in Mobilität ausser Tanken, und 100 € fürs Tanken. Zwei Rahmen, zusammen 150 € im
+Monat. Das Unterbudget nimmt dem Dach seine Kategorien weg (`budgetKategorien`, nur für den
+Verbrauch) und sonst nichts.
 
-Vorher zog es zusätzlich seinen BETRAG vom Dach ab (`effektiverMonatsbetrag`, gelöscht),
-als wäre das Dach ein Rahmen, der sich auf seine Teile verteilt. Bekam das Kind mehr als
-das Dach, lief dessen Rate ins Minus, und ein aufbauendes Dach (damals gab es das) sank
-Monat für Monat ohne eine einzige Ausgabe. Wer eine Aufteilung EINES Rahmens braucht, baut sie als eigene
-Funktion — nicht als stille Verrechnung in der Rate.
+Seinen BETRAG zieht es nicht vom Dach ab, als wäre das Dach ein Rahmen, der sich auf seine
+Teile verteilt: bekäme das Kind mehr als das Dach, liefe dessen Rate ins Minus. Wer eine
+Aufteilung EINES Rahmens braucht, baut sie als eigene Funktion — nicht als stille
+Verrechnung in der Rate.

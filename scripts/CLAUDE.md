@@ -6,9 +6,8 @@ Gilt für `scripts/privacy-guard.mjs` und die Wächter um ihn. Die Regel selbst 
 
 **Der Muster-Guard** (`scripts/privacy-guard.mjs`) kennt die Formen: IBAN, SEPA-Gläubiger-ID,
 Token, E-Mail, Produkt-ID, Beträge in Prosa, verbotene Dateitypen. Er findet auch, was
-**nicht aus deiner Datenbank stammt** — genau die Lücke, durch die einmal eine Kontonummer
-aus einem FinTS-Mitschnitt gerutscht ist (siehe „Mitgelieferte Skills"). Er läuft in
-`npm test` und an allen drei Hook-Zeitpunkten.
+**nicht aus deiner Datenbank stammt** — etwa eine Kontonummer aus einem FinTS-Mitschnitt. Er
+läuft in `npm test` und an allen drei Hook-Zeitpunkten.
 
 Daneben steht in `src/privatsphaere.test.ts` noch **ein** Testfall, und er ist der einzige
 dort, der ohne Datenbank auskommt: keine IBAN im Repo darf die Bankleitzahl einer echten
@@ -18,9 +17,9 @@ deshalb hat er den Ausbau überlebt.
 Zwei Entscheidungen im Muster-Guard, die man kennen muss:
 
 - **IBANs werden gegen die DK-Bankenliste im Repo geprüft**, nicht gegen den 9999er-Präfix
-  aus `src/CLAUDE.md`. Der Präfix war immer nur eine Faustregel für die eigentliche
-  Anforderung: die IBAN darf zu keinem echten Konto gehören können. Eine erfundene BLZ
-  ausserhalb des 9999er-Bereichs geht deshalb durch.
+  aus `src/CLAUDE.md`. Der Präfix ist nur eine Faustregel für die eigentliche Anforderung:
+  die IBAN darf zu keinem echten Konto gehören können. Eine erfundene BLZ ausserhalb des
+  9999er-Bereichs geht deshalb durch.
 - **Beträge prüft er nur in PROSA** (Markdown, Commit-Nachrichten), nicht im Code. In einer
   Finanz-App steht in jedem zweiten Test ein Betrag, und ein Muster kann den abgelesenen
   nicht vom erfundenen trennen. Dafür war der Wert-Abgleich da; seit er weg ist, ist ein
@@ -43,18 +42,15 @@ folgen, kommen in `.privacy-terms` (git-ignoriert, Vorlage: `.privacy-terms.exam
 
 ## Der Wert-Abgleich ist weg, und was das kostet
 
-Bis zum 30.08.2026 gab es einen zweiten Wächter: er las den **echten Bestand** zur Laufzeit
-und suchte dessen Werte im Arbeitsbaum und in den ausgehenden Commit-Texten. Er hat
-gefunden, wofür er gebaut war — eine IBAN in zwei Import-Tests, Kontostände in Kommentaren,
-eine mit der eigenen Miete begründete Toleranz im Monatsausblick.
+Ein zweiter Wächter las bis zum 30.08.2026 den **echten Bestand** zur Laufzeit und suchte
+dessen Werte im Arbeitsbaum und in den ausgehenden Commit-Texten.
 
 **Er ist ausgebaut, und der Grund ist nicht Bequemlichkeit.** Seit der Bestand verschlüsselt
-ist, kam er nur noch über den **Datenschlüssel** an seine Werte — als Wiederherstellungscode
-im Klartext neben der Datenbank. Ein Wächter, der einen Generalschlüssel verlangt, nimmt der
-Verschlüsselung genau das, wofür sie gebaut wurde. Und fehlte die Datei, war `npm test` rot
-und **jeder** Push blockiert; das traf nicht nur den frischen Klon, sondern auch den
-Rechner, auf dem die Verschlüsselung eingeführt wurde, dort in dem Moment, in dem sie
-griff — und still, denn ein Push, der nicht stattfindet, sieht aus wie ein Tag ohne Push.
+ist, käme er nur noch über den **Datenschlüssel** an seine Werte — als
+Wiederherstellungscode im Klartext neben der Datenbank. Ein Wächter, der einen
+Generalschlüssel verlangt, nimmt der Verschlüsselung genau das, wofür sie gebaut wurde. Und
+fehlte die Datei, wäre `npm test` rot und **jeder** Push blockiert, nicht nur im frischen
+Klon — und still, denn ein Push, der nicht stattfindet, sieht aus wie ein Tag ohne Push.
 
 Dazu ist seine Voraussetzung entfallen: es liegen **keine Echtdaten im Rohformat** mehr in
 der Entwicklung, und der Spielstand (`npm run seed`) ist eine eigene Umgebung mit
@@ -69,9 +65,9 @@ Anonymisierung, die ohnehin nie ein Wächter leisten konnte.
 
 **Das Werkzeug `bestandslesen` bleibt** (`src-tauri/src/bin/bestandslesen.rs`). Es ist der
 einzige Weg, den verschlüsselten Bestand von der Kommandozeile zu lesen, und dafür gibt es
-gute Gründe — einen Datenbug nachsehen statt raten. Der Unterschied zu vorher ist
-entscheidend: `~/.moneymanager-schluessel/entwicklung.code` ist jetzt **optional**. Wer sie
-anlegt, tut es bewusst und für eine Sitzung; kein Testlauf und kein Push verlangt sie mehr.
+gute Gründe — einen Datenbug nachsehen statt raten.
+`~/.moneymanager-schluessel/entwicklung.code` ist dafür nötig und sonst **optional**. Wer
+sie anlegt, tut es bewusst und für eine Sitzung; kein Testlauf und kein Push verlangt sie.
 
 ```bash
 cargo build --manifest-path src-tauri/Cargo.toml --bin bestandslesen
