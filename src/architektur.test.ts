@@ -872,6 +872,7 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
     "KOSTENZEILEN",
     "MERKMALSARTEN",
     "MERKMALSHERKUENFTE",
+    "KOMMT_SEITE_HOECHSTENS",
     "MONATSSEITE_HOECHSTENS",
     "REGIONEN",
     "RHYTHMUS_MONATE",

@@ -1,16 +1,18 @@
-// Die Seite „Stand" der Übersicht in der neuen Oberfläche: wie viel ist frei, was ist offen,
-// was ist zu tun. Ein Aufruf, ein Lesen des Bestands, und nur, was die Seite zeigt —
-// `uebersichtLaden` trägt daneben drei Monatsergebnisse und die Vorschau.
+// Die Seite „Stand" der Übersicht in der neuen Oberfläche: wie viel ist frei, was ist zu tun,
+// was ist zuletzt passiert und was kommt noch. Ein Aufruf, ein Lesen des Bestands, und nur, was die Seite zeigt —
+// `uebersichtLaden` trägt daneben drei Monatsergebnisse und die Vorschau über 90 Tage.
 //
 // Keine Zahl entsteht hier: frei kommt aus `freiJeKonto`, der Rest der Budgets aus
-// `budgetstaende`, die offenen Verträge aus `offeneZahlungen`, die Aufgaben aus `aufgabenAus`.
+// `budgetstaende`, das Kommende aus `kommtNochAus`, die Aufgaben aus `aufgabenAus`.
 // Es sind dieselben Funktionen wie auf den Seiten Konto, Budgets, Verträge und „Zu erledigen";
 // dass die Zahlen dort gleich sind, prüft `adapters/kontoseiten.test.ts` am Spielstand.
 
-import { offeneZahlungen, type Cent } from "../core";
+import type { Cent } from "../core";
 import { aufgabenAus, type AufgabenDeps } from "./aufgabensicht";
+import { belegZuBuchung } from "./buchung/belegZuBuchung";
 import { budgetstaende } from "./budgets/budgetsichten";
 import { freibestandLaden, freiJeKontoAus, type FreiJeKontoDeps } from "./freiJeKonto";
+import { ERSTER_BLICK, kommtNochAus, zuletztGebucht, type Geldzeile, type Kommtmonat, type Kommtzeile } from "./kommtNoch";
 import { budgetname } from "./kontobelegung";
 import { depotwertJeKontoLaden, type DepotstandDeps, type Depotwertangabe } from "./kontoseiten";
 
@@ -38,7 +40,7 @@ export interface Standbudget {
 }
 
 export interface Uebersichtsstand {
-  /** Der letzte Tag, bis zu dem `frei` und `offen` gelten: das Ende des laufenden Monats. */
+  /** Der letzte Tag, bis zu dem `frei` und `kommt` reichen: das Ende des laufenden Monats. */
   readonly bis: string;
   /**
    * Über alle liquiden Konten. Das kann mehr sein als die Summe ihrer `frei`: eine geplante
@@ -47,11 +49,13 @@ export interface Uebersichtsstand {
   readonly frei: Cent;
   /** Wie viel unter „Zu erledigen" steht. */
   readonly aufgaben: number;
-  readonly offen: {
-    /** Was aus Verträgen noch abgeht, positiv; von jedem geführten Konto, ohne Umbuchungen. */
-    readonly vertraege: Cent;
-    /** Σ `offen` der Budgets unten. */
-    readonly budgets: Cent;
+  /** Die jüngsten Buchungen über alle Konten, neueste zuerst, höchstens `ERSTER_BLICK`. */
+  readonly zuletzt: readonly Geldzeile[];
+  /** Was bis `bis` noch kommt: die nächsten `ERSTER_BLICK` Zeilen, die Summen über alle. */
+  readonly kommt: Kommtmonat & {
+    readonly zeilen: readonly Kommtzeile[];
+    /** Wie viele Zeilen die ganze Liste danach noch hat: der nächste Monat. */
+    readonly danach: number;
   };
   readonly konten: readonly Standkonto[];
   readonly budgets: readonly Standbudget[];
@@ -69,6 +73,8 @@ export async function uebersichtsstandLaden(deps: UebersichtsstandDeps, heute: s
     depotwertJeKontoLaden(deps),
   ]);
   const frei = freiJeKontoAus(bestand, heute);
+  const belege = belegZuBuchung(umsaetze);
+  const { monate, zeilen } = kommtNochAus(bestand, belege, heute);
   const kategorieNamen = new Map(bestand.kategorien.map((k) => [k.id, k.name]));
   const budgets = budgetstaende(bestand.sicht, heute).map((s): Standbudget => ({
     id: s.budget.id,
@@ -82,10 +88,8 @@ export async function uebersichtsstandLaden(deps: UebersichtsstandDeps, heute: s
     bis: frei.bis,
     frei: frei.summe.frei,
     aufgaben: aufgabenAus({ buchungen: bestand.buchungen, umsaetze, freigaben, vertraege }, heute).anzahl,
-    offen: {
-      vertraege: Math.abs(offeneZahlungen({ ...bestand, heute }).bisMonatsende),
-      budgets: budgets.reduce((s, b) => s + b.offen, 0),
-    },
+    zuletzt: zuletztGebucht(bestand, belege, heute),
+    kommt: { ...monate[0], zeilen: zeilen.slice(0, Math.min(ERSTER_BLICK, monate[0].anzahl)), danach: monate[1].anzahl },
     konten: frei.konten.map((k): Standkonto => {
       const depot = depotwerte.get(k.kontoId);
       return { id: k.kontoId, name: k.bezeichnung, liquide: k.liquide, stand: k.stand, ...(depot ? { depot } : {}), frei: k.frei };

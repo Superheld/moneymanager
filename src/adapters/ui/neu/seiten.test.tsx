@@ -22,7 +22,7 @@ vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 vi.mock("../../dienste", async (importOriginal) => {
   const echt = await importOriginal<typeof import("../../dienste")>();
   const namen = [
-    "uebersichtsstand", "analysekosten", "kontostand", "kontomonat", "kontowochen", "aufgaben", "buchungsblatt",
+    "uebersichtsstand", "kommtNoch", "monatsplan", "analysekosten", "kontostand", "kontomonat", "kontowochen", "aufgaben", "buchungsblatt",
     "kategorienliste", "kategorieSetzen", "buchungenAbhaken", "dublettenFreigeben", "bankzeileVerwerfen", "buchungLoeschen",
   ] as const;
   return { ...echt, ...Object.fromEntries(namen.map((n) => [n, vi.fn(echt[n] as (...a: unknown[]) => unknown)])) };
@@ -34,6 +34,7 @@ import { auswahlWaehlen, frischeDb, pluginApi, rendere, sqlLaden } from "../../.
 import { seedEinspielen } from "../../../testwerkzeug/seedDaten";
 import * as dienste from "../../dienste";
 import { sqliteLedgerRepository } from "../../persistence/sqliteLedgerRepository";
+import { sqliteZahlungskontoRepository } from "../../persistence/sqliteStammdatenRepositories";
 import { gehe } from "./bausteine/verlauf";
 import { NeueOberflaeche } from "./NeueOberflaeche";
 
@@ -116,6 +117,7 @@ describe("Jede Seite sagt, wenn es nicht geklappt hat, und holt es auf Wunsch no
   it.each([
     ["uebersicht", null, () => dienste.uebersichtsstand],
     ["uebersicht", "details", () => dienste.analysekosten],
+    ["uebersicht", "details", () => dienste.monatsplan],
     ["konten", null, () => dienste.kontostand],
     ["konten", "buchungen", () => dienste.kontomonat],
     ["aufgaben", null, () => dienste.aufgaben],
@@ -136,14 +138,13 @@ describe("Jede Seite sagt, wenn es nicht geklappt hat, und holt es auf Wunsch no
 });
 
 describe("Übersicht", () => {
-  it("zeigt frei, offen, Konten und Budgets und führt zu Aufgaben und Konto", async () => {
+  it("zeigt frei, Konten und Budgets und führt zu Aufgaben und Konto", async () => {
     spielstand();
     const s = await dienste.uebersichtsstand(HEUTE);
     const u = oeffnen("uebersicht");
     await steht(euro(s.frei));
     const text = glatt(seite().textContent);
     expect(text).toContain(t("neu.freiBis", { datum: "30.06." }));
-    for (const betrag of [s.offen.vertraege, s.offen.budgets]) expect(text).toContain(euro(betrag));
     for (const b of s.budgets) expect(text).toContain(b.name);
 
     const kontozeile = (name: string) => glatt(within(seite()).getByRole("button", { name: new RegExp(`^${name}`) }).textContent);
@@ -158,6 +159,105 @@ describe("Übersicht", () => {
     await u.click(await screen.findByRole("button", { name: /^Sparkonto/ }));
     await steht(euro(s.konten.find((k) => k.name === "Sparkonto")!.stand));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(t("neu.bereich.konten"));
+  });
+
+  /** Der Abschnitt mit dieser Überschrift. */
+  const abschnitt = (titel: string) => screen.getByRole("heading", { name: titel }).closest("section")!;
+  const zeilen = (e: HTMLElement) => within(e).queryAllByRole("listitem").map((l) => glatt(l.textContent));
+
+  it("zuerst, was zuletzt gebucht wurde, dann, was noch kommt; ein Tipp öffnet das Blatt der Buchung", async () => {
+    spielstand();
+    const s = await dienste.uebersichtsstand(HEUTE);
+    const u = oeffnen("uebersicht");
+    await screen.findByRole("heading", { name: t("neu.uebersicht.zuletzt") });
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      t("neu.uebersicht.zuletzt"), t("neu.uebersicht.kommt", { datum: "30.06." }), t("neu.bereich.konten"), t("neu.bereich.budgets"),
+    ]);
+    expect(zeilen(abschnitt(t("neu.uebersicht.zuletzt")))).toEqual(
+      s.zuletzt.map((z) => `${z.name}${z.datum.slice(8)}.06. ${z.nach ? t("neu.uebersicht.vonNach", { von: z.kontoName, nach: z.nach }) : z.kontoName}${euro(z.betrag, !z.nach)}`),
+    );
+    const kommt = abschnitt(t("neu.uebersicht.kommt", { datum: "30.06." }));
+    expect(kommt.querySelector(".n-liste")).toHaveAttribute("data-geplant");
+    expect(zeilen(kommt)).toHaveLength(6);
+    // Was noch keine Buchung ist, lässt sich nicht öffnen.
+    expect(within(kommt).getAllByRole("button")).toHaveLength(s.kommt.zeilen.filter((z) => z.buchungId).length + 1);
+    expect(zeilen(kommt)[5]).toBe(
+      `${t("neu.uebersicht.abgaenge")} ${euro(s.kommt.abgaenge)}${t("neu.uebersicht.eingaenge")} ${euro(s.kommt.eingaenge, true)}, ${t("neu.uebersicht.ohneUmbuchungen")}${t("neu.uebersicht.alleAnsehen")}`,
+    );
+    await u.click(within(abschnitt(t("neu.uebersicht.zuletzt"))).getAllByRole("button")[0]);
+    await screen.findByRole("dialog", { name: s.zuletzt[0].name });
+    expect(spion(dienste.buchungsblatt).mock.calls[0][0]).toBe(s.zuletzt[0].id);
+  });
+
+  it("nennt Überfälliges, Vorgemerktes, schon Gebuchtes und Umbuchungen beim Wort", async () => {
+    spielstand();
+    const echt = await dienste.uebersichtsstand(HEUTE);
+    oeffnen("budgets");
+    const z = { datum: "2026-06-18", kontoName: "Girokonto" };
+    spion(dienste.uebersichtsstand).mockResolvedValueOnce({
+      ...echt,
+      kommt: {
+        bis: "2026-06-30", anzahl: 4, abgaenge: -3500, eingaenge: 0, umbuchungen: 1, danach: 0,
+        zeilen: [
+          { ...z, id: "1", name: "Ohlert", betrag: -1000, datum: HEUTE, ueberfaelligSeit: "2026-06-03" },
+          { ...z, id: "2", name: "Vibora", betrag: -2000, vorgemerkt: true },
+          { ...z, id: "3", name: "Kesselmann", betrag: -500, buchungId: "3" },
+          { ...z, id: "4", name: "Polster", betrag: 7000, nach: "Sparkonto" },
+        ],
+      },
+    });
+    act(() => gehe({ bereich: "uebersicht" }));
+    await screen.findByText("Ohlert");
+    expect(zeilen(abschnitt(t("neu.uebersicht.kommt", { datum: "30.06." }))).slice(0, 4)).toEqual([
+      `Ohlert${t("neu.uebersicht.ueberfaellig", { datum: "03.06.2026" })}, Girokonto−10,00 €`,
+      `Vibora18.06. ${t("neu.uebersicht.vorgemerkt")}, Girokonto−20,00 €`,
+      `Kesselmann18.06. ${t("neu.uebersicht.schonGebucht")}, Girokonto−5,00 €`,
+      `Polster18.06. ${t("neu.uebersicht.vonNach", { von: "Girokonto", nach: "Sparkonto" })}70,00 €`,
+    ]);
+  });
+
+  it("am Monatsletzten ohne etwas Offenes sagt es das und führt zum nächsten Monat", async () => {
+    vi.setSystemTime(new Date(2026, 5, 30, 12));
+    seedEinspielen(db, new Date(2026, 5, 30));
+    const u = oeffnen("uebersicht");
+    const kommt = (await screen.findByRole("heading", { name: t("neu.uebersicht.kommt", { datum: "30.06." }) })).closest("section")!;
+    expect(zeilen(kommt)).toEqual([t("neu.uebersicht.kommtNichts", { datum: "30.06." }), t("neu.uebersicht.danach") + t("neu.uebersicht.alleAnsehen")]);
+    await u.click(within(kommt).getByRole("button"));
+    const blatt = within(await screen.findByRole("dialog", { name: t("neu.uebersicht.kommtTitel") }));
+    expect(await blatt.findByRole("heading", { name: "Juli 2026" })).toBeInTheDocument();
+    expect(blatt.getByText(t("neu.uebersicht.monatNichts"))).toBeInTheDocument();
+  });
+
+  it("ein Konto ohne Buchungen und Verträge: beide Abschnitte sagen, dass nichts da ist", async () => {
+    await sqliteZahlungskontoRepository.speichern({ id: "k", bezeichnung: "Alltag", typ: "Giro", klasse: "liquide", inhaberIds: [], saldo: 0 });
+    oeffnen("uebersicht");
+    expect(await screen.findByText(t("neu.uebersicht.nichtsGebucht"))).toBeInTheDocument();
+    expect(zeilen(abschnitt(t("neu.uebersicht.kommt", { datum: "30.06." })))).toEqual([t("neu.uebersicht.kommtNichts", { datum: "30.06." })]);
+  });
+
+  it("Alle ansehen: beide Monate mit ihren Summen, seitenweise; nach einem Fehler noch einmal", async () => {
+    spielstand();
+    for (let i = 0; i < 30; i++) buche(`voraus-${String(i).padStart(2, "0")}`, "2026-07-10", -100, "konto-giro", false);
+    const alles = await dienste.kommtNoch({ ab: 0, anzahl: 25 }, HEUTE);
+    const u = oeffnen("uebersicht");
+    const knopf = await screen.findByRole("button", { name: new RegExp(t("neu.uebersicht.alleAnsehen")) });
+    expect(gezaehlt(dienste.kommtNoch)).toBe(0);
+    spion(dienste.kommtNoch).mockRejectedValueOnce(new Error("kaputt"));
+    await u.click(knopf);
+    const blatt = within(await screen.findByRole("dialog", { name: t("neu.uebersicht.kommtTitel") }));
+    await u.click(await blatt.findByRole("button", { name: t("neu.fehler.nochmal") }));
+    const kopf = await blatt.findByRole("heading", { name: "Juli 2026" });
+    const juli = kopf.closest("section")!;
+    expect(zeilen(juli)[0]).toContain(euro(alles.monate[1].abgaenge));
+    const juni = blatt.getByRole("heading", { name: t("neu.uebersicht.bis", { datum: "30.06." }) }).closest("section")!;
+    expect(zeilen(juni)).toHaveLength(alles.monate[0].anzahl + 1);
+    await u.click(blatt.getByRole("button", { name: t("neu.weitereLaden") }));
+    await waitFor(() => expect(blatt.queryByRole("button", { name: t("neu.weitereLaden") })).toBeNull());
+    expect(zeilen(juli)).toHaveLength(alles.monate[1].anzahl + 1);
+    // Eine schon gebuchte Zeile öffnet ihr Blatt darüber.
+    await u.click(within(juli).getAllByRole("button")[0]);
+    await waitFor(() => expect(screen.getAllByRole("dialog").length).toBeGreaterThan(0));
+    await waitFor(() => expect(gezaehlt(dienste.buchungsblatt)).toBe(1));
   });
 
   it("rückt ein Unterbudget ein und zeigt ein Depot mit dem Wert der Bank", async () => {
@@ -197,6 +297,22 @@ describe("Übersicht", () => {
     const text = glatt(seite().textContent);
     for (const betrag of [jetzt.einnahmen, -jetzt.kosten.ungeplant, jetzt.ergebnis]) expect(text).toContain(euro(betrag));
     expect(within(screen.getByRole("list", { name: t("neu.uebersicht.monateDavor", { symbol: "€" }) })).getAllByRole("listitem")).toHaveLength(6);
+  });
+
+  it("Details: womit der Monat endet, je Zeile gebucht und noch erwartet", async () => {
+    spielstand();
+    const p = await dienste.monatsplan(HEUTE);
+    const u = oeffnen("uebersicht");
+    await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
+    const block = (await screen.findByRole("heading", { name: t("neu.uebersicht.monatsende", { datum: "30.06." }) })).closest("section")!;
+    const gezeigt = p.zeilen.filter((z) => z.art === "einnahmen" || z.gebucht || z.erwartet);
+    const worte = (w: { gebucht: number; erwartet: number; ende: number }) =>
+      `${t("neu.uebersicht.gebucht")} ${euro(w.gebucht)}${w.erwartet ? `, ${t("neu.uebersicht.noch")} ${euro(w.erwartet, true)}` : ""}${euro(w.ende)}`;
+    const da = zeilen(block);
+    expect(da).toHaveLength(gezeigt.length + 1);
+    gezeigt.forEach((z, i) => expect(da[i].endsWith(worte(z)), da[i]).toBe(true));
+    expect(da[da.length - 1]).toBe(t("neu.uebersicht.uebrigAmEnde") + worte(p.uebrig));
+    expect(block.textContent).toContain(t("neu.uebersicht.monatsendeText"));
   });
 
   it("Details ohne Buchungen", async () => {

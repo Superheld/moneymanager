@@ -14,7 +14,7 @@ macht jeden Test von der Laufzeit abhängig. Zeitpunkte kommen als Parameter her
 `vermoegen/`, `vorsorge/`, `stammdaten/`, `depot/`, `klassifikator/`, `zugang/`,
 `sicherung/`), und zwischen ihnen gilt die Rangfolge aus der `CLAUDE.md` des Projekts
 („Zwischen den Bereichen gibt es eine Rangfolge"). Direkt in `src/core/` bleibt nur, was über Bereiche hinweg rechnet
-(`monatsausblick.ts`, `einordnung.ts`, `ergebnis.ts`, `reichweite.ts`, `bericht.ts`, `einrichtung.ts`,
+(`monatsausblick.ts`, `einordnung.ts`, `ergebnis.ts`, `monatsplanung.ts`, `reichweite.ts`, `bericht.ts`, `einrichtung.ts`,
 `liquiditaet.ts` — Kontostand und geplante Zahlungen gegen die Last der Budgets —,
 `geldJeWoche.ts` — dieselbe Vorschau nach Wochen —, `freiJeKonto.ts` — was vom Kontostand
 keinem gehört) und die
@@ -170,6 +170,7 @@ auf" ausführbar macht.
 |---|---|
 | `einordnung.ts` | Was IST diese Buchung — Einnahme, Fixkosten, laufende Kosten, Entnahme aus einer Rücklage, Vorsorge, Umbuchung, ungeplant (auch: wartet auf Zuordnung)? Die eine Stelle dafür; wer auswertet, fragt hier und sortiert nicht selbst. Wer einen Anteil trägt, beantwortet sie über `zustaendigkeit.ts` — dieselbe Funktion, die der Verbrauch eines Budgets fragt. Der Befund „Ungeplant" der Analyse fragt hier (`ungeplantNachKategorie` in `auswertung.ts`). |
 | `ergebnis.ts` | Was kostet der Monat? Baut auf der Einordnung und fügt die Zeit hinzu (Periodisierung, Topfkosten), dazu die Überleitung. Auf Wunsch nach Fälligkeit (`ErgebnisOptionen`, unten); so fragt auch die Planrechnung über zwölf Monate (`planrechnung`). |
+| `monatsplanung.ts` | Womit der laufende Monat endet: das Gebuchte aus `ergebnis.ts` nach Fälligkeit, dazu, was noch kommt. Bei Verträgen und Vormerkungen aus `vorschauAlleKonten` statt aus dem Plan des Kalendermonats, damit Überfälliges mitzählt und früh Bezahltes nicht zweimal. |
 | `reichweite.ts` | Wie viele Monate das freie Geld die Kosten trägt. Liest die Zeilen von `ergebnis.ts` nur und steht deshalb daneben, nicht darin. |
 | `bericht.ts` | Ein abgeschlossener Monat oder ein Jahr auf einem Blatt: summiert Monatsergebnisse und ihre Überleitung, stellt den Zeitraum davor daneben, vergleicht das Nettovermögen an zwei Stichtagen. Rechnet nichts Eigenes — ein Jahr ist die Summe seiner Monate, und deshalb geht auch seine Überleitung exakt auf. |
 | `monatsausblick.ts` | Die Aufrechnung nach AUSZAHLUNG: was gebucht ist und was fällig wird. Sie trägt den Saldo-Ausblick der Analyse und ordnet noch über Betragsnähe zu. |

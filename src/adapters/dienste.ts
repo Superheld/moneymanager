@@ -235,6 +235,9 @@ import {
   type Registerfilter,
   type Seitenwahl,
 } from "../application/kontensichten";
+import { kommtNochLaden, type KommtNochSeite } from "../application/kommtNoch";
+import { monatsplanLaden } from "../application/monatsplan";
+import type { Monatsplanung } from "../application";
 import { uebersichtsstandLaden, type Uebersichtsstand } from "../application/uebersichtsstand";
 import {
   kontomonatLaden,
@@ -1770,9 +1773,19 @@ const AUFGABEN_DEPS = {
   kategorieRepo: sqliteKategorieRepository,
 };
 
-/** Übersicht, Stand: was frei und was offen ist, Konten, monatliche Budgets, Zahl der Aufgaben. */
+/** Übersicht, Stand: was frei ist, zuletzt gebucht, was noch kommt, Konten, monatliche Budgets, Zahl der Aufgaben. */
 export function uebersichtsstand(heute: string): Promise<Uebersichtsstand> {
   return uebersichtsstandLaden({ ...FREI_DEPS, ...AUFGABEN_DEPS }, heute);
+}
+
+/** Alles, was bis zum Ende des nächsten Monats noch kommt: eine Seite, die Summen über alle Zeilen. */
+export function kommtNoch(seite: Seitenwahl, heute: string): Promise<KommtNochSeite> {
+  return kommtNochLaden({ ...FREI_DEPS, umsatzRepo: sqliteUmsatzRepository }, seite, heute);
+}
+
+/** Übersicht, Details: der laufende Monat je Zeile, gebucht, noch erwartet und am Ende. */
+export function monatsplan(heute: string): Promise<Monatsplanung> {
+  return monatsplanLaden({ ...FREI_DEPS, vorsorge: VORSORGE_DEPS }, heute);
 }
 
 /** Konto, Stand: ein Konto mit jedem Abzug, dazu die Auswahl aller Konten. `null`: das erste. */

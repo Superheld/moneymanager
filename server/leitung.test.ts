@@ -241,6 +241,8 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     const seite = { ab: 0, anzahl: 10 };
     const aufrufe: [string, unknown[]][] = [
       ["uebersichtsstand", [heute]],
+      ["kommtNoch", [seite, heute]],
+      ["monatsplan", [heute]],
       ["kontostand", [null, heute]],
       ["kontomonat", [konto, heute.slice(0, 7), filter, seite, heute]],
       ["kontowochen", [konto, heute]],
