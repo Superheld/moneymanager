@@ -191,7 +191,7 @@ export function erledigteFaelligkeiten(e: Erledigungseingabe): Map<string, Set<s
  * übernommen:** gefragt wird, welcher Fälligkeit eine Zahlung von HEUTE zugerechnet
  * würde (`naechstgelegeneFaelligkeit`, dieselbe Messung wie in `gebuchteFaelligkeiten`).
  * Liegt die vor heute und ist offen, steht sie noch aus. Liegt heute schon näher an der
- * folgenden, zählte jede Zahlung für die — die alte Fälligkeit könnte dann nie mehr als
+ * folgenden, zählte keine Zahlung mehr für die alte — sie könnte dann nie mehr als
  * erledigt gelten und bliebe für immer als überfällig stehen. Deshalb ist es auch
  * höchstens EINE je Regel.
  *

@@ -36,6 +36,13 @@ vorausrechnet — die Liquiditätsvorschau, die Vorschau der Übersicht
 (`vorschauAlleKonten`) —, fragt hier und projiziert nicht selbst. Die Regeln im
 Einzelnen stehen in `src/core/konten/CLAUDE.md` unter „Die Liquiditätsvorschau".
 
+**Im Voraus begleicht eine Zahlung eine Fälligkeit nur ein halbes Vierteljahr weit**
+(`HOECHSTENS_VORAUS_TAGE`). Ohne die Grenze reichte der Jahrestakt ein halbes Jahr zurück, und
+nach einem Wechsel von monatlich auf jährlich galt die letzte Monatsrate als die nächste
+Jahresrate. Eng ist sie nicht: folgt die erste Jahresrate schon in den Wochen nach der letzten
+Monatsrate, gilt sie weiter als bezahlt, denn am Datum allein sieht eine solche Rate aus wie
+eine früh bezahlte Jahresrate.
+
 **Die Vertragsliste liest die Vorschau der Übersicht** (`offeneZahlungen`): beide müssen für
 dieselbe Rate denselben Tag nennen. Eine `Vertragszeile` trägt deshalb zwei Termine —
 `naechsteZahlung` kommt nur aus Takt und heutigem Tag, `offeneZahlung` weiss, was gebucht,
