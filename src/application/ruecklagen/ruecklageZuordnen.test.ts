@@ -154,6 +154,19 @@ describe("ruecklagenwahlJeBuchung", () => {
     expect(reise.gewaehlt).toBe("r-alt");
     expect(reise.weitere).toContainEqual({ id: "r-alt", bezeichnung: "Torbeck" });
   });
+
+  // Gezählt, nicht gestoppt: je Buchung gelesen bliebe jede Wahl richtig und kein anderer
+  // Test würde rot — nur der Bereich Rücklagen würde mit jeder Buchung langsamer.
+  it("liest den Kategorienbaum einmal, egal wie viele Buchungen es sind", () => {
+    let gelesen = 0;
+    const gezaehlt: Kategorie[] = KATEGORIEN.map((k) => ({
+      ...k,
+      get elternId() { gelesen++; return k.elternId; },
+    }));
+    const buchungen = Array.from({ length: 20 }, (_, i): IstBuchung => ({ ...BUCHUNG, id: `b-${i}` }));
+    expect(ruecklagenwahlJeBuchung(buchungen, gezaehlt, RUECKLAGEN, [], new Set()).size).toBe(20);
+    expect(gelesen).toBe(KATEGORIEN.length);
+  });
 });
 
 describe("eine Rücklage an der Kategorie eines monatlichen Budgets", () => {

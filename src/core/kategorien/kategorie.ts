@@ -95,6 +95,19 @@ export function wuerdeZyklusErzeugen(
   return false;
 }
 
+/** Kategorie → ihre Elternkategorie; `undefined` an der Wurzel. */
+export type Elternkarte = ReadonlyMap<string, string | undefined>;
+
+/**
+ * Die Elternkarte des Baums — für alles, was von einer Kategorie nach oben geht.
+ *
+ * Wer das für viele Buchungen tut, baut sie einmal davor und reicht sie herein: sie hängt
+ * nur am Baum, und je Buchung gebaut liefe jedes Mal der ganze Katalog mit.
+ */
+export function elternkarte(kategorien: readonly Kategorie[]): Elternkarte {
+  return new Map(kategorien.map((k) => [k.id, k.elternId]));
+}
+
 // Die beiden Nachschlagekarten über den Katalog. Sie gehören zum Kategorienbaum und nicht zur
 // Kategorisierungskette (`application/klassifikator/vorschlag.ts`), obwohl die sie am meisten
 // benutzt: auch der Import braucht sie (`application/import/fremdkategorien.ts`), und der

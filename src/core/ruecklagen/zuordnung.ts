@@ -7,7 +7,7 @@
 // welchen Tagen sie ihre Kategorie trägt und welche Rücklagen zur Wahl stehen. Rücklagen
 // kennen keine Budgets (`src/architektur.test.ts`, „Modulgrenzen").
 
-import type { Kategorie } from "../kategorien/kategorie";
+import type { Elternkarte } from "../kategorien/kategorie";
 import { ruecklagengruppe, type Ruecklage } from "./ruecklage";
 
 /**
@@ -82,14 +82,16 @@ export function nimmtZuordnungenAn(r: Pick<Ruecklage, "kategorieId" | "findetAb"
  *
  * Die eine Stelle für die Prüfung an der Anwendungsgrenze (`ruecklageZuordnen`) und für
  * die Auswahl im Buchungsdialog: was man sieht, ist genau das, was sich speichern lässt.
+ *
+ * Nimmt die Elternkarte und nicht die Kategorien: gefragt wird je Anteil jeder Buchung, und
+ * so kann keine Fassung den Baum hier drin je Frage neu lesen.
  */
 export function waehlbareRuecklagen(
-  kategorien: readonly Kategorie[],
+  eltern: Elternkarte,
   ruecklagen: readonly Ruecklage[],
   kategorieId: string | undefined,
 ): Ruecklage[] {
   if (!kategorieId) return [];
-  const eltern = new Map(kategorien.map((k) => [k.id, k.elternId]));
   const raus: Ruecklage[] = [];
   let knoten: string | undefined = kategorieId;
   for (let i = 0; knoten && i < 100; i++) {
@@ -121,12 +123,12 @@ export function waehlbareRuecklagen(
  *   • **Kein Altbestand und kein Wertverlust ohne Kategorie** (`nimmtZuordnungenAn`).
  */
 export function fremdeRuecklagen(
-  kategorien: readonly Kategorie[],
+  eltern: Elternkarte,
   ruecklagen: readonly Ruecklage[],
   kategorieId: string | undefined,
   datum: string,
 ): Ruecklage[] {
-  const eigene = new Set(waehlbareRuecklagen(kategorien, ruecklagen, kategorieId).map((r) => r.id));
+  const eigene = new Set(waehlbareRuecklagen(eltern, ruecklagen, kategorieId).map((r) => r.id));
   return ruecklagen
     .filter((r) => !r.beendetAm && nimmtZuordnungenAn(r))
     .filter((r) => !eigene.has(r.id) && r.beginn <= datum)

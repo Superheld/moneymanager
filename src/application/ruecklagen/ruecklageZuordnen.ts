@@ -23,6 +23,7 @@
 // eingeordnet — eine neue Kategorie ist eine neue Frage.
 
 import {
+  elternkarte,
   FachlicherFehler,
   fremdeRuecklagen,
   kategorieAnteile,
@@ -78,12 +79,13 @@ export async function ruecklageZuordnen(deps: RuecklagenzuordnenDeps, e: Rueckla
     const ruecklage = ruecklagen.find((r) => r.id === e.ruecklageId);
     if (!ruecklage) throw new FachlicherFehler("ruecklage.unbekannt");
     if (!nimmtZuordnungenAn(ruecklage)) throw new FachlicherFehler("ruecklage.ohneKategorie");
-    if (!waehlbareRuecklagen(kategorien, ruecklagen, e.kategorieId).some((r) => r.id === ruecklage.id)) {
+    const eltern = elternkarte(kategorien);
+    if (!waehlbareRuecklagen(eltern, ruecklagen, e.kategorieId).some((r) => r.id === ruecklage.id)) {
       // Eine beendete Rücklage nimmt nichts von ausserhalb ihrer Kategorie an; die
       // Meldung von vorher stimmt für sie weiter.
       if (ruecklage.beendetAm) throw new FachlicherFehler("ruecklage.nichtAnKategorie");
       if (buchung.transferId || buchung.charakter !== "Aufwand") throw new FachlicherFehler("ruecklage.nurAusgaben");
-      if (!fremdeRuecklagen(kategorien, ruecklagen, e.kategorieId, buchung.datum).some((r) => r.id === ruecklage.id)) {
+      if (!fremdeRuecklagen(eltern, ruecklagen, e.kategorieId, buchung.datum).some((r) => r.id === ruecklage.id)) {
         throw new FachlicherFehler("ruecklage.zuordnungVorBeginn");
       }
     }
@@ -145,6 +147,7 @@ export function ruecklagenwahlJeBuchung(
   wartend: ReadonlySet<string>,
   vertragsBuchungen: ReadonlySet<string> = new Set(),
 ): ReadonlyMap<string, readonly Ruecklagenwahl[]> {
+  const eltern = elternkarte(kategorien);
   const entschieden = new Map(zuordnungen.map((z) => [`${z.istbuchungId}\u0000${z.kategorieId ?? ""}`, z]));
   const namen = new Map(ruecklagen.map((r) => [r.id, r.bezeichnung]));
   const kurz = (r: Ruecklage) => ({ id: r.id, bezeichnung: r.bezeichnung });
@@ -154,8 +157,8 @@ export function ruecklagenwahlJeBuchung(
     const liste: Ruecklagenwahl[] = [];
     for (const a of kategorieAnteile(b)) {
       if (!a.kategorieId || liste.some((w) => w.kategorieId === a.kategorieId)) continue;
-      const wahl = waehlbareRuecklagen(kategorien, ruecklagen, a.kategorieId);
-      const weitere = fremdeRuecklagen(kategorien, ruecklagen, a.kategorieId, b.datum).map(kurz);
+      const wahl = waehlbareRuecklagen(eltern, ruecklagen, a.kategorieId);
+      const weitere = fremdeRuecklagen(eltern, ruecklagen, a.kategorieId, b.datum).map(kurz);
       const z = entschieden.get(`${b.id}\u0000${a.kategorieId}`) ?? entschieden.get(`${b.id}\u0000`);
       const noetig = wahl.length >= 2 || !!z;
       if (!noetig && weitere.length === 0) continue;
