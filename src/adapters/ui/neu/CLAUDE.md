@@ -127,6 +127,13 @@ für die nächsten. Was man ihnen nicht ansieht:
 | `quer`, Tablet quer | 1000 px | schmale Leiste | zwei | rechts, statt der Details |
 | `breit`, Rechner | 1200 px, nicht mit dem Finger | links, Namen neben den Zeichen | zwei, zusammen höchstens 1100 px | rechts, statt der Details |
 
+**Hat ein Bereich drei Seiten** (Analyse, Einstellungen), steht in zwei Spalten die erste links,
+und die übrigen teilen sich die rechte, mit der Seitenwahl darüber, die nur sie nennt. Das löst
+der Rahmen; ein Bereich trägt seine Seiten ein und merkt nichts davon. Geladen wird rechts nur,
+was gewählt ist oder war; die nicht gewählte bleibt samt Eingaben und Scrollstelle stehen. Ein
+Blatt deckt rechts auch die Seitenwahl zu. Was zusammen zu sehen sein soll, darf deshalb nicht
+auf der zweiten und dritten Seite stehen.
+
 Die Höhe zählt, damit ein quer gehaltenes Handy ein Handy bleibt; der Finger, damit ein
 grosses Tablet quer nicht als Rechner gilt. **Die Schwellen stehen einmal**, in
 `bausteine/form.ts` (`ABFRAGEN`), und die Anordnung einmal, im Abschnitt „Tablet und Rechner"
@@ -159,8 +166,8 @@ Die Details bleiben unter dem Blatt stehen, `inert`, mit ihrer Scrollstelle.
 ## Was der Rahmen tut (`NeueOberflaeche.tsx`)
 
 - **Geladen wird, was zu sehen ist oder war.** In einer Spalte entsteht eine Seite beim
-  ersten Besuch und bleibt dann stehen, samt ihrer Scrollstelle; in zweien sind alle zu sehen
-  und entstehen alle. Beim Wechsel des BEREICHS werden sie abgebaut: ein Bereich, der im
+  ersten Besuch und bleibt dann stehen, samt ihrer Scrollstelle; in zweien entstehen die
+  beiden, die zu sehen sind. Beim Wechsel des BEREICHS werden sie abgebaut: ein Bereich, der im
   Hintergrund stehen bliebe, zeigte beim Zurückkommen den Stand von vorhin.
 - **Der Zurück-Knopf** führt erst aus dem Blatt, dann zum vorigen Bereich
   (`bausteine/verlauf.ts`, die einzige Stelle, die in die History schreibt). Der Wechsel

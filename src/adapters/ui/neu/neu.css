@@ -1022,7 +1022,19 @@ li > .n-saeule-flaeche {
   padding-inline: var(--n-rand) calc(var(--n-abstand-spalten) / 2);
 }
 :root[data-neu-spalten] .n-seite + .n-seite {
+  grid-area: 1 / 2;
   padding-inline: calc(var(--n-abstand-spalten) / 2) var(--n-rand);
+}
+/* Teilen sich mehrere Seiten die rechte Spalte, liegen sie übereinander, und die Seitenwahl
+   steht darüber, auf der Linie des Bereichsnamens. `visibility` und nicht `display`: so behält
+   jede ihre Scrollstelle. */
+:root[data-neu-spalten] .n-seite[hidden] {
+  visibility: hidden;
+}
+:root[data-neu-spalten] .n-seitenwahl {
+  grid-area: 1 / 2;
+  align-self: end;
+  margin: 0 var(--n-rand) 6px calc(var(--n-bis-mitte) + var(--n-abstand-spalten) / 2);
 }
 /* Das Blatt deckt die Details ganz zu; bedienen und vorlesen lassen sie sich so lange nicht (`inert`,
    im Rahmen). */
