@@ -16,7 +16,8 @@ macht jeden Test von der Laufzeit abhängig. Zeitpunkte kommen als Parameter her
 („Zwischen den Bereichen gibt es eine Rangfolge"). Direkt in `src/core/` bleibt nur, was über Bereiche hinweg rechnet
 (`monatsausblick.ts`, `einordnung.ts`, `ergebnis.ts`, `reichweite.ts`, `bericht.ts`, `einrichtung.ts`,
 `liquiditaet.ts` — Kontostand und geplante Zahlungen gegen die Last der Budgets —,
-`freiJeKonto.ts` — was vom Kontostand keinem gehört) und die
+`geldJeWoche.ts` — dieselbe Vorschau nach Wochen —, `freiJeKonto.ts` — was vom Kontostand
+keinem gehört) und die
 Fassade `index.ts`. Was über die Buchungen EINES Kontos rechnet — sein Register
 (`buchung/kontoregister.ts`), seine Anker (`buchung/kontostand.ts`) —, gehört zur Buchung,
 nicht zum Konto: das Konto selbst braucht keine Buchung. Was noch FÄLLIG wird, gehört
@@ -173,7 +174,7 @@ auf" ausführbar macht.
 | `bericht.ts` | Ein abgeschlossener Monat oder ein Jahr auf einem Blatt: summiert Monatsergebnisse und ihre Überleitung, stellt den Zeitraum davor daneben, vergleicht das Nettovermögen an zwei Stichtagen. Rechnet nichts Eigenes — ein Jahr ist die Summe seiner Monate, und deshalb geht auch seine Überleitung exakt auf. |
 | `monatsausblick.ts` | Die Aufrechnung nach AUSZAHLUNG: was gebucht ist und was fällig wird. Sie trägt den Saldo-Ausblick der Analyse und ordnet noch über Betragsnähe zu. |
 
-Beide neuen Dateien liegen direkt in `src/core/`, aus demselben Grund wie `monatsausblick.ts`: sie
+Diese Dateien liegen direkt in `src/core/`, aus demselben Grund wie `monatsausblick.ts`: sie
 rechnen über alle Bereiche.
 
 **Der Blick nach vorn fragt nach Fälligkeit, der Blick zurück nach Kosten** (die

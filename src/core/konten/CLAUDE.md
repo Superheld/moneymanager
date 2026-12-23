@@ -353,6 +353,14 @@ Reihe. `liquiditaetskurve` summiert über die Konten und lässt eine geplante Um
 zwischen zwei von ihnen heraus — sie steht auf beiden mit derselben Regel und hebt sich auf;
 eine auf ein Konto ausserhalb der Auswahl bleibt ein Abfluss.
 
+**Nach Wochen fasst `core/geldJeWoche.ts` dieselbe Reihe zusammen** (Montag bis Sonntag, die
+erste ab heute, die letzte bis zum Ende des Fensters), je Konto und als Summe
+(`application/geldwochensicht.ts`). Sie rechnet nichts neu: jeder Stand ist ein Punkt aus
+`tage`, und jede Woche trägt ihre Tage. Neben dem Stand am Ende steht der tiefste Tag der
+Woche — ein Minus am Mittwoch, das ein Eingang am Freitag ausgleicht, sieht man dem Sonntag
+nicht an. Der Budgetanteil der ersten Woche zählt nur die Tage ab heute; was davor
+ausgegeben wurde, steckt schon im Stand.
+
 ## Die Konten eines Bereichs wählt man im Bereich (seit 2026-11-29)
 
 Der Knopf „Rücklagenkonten" im Bereich Rücklagen und „Vorsorgekonten" an der Vorsorge

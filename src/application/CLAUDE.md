@@ -52,7 +52,7 @@ Modell) —, liegt in `klassifikator/`. Der Baum braucht nichts Fachliches, das 
 Zahlungsspuren und Verträge; in einem Ordner stünde der Baum mit über der Buchung.
 
 Direkt in `src/application/` bleibt, was keinem Bereich gehört: `index.ts` (Fassade zur UI), `ports.ts`
-(die Interfaces, von 76 Stellen benutzt), `bootstrap.ts`, `einstellungen.ts` und die
+(die Interfaces, von vielen Stellen benutzt), `bootstrap.ts`, `einstellungen.ts` und die
 querliegenden Sichten `uebersicht.ts` und `analysesichten.ts` — die rechnen absichtlich über
 mehrere Bereiche.
 Und `abrufAusfuehren.ts`, die Klammer um einen Bankabruf: es holt über `fints/` und schickt
@@ -73,7 +73,8 @@ gegen die Ansprüche der Rücklagen, mit Budgets und Verträgen), dazu `freiJeKo
 (was je Konto bis zum Monatsende frei bleibt, mit jedem Abzug). Im Bereich `konten/`
 kannte das Konto, was über ihm liegt. Ebenso `inboxsicht.ts`, die Review-Inbox: sie zieht
 Belege und Läufe (`import`), den Dublettenverdacht (`dubletten`) und die
-Kategorisierungskette (`klassifikator`) zusammen. Der Abgleich und der Kontostands-Anker
+Kategorisierungskette (`klassifikator`) zusammen. Ebenso `geldwochensicht.ts`, die
+Liquiditätsvorschau nach Wochen. Der Abgleich und der Kontostands-Anker
 (`buchung/abgleichsicht.ts`, `buchung/kontostandAnker.ts`) rechnen dagegen nur über die
 Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bereich (`kontoAnlegen` in
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).

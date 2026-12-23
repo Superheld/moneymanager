@@ -61,9 +61,8 @@ Schlüssel aus dem Webview öffnet — geöffnet wird nur über `zugang_*`.
 ## Was die CSP NICHT leistet
 
 Sie hindert fremden Code nicht am **Lesen**, und sie greift nicht gegen jemanden, der als
-du auf dieser Maschine läuft. Dagegen hülfe nur eine verschlüsselte Datenbank mit
-Passphrase — die lohnt sich, sobald ein Bestand die Maschine verlässt (Cloud, Sync), und
-solange er das nicht tut, deckt FileVault dasselbe Szenario ab.
+du auf dieser Maschine läuft. Dagegen hilft die verschlüsselte Datenbank mit
+Passphrase (unten, „Der Bestand liegt verschlüsselt“).
 
 Gegen einen **anderen Account** auf derselben Maschine greift dagegen etwas Billigeres,
 und das ist seit 2026-08-26 eingebaut: die App setzt beim Start ihre `umask` auf 0077 und
@@ -89,7 +88,7 @@ wechseln dauert Sekunden statt einer Neuverschlüsselung des Bestands, und ein
 **Wiederherstellungscode** ist überhaupt erst möglich — er IST der Datenschlüssel in
 lesbarer Form.
 
-Fünf Dinge, die man wissen muss:
+Sechs Dinge, die man wissen muss:
 
 - **`PRAGMA key` gilt pro Verbindung**, und es muss als ERSTES kommen. Deshalb steht es in
   den Verbindungsoptionen und nicht in `after_connect`: dieser Haken läuft nach sqlx'
@@ -195,7 +194,7 @@ Wo was liegt: die Staffelung in `src/core/sicherung/rotation.ts` (rein, ohne Uhr
 Use-Case in `src/application/sicherung.ts`, das Dateisystem in
 `src-tauri/src/sicherung.rs`.
 
-**Wenn der Bestand einmal verschlüsselt ist, sind es die Sicherungen mit** — `VACUUM INTO`
+**Weil der Bestand verschlüsselt ist, sind es die Sicherungen mit** — `VACUUM INTO`
 schreibt mit dem Schlüssel der offenen Verbindung. Das ist bequem und hat eine Kehrseite,
 die in das Recovery-Konzept gehört: eine vergessene Passphrase nimmt die Sicherungen mit.
 

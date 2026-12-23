@@ -343,6 +343,12 @@ export {
   type Zeitraum,
 } from "./analysesichten";
 export {
+  geldJeWocheLaden,
+  type Geldwochensicht,
+  type Kontowochen,
+  type Wochenreihe,
+} from "./geldwochensicht";
+export {
   depotsLaden,
   type Depotdaten,
   type Depotstand,

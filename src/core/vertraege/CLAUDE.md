@@ -36,6 +36,14 @@ vorausrechnet — die Liquiditätsvorschau, die Vorschau der Übersicht
 (`vorschauAlleKonten`) —, fragt hier und projiziert nicht selbst. Die Regeln im
 Einzelnen stehen in `src/core/konten/CLAUDE.md` unter „Die Liquiditätsvorschau".
 
+**Die Vertragsliste liest die Vorschau der Übersicht** (`offeneZahlungen`): beide müssen für
+dieselbe Rate denselben Tag nennen. Eine `Vertragszeile` trägt deshalb zwei Termine —
+`naechsteZahlung` kommt nur aus Takt und heutigem Tag, `offeneZahlung` weiss, was gebucht,
+vorgemerkt oder überfällig ist. `letzteBuchung` ist die jüngste zugeordnete Buchung bis
+heute. Die Kennzahl `nochBisMonatsende` summiert die offenen Zahlungen bis zum
+Monatsletzten über dieselben Verträge wie die Fixkosten (Aufwand, keine Einnahmen, keine
+Umbuchungen), aber an ihrem Tag statt anteilig.
+
 ## Kündigen: ein Ende als Datum, der Status abgeleitet
 
 Ein gekündigter Vertrag wird nicht gelöscht, er bekommt ein `ende` — den letzten Tag, an
@@ -215,10 +223,10 @@ Zahlungsspuren mehr.
   Herkunft `manuell`. Wer hieraus eine Automatik macht, baut die Betragsnähe wieder ein, nur
   an anderer Stelle.
 - **Die Bestätigung ist zugleich ein Beleg.** Eine Handzuordnung ist genau das, woraus
-  die Merkmalsableitung (unten) die Regel verbessert. Der Vorschlag repariert damit nicht
+  die Merkmalsableitung (oben) die Regel verbessert. Der Vorschlag repariert damit nicht
   nur die eine Zahlung, sondern führt dahin, dass die nächste von selbst erkannt wird.
 - **Über eine entschiedene Buchung wird nicht noch einmal gefragt.** Kandidat ist nur die
-  erste Zeile der Tabelle unten. Vor allem das Nein von Hand (zweite Zeile) bleibt
+  erste Zeile der Tabelle oben. Vor allem das Nein von Hand (zweite Zeile) bleibt
   draussen: sonst stünde dieselbe Frage bei jedem Öffnen wieder da.
 - **„Gehört nicht dazu" heisst hier „gehört zu KEINEM Vertrag".** Das Schema kennt kein
   Nein zu einem einzelnen Vertrag, nur das zu allen. Der Knopf sagt deshalb, was er
@@ -330,7 +338,7 @@ Kategorie daneben widerspricht ihr.
 **Es passiert nicht von selbst, und das ist die eigentliche Entscheidung.** Eine
 Vertragszuordnung ist eine Aussage über die ZUGEHÖRIGKEIT; daraus automatisch die Kategorie
 umzuschreiben machte aus `zuordnungenAbgleichen` — das nach jedem Schreiben läuft, das
-eine Zuordnung betrifft (unten, „Wann gepflegt wird") — eine Massenänderung an gebuchten
+eine Zuordnung betrifft (oben, „Wann gepflegt wird") — eine Massenänderung an gebuchten
 Daten. Wer eine Zahlung bewusst anders einsortiert hat, verlöre das beim nächsten
 Speichern einer Buchung.
 

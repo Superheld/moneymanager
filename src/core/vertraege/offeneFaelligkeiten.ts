@@ -17,12 +17,12 @@
 // die Zuordnung zum Vertrag, und die Buchung kennt keinen Vertrag über sich.
 
 import type { Cent } from "../basis/geld";
-import { addTage, parseIso, toIso } from "../basis/datum";
+import { addTage, parseIso, tageBis, tageImMonat, toIso } from "../basis/datum";
 import type { Charakter, Zahlungsregel } from "../basis/zahlungsregel";
 import { istAktiv, normalisiereIban, type Zahlungskonto } from "../konten/konto";
 import type { Vormerkung } from "../konten/vormerkung";
 import type { PlanRef } from "../buchung/istbuchung";
-import { projiziereRegel, type Planbuchung } from "../buchung/projektion";
+import { naechsteFaelligkeit, projiziereRegel, type Planbuchung } from "../buchung/projektion";
 import type { Zahlungsspur } from "../buchung/zahlungsspur";
 import { gebuchteFaelligkeiten, naechstgelegeneFaelligkeit } from "./faelligkeit";
 import { umbuchungsregelFuer } from "./umbuchungErkennung";
@@ -330,7 +330,9 @@ export function vorschauAlleKonten(e: VorschauEingabe): Vorschauzeile[] {
   // Grosszügig projizieren, dann auf Tage schneiden: `projiziereRegel` rechnet in
   // Monaten, gefragt ist in Tagen.
   const monate = Math.ceil(e.tage / 28) + 1;
-  const erledigt = erledigteFaelligkeiten(e);
+  // Ausdrücklich ohne Vormerkungen (Begründung oben): sonst gälte die Rate als erledigt, und
+  // die Vormerkung fände sie nicht mehr — sie stünde ohne ihren Vertrag da.
+  const erledigt = erledigteFaelligkeiten({ ...e, vormerkungen: undefined });
   // Stillgelegt heisst: keine kommenden Zahlungen mehr. Dieselbe Begründung wie in
   // `liquiditaetsvorschau` — was vorausschaut, lässt sie aus; was zurückblickt, behält sie.
   const gefuehrt = new Set(e.konten.filter(istAktiv).map((k) => k.id));
@@ -412,4 +414,75 @@ function vormerkungenEinsetzen(
       vorgemerkt: true,
     });
   }
+}
+
+/** Die nächste Zahlung einer Regel, die noch aussteht. */
+export interface OffeneZahlung {
+  /** Der Tag, an dem sie angesetzt ist — bei einer überfälligen heute, bei einer vorgemerkten der der Bank. */
+  readonly datum: string;
+  /** Der Betrag der Regel, bei einer vorgemerkten der der Bank. */
+  readonly betrag: Cent;
+  /** Nur bei einer überfälligen: der Tag, an dem sie eigentlich fällig war. */
+  readonly ueberfaelligSeit?: string;
+  /** Die Bank kennt sie schon und hat sie noch nicht gebucht. */
+  readonly vorgemerkt?: true;
+}
+
+/** Was über alle Regeln noch aussteht: je Regel die nächste Zahlung, und die Summe des Monats. */
+export interface OffeneZahlungen {
+  /** Regel-Id → ihre nächste offene Zahlung. Für eine Regel ohne Eintrag wird nichts erwartet. */
+  readonly naechste: ReadonlyMap<string, OffeneZahlung>;
+  /**
+   * Σ der offenen Zahlungen bis zum Monatsletzten, negativ. Nur Regeln mit Charakter
+   * Aufwand — dieselbe Auswahl wie die Fixkosten (`pflichtenJeMonat`), damit zwei Summen
+   * nebeneinander dieselben Verträge meinen. Eine überfällige Rate zählt mit: sie geht noch ab.
+   */
+  readonly bisMonatsende: Cent;
+}
+
+/**
+ * So weit wird nach der nächsten offenen Zahlung gesucht. Der längste Takt ist ein Jahr, und
+ * eine vorzeitig bezahlte Rate verschiebt die nächste offene um einen weiteren — zwei Jahre
+ * genügen also, ausser bei einer Regel, die erst später beginnt (unten).
+ */
+const SUCHE_TAGE = 2 * 366;
+
+/**
+ * Je Regel die nächste offene Zahlung — gelesen aus `vorschauAlleKonten` und nicht daneben
+ * gerechnet: Vertragsliste und Übersicht müssen für dieselbe Rate denselben Tag nennen,
+ * auch wenn sie überfällig oder vorgemerkt ist.
+ *
+ * Deshalb gelten auch die Grenzen der Vorschau: eine Regel ohne Konto oder auf einem
+ * stillgelegten hat hier keinen Eintrag, und eine Vormerkung, die kein Vertrag als seine
+ * erkennt, zählt nicht.
+ */
+export function offeneZahlungen(e: Omit<VorschauEingabe, "tage">): OffeneZahlungen {
+  const heute = parseIso(e.heute);
+  const monatsletzter = toIso({ ...heute, d: tageImMonat(heute.y, heute.m) });
+  const regelJeId = new Map(e.regeln.map((r) => [r.id, r]));
+  const naechste = new Map<string, OffeneZahlung>();
+  let bisMonatsende = 0;
+  // Die Zeilen kommen nach Datum, die erste je Regel ist also ihre nächste.
+  for (const z of vorschauAlleKonten({ ...e, tage: SUCHE_TAGE })) {
+    const regel = z.planRef && regelJeId.get(z.planRef.quelleId);
+    if (!regel) continue;
+    if (z.datum <= monatsletzter && regel.charakter === "Aufwand") bisMonatsende += z.betrag;
+    if (naechste.has(regel.id)) continue;
+    naechste.set(regel.id, {
+      datum: z.datum,
+      betrag: z.betrag,
+      ...(z.ueberfaelligSeit ? { ueberfaelligSeit: z.ueberfaelligSeit } : {}),
+      ...(z.vorgemerkt ? { vorgemerkt: z.vorgemerkt } : {}),
+    });
+  }
+  // Beginnt eine Regel erst nach dem Suchfenster, ist ihre erste Fälligkeit die nächste
+  // offene; ohne das läse sich der Vertrag, als käme nichts mehr.
+  const gefuehrt = new Set(e.konten.filter(istAktiv).map((k) => k.id));
+  for (const r of e.regeln) {
+    if (naechste.has(r.id) || !r.kontoId || !gefuehrt.has(r.kontoId)) continue;
+    if (tageBis(e.heute, r.startdatum) <= SUCHE_TAGE) continue;
+    const datum = naechsteFaelligkeit(r, e.heute);
+    if (datum) naechste.set(r.id, { datum, betrag: r.betrag });
+  }
+  return { naechste, bisMonatsende };
 }

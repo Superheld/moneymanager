@@ -124,8 +124,9 @@ Monats, die Budget und Rücklage beide schreiben, und `buchungsdetail.ts` mit
 `importUebernehmen.ts`, das einen Dateiimport übernimmt und ihm dafür die
 Kategorisierungskette hereinreicht, `aenderungsmeldung.ts`, die Form, in der jeder
 Schreibaufruf sagt, was er in welchen Bereichen geändert hat, `core/liquiditaet.ts`, das Kontostand gegen die Last
-der Budgets vorausrechnet, `freiJeKonto.ts` in Kern und Anwendung, was je Konto nach
-Zurückgelegtem, Verträgen und Budgets frei bleibt, und die Sichten des Kontoauszugs, `kontensichten.ts`,
+der Budgets vorausrechnet, `core/geldJeWoche.ts` mit `geldwochensicht.ts`, dieselbe Vorschau
+nach Wochen, `freiJeKonto.ts` in Kern und Anwendung, was je Konto nach Zurückgelegtem,
+Verträgen und Budgets frei bleibt, und die Sichten des Kontoauszugs, `kontensichten.ts`,
 `herkunftsicht.ts` und `kontobelegung.ts` der Anwendung, und `inboxsicht.ts`, die
 Review-Inbox mit Dublettenverdacht und der Begründung eines Vorschlags) —
 sie rechnen über mehrere Bereiche hinweg, und das ist ihre Aufgabe, kein Fehler. In `ui/` liegen aus demselben Grund
