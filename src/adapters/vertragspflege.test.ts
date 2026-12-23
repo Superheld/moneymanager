@@ -261,6 +261,34 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
     expect((await buchung("q-0")).betrag).toBe(-2390);
     expect((await zuordnung("q-0"))?.vertragId).toBe(ids.quellmann);
   },
+  async buchungAendern() {
+    await dienste.buchungAendern("q-0", { betrag: -9990 });
+    expect(await zuordnung("q-0")).toBeUndefined();
+  },
+  async buchungsaenderungenZuruecknehmen() {
+    await dienste.buchungAendern("q-0", { betrag: -9990 });
+    await dienste.buchungsaenderungenZuruecknehmen("q-0");
+    expect((await zuordnung("q-0"))?.vertragId).toBe(ids.quellmann);
+  },
+  async buchungAufteilen() {
+    await dienste.buchungAufteilen("q-0", TEILE);
+  },
+  async buchungsaufteilungAufheben() {
+    await dienste.buchungAufteilen("q-0", TEILE);
+    await dienste.buchungsaufteilungAufheben("q-0");
+  },
+  async buchungUmbuchen() {
+    await dienste.umbuchungLoesen("ab-0");
+    await dienste.buchungUmbuchen("ab-0", { buchungId: "zu-0" });
+    expect((await zuordnung("ab-0"))?.vertragId).toBe(ids.sparrate);
+  },
+  async umbuchungLoesen() {
+    await dienste.umbuchungLoesen("zu-0");
+    expect(await zuordnung("ab-0")).toBeUndefined();
+  },
+  async buchungEntfernen() {
+    await dienste.buchungEntfernen("q-0");
+  },
   async buchungLoeschen() {
     await dienste.buchungLoeschen("q-0");
   },

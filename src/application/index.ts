@@ -567,6 +567,8 @@ export {
 } from "./vertraege/vertragsseiten";
 export type { Kuendigungsangaben, NeuerVertrag, Vertragsaenderung } from "./vertraege/vertragPflege";
 export type { Blattbudget, Buchungsblatt } from "./buchungsblatt";
+export type { Benannt, Buchungsbearbeitung, Buchungsstand, Buchungsverlauf } from "./buchungsbearbeitung";
+export type { Buchungsaenderung, Gegenseite } from "./buchung/buchungPflege";
 export {
   BUDGETSEITE_HOECHSTENS,
   type Budgetannahme,

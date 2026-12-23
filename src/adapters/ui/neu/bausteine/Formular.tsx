@@ -14,6 +14,7 @@ import { Auswahl, type AuswahlOption } from "../../bausteine/Auswahl";
 import { Datumsfeld } from "../../bausteine/Datumsfeld";
 import { fehlerNachricht, useGeld, type Geld } from "../../bausteine/einstellungenKontext";
 import { useTouch } from "../../bausteine/useTouch";
+import { vorzeichenAbspalten, type Richtung } from "../../bausteine/vorzeichen";
 import { Angefasst, useAngefasst } from "./angefasst";
 import { Aufklapper } from "./Bedienung";
 import { useUngespeichert } from "./blattwechsel";
@@ -228,7 +229,18 @@ export function betragLesen(text: string, geld: Pick<Geld, "locale" | "parse">):
 }
 
 /** Ein Betrag: hinein und hinaus gehen Cent, getippt wird in der Schreibweise des Haushalts. */
-export function Betragsfeld({ name, cent, onAendern, ...rest }: Feldangaben & { cent: Cent | null; onAendern: (cent: Cent | null) => void }) {
+export function Betragsfeld({
+  name,
+  cent,
+  onAendern,
+  onRichtung,
+  ...rest
+}: Feldangaben & {
+  cent: Cent | null;
+  onAendern: (cent: Cent | null) => void;
+  /** Daneben steht, ob Geld ab- oder zufloss: ein getipptes Vorzeichen geht dorthin statt ins Feld. */
+  onRichtung?: (richtung: Richtung) => void;
+}) {
   const { t } = useTranslation();
   const geld = useGeld();
   const [text, setText] = useState(cent === null ? "" : geld.format(cent));
@@ -243,7 +255,10 @@ export function Betragsfeld({ name, cent, onAendern, ...rest }: Feldangaben & { 
       name={t("neu.inWaehrung", { name, symbol: geld.symbol })}
       text={text}
       tastatur="decimal"
-      onText={(neu) => {
+      onText={(getippt) => {
+        const { rest: ohne, richtung } = vorzeichenAbspalten(getippt);
+        const neu = onRichtung ? ohne : getippt;
+        if (onRichtung && richtung) onRichtung(richtung);
         setText(neu);
         onAendern(betragLesen(neu, geld));
       }}

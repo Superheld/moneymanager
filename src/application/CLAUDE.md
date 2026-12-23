@@ -81,7 +81,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
 
 **Die Seiten der neuen Oberfläche: je Seite EIN Aufruf, und er trägt nur, was dort steht**
-(seit 2026-12-23, geprüft in `src/adapters/analyseseiten.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/einstellungsseiten.test.ts`, `src/adapters/kontoseiten.test.ts`, `src/adapters/ruecklagenseiten.test.ts`, `src/adapters/vermoegensseiten.test.ts`, `src/adapters/vertragsseiten.test.ts` und `src/adapters/vorsorgeseiten.test.ts`):
+(seit 2026-12-23, geprüft in `src/adapters/analyseseiten.test.ts`, `src/adapters/buchungspflege.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/einstellungsseiten.test.ts`, `src/adapters/kontoseiten.test.ts`, `src/adapters/ruecklagenseiten.test.ts`, `src/adapters/vermoegensseiten.test.ts`, `src/adapters/vertragsseiten.test.ts` und `src/adapters/vorsorgeseiten.test.ts`):
 
 | Aufruf | Use-Case | zeigt |
 |---|---|---|
@@ -97,6 +97,9 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `geldausblick` | `geldwochensicht.ts` | alle Wochen der Liquiditätsvorschau, ein Konto oder alle für den Alltag zusammen |
 | `aufgaben` | `aufgabensicht.ts` | „Zu erledigen": Buchungen zum Ansehen, Doppelte |
 | `buchungsblatt` | `buchungsblatt.ts` | eine Buchung mit Budget, Vertrag und weiteren vom selben Empfänger |
+| `buchungsbearbeitung` | `buchungsbearbeitung.ts` | was sich an einer Buchung ändern lässt und was dafür zur Wahl steht, erst auf Nachfrage |
+| `buchungsverlauf` | ebenda | was an ihr geändert wurde, und ob es sich zurücknehmen lässt |
+| `eintragskonten` | ebenda | die Konten, auf denen man von Hand einträgt |
 | `budgetsstand` | `budgets/budgetseiten.ts` | beide Arten von Budgets, die zwei Summen, Vorschläge |
 | `budgetdetails` | ebenda | die Budgets eines Monats, alle monatlichen zusammen über sechs Monate |
 | `budgetblatt` | ebenda | ein Budget: Stand, Buchungen des Monats, Verlauf, Beträge |

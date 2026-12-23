@@ -535,6 +535,33 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     },
     (b) => dienste.buchungZuruecksetzen(b),
   ),
+  buchungAendern: direkt(() => dienste.buchungAendern(gebuchtMitBeleg(), { kontoId: "konto-kk", kategorieId: "kat-steuern" })),
+  buchungAufteilen: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungAufteilen(b.id, [
+    { betrag: Math.abs(b.betrag) - 100, kategorieId: "kat-steuern" },
+    { betrag: 100, kategorieId: "kat-haushalt" },
+  ])),
+  buchungsaufteilungAufheben: fall(
+    async () => {
+      const b = await buchung(gebuchtMitBeleg());
+      await dienste.buchungAufteilen(b.id, [{ betrag: Math.abs(b.betrag) - 100, kategorieId: "kat-steuern" }, { betrag: 100, kategorieId: "kat-haushalt" }]);
+      return b.id;
+    },
+    (id) => dienste.buchungsaufteilungAufheben(id),
+  ),
+  buchungUmbuchen: fall(
+    () => dienste.buchungErfassen({ kontoId: "konto-bar", datum: "2026-06-04", betrag: -1500, charakter: "Aufwand" }),
+    (b) => dienste.buchungUmbuchen(b.id, { kontoId: "konto-sparen" }),
+  ),
+  umbuchungLoesen: direkt(() => dienste.umbuchungLoesen("buchung-0007")),
+  buchungEntfernen: direkt(() => dienste.buchungEntfernen(gebuchtMitBeleg())),
+  buchungsaenderungenZuruecknehmen: fall(
+    async () => {
+      const b = await dienste.buchungErfassen({ kontoId: "konto-bar", datum: "2026-06-04", betrag: -1500, charakter: "Aufwand" });
+      await dienste.buchungAendern(b.id, { betrag: -9990 });
+      return b.id;
+    },
+    (id) => dienste.buchungsaenderungenZuruecknehmen(id),
+  ),
   appStarten: { aufruf: () => dienste.appStarten(), ohneWirkung: true },
   letztesKontoMerken: direkt(() => dienste.letztesKontoMerken("konto-kk")),
 };
