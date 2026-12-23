@@ -36,6 +36,14 @@ vorausrechnet — die Liquiditätsvorschau, die Vorschau der Übersicht
 (`vorschauAlleKonten`) —, fragt hier und projiziert nicht selbst. Die Regeln im
 Einzelnen stehen in `src/core/konten/CLAUDE.md` unter „Die Liquiditätsvorschau".
 
+**Die Vertragsliste liest die Vorschau der Übersicht** (`offeneZahlungen`): beide müssen für
+dieselbe Rate denselben Tag nennen. Eine `Vertragszeile` trägt deshalb zwei Termine —
+`naechsteZahlung` kommt nur aus Takt und heutigem Tag, `offeneZahlung` weiss, was gebucht,
+vorgemerkt oder überfällig ist. `letzteBuchung` ist die jüngste zugeordnete Buchung bis
+heute. Die Kennzahl `nochBisMonatsende` summiert die offenen Zahlungen bis zum
+Monatsletzten über dieselben Verträge wie die Fixkosten (Aufwand, keine Einnahmen, keine
+Umbuchungen), aber an ihrem Tag statt anteilig.
+
 ## Kündigen: ein Ende als Datum, der Status abgeleitet
 
 Ein gekündigter Vertrag wird nicht gelöscht, er bekommt ein `ende` — den letzten Tag, an
