@@ -372,6 +372,45 @@
 .n-zeile-wert small {
   display: block;
 }
+.n-schalter {
+  position: relative;
+}
+.n-schalter > .n-zeile {
+  cursor: pointer;
+}
+.n-schalter > .n-zeile[data-disabled] {
+  cursor: default;
+  opacity: 0.6;
+}
+.n-schieber {
+  flex: none;
+  width: 44px;
+  padding: 3px;
+  border-radius: 13px;
+  background: var(--ink-3);
+}
+.n-schieber > span {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform 0.15s;
+}
+.n-zeile[data-checked] > .n-schieber {
+  background: var(--accent);
+}
+.n-schieber > span[data-checked] {
+  transform: translateX(18px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .n-schieber > span {
+    transition: none;
+  }
+}
+.n-umbruch {
+  overflow-wrap: anywhere;
+}
 .n-zeile-aktionen {
   padding: 0 var(--n-innen) 12px;
 }

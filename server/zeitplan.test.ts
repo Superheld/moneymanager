@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as dienste from "../src/adapters/dienste";
-import { dekodieren } from "../src/adapters/leitung/kodierung";
+import { dekodieren, kodieren } from "../src/adapters/leitung/kodierung";
 import { KOPF_LEITUNG, LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import type { Abrufadapter, TanFrager } from "../src/application/index";
 import { agentAnlegen, freigeben } from "./geraete";
@@ -322,6 +322,22 @@ describe("Freigabe nötig", () => {
     expect(await taeglichSetzen(laufend.db, "z1", false)).toBe(true);
     expect(await freigabenOffen(laufend.db)).toEqual([]);
     expect(await taeglichSetzen(laufend.db, "gibtsnicht", true)).toBe(false);
+  });
+
+  it("auch über die Leitung (`bankzugangAendern`), für jedes Gerät; der übrige Zugang bleibt", async () => {
+    await aufbauen();
+    skript = tanVerlangt;
+    setzeUhr(ZUR_ZEIT);
+    await laufend.zeitplan.pruefen();
+    const token = await geraet("Handy");
+    const aendern = (...argumente: unknown[]) =>
+      fetch(url("/api/aufruf/bankzugangAendern"), { method: "POST", headers: { ...kopf, authorization: `Bearer ${token}` }, body: kodieren(argumente) });
+    const zeile = () => laufend.db.select<Record<string, unknown>[]>("SELECT * FROM bankzugang WHERE id = 'z1'").then((z) => z[0]);
+    const vorher = await zeile();
+    expect((await aendern("z1", { taeglicherAbruf: false })).status).toBe(200);
+    expect(await freigabenOffen(laufend.db)).toEqual([]);
+    expect(await zeile()).toEqual({ ...vorher, taeglicher_abruf: 0 });
+    expect((await aendern("z1", null)).status).toBe(422);
   });
 
   it("decoupled: wird sie nicht erteilt und endet der Lauf, steht „Freigabe nötig“ da; erteilt, läuft er durch", async () => {

@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import { Fehlergrenze } from "./adapters/ui/bausteine/Fehlergrenze";
 import { Meldungen } from "./adapters/ui/bausteine/Meldungen";
 import App from "./App";
-import { betriebSetzen } from "./adapters/dienstzugang";
+import { betriebSetzen, vorschauSetzen } from "./adapters/dienstzugang";
 import { oberflaechenform } from "./adapters/leitung/form";
 import "./i18n/i18n"; // i18next initialisieren (Seiteneffekt), bevor Komponenten rendern
 import "./styles/tokens.css";
@@ -32,6 +32,7 @@ async function start(): Promise<void> {
   if (import.meta.env.DEV && form === "vorschau") {
     const { vorschauEinrichten } = await import("./testwerkzeug/browservorschau");
     await vorschauEinrichten();
+    vorschauSetzen(true);
   }
   // Das Fenster: der Server, der die Seite ausgeliefert hat, ist auch der Bestand.
   if (form === "fenster") betriebSetzen({ art: "fenster", adresse: window.location.origin });

@@ -81,7 +81,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
 
 **Die Seiten der neuen Oberfläche: je Seite EIN Aufruf, und er trägt nur, was dort steht**
-(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/vertragsseiten.test.ts`, `src/adapters/vorsorgeseiten.test.ts` und `src/adapters/ruecklagenseiten.test.ts`):
+(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/vertragsseiten.test.ts`, `src/adapters/vorsorgeseiten.test.ts`, `src/adapters/ruecklagenseiten.test.ts` und `src/adapters/einstellungsseiten.test.ts`):
 
 | Aufruf | Use-Case | zeigt |
 |---|---|---|
@@ -108,6 +108,8 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `vertragsuebersicht` | ebenda | alle Verträge mit Turnus, letzter und nächster Buchung |
 | `vertragsblatt` | ebenda | ein Vertrag: Angaben, Buchungen seitenweise, die letzten Zahlungen |
 | `vertragswahl`, `vertragsannahme` | ebenda | das Formular „Neuer Vertrag": was zur Wahl steht, und was die Buchungen über einen Namen sagen |
+| `bankzugangsseite` | `fints/bankzugangsseite.ts` | die Bankzugänge der Einstellungen: Namen, Konten, Tage, TAN-Verfahren; nie Ausweis, Anmeldename oder Bankparameter |
+| `sicherungsstand` | `sicherung.ts` | wie viele Tagessicherungen es gibt, von wann bis wann |
 
 Drei Regeln, die für jede weitere Seite gelten:
 

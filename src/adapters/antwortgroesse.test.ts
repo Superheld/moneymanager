@@ -27,6 +27,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 import initSqlJs, { type Database } from "sql.js";
+import { nahtSetzen, type Datenbanknaht } from "./persistence/naht";
 import { MIGRATIONS } from "./persistence/migrations";
 import { seedEinspielen } from "../testwerkzeug/seedDaten";
 import { pluginApi } from "../testwerkzeug/harness";
@@ -121,6 +122,8 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   bereichskontenLaden: () => ["ruecklage"],
   abrufstand: () => [HEUTE],
   bankzugaenge: () => [],
+  bankzugangsseite: () => [HEUTE],
+  sicherungsstand: () => [],
   kontozuordnungen: () => [],
   kontozuordnungenNachZugang: () => ["zugang-1"],
   kontoloeschung: () => ["konto-giro"],
@@ -314,6 +317,8 @@ let kurzBestand: number;
 let langBestand: number;
 
 beforeAll(async () => {
+  // Die Sicherungen liegen neben der Datenbank; hier genügen erfundene Tage.
+  nahtSetzen({ sicherung: { auflisten: async () => ["2026-06-14", HEUTE] } } as unknown as Datenbanknaht);
   const require = createRequire(import.meta.url);
   SQL = await initSqlJs({ locateFile: () => require.resolve("sql.js/dist/sql-wasm.wasm") });
   kurz = await messen(MESSUNG.kurz);
