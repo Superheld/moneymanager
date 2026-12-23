@@ -64,7 +64,7 @@ function AlleAbhaken({ zeilen, treffer, abhaken }: { zeilen: readonly Ansehzeile
   const alle = zeilen.length >= treffer;
   return (
     <>
-      <Knopf gesperrt={laeuft} onKlick={() => void schreiben(() => abhaken(zeilen.map((z) => z.id)))}>
+      <Knopf amOrt gesperrt={laeuft} onKlick={() => void schreiben(() => abhaken(zeilen.map((z) => z.id)))}>
         ✓ {alle ? t("neu.abhaken.alle") : t("neu.abhaken.diese", { anzahl: zeilen.length })}
       </Knopf>
       {!alle && <p className="n-leise">{t("neu.abhaken.rest", { count: treffer - zeilen.length })}</p>}
@@ -87,7 +87,7 @@ function Buchung({ z, abhaken, onAnsehen }: { z: Ansehzeile; abhaken: Abhaken; o
       aktionen={
         <>
           <Knopfreihe>
-            <Knopf gesperrt={laeuft} onKlick={() => void schreiben(() => abhaken([z.id]))}>
+            <Knopf amOrt gesperrt={laeuft} onKlick={() => void schreiben(() => abhaken([z.id]))}>
               ✓ {wort(z)}
             </Knopf>
             {/* Das Blatt weiss, was die Zeile nicht weiss (Vertrag), und bietet eine Kategorie nur an, wo sie passt. */}

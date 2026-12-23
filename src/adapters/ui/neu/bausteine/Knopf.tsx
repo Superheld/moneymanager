@@ -4,6 +4,7 @@
 
 import { Button } from "@base-ui/react/button";
 import type { ReactNode } from "react";
+import { useOeffner } from "./blattwechsel";
 
 export function Knopf({
   children,
@@ -11,6 +12,7 @@ export function Knopf({
   zweit = false,
   gesperrt = false,
   absenden = false,
+  amOrt = false,
 }: {
   children: ReactNode;
   onKlick?: () => void;
@@ -19,14 +21,20 @@ export function Knopf({
   gesperrt?: boolean;
   /** Schickt das Formular ab, in dem er steht. */
   absenden?: boolean;
+  /**
+   * Tut etwas an Ort und Stelle (abhaken, mehr laden). Ohne die Angabe führt der Knopf woanders
+   * hin, und ein offenes Blatt neben ihm macht dafür Platz.
+   */
+  amOrt?: boolean;
 }) {
+  const { oeffnen } = useOeffner();
   return (
     <Button
       type={absenden ? "submit" : "button"}
       className={zweit ? "n-knopf n-knopf--zweit" : "n-knopf"}
       disabled={gesperrt}
       focusableWhenDisabled
-      onClick={onKlick}
+      onClick={onKlick && ((e) => (amOrt ? onKlick() : oeffnen(onKlick, e.currentTarget)))}
     >
       {children}
     </Button>

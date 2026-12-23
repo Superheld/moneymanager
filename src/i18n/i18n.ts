@@ -3241,6 +3241,11 @@ const de = {
       text: "In der alten Oberfläche findest du es wie bisher.",
       knopf: "Dort öffnen",
     },
+    verwerfen: {
+      titel: "Eingaben verwerfen?",
+      text: "Was du hier eingegeben hast, ist noch nicht gespeichert.",
+      knopf: "Verwerfen",
+    },
     oeffnen: "Öffnen",
     ansehen: "Ansehen",
     zeigen: "Zeigen",
@@ -6895,6 +6900,11 @@ const en: typeof de = {
       titel: "This is not available here yet.",
       text: "You will find it in the old interface as before.",
       knopf: "Open it there",
+    },
+    verwerfen: {
+      titel: "Discard your entries?",
+      text: "What you entered here has not been saved yet.",
+      knopf: "Discard",
     },
     oeffnen: "Open",
     ansehen: "View",

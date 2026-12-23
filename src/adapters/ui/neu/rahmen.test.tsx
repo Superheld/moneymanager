@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 // Der Rahmen der neuen Oberfläche: Navigation, Zurück, Laden beim Besuch, das Blatt mit der
-// Tastatur und die breite Form. Mit eigener Registrierung, damit die Tests nicht an Bereichen
-// hängen, die erst noch gebaut werden.
+// Tastatur, die vier Formen und das Blatt neben der Liste. Mit eigener Registrierung, damit die
+// Tests nicht an Bereichen hängen, die erst noch gebaut werden.
 //
 // jsdom rechnet kein Layout: dass ein Wisch die Seite wechselt, prüft hier ein gesetztes
 // `scrollLeft`; wie es sich anfühlt, zeigt nur der Browser.
@@ -14,8 +14,10 @@ import i18n from "../../../i18n/i18n";
 import { useNachladen } from "../bausteine/useNachladen";
 import { BEREICHE, type Bereichseintrag } from "./bereiche";
 import { Blatt } from "./bausteine/Blatt";
-import { BREIT_ABFRAGE } from "./bausteine/form";
+import { ABFRAGEN } from "./bausteine/form";
+import { Formular, Textfeld } from "./bausteine/Formular";
 import { Knopf } from "./bausteine/Knopf";
+import { Liste, Zeile } from "./bausteine/Liste";
 import { useRahmen } from "./bausteine/rahmenKontext";
 import { Geladenes } from "./bausteine/Zustaende";
 import { gehe } from "./bausteine/verlauf";
@@ -259,15 +261,64 @@ describe("Blatt und Zurück", () => {
   });
 });
 
-describe("Breit", () => {
-  beforeEach(() => {
-    vi.stubGlobal("matchMedia", (abfrage: string) => ({ matches: abfrage === BREIT_ABFRAGE, addEventListener: () => {}, removeEventListener: () => {} }));
+/** Ein Gerät: die Abfragen aus `form.ts`, beantwortet nach Breite, Höhe und Bedienart. */
+function geraet(breite: number, hoehe: number, finger = false) {
+  const hoerer = new Set<() => void>();
+  let mass = { breite, hoehe };
+  vi.stubGlobal("matchMedia", (abfrage: string) => ({
+    get matches() {
+      const zahl = (was: string) => Number(new RegExp(`min-${was}: (\\d+)px`).exec(abfrage)?.[1] ?? 0);
+      if (abfrage === ABFRAGEN.finger) return finger;
+      return abfrage.includes("min-") && mass.breite >= zahl("width") && mass.hoehe >= zahl("height");
+    },
+    addEventListener: (_: string, h: () => void) => hoerer.add(h),
+    removeEventListener: (_: string, h: () => void) => hoerer.delete(h),
+  }));
+  return {
+    drehen: (b: number, h: number) =>
+      act(() => {
+        mass = { breite: b, hoehe: h };
+        for (const x of [...hoerer]) x();
+      }),
+  };
+}
+const form = () => document.documentElement.dataset.neu;
+
+describe("Formen", () => {
+  it.each([
+    ["Handy", 390, 844, true, "handy"],
+    ["Handy quer", 844, 390, true, "handy"],
+    ["Tablet hochkant", 820, 1180, true, "hoch"],
+    ["Tablet quer", 1180, 820, true, "quer"],
+    ["grosses Tablet quer", 1366, 1024, true, "quer"],
+    ["schmales Fenster am Rechner", 1100, 800, false, "quer"],
+    ["Rechner", 1440, 900, false, "breit"],
+  ])("%s", (_, breite, hoehe, finger, erwartet) => {
+    geraet(breite, hoehe, finger);
+    zeichne();
+    expect(form()).toBe(erwartet);
   });
 
-  it("zeigt alle Seiten nebeneinander mit Namen, ohne Seitenwahl, „Mehr“ und Pfeil", async () => {
+  it("hochkant steht jeder Bereich in der Leiste, und die Seiten bleiben hinter der Seitenwahl", async () => {
+    geraet(820, 1180, true);
     const u = userEvent.setup();
     zeichne();
-    expect(document.documentElement.dataset.neu).toBe("breit");
+    // Dazu der Weg in die alte Oberfläche.
+    expect(nav().getAllByRole("button")).toHaveLength(BEREICHE.length + 1);
+    expect(screen.queryByRole("button", { name: t("neu.mehr") })).toBeNull();
+    expect(screen.getByRole("tab", { name: t("neu.seite.details") })).toBeInTheDocument();
+    expect(await screen.findByText("Stand geladen")).toBeInTheDocument();
+    expect(laden.details).not.toHaveBeenCalled();
+    // Das Blatt sperrt hier, was darunter liegt, wie am Handy.
+    await u.click(screen.getByRole("button", { name: "Auf" }));
+    expect(document.querySelector(".n-blatt-grund")).not.toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  it("in zwei Spalten sind beide Seiten da, ohne Seitenwahl, „Mehr“ und Pfeil", async () => {
+    geraet(1440, 900);
+    const u = userEvent.setup();
+    zeichne();
     expect(await screen.findByText("Stand geladen")).toBeInTheDocument();
     expect(await screen.findByText("Details geladen")).toBeInTheDocument();
     for (const s of ["stand", "details"]) expect(screen.getByRole("region", { name: t(`neu.seite.${s}`) })).not.toHaveAttribute("inert");
@@ -278,6 +329,167 @@ describe("Breit", () => {
     expect(titel()).toBe(t("neu.bereich.konten"));
     expect(screen.queryByRole("button", { name: t("neu.zurUebersicht") })).toBeNull();
     expect(nav().getByRole("button", { name: t("neu.bereich.uebersicht") })).not.toHaveAttribute("aria-current");
+  });
+});
+
+describe("Das Blatt neben der Liste", () => {
+  function Aendern({ onSchliessen }: { onSchliessen: () => void }) {
+    const [wert, setWert] = useState("");
+    return (
+      <Blatt titel="Ändern" onSchliessen={onSchliessen}>
+        <Formular onSpeichern={() => undefined}>
+          <Textfeld name="Notiz" wert={wert} onAendern={setWert} />
+        </Formular>
+      </Blatt>
+    );
+  }
+  function Sache({ name, onSchliessen }: { name: string; onSchliessen: () => void }) {
+    const [aendern, setAendern] = useState(false);
+    return (
+      <Blatt titel={name} stelle={name} onSchliessen={onSchliessen} onBearbeiten={() => setAendern(true)}>
+        {aendern && <Aendern onSchliessen={() => setAendern(false)} />}
+      </Blatt>
+    );
+  }
+  function Sachen({ namen }: { namen: readonly string[] }) {
+    const [offen, setOffen] = useState<string | null>(null);
+    const [gezaehlt, setGezaehlt] = useState(0);
+    return (
+      <>
+        <Liste>
+          {namen.map((n) => (
+            <Zeile key={n} name={n} onKlick={() => setOffen(n)} />
+          ))}
+          <Zeile name="Dessloch" aktionen={<Knopf onKlick={() => setOffen("Dessloch")}>Ansehen</Knopf>} />
+        </Liste>
+        <Knopf amOrt onKlick={() => setGezaehlt(gezaehlt + 1)}>
+          Abhaken {gezaehlt}
+        </Knopf>
+        {offen && <Sache name={offen} onSchliessen={() => setOffen(null)} />}
+      </>
+    );
+  }
+  const Links = () => <Sachen namen={["Vibora", "Ohlert"]} />;
+  const Rechts = () => <Sachen namen={["Kolbeck"]} />;
+  const LISTEN = PROBE.map((b) => (b.id === "uebersicht" ? { ...b, seiten: [{ ...b.seiten[0], Seite: Links }, { ...b.seiten[1], Seite: Rechts }] } : b));
+  const auf = () => {
+    render(
+      <StrictMode>
+        <NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} bereiche={LISTEN} />
+      </StrictMode>,
+    );
+    return userEvent.setup();
+  };
+  const zeile = (name: string) => screen.getByRole("button", { name });
+  const details = () => screen.getByLabelText(t("neu.seite.details"));
+  const offene = () => screen.queryAllByRole("dialog").map((d) => within(d).getAllByRole("heading")[0].textContent);
+  const stift = (name: string) => screen.getByRole("button", { name: t("neu.bearbeiten", { name }) });
+  const frage = () => screen.queryByRole("dialog", { name: t("neu.verwerfen.titel") });
+  let drehen: ReturnType<typeof geraet>["drehen"];
+  beforeEach(() => {
+    drehen = geraet(1440, 900).drehen;
+  });
+
+  it("ersetzt die Details, sperrt links nichts und zeigt, welche Zeile offen ist", async () => {
+    const u = auf();
+    await u.click(zeile("Vibora"));
+    expect(offene()).toEqual(["Vibora"]);
+    expect(document.querySelector(".n-blatt-grund")).toBeNull();
+    expect(details()).toHaveAttribute("inert");
+    expect(screen.getByRole("navigation")).toBeInTheDocument();
+    expect(zeile("Vibora")).toHaveAttribute("aria-current", "true");
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Vibora" })).toHaveFocus());
+
+    // Was links an Ort und Stelle etwas tut, lässt das Blatt stehen.
+    await u.click(screen.getAllByRole("button", { name: "Abhaken 0" })[0]);
+    expect(screen.getByRole("button", { name: "Abhaken 1" })).toBeInTheDocument();
+    expect(offene()).toEqual(["Vibora"]);
+  });
+
+  it("ein Klick links wechselt es, samt allem, was daraus offen war", async () => {
+    const u = auf();
+    await u.click(zeile("Vibora"));
+    await u.click(stift("Vibora"));
+    expect(offene()).toEqual(["Vibora", "Ändern"]);
+    await u.click(zeile("Ohlert"));
+    expect(offene()).toEqual(["Ohlert"]);
+    expect(zeile("Ohlert")).toHaveAttribute("aria-current", "true");
+    expect(zeile("Vibora")).not.toHaveAttribute("aria-current");
+    // Auch der Knopf in einer Zeile öffnet, und die Zeile ist es, die offen ist.
+    await u.click(screen.getAllByRole("button", { name: "Ansehen" })[0]);
+    expect(offene()).toEqual(["Dessloch"]);
+    expect(document.querySelector("li[data-offen]")).toHaveTextContent("Dessloch");
+    // Der Wechsel ist kein Schritt für „Zurück".
+    await zurueck();
+    expect(offene()).toEqual([]);
+    expect(titel()).toBe(t("neu.bereich.uebersicht"));
+  });
+
+  it("Schliessen und Escape bringen die Details zurück, der Fokus geht an die Zeile", async () => {
+    const u = auf();
+    await u.click(zeile("Vibora"));
+    await u.click(zeile("Ohlert"));
+    await u.click(screen.getByRole("button", { name: t("neu.schliessen") }));
+    expect(offene()).toEqual([]);
+    expect(details()).not.toHaveAttribute("inert");
+    await waitFor(() => expect(zeile("Ohlert")).toHaveFocus());
+    expect(zeile("Ohlert")).not.toHaveAttribute("aria-current");
+
+    // Aus den Details heraus: sie sind gesperrt, solange es offen ist, und danach wieder dran.
+    await u.click(zeile("Kolbeck"));
+    expect(details()).toHaveAttribute("inert");
+    await u.keyboard("{Escape}");
+    expect(offene()).toEqual([]);
+    await waitFor(() => expect(zeile("Kolbeck")).toHaveFocus());
+  });
+
+  it("ein geändertes Formular fragt, bevor ein Klick links es wegwirft", async () => {
+    const u = auf();
+    await u.click(zeile("Vibora"));
+    await u.click(stift("Vibora"));
+    await u.type(screen.getByRole("textbox", { name: "Notiz" }), "neu");
+    await u.click(zeile("Ohlert"));
+    expect(frage()).toBeInTheDocument();
+    // Escape bleibt beim Formular, mit dem, was darin steht.
+    await u.keyboard("{Escape}");
+    expect(offene()).toEqual(["Vibora", "Ändern"]);
+    expect(screen.getByRole("textbox", { name: "Notiz" })).toHaveValue("neu");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Notiz" })).toHaveFocus());
+
+    // Auch die Navigation fragt.
+    await u.click(nav().getByRole("button", { name: t("neu.bereich.budgets") }));
+    expect(frage()).toBeInTheDocument();
+    expect(titel()).toBe(t("neu.bereich.uebersicht"));
+    // Wer stattdessen links etwas anderes antippt, bekommt danach das.
+    await u.click(zeile("Ohlert"));
+    await u.click(screen.getByRole("button", { name: t("neu.verwerfen.knopf") }));
+    await waitFor(() => expect(offene()).toEqual(["Ohlert"]));
+    expect(titel()).toBe(t("neu.bereich.uebersicht"));
+  });
+
+  it("nach dem Speichern fragt es nicht mehr", async () => {
+    const u = auf();
+    await u.click(zeile("Vibora"));
+    await u.click(stift("Vibora"));
+    await u.type(screen.getByRole("textbox", { name: "Notiz" }), "neu");
+    await u.click(screen.getByRole("button", { name: t("neu.speichern") }));
+    await u.click(zeile("Ohlert"));
+    expect(offene()).toEqual(["Ohlert"]);
+  });
+
+  it("wer das Tablet dreht, behält seine Eingabe", async () => {
+    const u = auf();
+    await u.click(zeile("Vibora"));
+    await u.click(stift("Vibora"));
+    const feld = screen.getByRole("textbox", { name: "Notiz" });
+    await u.type(feld, "neu");
+    drehen(820, 1180);
+    expect(form()).toBe("hoch");
+    expect(document.querySelector(".n-blatt-grund")).not.toBeNull();
+    expect(screen.getByRole("textbox", { name: "Notiz" })).toBe(feld);
+    drehen(1180, 820);
+    expect(screen.getByRole("textbox", { name: "Notiz" })).toBe(feld);
+    expect(feld).toHaveValue("neu");
   });
 });
 

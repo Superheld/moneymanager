@@ -13,7 +13,7 @@
 // Die Einträge tragen nur, welcher Bereich offen ist und eine Kennung (`angabe`), nie einen
 // Betrag oder Namen: die History überlebt im Browser das Sperren der App.
 
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type { BereichId } from "./rahmenKontext";
 
 /** Wo man gerade ist. `alt`: die alte Oberfläche ist nur für diesen Bereich offen. */
@@ -38,6 +38,7 @@ let ort: Ort | null = null;
 const hoerer = new Set<() => void>();
 /** Die offenen Blätter, das oberste zuletzt; der Wert schliesst es. */
 const blaetter: (() => void)[] = [];
+const blatthoerer = new Set<() => void>();
 /** Ein eigenes `go(…)` ist unterwegs; sein `popstate` ist keine Handlung des Nutzers. */
 let unterwegs = false;
 /** Ein Bereichswechsel, der wartet, bis die Einträge der Blätter weg sind. */
@@ -118,10 +119,25 @@ export function useOrt(): Ort {
   return useSyncExternalStore(abonnieren, ortLesen, () => START);
 }
 
+/** Wie viele Blätter offen sind, ein Blatt im Blatt mitgezählt. */
+export function blaetterOffen(): number {
+  return blaetter.length;
+}
+
+export function blaetterAbonnieren(h: () => void): () => void {
+  blatthoerer.add(h);
+  return () => blatthoerer.delete(h);
+}
+
+/** Das oberste zuerst: so schliesst jedes, bevor das darunter mit ihm verschwindet. */
+export function alleBlaetterSchliessen(): void {
+  for (const schliessen of [...blaetter].reverse()) schliessen();
+}
+
 /** In einen Bereich wechseln. Offene Blätter schliessen dabei. */
 export function gehe(ziel: Ort): void {
   anmelden();
-  for (const schliessen of [...blaetter].reverse()) schliessen();
+  alleBlaetterSchliessen();
   const hier = ortLesen();
   if (gleich(hier, ziel)) return;
   anstehend = { ...ziel, blatt: 0, davor: hier.bereich };
@@ -153,14 +169,20 @@ export function altVerlassen(): void {
 export function useBlattImVerlauf(aufSchliessen: () => void): void {
   const aktuell = useRef(aufSchliessen);
   aktuell.current = aufSchliessen;
-  useEffect(() => {
+  // Vor dem Zeichnen, damit die Details neben dem Blatt schon wieder bedienbar sind, wenn beim
+  // Schliessen der Fokus in sie zurückgeht.
+  useLayoutEffect(() => {
     anmelden();
     const schliessen = () => aktuell.current();
+    const melden = () => {
+      for (const h of [...blatthoerer]) h();
+      queueMicrotask(abgleichen);
+    };
     blaetter.push(schliessen);
-    queueMicrotask(abgleichen);
+    melden();
     return () => {
       blaetter.splice(blaetter.indexOf(schliessen), 1);
-      queueMicrotask(abgleichen);
+      melden();
     };
   }, []);
 }

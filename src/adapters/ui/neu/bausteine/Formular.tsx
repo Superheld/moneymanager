@@ -13,8 +13,12 @@ import type { Cent } from "../../../../application";
 import { Auswahl, type AuswahlOption } from "../../bausteine/Auswahl";
 import { Datumsfeld } from "../../bausteine/Datumsfeld";
 import { fehlerNachricht, useGeld, type Geld } from "../../bausteine/einstellungenKontext";
+import { useTouch } from "../../bausteine/useTouch";
+import { Angefasst, useAngefasst } from "./angefasst";
 import { Aufklapper } from "./Bedienung";
+import { useUngespeichert } from "./blattwechsel";
 import { Knopf } from "./Knopf";
+import { Rueckfrage } from "./Rueckfrage";
 
 export function Formular({
   children,
@@ -40,6 +44,16 @@ export function Formular({
   // Der Zustand allein reicht nicht: ein zweites Tippen im selben Augenblick sieht ihn noch
   // nicht und schriebe über die Leitung zweimal.
   const gesperrt = useRef(false);
+  // Was jemand links angetippt hat, während hier schon etwas eingegeben war.
+  const [danach, setDanach] = useState<(() => void) | null>(null);
+  const touch = useTouch();
+  const feld = useRef<HTMLElement | null>(null);
+  const { angefasst, erledigt } = useUngespeichert((tun) => {
+    // Wer beim Formular bleibt, macht dort weiter, wo er war. Mit dem Finger im Blatt und nicht
+    // im Feld: das holte die Bildschirmtastatur.
+    (touch ? feld.current?.closest<HTMLElement>(".n-blatt") : feld.current)?.focus({ preventScroll: true });
+    setDanach(() => tun);
+  });
 
   async function absenden() {
     if (gesperrt.current) return;
@@ -47,7 +61,9 @@ export function Formular({
     setLaeuft(true);
     setKlage(null);
     try {
-      setKlage((await onSpeichern()) || null);
+      const absage = (await onSpeichern()) || null;
+      setKlage(absage);
+      if (!absage) erledigt();
     } catch (e) {
       setKlage(fehlerNachricht(t, e));
     } finally {
@@ -60,24 +76,31 @@ export function Formular({
   const alsSatz = satz && satz.charAt(0).toLocaleUpperCase() + satz.slice(1);
 
   return (
-    <Form className="n-formular" onFormSubmit={() => void absenden()} onInput={() => setKlage(null)}>
-      {children}
-      {annahmen ? (
-        <Aufklapper text={alsSatz} aktion={t("neu.aendern")}>
-          {annahmen}
-        </Aufklapper>
-      ) : (
-        alsSatz && <p className="n-leise">{alsSatz}</p>
+    <Angefasst value={angefasst}>
+      <Form className="n-formular" onFormSubmit={() => void absenden()} onInput={() => setKlage(null)} onFocus={(e) => (feld.current = e.target)}>
+        {children}
+        {annahmen ? (
+          <Aufklapper text={alsSatz} aktion={t("neu.aendern")}>
+            {annahmen}
+          </Aufklapper>
+        ) : (
+          alsSatz && <p className="n-leise">{alsSatz}</p>
+        )}
+        {klage && (
+          <p className="n-falsch" role="alert">
+            {klage}
+          </p>
+        )}
+        <Knopf absenden gesperrt={laeuft}>
+          {knopf ?? t("neu.speichern")}
+        </Knopf>
+      </Form>
+      {danach && (
+        <Rueckfrage titel={t("neu.verwerfen.titel")} knopf={t("neu.verwerfen.knopf")} onTun={async () => {}} onFertig={danach} onSchliessen={() => setDanach(null)}>
+          <p>{t("neu.verwerfen.text")}</p>
+        </Rueckfrage>
       )}
-      {klage && (
-        <p className="n-falsch" role="alert">
-          {klage}
-        </p>
-      )}
-      <Knopf absenden gesperrt={laeuft}>
-        {knopf ?? t("neu.speichern")}
-      </Knopf>
-    </Form>
+    </Angefasst>
   );
 }
 
@@ -124,6 +147,7 @@ function Schreibfeld({
   vorschlaege?: readonly string[];
 }) {
   const { t } = useTranslation();
+  const angefasst = useAngefasst();
   const liste = useId();
   const stimmt = (wert: unknown) => {
     const w = String(wert ?? "");
@@ -135,7 +159,10 @@ function Schreibfeld({
       <Field.Label className="n-feld-name">{name}</Field.Label>
       <Field.Control
         value={text}
-        onValueChange={(w) => onText(String(w))}
+        onValueChange={(w) => {
+          angefasst();
+          onText(String(w));
+        }}
         onBlur={onVerlassen}
         aria-required={pflicht || undefined}
         placeholder={platzhalter}
@@ -263,20 +290,37 @@ export function Prozentfeld({ name, bp, onAendern, ...rest }: Feldangaben & { bp
 
 /** Eine Wahl aus einer Liste, auf dem vorhandenen Baustein `Auswahl`. */
 export function Wahlfeld({ name, wert, optionen, onAendern }: { name: string; wert: string; optionen: readonly AuswahlOption[]; onAendern: (wert: string) => void }) {
+  const angefasst = useAngefasst();
   return (
     <div className="n-feld">
       <span className="n-feld-name">{name}</span>
-      <Auswahl ariaLabel={name} wert={wert} optionen={optionen} aufAenderung={onAendern} />
+      <Auswahl
+        ariaLabel={name}
+        wert={wert}
+        optionen={optionen}
+        aufAenderung={(w) => {
+          angefasst();
+          onAendern(w);
+        }}
+      />
     </div>
   );
 }
 
 /** Ein Datum (ISO oder leer), auf dem vorhandenen Baustein `Datumsfeld`. */
 export function Datumfeld({ name, wert, onAendern }: { name: string; wert: string; onAendern: (iso: string) => void }) {
+  const angefasst = useAngefasst();
   return (
     <div className="n-feld">
       <span className="n-feld-name">{name}</span>
-      <Datumsfeld ariaLabel={name} wert={wert} aufAenderung={onAendern} />
+      <Datumsfeld
+        ariaLabel={name}
+        wert={wert}
+        aufAenderung={(iso) => {
+          angefasst();
+          onAendern(iso);
+        }}
+      />
     </div>
   );
 }

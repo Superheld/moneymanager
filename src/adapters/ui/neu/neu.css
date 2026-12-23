@@ -2,7 +2,8 @@
    (`bausteine/form.ts`), das es nur gibt, solange sie gezeichnet ist: die alte bleibt
    unberührt. Farben, Radien und Abstände kommen aus `styles/tokens`.
 
-   Grundform ist das Handy. Die breite Form steht ganz unten in EINEM Abschnitt. */
+   Grundform ist das Handy. Tablet und Rechner stehen ganz unten in EINEM Abschnitt: dort
+   sind die Masse kleiner (dieselben Tokens) und die Teile anders angeordnet. */
 
 /* --- Schriftgrade ---
    Dieselben Tokens, eine Stufe grösser: mindestens 14 px. So ziehen die geteilten Bausteine
@@ -25,6 +26,37 @@
   --n-rand-links: max(16px, env(safe-area-inset-left, 0px));
   --n-rand-rechts: max(16px, env(safe-area-inset-right, 0px));
   --n-spalte: 480px;
+
+  /* Masse. Jedes steht hier einmal; der Abschnitt „Tablet und Rechner" setzt sie kleiner. */
+  --n-abstand: 22px;
+  --n-block-abstand: 8px;
+  --n-innen: 14px;
+  --n-zeichen: 25px;
+  --n-gross: min(var(--fs-display), 12vw);
+  --n-karte-zahl: min(24px, 6.2vw);
+  --n-karte-hoch: 12px;
+  --n-karten-abstand: 10px;
+  --n-wert: 21px;
+  --n-zeile: 56px;
+  --n-zeile-hoch: 11px;
+  --n-hinweis-hoch: 10px;
+  --n-zeile-dicht: 48px;
+  --n-zeile-dicht-hoch: 5px;
+  --n-balkenzeile-hoch: 12px;
+  --n-balkenzeile-abstand: 8px;
+  --n-balken: 10px;
+  --n-saeulen: 170px;
+  --n-wahl-schrift: 16px;
+  --n-feld-schrift: 18px;
+  /* Was sich antippen lässt. */
+  --n-seitenwahl: var(--trefferflaeche);
+  --n-knopf: 50px;
+  --n-rund: 46px;
+  --n-wahl: 46px;
+  --n-wahl-hoch: 8px;
+  --n-aufklapper: 54px;
+  --n-feld: 52px;
+  --n-auswahl: var(--trefferflaeche);
 }
 :root[data-neu] body {
   line-height: 1.4;
@@ -84,8 +116,8 @@
   cursor: default;
 }
 .n-zeichen {
-  width: 25px;
-  height: 25px;
+  width: var(--n-zeichen);
+  height: var(--n-zeichen);
   flex: none;
   fill: none;
   stroke: currentColor;
@@ -129,13 +161,13 @@
   position: relative;
   flex: 1;
   min-width: 0;
-  min-height: var(--trefferflaeche);
+  min-height: var(--n-seitenwahl);
   border: 0;
   border-radius: 9px;
   background: none;
 }
 .n-app .n-seitenwahl > button {
-  font-size: 16px;
+  font-size: var(--n-wahl-schrift);
   font-weight: var(--fw-semi);
   color: var(--ink-2);
 }
@@ -162,7 +194,7 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: var(--n-abstand);
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scroll-snap-align: start;
@@ -242,7 +274,7 @@
 /* Mit Cent und sechs Stellen ist die Zahl länger als im Entwurf; sie wird kleiner statt
    abgeschnitten. */
 .n-gross > b {
-  font-size: min(var(--fs-display), 12vw);
+  font-size: var(--n-gross);
   line-height: 1.1;
   font-weight: var(--fw-bold);
   letter-spacing: -0.02em;
@@ -251,20 +283,20 @@
 .n-karten {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-  gap: 10px;
+  gap: var(--n-karten-abstand);
 }
 .n-karte {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 12px 14px;
+  padding: var(--n-karte-hoch) var(--n-innen);
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--surface);
 }
 .n-karte > b {
-  font-size: min(24px, 6.2vw);
+  font-size: var(--n-karte-zahl);
   font-weight: var(--fw-bold);
 }
 
@@ -273,7 +305,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px;
+  padding: var(--n-innen);
   border: 2px solid var(--accent);
   border-radius: 16px;
   background: var(--surface);
@@ -281,7 +313,7 @@
 .n-block {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--n-block-abstand);
 }
 .n-block > h2 {
   font-size: var(--fs-h3);
@@ -307,19 +339,19 @@
 }
 .n-zeile {
   width: 100%;
-  min-height: 56px;
+  min-height: var(--n-zeile);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 11px 14px;
+  padding: var(--n-zeile-hoch) var(--n-innen);
   border: 0;
   background: none;
   text-align: left;
 }
 .n-liste[data-dicht] .n-zeile {
-  min-height: 48px;
-  padding-block: 5px;
+  min-height: var(--n-zeile-dicht);
+  padding-block: var(--n-zeile-dicht-hoch);
 }
 .n-zeile-name {
   min-width: 0;
@@ -341,22 +373,22 @@
   display: block;
 }
 .n-zeile-aktionen {
-  padding: 0 14px 12px;
+  padding: 0 var(--n-innen) 12px;
 }
 .n-stark {
   background: var(--accent-wash);
 }
 .n-stark b,
 .n-stark .n-zeile-wert {
-  font-size: 21px;
+  font-size: var(--n-wert);
   font-weight: var(--fw-bold);
 }
 .n-balkenzeile {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: var(--n-balkenzeile-abstand);
+  padding: var(--n-balkenzeile-hoch) var(--n-innen);
   border: 0;
   background: none;
   text-align: left;
@@ -373,7 +405,7 @@
   overflow-wrap: anywhere;
 }
 .n-balkenzeile-kopf .n-zahl > b {
-  font-size: 21px;
+  font-size: var(--n-wert);
   font-weight: var(--fw-bold);
 }
 li[data-ueber] .n-balkenzeile-kopf .n-zahl {
@@ -386,7 +418,7 @@ li[data-ueber] .n-balkenzeile-kopf .n-zahl {
 }
 .n-balken {
   display: block;
-  height: 10px;
+  height: var(--n-balken);
   border-radius: 5px;
   background: var(--line);
   overflow: hidden;
@@ -412,13 +444,13 @@ li[data-ueber] .n-balkenzeile-kopf .n-zahl {
   border-left: 3px solid var(--line);
 }
 .n-posten {
-  padding: 0 14px 12px;
+  padding: 0 var(--n-innen) 12px;
   font-size: var(--fs-sm);
 }
 .n-app .n-posten,
 .n-blatt .n-posten {
   margin-top: -4px;
-  padding: 0 14px 12px;
+  padding: 0 var(--n-innen) 12px;
 }
 .n-posten > li {
   display: flex;
@@ -455,7 +487,7 @@ li[data-ueber] .n-balkenzeile-kopf .n-zahl {
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   gap: 8px;
-  height: 170px;
+  height: var(--n-saeulen);
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -520,7 +552,7 @@ li > .n-saeule-flaeche {
 /* --- Bedienteile --- */
 .n-knopf {
   width: 100%;
-  min-height: 50px;
+  min-height: var(--n-knopf);
   padding: 6px 16px;
   border: 1px solid transparent;
   border-radius: 13px;
@@ -557,8 +589,8 @@ li > .n-saeule-flaeche {
 }
 .n-rund {
   flex: none;
-  min-width: 46px;
-  min-height: 46px;
+  min-width: var(--n-rund);
+  min-height: var(--n-rund);
   display: grid;
   place-items: center;
   padding: 0;
@@ -575,8 +607,8 @@ li > .n-saeule-flaeche {
   opacity: 0.35;
 }
 .n-rund .n-zeichen {
-  width: 22px;
-  height: 22px;
+  width: min(22px, var(--n-zeichen));
+  height: min(22px, var(--n-zeichen));
   color: var(--accent-deep);
 }
 .n-wahl {
@@ -585,15 +617,15 @@ li > .n-saeule-flaeche {
   gap: 8px;
 }
 .n-wahl > button {
-  min-height: 46px;
-  padding: 8px 14px;
+  min-height: var(--n-wahl);
+  padding: var(--n-wahl-hoch) 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
 }
 .n-app .n-wahl > button,
 .n-blatt .n-wahl > button {
-  font-size: 16px;
+  font-size: var(--n-wahl-schrift);
   font-weight: var(--fw-semi);
 }
 .n-app .n-wahl > button[data-pressed],
@@ -614,12 +646,12 @@ li > .n-saeule-flaeche {
 }
 .n-hinweis {
   width: 100%;
-  min-height: 56px;
+  min-height: var(--n-zeile);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
+  padding: var(--n-hinweis-hoch) var(--n-innen);
   border: 0;
   border-radius: 14px;
   background: var(--accent-wash);
@@ -635,12 +667,12 @@ li > .n-saeule-flaeche {
 }
 .n-aufklapper-zeile {
   width: 100%;
-  min-height: 54px;
+  min-height: var(--n-aufklapper);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 14px;
+  padding: 8px var(--n-innen);
   border: 0;
   border-radius: 14px;
   background: none;
@@ -650,7 +682,7 @@ li > .n-saeule-flaeche {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 0 14px 14px;
+  padding: 0 var(--n-innen) var(--n-innen);
 }
 .n-zustand {
   display: flex;
@@ -678,32 +710,32 @@ li > .n-saeule-flaeche {
 .n-feld > input,
 .n-feld > .field {
   width: 100%;
-  min-height: 52px;
+  min-height: var(--n-feld);
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--surface);
   color: var(--ink);
   font-family: var(--font-ui);
-  font-size: 18px;
+  font-size: var(--n-feld-schrift);
 }
 .n-feld > input,
 .n-feld > .auswahl-trigger {
-  padding: 0 14px;
+  padding: 0 var(--n-innen);
 }
 .n-feld > input[data-invalid] {
   border-color: var(--warn);
 }
 .n-feld .datumsfeld-eingabe {
-  min-height: 50px;
-  font-size: 18px;
+  min-height: calc(var(--n-feld) - 2px);
+  font-size: var(--n-feld-schrift);
 }
 .n-feld .datumsfeld-knopf {
-  min-width: var(--trefferflaeche);
-  min-height: var(--trefferflaeche);
+  min-width: var(--n-auswahl);
+  min-height: var(--n-auswahl);
 }
 :root[data-neu] .auswahl-item {
-  min-height: var(--trefferflaeche);
-  font-size: 16px;
+  min-height: var(--n-auswahl);
+  font-size: var(--n-wahl-schrift);
 }
 
 /* --- Blatt --- */
@@ -761,11 +793,6 @@ li > .n-saeule-flaeche {
     transform: translateY(100%);
   }
 }
-@keyframes n-von-rechts {
-  from {
-    transform: translateX(100%);
-  }
-}
 
 /* --- Die alte Oberfläche, von hier aus geöffnet (`AlterBesuch.tsx`) --- */
 .n-besuch {
@@ -801,103 +828,222 @@ li > .n-saeule-flaeche {
 }
 
 /* ============================================================
-   Breit: Navigation links, die Seiten nebeneinander, das Blatt von rechts.
+   Tablet und Rechner. Die Formen und ihre Schwellen stehen in `bausteine/form.ts`, das sie als
+   Attribute ans Wurzelelement schreibt; eine Medienabfrage dafür stünde hier ein zweites Mal.
 
-   Noch nicht endgültig; deshalb steht die ganze Anordnung hier, und die Schwelle dazu in
-   `bausteine/form.ts` (keine Medienabfrage: es gäbe sie sonst zweimal).
+     data-neu="hoch"   Tablet hochkant: schmale Leiste, eine Spalte
+     data-neu="quer"   Tablet quer: schmale Leiste, zwei Spalten
+     data-neu="breit"  Rechner: Leiste mit Namen, zwei Spalten
+     data-neu-leiste   alle drei; "schmal" oder "breit"
+     data-neu-spalten  die beiden mit zwei Spalten
    ============================================================ */
-:root[data-neu="breit"] {
-  --fs-h1: 30px;
-  --n-nav-breite: 236px;
-  --n-seite-mindestens: 340px;
-  --n-seite-hoechstens: 600px;
-  --n-blatt-breite: 480px;
+
+/* --- Masse: kleiner als am Handy, die Abschnitte weiter auseinander --- */
+:root[data-neu-leiste] {
+  --fs-display: 36px;
+  --fs-h1: 24px;
+  --fs-h2: 20px;
+  --fs-h3: 15px;
+  --fs-title: 15px;
+  --fs-body: 15px;
+  --fs-sm: 13px;
+  --fs-tabelle: 13px;
+  --fs-ui: 14px;
+  --fs-xs: 12px;
+  --fs-2xs: 12px;
+  --fs-eyebrow: 12px;
+
+  --n-abstand: 32px;
+  --n-block-abstand: 10px;
+  --n-innen: 16px;
+  --n-zeichen: 20px;
+  --n-gross: var(--fs-display);
+  --n-karte-zahl: 20px;
+  --n-karte-hoch: 14px;
+  --n-karten-abstand: 16px;
+  --n-wert: 16px;
+  --n-zeile: 44px;
+  --n-zeile-hoch: 8px;
+  --n-hinweis-hoch: 8px;
+  --n-zeile-dicht: 44px;
+  --n-zeile-dicht-hoch: 6px;
+  --n-balkenzeile-abstand: 7px;
+  --n-balken: 6px;
+  --n-saeulen: 140px;
+  --n-wahl-schrift: 14px;
+  /* Unter 16 px vergrössert das iPad beim Antippen eines Felds die ganze Seite. */
+  --n-feld-schrift: 16px;
+  --n-knopf: 44px;
+  --n-rund: 44px;
+  --n-wahl: 44px;
+  --n-wahl-hoch: 4px;
+  --n-aufklapper: 44px;
+  --n-feld: 44px;
 }
-:root[data-neu="breit"] .n-app {
+/* Mit der Maus trifft man auch Kleineres. */
+@media (pointer: fine) {
+  :root[data-neu-leiste] {
+    --n-wahl-schrift: 13px;
+    --n-seitenwahl: 36px;
+    --n-knopf: 38px;
+    --n-rund: 36px;
+    --n-wahl: 34px;
+    --n-feld: 40px;
+    --n-auswahl: 34px;
+  }
+}
+
+/* --- Leiste links --- */
+:root[data-neu-leiste] {
+  --n-kerbe: env(safe-area-inset-left, 0px);
+  --n-nav: calc(92px + var(--n-kerbe));
+  /* Was neben der Leiste bleibt; davon der Inhalt, und links und rechts von ihm der Rand. */
+  --n-platz: calc(100vw - var(--n-nav));
+  --n-inhalt: min(640px, var(--n-platz) - 48px);
+  --n-rand: calc((var(--n-platz) - var(--n-inhalt)) / 2);
+  --n-rand-links: var(--n-rand);
+  --n-rand-rechts: var(--n-rand);
+  --n-oben: calc(26px + env(safe-area-inset-top, 0px));
+}
+:root[data-neu-leiste="breit"] {
+  --n-nav: calc(212px + var(--n-kerbe));
+}
+:root[data-neu-leiste] .n-app {
   max-width: none;
   border: 0;
   display: grid;
-  grid-template: auto minmax(0, 1fr) / var(--n-nav-breite) minmax(0, 1fr);
+  grid-template: auto auto minmax(0, 1fr) / var(--n-nav) minmax(0, 1fr);
 }
-:root[data-neu="breit"] .n-kopf {
+:root[data-neu-leiste] .n-kopf {
   grid-area: 1 / 2;
-  padding: 18px 32px 6px;
+  padding-block: var(--n-oben) 12px;
 }
-:root[data-neu="breit"] .n-wisch {
+:root[data-neu-spalten] .n-seite {
+  padding-top: 10px;
+}
+:root[data-neu-leiste] .n-seitenwahl {
   grid-area: 2 / 2;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(var(--n-seite-mindestens), var(--n-seite-hoechstens));
-  gap: 32px;
-  padding: 0 32px;
-  scroll-snap-type: none;
-  scrollbar-width: auto;
 }
-:root[data-neu="breit"] .n-seite {
-  padding: 18px 0 28px;
+:root[data-neu-leiste] .n-wisch {
+  grid-area: 3 / 2;
 }
-.n-seitenname {
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semi);
-}
-:root[data-neu="breit"] .n-gross > b {
-  font-size: var(--fs-display);
-}
-:root[data-neu="breit"] .n-karte > b {
-  font-size: 24px;
-}
-:root[data-neu="breit"] .n-nav {
-  grid-area: 1 / 1 / 3 / 2;
+:root[data-neu-leiste] .n-nav {
+  grid-area: 1 / 1 / 4 / 2;
   flex-direction: column;
   gap: 4px;
   overflow-y: auto;
-  padding: 18px 12px;
+  padding: calc(18px + env(safe-area-inset-top, 0px)) 6px calc(12px + env(safe-area-inset-bottom, 0px)) calc(6px + var(--n-kerbe));
   border-top: 0;
   border-right: 1px solid var(--line);
 }
-:root[data-neu="breit"] .n-nav-eintrag {
+:root[data-neu-leiste] .n-nav-eintrag {
+  position: relative;
   flex: none;
   width: 100%;
-  min-height: 48px;
-  flex-direction: row;
-  justify-content: flex-start;
-  gap: 12px;
-  padding: 0 12px;
+  min-height: 52px;
+  padding: 6px 0;
   border-radius: 12px;
-  font-size: var(--fs-body);
 }
-:root[data-neu="breit"] .n-nav-eintrag[aria-current] {
+:root[data-neu-leiste] .n-nav-eintrag[aria-current] {
   background: var(--accent-wash);
 }
 .n-nav > hr {
   flex: none;
   width: auto;
   height: 1px;
-  margin: 10px 12px;
+  margin: 6px 12px;
   border: 0;
   background: var(--line);
 }
+/* In der schmalen Leiste sitzt die Marke am Zeichen, wie an einem App-Symbol. */
 .n-nav-marke {
-  margin-left: auto;
+  position: absolute;
+  top: 2px;
+  left: calc(50% + 9px);
 }
 .n-nav-unten {
   margin-top: auto;
   padding-top: 10px;
 }
-:root[data-neu="breit"] .n-nav-unten .n-nav-eintrag {
+/* Für den Satz ist hier kein Platz; der Knopf trägt ihn als `title`. */
+:root[data-neu-leiste="schmal"] .n-nav-unten .lbl {
+  display: none;
+}
+:root[data-neu-leiste="breit"] .n-nav {
+  padding-inline: calc(12px + var(--n-kerbe)) 12px;
+}
+:root[data-neu-leiste="breit"] .n-nav-eintrag {
+  min-height: 44px;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 0 12px;
+  font-size: var(--fs-body);
+}
+:root[data-neu-leiste="breit"] .n-nav > hr {
+  margin-block: 10px;
+}
+:root[data-neu-leiste="breit"] .n-nav-marke {
+  position: static;
+  margin-left: auto;
+}
+:root[data-neu-leiste="breit"] .n-nav-unten .n-nav-eintrag {
   font-size: var(--fs-sm);
 }
-:root[data-neu="breit"] .n-blatt-grund {
-  background: oklch(0 0 0 / 0.18);
+
+/* --- Eine Spalte: das Blatt von unten, so breit wie die Spalte und über ihr --- */
+:root[data-neu="hoch"] .n-blatt {
+  left: var(--n-nav);
+  width: auto;
+  max-width: calc(var(--n-inhalt) + 48px);
+  padding: 24px 24px max(24px, env(safe-area-inset-bottom, 0px));
 }
-:root[data-neu="breit"] .n-blatt {
-  inset: 0 0 0 auto;
-  width: var(--n-blatt-breite);
-  max-width: 100%;
+
+/* --- Zwei Spalten ---
+   Der Rand aussen und der halbe Abstand dazwischen gehören zu den Seiten, nicht zum Behälter:
+   so scrollt das Rad überall, wo der Zeiger gerade steht. */
+:root[data-neu-spalten] {
+  --n-abstand-spalten: 48px;
+  --n-inhalt: min(1100px, var(--n-platz) - 64px);
+  --n-links: calc((var(--n-inhalt) - var(--n-abstand-spalten)) * 0.535);
+  /* Von der Leiste bis zur Mitte zwischen den Spalten. */
+  --n-bis-mitte: calc(var(--n-rand) + var(--n-links) + var(--n-abstand-spalten) / 2);
+}
+:root[data-neu="breit"] {
+  --n-abstand-spalten: 56px;
+  --n-inhalt: min(1100px, var(--n-platz) - 80px);
+}
+:root[data-neu-spalten] .n-wisch {
+  display: grid;
+  grid-template-columns: var(--n-bis-mitte) minmax(0, 1fr);
+  overflow-x: hidden;
+}
+:root[data-neu-spalten] .n-seite {
+  padding-inline: var(--n-rand) calc(var(--n-abstand-spalten) / 2);
+}
+:root[data-neu-spalten] .n-seite + .n-seite {
+  padding-inline: calc(var(--n-abstand-spalten) / 2) var(--n-rand);
+}
+/* Das Blatt deckt die Details ganz zu; bedienen und vorlesen lassen sie sich so lange nicht (`inert`,
+   im Rahmen). */
+:root[data-neu-spalten] .n-blatt {
+  inset: 0 0 0 calc(var(--n-nav) + var(--n-bis-mitte));
+  width: auto;
+  max-width: none;
   max-height: none;
   margin: 0;
-  padding: 24px 28px;
+  padding: var(--n-oben) var(--n-rand) 28px calc(var(--n-abstand-spalten) / 2);
+  border-left: 1px solid var(--line);
   border-radius: 0;
-  animation-name: n-von-rechts;
+  animation: none;
+}
+/* Der Titel auf der Linie des Bereichsnamens daneben, auch ohne Stift. */
+:root[data-neu-spalten] .n-blatt-kopf {
+  min-height: calc(var(--fs-h1) * 1.4);
+}
+/* Woher das offene Blatt kommt. */
+:root[data-neu-spalten] .n-liste > li[data-offen],
+:root[data-neu-spalten] .n-hinweis[aria-current] {
+  background: var(--accent-wash);
+  box-shadow: inset 4px 0 0 var(--accent);
 }

@@ -10,7 +10,7 @@ export function WeitereZeilen({ geladen, treffer, laedt, onLaden }: { geladen: n
   return (
     <>
       <p className="n-leise n-mitte">{t("neu.geladen", { geladen, treffer })}</p>
-      <Knopf zweit gesperrt={laedt} onKlick={onLaden}>
+      <Knopf zweit amOrt gesperrt={laedt} onKlick={onLaden}>
         {t("neu.weitereLaden")}
       </Knopf>
     </>

@@ -212,21 +212,32 @@ describe("Bedienteile", () => {
 describe("neu.css", () => {
   const css = readFileSync(join(__dirname, "../neu.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
-  it("setzt keine Schrift unter 14 px", () => {
-    const groessen = [...css.matchAll(/(?:--fs-[\w-]+|font-size):\s*(?:min\()?([\d.]+)px/g)].map((m) => Number(m[1]));
-    expect(groessen.length).toBeGreaterThan(15);
-    expect(Math.min(...groessen)).toBeGreaterThanOrEqual(14);
+  // Ab hier gelten die kleineren Masse von Tablet und Rechner.
+  const [handy, gross] = css.split(/(?=:root\[data-neu-leiste\] \{\s*--fs-)/);
+  // Nur mit der Maus; alles andere muss ein Finger treffen.
+  const maus = /@media \(pointer: fine\) \{[\s\S]*?\n\}/.exec(gross)?.[0] ?? "";
+  const finger = css.replace(maus, "");
+
+  it("setzt am Handy keine Schrift unter 14 px, auf Tablet und Rechner keine unter 12", () => {
+    const groessen = (teil: string) => [...teil.matchAll(/(?:--fs-[\w-]+|--n-[\w-]*schrift|font-size):\s*(?:min\()?([\d.]+)px/g)].map((m) => Number(m[1]));
+    expect(groessen(handy).length).toBeGreaterThan(12);
+    expect(Math.min(...groessen(handy))).toBeGreaterThanOrEqual(14);
+    expect(groessen(gross).length).toBeGreaterThan(12);
+    expect(Math.min(...groessen(gross))).toBeGreaterThanOrEqual(12);
   });
 
   it("gibt Eingaben mindestens 16 px", () => {
-    const felder = [...css.matchAll(/([^{}]*(?:input|eingabe)[^{}]*)\{([^}]*)\}/g)].flatMap(([, , regel]) => /font-size:\s*(\d+)px/.exec(regel)?.[1] ?? []);
-    expect(felder.length).toBeGreaterThan(0);
+    const regeln = [...css.matchAll(/([^{}]*(?:input|eingabe)[^{}]*)\{([^}]*)\}/g)].flatMap(([, , regel]) => /font-size:\s*([^;]+);/.exec(regel)?.[1] ?? []);
+    expect(new Set(regeln)).toEqual(new Set(["var(--n-feld-schrift)"]));
+    const felder = [...css.matchAll(/--n-feld-schrift:\s*(\d+)px/g)].map((m) => m[1]);
+    expect(felder).toHaveLength(2);
     for (const f of felder) expect(Number(f)).toBeGreaterThanOrEqual(16);
   });
 
-  it("gibt keiner Fläche zum Antippen weniger als 44 px", () => {
-    const hoehen = [...css.matchAll(/min-height:\s*(\d+)px/g)].map((m) => Number(m[1]));
-    expect(hoehen.length).toBeGreaterThan(8);
+  it("gibt keiner Fläche, die ein Finger trifft, weniger als 44 px", () => {
+    expect(maus).toContain("--n-knopf");
+    const hoehen = [...finger.matchAll(/(?:min-height|--n-(?:zeile|zeile-dicht|knopf|rund|wahl|aufklapper|feld|seitenwahl|auswahl)):\s*(\d+)px/g)].map((m) => Number(m[1]));
+    expect(hoehen.length).toBeGreaterThan(16);
     expect(Math.min(...hoehen)).toBeGreaterThanOrEqual(44);
   });
 });

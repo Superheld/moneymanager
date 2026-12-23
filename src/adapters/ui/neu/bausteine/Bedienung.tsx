@@ -7,6 +7,8 @@ import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useAngefasst } from "./angefasst";
+import { useOeffner } from "./blattwechsel";
 import { Rundknopf } from "./Knopf";
 
 /** Ein Konto wählen, eine Liste filtern: genau einer ist gewählt. */
@@ -24,6 +26,7 @@ export function Wahlknoepfe<W extends string>({
   onWahl: (wert: W) => void;
   gesperrt?: boolean;
 }) {
+  const angefasst = useAngefasst();
   return (
     <ToggleGroup
       className="n-wahl"
@@ -32,7 +35,9 @@ export function Wahlknoepfe<W extends string>({
       value={[wert]}
       onValueChange={(neu) => {
         const w = neu[0] as W | undefined;
-        if (w !== undefined && w !== wert) onWahl(w);
+        if (w === undefined || w === wert) return;
+        angefasst();
+        onWahl(w);
       }}
     >
       {optionen.map((o) => (
@@ -66,8 +71,9 @@ export function Blaettern({ text, onZurueck, onWeiter }: { text: string; onZurue
 /** Die farbige Zeile, die auf etwas zeigt: „5 Sachen zu erledigen", rechts „Ansehen". */
 export function Hinweis({ children, weiter, onKlick }: { children: ReactNode; weiter?: ReactNode; onKlick: () => void }) {
   const { t } = useTranslation();
+  const { offen, oeffnen } = useOeffner();
   return (
-    <Button type="button" className="n-hinweis" onClick={onKlick}>
+    <Button type="button" className="n-hinweis" aria-current={offen || undefined} onClick={(e) => oeffnen(onKlick, e.currentTarget)}>
       <span>{children}</span>
       <span className="n-weiter">{weiter ?? t("neu.ansehen")}</span>
     </Button>
