@@ -139,8 +139,12 @@ export async function auswahlWaehlen(
  * `:not([data-closed])` ist der zweite Teil davon und genauso wenig Kosmetik: Base UI
  * lässt eine geschlossene Liste noch einen Moment im DOM stehen (für die Animation). Wer
  * kurz hintereinander zwei Felder bedient, greift sonst die Liste des VORIGEN.
+ *
+ * Dasselbe gilt vor dem Öffnen: die Liste hängt schon im DOM, bevor sie offen ist. Wer in
+ * ihr nur liest und sie mit Escape schliesst, wartet deshalb hiermit — auf ihren Text zu
+ * warten genügt nicht, und die Taste schlösse dann den Dialog dahinter.
  */
-async function auswahlListe(): Promise<HTMLElement> {
+export async function auswahlListe(): Promise<HTMLElement> {
   return waitFor(() => {
     const el = document.querySelector<HTMLElement>(".auswahl-popup:not([data-closed])");
     if (!el) throw new Error("Die Liste der Auswahl ist nicht offen");
