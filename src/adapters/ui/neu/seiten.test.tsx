@@ -380,11 +380,11 @@ describe("Zu erledigen", () => {
     for (let i = 0; i < 25; i++) buche(`voll-${i}`, "2026-06-14", -500 - i);
     const vorher = offene().length;
     const u = oeffnen("aufgaben");
-    await u.click(await screen.findByRole("button", { name: new RegExp(t("neu.aufgaben.diese", { anzahl: 20 })) }));
+    await u.click(await screen.findByRole("button", { name: new RegExp(t("neu.abhaken.diese", { anzahl: 20 })) }));
     await waitFor(() => expect(offene()).toHaveLength(vorher - 20));
     expect(spion(dienste.buchungenAbhaken).mock.calls[0][0]).toHaveLength(20);
     // Der zweite Tipp eines Doppeltipps trifft die nachgerückten: er gilt nicht.
-    const alle = await screen.findByRole("button", { name: new RegExp(t("neu.aufgaben.alle")) });
+    const alle = await screen.findByRole("button", { name: new RegExp(t("neu.abhaken.alle")) });
     await u.click(alle);
     expect(offene()).toHaveLength(vorher - 20);
     await new Promise((r) => setTimeout(r, 400));

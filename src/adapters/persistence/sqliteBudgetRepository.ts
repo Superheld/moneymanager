@@ -8,18 +8,16 @@
 // `speichern` schreibt das Aggregat GANZ, Reihe eingeschlossen — wer ein Budget speichert,
 // muss also die vollständige Reihe mitbringen (`budgetAnlegen` führt sie vorher zusammen).
 //
-// Dabei erst schreiben, dann das Überzählige entfernen, und nicht umgekehrt: es gibt hier
-// keine Transaktion (tauri-plugin-sql holt je Statement eine Verbindung aus dem Pool,
-// siehe `persistence/CLAUDE.md`). Ein Abbruch zwischen den Statements hinterlässt in
-// dieser Reihenfolge höchstens eine Version zuviel — in der anderen eine Planungshistorie,
-// die weg ist.
+// Budget, Beträge und eine mit angelegte Kategorie stehen in EINER Transaktion.
 //
 // `betragSpeichern`/`betragLoeschen` gibt es zusätzlich für die Arbeit an EINER Version,
 // ohne den Rest des Budgets anzufassen.
 
 import type { Budget, Budgetbetrag, Cent } from "../../core";
-import type { BudgetRepository } from "../../application/ports";
+import type { BudgetAnlegen, BudgetRepository } from "../../application/ports";
 import { getDb } from "./db";
+import { kategorieAnweisung } from "./sqliteStammdatenRepositories";
+import { inTransaktion, type Anweisung } from "./transaktion";
 
 interface Zeile {
   id: string;
@@ -37,7 +35,34 @@ interface Betragszeile {
   betrag: number;
 }
 
-export const sqliteBudgetRepository: BudgetRepository = {
+/** Das Aggregat ganz: das Budget, seine Beträge, und weg mit denen, die nicht mehr dabei sind. */
+function anweisungen(b: Budget): Anweisung[] {
+  // Die Zahl der Monate muss im SQL stehen, die Monate selbst gehen gebunden daneben.
+  const platzhalter = b.betraege.map((_, i) => `$${i + 2}`).join(",");
+  return [
+    {
+      sql: `INSERT INTO budget (id, kategorie_id, konto_id, art, start, bezeichnung, traegt_ab)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT(id) DO UPDATE SET kategorie_id = excluded.kategorie_id,
+         konto_id = excluded.konto_id, art = excluded.art, start = excluded.start,
+         bezeichnung = excluded.bezeichnung, traegt_ab = excluded.traegt_ab`,
+      werte: [b.id, b.kategorieId, b.kontoId ?? null, b.art, b.start, b.bezeichnung ?? null, b.traegtAb ?? null],
+    },
+    ...b.betraege.map((v) => ({
+      sql: `INSERT INTO budget_betrag (budget_id, ab_monat, betrag) VALUES ($1,$2,$3)
+         ON CONFLICT(budget_id, ab_monat) DO UPDATE SET betrag = excluded.betrag`,
+      werte: [b.id, v.abMonat, v.betrag],
+    })),
+    {
+      sql: platzhalter
+        ? `DELETE FROM budget_betrag WHERE budget_id = $1 AND ab_monat NOT IN (${platzhalter})`
+        : "DELETE FROM budget_betrag WHERE budget_id = $1",
+      werte: [b.id, ...b.betraege.map((v) => v.abMonat)],
+    },
+  ];
+}
+
+export const sqliteBudgetRepository: BudgetRepository & BudgetAnlegen = {
   async alle() {
     const db = await getDb();
     // Beide Tabellen in einem Rutsch und dann zusammengesetzt: eine Unterabfrage je
@@ -84,35 +109,11 @@ export const sqliteBudgetRepository: BudgetRepository = {
   },
 
   async speichern(b: Budget) {
-    const db = await getDb();
-    await db.execute(
-      `INSERT INTO budget (id, kategorie_id, konto_id, art, start, bezeichnung, traegt_ab)
-       VALUES ($1,$2,$3,$4,$5,$6,$7)
-       ON CONFLICT(id) DO UPDATE SET kategorie_id = excluded.kategorie_id,
-         konto_id = excluded.konto_id, art = excluded.art, start = excluded.start,
-         bezeichnung = excluded.bezeichnung, traegt_ab = excluded.traegt_ab`,
-      [b.id, b.kategorieId, b.kontoId ?? null, b.art, b.start, b.bezeichnung ?? null, b.traegtAb ?? null],
-    );
-    for (const v of b.betraege) {
-      await db.execute(
-        `INSERT INTO budget_betrag (budget_id, ab_monat, betrag) VALUES ($1,$2,$3)
-         ON CONFLICT(budget_id, ab_monat) DO UPDATE SET betrag = excluded.betrag`,
-        [b.id, v.abMonat, v.betrag],
-      );
-    }
-    // Was in die Liste hineininterpoliert wird, sind PLATZHALTER, keine Werte — die
-    // Anzahl muss im SQL stehen, die Monate gehen gebunden daneben. Vorher standen die
-    // Monate selbst hier, mit einem von Hand verdoppelten Apostroph als einziger
-    // Absicherung. Das war an dieser Stelle harmlos (ein Monat ist `YYYY-MM`) und
-    // trotzdem die falsche Form: sie ist die einzige ihrer Art im ganzen Projekt, und
-    // wer sie beim naechsten Mal nachahmt, tut es womoeglich mit einem Freitext.
-    const platzhalter = b.betraege.map((_, i) => `$${i + 2}`).join(",");
-    await db.execute(
-      platzhalter
-        ? `DELETE FROM budget_betrag WHERE budget_id = $1 AND ab_monat NOT IN (${platzhalter})`
-        : "DELETE FROM budget_betrag WHERE budget_id = $1",
-      [b.id, ...b.betraege.map((v) => v.abMonat)],
-    );
+    await inTransaktion(await getDb(), anweisungen(b));
+  },
+
+  async anlegen(b, neueKategorie) {
+    await inTransaktion(await getDb(), [...(neueKategorie ? [kategorieAnweisung(neueKategorie)] : []), ...anweisungen(b)]);
   },
 
   async betragSpeichern(budgetId, betrag) {

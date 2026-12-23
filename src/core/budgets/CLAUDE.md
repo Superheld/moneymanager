@@ -100,6 +100,7 @@ Was daran Entscheidung ist:
 | Stand je Budget (`Uebertragstand`: Übertrag + Betrag − Ausgaben = Rest) | `uebertragstaende` in `application/budgets/budgetsichten.ts` |
 | Träger in der Liste (`Zeilentraeger`, Art `uebertrag`) | `kategoriezeilen`, ebenda |
 | Anlegen, Ändern, Löschen | `budgetAnlegen` mit `art`, `budgetBetragLoeschen`, `budgetLoeschen` — dieselben Use-Cases wie beim monatlichen |
+| Anlegen und Ändern in der neuen Oberfläche: Kennung und Änderung, eine neue Kategorie in derselben Transaktion | `budgetErstellen`, `budgetAendern` in `application/budgets/budgetPflege.ts` |
 | Zeile, Dialog, Verlauf | `ui/budgets/` (`Listenbudget` fasst beide Arten) |
 | Wo sein Geld liegt (`Budgetbelegung`) | `budgetbelegung` in `application/budgets/budgetbelegung.ts`, am `Budgetbereich` als `belegung` |
 
@@ -264,6 +265,11 @@ Drei Dinge daran sind Entscheidung:
   Unregelmässiges liest den alten Schlüssel `budgetvorschlag.ignoriert` mit, weil darin auch Rücklagen
   stehen können, die vor der Trennung über „kein Budget" verworfen wurden. Geschrieben
   wird dort nur `ruecklagenvorschlag.ignoriert`. Eine Migration braucht es nicht.
+
+**Wer selbst ein Budget anlegt, bekommt dieselbe Einstufung für seine Kategorie**
+(`ausgabenvorschlagFuer`, neue Oberfläche): sie steht dabei als Hauptkategorie, mit genau den
+Kategorien, die ein Budget dort trüge. Die Untergrenzen für einen Vorschlag gelten dann nicht.
+Das Konto ist das, von dem sie im letzten Jahr am häufigsten bezahlt wurde (`ueblichesKonto`).
 
 ## Der Budgetbetrag ist eine Reihe, kein Wert
 

@@ -120,6 +120,16 @@ export const sqliteZahlungskontoRepository: ZahlungskontoRepository = {
   },
 };
 
+/** Eine Kategorie schreiben — auch als Teil einer Transaktion (`sqliteBudgetRepository.anlegen`). */
+export function kategorieAnweisung(k: Kategorie): { sql: string; werte: unknown[] } {
+  return {
+    sql: `INSERT INTO kategorie (id, name, eltern_id, default_charakter) VALUES ($1, $2, $3, $4)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, eltern_id = excluded.eltern_id,
+         default_charakter = excluded.default_charakter`,
+    werte: [k.id, k.name, k.elternId ?? null, k.defaultCharakter],
+  };
+}
+
 export const sqliteKategorieRepository: KategorieRepository = {
   async alle() {
     const db = await getDb();
@@ -135,12 +145,8 @@ export const sqliteKategorieRepository: KategorieRepository = {
   },
   async speichern(k: Kategorie) {
     const db = await getDb();
-    await db.execute(
-      `INSERT INTO kategorie (id, name, eltern_id, default_charakter) VALUES ($1, $2, $3, $4)
-       ON CONFLICT(id) DO UPDATE SET name = excluded.name, eltern_id = excluded.eltern_id,
-         default_charakter = excluded.default_charakter`,
-      [k.id, k.name, k.elternId ?? null, k.defaultCharakter],
-    );
+    const { sql, werte } = kategorieAnweisung(k);
+    await db.execute(sql, werte);
   },
   async loeschen(id) {
     const db = await getDb();

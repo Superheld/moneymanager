@@ -61,7 +61,8 @@ export function Blatt({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Backdrop className="n-blatt-grund" />
+        {/* Auch über einem anderen Blatt: ohne den Grund dazwischen lesen sich beide als eines. */}
+        <Dialog.Backdrop forceRender className="n-blatt-grund" />
         <Dialog.Popup ref={kasten} className="n-blatt" initialFocus={ersterFokus}>
           <div className="n-blatt-kopf">
             <Dialog.Title>{titel}</Dialog.Title>

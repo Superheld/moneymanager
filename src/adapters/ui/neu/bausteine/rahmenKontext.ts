@@ -4,7 +4,7 @@
 // Bereich: ein Bereich, der ihn importierte, erreichte darüber alle anderen, an der
 // Rangfolge vorbei (`architektur.test.ts`, „Die neue Oberfläche").
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, type ComponentType } from "react";
 import type { ScreenId } from "../../bausteine/AppShell";
 
 export type BereichId =
@@ -34,6 +34,11 @@ export interface Rahmen {
    */
   readonly altOeffnen: (bereich: BereichId, screen?: ScreenId) => void;
   readonly sperren: () => void;
+  /**
+   * Das Blatt eines Budgets. Hereingereicht, weil das Blatt einer Buchung es öffnet und als
+   * Baustein keinen Bereich kennt: die Rücklagen zeigen dasselbe Blatt und kennen keine Budgets.
+   */
+  readonly BudgetBlatt?: ComponentType<{ readonly budget: { readonly id: string; readonly name: string }; readonly onSchliessen: () => void }>;
 }
 
 /** Ohne Rahmen (Test eines einzelnen Bereichs) tun die Wege nichts. */

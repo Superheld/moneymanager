@@ -309,6 +309,8 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     (ab) => dienste.budgetBetragLoeschen("budget-lebensmittel", ab),
   ),
   budgetAnlegen: direkt(() => dienste.budgetAnlegen({ kategorieId: "kat-steuern", betragProMonat: 5000, start: "2026-06-01", abMonat: "2026-06", kontoId: "konto-giro" })),
+  budgetErstellen: direkt(() => dienste.budgetErstellen({ wofuer: { neu: "Ohlert" }, art: "monatlich", betrag: 5000, kontoId: "konto-giro", abMonat: "2026-06" })),
+  budgetAendern: direkt(() => dienste.budgetAendern("budget-freizeit", { betrag: { cent: 21000, abMonat: "2026-06" }, kontoId: "konto-tagesgeld" })),
   budgetvorschlagVerwerfen: direkt(() => dienste.budgetvorschlagVerwerfen("kat-sport")),
   regionSetzen: direkt(() => dienste.regionSetzen("en-US")),
   experimentSetzen: direkt(() => dienste.experimentSetzen("training", true)),

@@ -1,18 +1,18 @@
 // „Zu erledigen": was auf eine Antwort wartet, über alle Konten.
 //
 // Eine Buchung hier zählt trotzdem schon in der Kategorie, die daneben steht; abhaken heisst
-// „stimmt so". Jede Zeile schreibt für sich: wer eine Liste durchgeht, tippt schneller, als ein
-// Server antwortet, und ein gesperrter Bildschirm schluckte jeden zweiten Tipp.
+// „stimmt so".
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AUFGABENSEITE_HOECHSTENS, betrifft, type Aufgabensicht, type Aufgabenzeile, type DoppelteAufgabe, type Kuendigungsaufgabe } from "../../../../application";
-import { aufgaben, buchungenAbhaken, dublettenFreigeben } from "../../../dienstzugang";
+import { aufgaben, dublettenFreigeben } from "../../../dienstzugang";
 import { useAenderung } from "../../bausteine/aenderungen";
 import { useDatum } from "../../bausteine/einstellungenKontext";
 import { useSeitenweise } from "../../bausteine/useSeitenweise";
+import { Abhakliste } from "../bausteine/Abhakliste";
 import { BuchungBlatt, type Buchungswahl } from "../bausteine/BuchungBlatt";
-import { useBuchungsname, useKategoriewort } from "../bausteine/Buchungszeile";
+import { useBuchungsname } from "../bausteine/Buchungszeile";
 import { HAENGT_AN_ALLEM, inSeiten, useFrisch } from "../bausteine/frisch";
 import { Knopf, Knopfreihe } from "../bausteine/Knopf";
 import { Block, Liste, Zeile } from "../bausteine/Liste";
@@ -23,8 +23,6 @@ import { Betrag } from "../bausteine/Zahlen";
 import { heute } from "../bausteine/zeit";
 import { Fehlgeschlagen, Laedt, Leer } from "../bausteine/Zustaende";
 import { DoppelteBlatt } from "./DoppelteBlatt";
-
-type Abhaken = (ids: readonly string[]) => Promise<void>;
 
 /** Die Sicht als Liste, die seitenweise wächst: geblättert wird nur in den Buchungen. */
 interface Seite {
@@ -37,12 +35,6 @@ async function seiteHolen(seite: { ab: number; anzahl: number }): Promise<Seite>
   const sicht = await aufgaben(seite, heute());
   return { treffer: sicht.buchungen.treffer, zeilen: sicht.buchungen.zeilen, sicht };
 }
-
-/**
- * Rückt die Liste nach, liegt unter dem Finger auf einmal eine andere Buchung, und der zweite
- * Tipp eines Doppeltipps hakte sie ungesehen ab. Einen Augenblick lang gilt deshalb keiner.
- */
-const RUHE_MS = 350;
 
 export function Aufgaben() {
   const { t } = useTranslation();
@@ -58,21 +50,6 @@ export function Aufgaben() {
   const [offen, setOffen] = useState<Buchungswahl | null>(null);
 
   const s = liste.stand;
-  const nachgerueckt = useRef(-Infinity);
-  // Geschrieben, aber noch zu sehen, bis die Liste neu da ist.
-  const abgehakt = useRef(new Set<string>());
-  const erste = s?.zeilen.map((z) => z.id).join(" ");
-  const vorher = useRef(erste);
-  useLayoutEffect(() => {
-    if (vorher.current !== undefined && vorher.current !== erste) nachgerueckt.current = performance.now();
-    vorher.current = erste;
-    abgehakt.current.clear();
-  }, [erste]);
-  const abhaken = async (ids: readonly string[]) => {
-    if (performance.now() - nachgerueckt.current < RUHE_MS || ids.every((id) => abgehakt.current.has(id))) return;
-    await buchungenAbhaken(ids);
-    for (const id of ids) abgehakt.current.add(id);
-  };
   return (
     <>
       {!s ? (
@@ -87,12 +64,7 @@ export function Aufgaben() {
         <>
           {s.treffer > 0 && (
             <Block titel={t("neu.aufgaben.buchungen", { count: s.treffer })}>
-              {s.treffer > 1 && <AlleAbhaken zeilen={s.zeilen} treffer={s.treffer} abhaken={abhaken} />}
-              <Liste>
-                {s.zeilen.map((z) => (
-                  <Buchung key={z.id} z={z} abhaken={abhaken} onAnsehen={() => setOffen({ id: z.id, name: z.name })} />
-                ))}
-              </Liste>
+              <Abhakliste zeilen={s.zeilen} treffer={s.treffer} onAnsehen={(z) => setOffen({ id: z.id, name: z.name })} />
               <WeitereZeilen geladen={s.zeilen.length} treffer={s.treffer} laedt={liste.laedt} onLaden={liste.weitereLaden} />
             </Block>
           )}
@@ -102,51 +74,6 @@ export function Aufgaben() {
       )}
       {offen && <BuchungBlatt buchung={offen} onSchliessen={() => setOffen(null)} />}
     </>
-  );
-}
-
-/** Hakt ab, was dasteht, und nichts, was niemand gesehen hat; der Rest rückt danach nach. */
-function AlleAbhaken({ zeilen, treffer, abhaken }: { zeilen: readonly Aufgabenzeile[]; treffer: number; abhaken: Abhaken }) {
-  const { t } = useTranslation();
-  const { laeuft, fehler, schreiben } = useSchreiben();
-  const alle = zeilen.length >= treffer;
-  return (
-    <>
-      <Knopf gesperrt={laeuft} onKlick={() => void schreiben(() => abhaken(zeilen.map((z) => z.id)))}>
-        ✓ {alle ? t("neu.aufgaben.alle") : t("neu.aufgaben.diese", { anzahl: zeilen.length })}
-      </Knopf>
-      {!alle && <p className="n-leise">{t("neu.aufgaben.rest", { count: treffer - zeilen.length })}</p>}
-      <Klage fehler={fehler} />
-    </>
-  );
-}
-
-function Buchung({ z, abhaken, onAnsehen }: { z: Aufgabenzeile; abhaken: Abhaken; onAnsehen: () => void }) {
-  const { t } = useTranslation();
-  const datum = useDatum();
-  const wort = useKategoriewort();
-  const name = useBuchungsname();
-  const { laeuft, fehler, schreiben } = useSchreiben();
-  return (
-    <Zeile
-      name={<b>{name(z.name)}</b>}
-      klein={`${datum.mitJahr(z.datum)}, ${z.kontoName}`}
-      wert={<Betrag cent={z.betrag} vorzeichen />}
-      aktionen={
-        <>
-          <Knopfreihe>
-            <Knopf gesperrt={laeuft} onKlick={() => void schreiben(() => abhaken([z.id]))}>
-              ✓ {wort(z)}
-            </Knopf>
-            {/* Das Blatt weiss, was die Zeile nicht weiss (Vertrag), und bietet eine Kategorie nur an, wo sie passt. */}
-            <Knopf zweit onKlick={onAnsehen}>
-              {t(z.umbuchung || z.aufgeteilt ? "neu.ansehen" : "neu.buchung.andere")}
-            </Knopf>
-          </Knopfreihe>
-          <Klage fehler={fehler} />
-        </>
-      }
-    />
   );
 }
 

@@ -41,6 +41,7 @@
 import type { Cent } from "../basis/geld";
 import type { Kategorie } from "../kategorien/kategorie";
 import { kategorieAnteile, type IstBuchung } from "../buchung/istbuchung";
+import type { Budgetart } from "./budget";
 
 /** Was beide Vorschläge gemeinsam haben — dieselbe Herkunft, dieselben Grundzahlen. */
 interface Ausgabenvorschlag {
@@ -286,6 +287,54 @@ export function ausgabenvorschlaege(
 
   const nachVorschlag = (a: { vorschlag: Cent }, b: { vorschlag: Cent }) => b.vorschlag - a.vorschlag;
   return { budgets: budgets.sort(nachVorschlag), uebertrag: uebertrag.sort(nachVorschlag) };
+}
+
+/**
+ * Dieselbe Einstufung für EINE Kategorie, gleich auf welcher Ebene — die Annahme, wenn jemand
+ * selbst ein Budget anlegt. `null`, wenn sich aus den Ausgaben nichts sagen lässt.
+ *
+ * `zaehlend` sind die Kategorien, die ein Budget an ihr trüge (`budgetKategorien`): sie stehen
+ * hier als ein Ast mit `kategorieId` als Hauptkategorie, damit die Rechnung oben gilt und keine
+ * zweite. Die beiden Untergrenzen fallen weg: sie sagen, was sich vorzuschlagen lohnt, und hier
+ * ist schon entschieden, dass es ein Budget wird.
+ */
+export function ausgabenvorschlagFuer(
+  kategorieId: string,
+  zaehlend: ReadonlySet<string>,
+  buchungen: readonly IstBuchung[],
+  kategorien: readonly Kategorie[],
+  bisMonat: string,
+  vertragsBuchungIds: ReadonlySet<string>,
+  vonRuecklagen: ReadonlySet<string>,
+): { readonly art: Budgetart; readonly vorschlag: Cent } | null {
+  const ast = kategorien
+    .filter((k) => zaehlend.has(k.id))
+    .map((k) => ({ ...k, elternId: k.id === kategorieId ? undefined : kategorieId }));
+  const { budgets, uebertrag } = ausgabenvorschlaege(
+    buchungen, ast, bisMonat, vertragsBuchungIds, new Set(), { minRahmen: 1, minSteuerbar: 0 }, vonRuecklagen,
+  );
+  if (budgets[0]) return { art: "monatlich", vorschlag: budgets[0].vorschlag };
+  return uebertrag[0] ? { art: "uebertrag", vorschlag: uebertrag[0].vorschlag } : null;
+}
+
+/**
+ * Von welchem Konto diese Ausgaben zuletzt meist bezahlt wurden: die meisten Zahlungen seit
+ * `ab`, bei Gleichstand das jüngste. Gezählt wird, wie OFT und nicht wie viel: eine grosse
+ * Rechnung sagt nicht, womit man sonst zahlt. Nur aus `konten` (den geführten).
+ */
+export function ueblichesKonto(
+  buchungen: readonly IstBuchung[],
+  zaehlt: (b: IstBuchung) => boolean,
+  konten: ReadonlySet<string>,
+  ab: string,
+): string | undefined {
+  const je = new Map<string, { anzahl: number; zuletzt: string }>();
+  for (const b of buchungen) {
+    if (b.charakter !== "Aufwand" || b.betrag >= 0 || b.datum < ab || !konten.has(b.kontoId) || !zaehlt(b)) continue;
+    const e = je.get(b.kontoId) ?? { anzahl: 0, zuletzt: "" };
+    je.set(b.kontoId, { anzahl: e.anzahl + 1, zuletzt: b.datum > e.zuletzt ? b.datum : e.zuletzt });
+  }
+  return [...je].sort(([, x], [, y]) => y.anzahl - x.anzahl || y.zuletzt.localeCompare(x.zuletzt))[0]?.[0];
 }
 
 /**

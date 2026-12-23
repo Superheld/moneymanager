@@ -377,12 +377,15 @@ export function ruecklagenEntnahmenAus(sicht: Zustaendigkeitssicht): Map<string,
  * mit Übertrag trägt sie, sie sind der Kauf eines Wertverlusts, oder sie warten auf eine
  * Zuordnung — für die Ausgabenvorschläge (`budgets/ausgabenvorschlaege.ts`), die sie auslassen:
  * was so getragen wird, soll weder ein neues Budget messen noch eine zweite Rücklage.
+ *
+ * `ohneUebertrag` lässt die Budgets mit Übertrag heraus: wer UNTER einem solchen ein eigenes
+ * Budget anlegt, nimmt ihm diese Ausgaben ab, und dann sind sie gerade das, was zu messen ist.
  */
-export function gebundeneAnteile(sicht: Zustaendigkeitssicht): Set<string> {
+export function gebundeneAnteile(sicht: Zustaendigkeitssicht, { ohneUebertrag = false } = {}): Set<string> {
   const raus = new Set<string>();
   for (const x of getrageneAnteile(sicht)) {
     const t = x.traeger;
-    if (t.art === "ruecklage" || t.art === "uebertrag" || t.art === "kauf" || t.art === "wartet") raus.add(`${x.buchung.id}#${x.anteil}`);
+    if (t.art === "ruecklage" || (t.art === "uebertrag" && !ohneUebertrag) || t.art === "kauf" || t.art === "wartet") raus.add(`${x.buchung.id}#${x.anteil}`);
   }
   return raus;
 }

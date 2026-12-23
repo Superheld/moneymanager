@@ -60,6 +60,9 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   budgetLoeschen: weg("keine", "budgets"),
   budgetBetragLoeschen: weg("keine", "budgets"),
   budgetAnlegen: weg("keine", "budgets"),
+  // Legt die Kategorie mit an, wenn es sie noch nicht gibt.
+  budgetErstellen: weg("keine", "budgets", "kategorien"),
+  budgetAendern: weg("keine", "budgets"),
   budgetvorschlagVerwerfen: weg("keine", "einstellungen"),
   uebertragvorschlagVerwerfen: weg("keine", "einstellungen"),
   // Einstellungen

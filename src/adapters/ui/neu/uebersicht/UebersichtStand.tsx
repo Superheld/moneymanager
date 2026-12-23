@@ -1,6 +1,7 @@
 // Übersicht, Stand: was ist frei, was ist zu tun, was ist noch offen. Von hier aus geht es in
 // die Konten und zu den Aufgaben. Gerechnet wird nichts, `uebersichtsstand` bringt jede Zahl.
 
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Standbudget, Standkonto } from "../../../../application";
 import { uebersichtsstand } from "../../../dienstzugang";
@@ -13,12 +14,14 @@ import { useRahmen } from "../bausteine/rahmenKontext";
 import { Betrag, GrosseZahl, Karte, Karten } from "../bausteine/Zahlen";
 import { heute } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
+import { BudgetBlatt } from "../budgets/BudgetBlatt";
 
 export function UebersichtStand() {
   const { t } = useTranslation();
   const datum = useDatum();
   const { oeffnen, altOeffnen } = useRahmen();
   const { stand, nochmal } = useFrisch(() => uebersichtsstand(heute()), "stand", HAENGT_AN_ALLEM);
+  const [budget, setBudget] = useState<Standbudget | null>(null);
   return (
     <Geladenes stand={stand} onNochmal={nochmal}>
       {(s) =>
@@ -48,10 +51,11 @@ export function UebersichtStand() {
             <Block titel={t("neu.bereich.budgets")}>
               <Liste leer={t("neu.uebersicht.keineBudgets")}>
                 {s.budgets.map((b) => (
-                  <Budgetzeile key={b.id} b={b} />
+                  <Budgetzeile key={b.id} b={b} onKlick={() => setBudget(b)} />
                 ))}
               </Liste>
             </Block>
+            {budget && <BudgetBlatt budget={budget} onSchliessen={() => setBudget(null)} />}
           </>
         )
       }
@@ -83,13 +87,14 @@ function Kontozeile({ k, onKlick }: { k: Standkonto; onKlick: () => void }) {
   );
 }
 
-function Budgetzeile({ b }: { b: Standbudget }) {
+function Budgetzeile({ b, onKlick }: { b: Standbudget; onKlick: () => void }) {
   const { t } = useTranslation();
   const drueber = b.verbraucht > b.betrag;
   return (
     <BalkenZeile
       name={b.name}
       tiefe={b.tiefe}
+      onKlick={onKlick}
       wert={<Betrag cent={drueber ? b.verbraucht - b.betrag : b.offen} />}
       wertZusatz={t(drueber ? "neu.uebersicht.drueber" : "neu.uebersicht.offen")}
       ueber={drueber}
