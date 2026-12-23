@@ -24,11 +24,13 @@ import {
   wertverlustNeben,
   zielGesamt,
   zielmonat,
+  zielreihe,
   zyklen,
   type Cent,
   type Ruecklage,
   type Ruecklagenentnahme,
   type Ruecklagenrate,
+  type Zielaenderung,
   type Zustaendigkeitssicht,
 } from "../../core";
 import { belegZuBuchung } from "../buchung/belegZuBuchung";
@@ -246,6 +248,11 @@ export interface Ruecklageblatt extends Ruecklagenposten, GetrageneZeilen {
   readonly aenderbarAb: string;
   /** Die festen Beträge je Monat mit dem Monat, ab dem sie gelten, der älteste zuerst; leer mit Ziel. */
   readonly betraege: readonly Ruecklagenrate[];
+  /**
+   * Bei einem Sparziel: jedes Ziel mit dem Monat, ab dem es gilt, das vom Beginn zuerst. Sonst
+   * leer; bei einer, die noch ausgebucht wird, gilt ein geändertes Ziel seit dem Beginn.
+   */
+  readonly ziele: readonly Zielaenderung[];
   readonly wertverlust?: {
     readonly wert: Cent;
     readonly am: string;
@@ -303,6 +310,7 @@ export async function ruecklageblattLaden(deps: RuecklagenseitenDeps, ruecklageI
     ...(bis ? { bis } : {}),
     aenderbarAb: beginn > dieser ? beginn : dieser,
     betraege: zielGesamt(r) !== undefined ? [] : r.raten?.length ? r.raten : r.rate ? [{ abMonat: beginn, betrag: r.rate }] : [],
+    ziele: p.art === "ziel" ? zielreihe(r) : [],
     ...(verlust && r.kauf ? { wertverlust: { wert: verlust.kaufpreis, am: r.kauf.datum, bisHeute: verlust.bisHeute, verkauf: verlust.verkaufNoetig } } : {}),
     verlauf: verlauf.map((m) => ({
       monat: m.monat,

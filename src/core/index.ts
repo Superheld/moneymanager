@@ -29,6 +29,7 @@ export * from "./budgets/ausgabenvorschlaege";
 export * from "./ruecklagen/ruecklage";
 export * from "./ruecklagen/fluss";
 export * from "./ruecklagen/topf";
+export * from "./ruecklagen/zielplan";
 export * from "./ruecklagen/zuordnung";
 export * from "./ruecklagen/wertverlust";
 export * from "./zustaendigkeit";

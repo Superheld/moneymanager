@@ -68,6 +68,40 @@ describe("Rücklagen — bearbeiten", () => {
       expect(alle[0].id).toBe("rue-Trockner");
     });
   });
+
+  it("ein anderes Ziel gilt ab dem laufenden Monat, und eine Änderung bleibt stehen, solange es niemand anfasst", async () => {
+    const nutzer = userEvent.setup();
+    const reihe = [{ abMonat: "2024-06", ziel: 90000, bis: "2044-03" }];
+    await sqliteRuecklagenRepository.speichern({
+      id: "rue-ohlert", bezeichnung: "Ohlert", beginn: "2024-03-01", ziel: 60000, fristMonate: 240, kategorieId: "kat-tellwick", findetAb: "2024-03-01", zielaenderungen: reihe,
+    });
+    rendere(<RuecklagenScreen />);
+    const gespeichert = async () => (await sqliteRuecklagenRepository.alle())[0]!;
+    const maske = async () => {
+      await nutzer.click(await screen.findByRole("button", { name: "bearbeiten" }));
+      return (await screen.findByLabelText(/^Ziel /)) as HTMLInputElement;
+    };
+    const speichern = () => nutzer.click(screen.getByRole("button", { name: /^speichern$/i }));
+
+    // Vorbelegt ist das Ziel, das heute gilt, nicht das vom Beginn.
+    expect((await maske()).value).toBe("900");
+    const name = screen.getAllByRole("textbox")[0]!;
+    await nutzer.clear(name);
+    await nutzer.type(name, "Vibora");
+    await speichern();
+    await waitFor(async () => expect((await gespeichert()).bezeichnung).toBe("Vibora"));
+    expect(await gespeichert()).toMatchObject({ ziel: 60000, fristMonate: 240, zielaenderungen: reihe });
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const ziel = await maske();
+    await nutzer.clear(ziel);
+    await nutzer.type(ziel, "1200");
+    await speichern();
+    await waitFor(async () => expect((await gespeichert()).zielaenderungen).toHaveLength(2));
+    const heute = new Date();
+    const laufend = `${heute.getFullYear()}-${String(heute.getMonth() + 1).padStart(2, "0")}`;
+    expect(await gespeichert()).toMatchObject({ ziel: 60000, fristMonate: 240, zielaenderungen: [...reihe, { abMonat: laufend, ziel: 120000, bis: "2044-03" }] });
+  });
 });
 
 describe("Rücklagen — ausbuchen (Altbestand ohne Kategorie)", () => {

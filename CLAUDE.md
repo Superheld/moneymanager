@@ -231,7 +231,7 @@ Fachgliederung schon vergeben hat, der vierte, weil ein Reiter keinen Navigation
 
 ### Das Datenmodell
 
-41 Tabellen, angelegt über `adapters/persistence/migrations.ts`. Welche heute leben, sagt
+42 Tabellen, angelegt über `adapters/persistence/migrations.ts`. Welche heute leben, sagt
 weder die Migrationskette (append-only, enthält auch Gedroppte) noch eine Übersicht — hier
 ist sie. Die ausführbare Gegenprobe steht in `migrations.test.ts`: `ERWARTETE_TABELLEN`
 prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Test rot:
@@ -250,6 +250,7 @@ prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Te
   `vertrag_erkennung` ·
   `ruecklage` (was abgeschlossen wird — seit Migration 90 ohne die, die weiterlief) +
   `ruecklage_ausbuchung` + `ruecklage_rate` (die Reihe der freien Raten) +
+  `ruecklage_zielaenderung` (Ziel und Endmonat, ab einem Monat geändert, seit Migration 102) +
   `ruecklage_zuordnung` (welche Rücklage einen Anteil trägt), siehe
   `src/core/ruecklagen/CLAUDE.md`
 - **Erkennen:** `klassifikator_modell` · `merkmal_ausschluss` · `trainingslauf` (jedes

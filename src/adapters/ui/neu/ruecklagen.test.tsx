@@ -316,19 +316,54 @@ describe("Ändern", () => {
     expect(gezaehlt(dienste.ruecklageRateLoeschen)).toBe(1);
   });
 
-  it("ein anderes Ziel sagt vor dem Speichern, was es für heute heisst", async () => {
+  it("ein anderes Ziel gilt ab diesem Monat und sagt vorher, was bleibt und was dann dazukommt", async () => {
     spielstand();
     const vorher = (await dienste.ruecklagenseite(HEUTE)).ruecklagen.find((r) => r.id === "rue-fall-reise")!;
     const { u, b } = await aendern("Sommerreise");
     const titel = t("neu.ruecklagen.aendern", { name: "Sommerreise" });
     await u.clear(feld(b, "neu.ruecklagen.ziel"));
     await u.type(feld(b, "neu.ruecklagen.ziel"), "3000");
-    const danach = vorher.stand + 50000;
-    expect(text(titel)).toContain(t("neu.ruecklagen.neuGerechnet", { monat: "August 2025", betrag: euro(danach), statt: euro(vorher.stand) }));
+    // Zehn von zwölf Monaten sind vorbei: 2.000 bleiben, 1.000 fehlen, zwei Monate sind übrig.
+    expect(vorher.zurueckgelegt).toBe(200000);
+    expect(text(titel)).toContain(t("neu.ruecklagen.vorschau", { bleibt: euro(200000), monat: "Juni 2026", betrag: euro(50000) }));
+    expect(text(titel)).not.toContain(euro(vorher.stand + 50000));
     await speichern(u, b);
     await waitFor(() => expect(blaetter()).toHaveLength(1));
-    expect(spion(dienste.ruecklageAendern).mock.calls).toEqual([["rue-fall-reise", { ziel: { cent: 300000, bis: "2026-08" } }]]);
-    await waitFor(() => expect(text("Sommerreise")).toContain(euro(danach)));
+    expect(spion(dienste.ruecklageAendern).mock.calls).toEqual([["rue-fall-reise", { ziel: { cent: 300000, bis: "2026-08", abMonat: "2026-06" } }]]);
+    await waitFor(() => expect(text("Sommerreise")).toContain(t("neu.ruecklagen.jeMonat") + euro(50000)));
+    expect(text("Sommerreise")).toContain(euro(vorher.stand));
+  });
+
+  it("Gilt ab einem früheren Monat: was heute damit da ist, was wegfällt, und die Ziele bisher", async () => {
+    spielstand();
+    db.run("INSERT INTO ruecklage_zielaenderung VALUES ('rue-fall-reise', '2026-05', 260000, '2026-08')");
+    const { u, b } = await aendern("Sommerreise");
+    const titel = t("neu.ruecklagen.aendern", { name: "Sommerreise" });
+    // Das Ziel, das heute gilt, steht da; ohne Änderung wird nichts geschrieben.
+    expect(feld(b, "neu.ruecklagen.ziel")).toHaveValue("2.600,00");
+    await aufklappen(u, b);
+    expect(text(titel)).toContain(`${t("neu.ruecklagen.abMonat", { monat: "August 2025" })}${t("neu.ruecklagen.zielBis", { monat: "August 2026" })}${euro(240000)}`);
+    await auswahlWaehlen(u, t("neu.ruecklagen.giltAb"), "April 2026");
+    await u.clear(feld(b, "neu.ruecklagen.ziel"));
+    await u.type(feld(b, "neu.ruecklagen.ziel"), "1000");
+    expect(text(titel)).toContain(t("neu.ruecklagen.vorschauFertig", { bleibt: euro(160000), monat: "April 2026" }));
+    expect(text(titel)).toContain(t("neu.ruecklagen.faelltWeg", { monat: "Mai 2026" }));
+    // Bis Ende April 1.800, im Mai ein Drittel von 800: das fällt mit der Änderung ab Mai weg.
+    expect(text(titel)).toContain(t("neu.ruecklagen.vorschauHeute", { betrag: euro(160000), statt: euro(206667) }));
+    await speichern(u, b);
+    await waitFor(() => expect(reihen("SELECT ab_monat, ziel, bis_monat FROM ruecklage_zielaenderung")).toEqual([["2026-04", 100000, "2026-08"]]));
+    await waitFor(() => expect(text("Sommerreise")).toContain(t("neu.ruecklagen.erreicht")));
+  });
+
+  it("bei einer, die noch ausgebucht wird, gilt das Ziel weiter seit dem Beginn, und das steht da", async () => {
+    spielstand();
+    const { u, b } = await aendern("Kuechenmaschine");
+    await u.clear(feld(b, "neu.ruecklagen.ziel"));
+    await u.type(feld(b, "neu.ruecklagen.ziel"), "960");
+    expect(text(t("neu.ruecklagen.aendern", { name: "Kuechenmaschine" }))).toContain(t("neu.ruecklagen.neuGerechnet", { monat: "November 2025", betrag: "X", statt: "Y" }).split("X")[0]);
+    await speichern(u, b);
+    await waitFor(() => expect(gezaehlt(dienste.ruecklageAendern)).toBe(1));
+    expect(spion(dienste.ruecklageAendern).mock.calls[0]![1]).toEqual({ ziel: { cent: 96000, bis: "2026-11" } });
   });
 
   it("beim Ersatz einer Sache nur Name und Konto, der Wert in der alten Oberfläche", async () => {

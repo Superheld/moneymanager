@@ -192,6 +192,8 @@ sollen nicht über die Leitung. Version 11 brachte den Umschlag mit der Änderun
 ab. Ein Gerät mit einer dieser alten Versionen bekommt 426 und meldet „App zu alt“; Version
 1 war nur auf Vorabständen unterwegs, 2 bis 10 standen in keiner ausgelieferten Fassung. Ab
 Version 12 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
+Version 13 kam, obwohl ein Gerät der 12 alles weiter so bekommt, wie es fragt: ein neues Gerät
+soll einen Server der 12 erkennen, denn der überginge still, ab welchem Monat ein Ziel gilt.
 
 **Die Änderungsmeldung im Umschlag** (seit Version 11). Der Server legt jedem Ergebnis bei,
 was der Aufruf geändert hat (`application/aenderungsmeldung.ts`; `null` bei einem lesenden).

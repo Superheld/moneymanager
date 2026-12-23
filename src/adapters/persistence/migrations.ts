@@ -2991,4 +2991,24 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE vertrag DROP COLUMN behalten_zum`,
     ],
   },
+  {
+    version: 102, // Ruecklagen: Ziel und Endmonat duerfen sich ab einem Monat aendern - nur das Schema
+    sql: [
+      // Die AENDERUNGEN, je mit dem Monat, ab dem sie gelten - eine Reihe wie
+      // `budget_artwechsel` (v98). `ruecklage.ziel` und `frist_monate` bleiben und sagen, womit
+      // der laufende Zyklus begonnen hat; truege die Reihe auch den Anfang, stuende er zweimal
+      // da. Zu ueberfuehren ist nichts: bisher galt ein geaendertes Ziel seit dem Beginn und
+      // steht deshalb schon als Anfang da, die leere Tabelle IST der Bestand.
+      //
+      // `ziel` ist hier das GANZE Ziel, den Anfangsbestand eingeschlossen, und `bis_monat` ein
+      // Monat statt einer Zahl von Monaten: beides so, wie es eingetragen wurde.
+      `CREATE TABLE IF NOT EXISTS ruecklage_zielaenderung (
+         ruecklage_id TEXT NOT NULL REFERENCES ruecklage(id) ON DELETE CASCADE,
+         ab_monat TEXT NOT NULL,
+         ziel INTEGER NOT NULL CHECK (ziel > 0),
+         bis_monat TEXT NOT NULL,
+         PRIMARY KEY (ruecklage_id, ab_monat)
+       )`,
+    ],
+  },
 ];

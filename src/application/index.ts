@@ -457,7 +457,7 @@ export {
   type Wartende,
 } from "./ruecklagen/ruecklagenseiten";
 export type { NeueRuecklage, Ruecklagenaenderung } from "./ruecklagen/ruecklageAendern";
-export { ruecklagenplan, type Ruecklagenform } from "./ruecklagen/ruecklagenform";
+export { ruecklagenplan, zielaenderungsplan, zielfelder, type Ruecklagenform } from "./ruecklagen/ruecklagenform";
 export {
   kontoloeschungPruefen,
   kontoVollstaendigLoeschen,

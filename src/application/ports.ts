@@ -282,6 +282,9 @@ export interface RuecklagenRepository {
    * Eingabe neu baut (`ruecklageAktualisieren`), kennt ihre Reihe nicht; schriebe
    * `speichern` sie mit, wäre sie nach dem ersten Bearbeiten weg.
    *
+   * Die Zieländerungen schreibt es dagegen mit, in derselben Transaktion: sie sind ohne Ziel
+   * und Frist daneben nicht zu lesen. Fehlt das Feld, bleiben die gespeicherten stehen.
+   *
    * Fehlt `art`, bleibt die gespeicherte stehen (bei einer neuen gilt die Vorgabe
    * `abschliessend`): eine Rücklage ohne Sorte gibt es nicht, und ein Aufrufer, der das
    * Feld nicht kennt, soll sie nicht umstellen. `findetAb` wird geschrieben, wie es

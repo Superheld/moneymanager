@@ -486,15 +486,15 @@ describe("Ablehnungen", () => {
     expect(b.status).toBe(426);
   });
 
-  it("Version 11 wird noch verstanden, 10 abgewiesen, und der Client liest daraus: die App ist zu alt", async () => {
-    expect(LEITUNG_VERSION).toBe(12);
+  it("Version 12 wird noch verstanden, 11 abgewiesen, und der Client liest daraus: die App ist zu alt", async () => {
+    expect(LEITUNG_VERSION).toBe(13);
     const token = await angemeldetesGeraet();
-    expect((await senden("/api/aufruf/konten", { token, version: "11", koerper: kodieren([]) })).status).toBe(200);
-    for (const alt of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]) {
+    expect((await senden("/api/aufruf/konten", { token, version: "12", koerper: kodieren([]) })).status).toBe(200);
+    for (const alt of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"]) {
       const a = await senden("/api/aufruf/konten", { token, version: alt, koerper: kodieren([]) });
       expect(a.status, alt).toBe(426);
       const koerper = await a.text();
-      expect(JSON.parse(koerper)).toMatchObject({ leitung: 12, angenommen: [12, 11], erhalten: Number(alt) });
+      expect(JSON.parse(koerper)).toMatchObject({ leitung: 13, angenommen: [13, 12], erhalten: Number(alt) });
       expect(versionsfehler(koerper).art).toBe("appZuAlt");
     }
   });

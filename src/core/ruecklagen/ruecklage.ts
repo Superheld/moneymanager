@@ -24,7 +24,7 @@
 // (`core/konten/kontobelegung`). Deckung = Wirklichkeit ÷
 // Rechnung, ohne Buchungslogik.
 
-import { addMonate, monateZwischen, parseIso, toIso } from "../basis/datum";
+import { monateZwischen } from "../basis/datum";
 import type { Cent } from "../basis/geld";
 import { kontobelegung, type Anspruch, type Belegungsposten } from "../konten/kontobelegung";
 import { istRuecklagenkonto, type Zahlungskonto } from "../konten/konto";
@@ -34,6 +34,7 @@ import {
   ruecklagenstand,
   type Ruecklagenentnahme,
 } from "./topf";
+import { letztesZiel, monatPlus, zielangaben, zielrateIm, zielratenBis, type Zielaenderung } from "./zielplan";
 
 /**
  * Wofür zurückgelegt wird (seit Migration 87) — die beiden Gruppen des Bereichs, vom
@@ -71,10 +72,20 @@ export interface Ruecklagenrate {
 export interface Ruecklage {
   readonly id: string;
   readonly bezeichnung: string;
-  /** Was am Ende beisammen sein soll. Fehlt bei einer freien Rücklage. */
+  /**
+   * Was die Raten bringen sollen, ohne den Anfangsbestand. Fehlt bei einer freien Rücklage.
+   * Mit `fristMonate` das, womit der laufende Zyklus BEGONNEN hat: was in einem Monat gilt,
+   * sagen `zielIm` und `monatsRuecklageIm`, was zuletzt gilt, `zielGesamt` und `zielmonat`.
+   */
   readonly ziel?: Cent;
-  /** In wie vielen Monaten das Ziel erreicht sein soll. Fehlt bei einer freien Rücklage. */
+  /** In wie vielen Monaten ab dem Beginn. Fehlt bei einer freien Rücklage. */
   readonly fristMonate?: number;
+  /**
+   * Die Änderungen von Ziel und Endmonat, aufsteigend nach Monat (`zielplan.ts`); fehlt, wenn es
+   * nie eine gab. Nur an einer Sparrate, die abgeschlossen wird. Beim Speichern heisst „fehlt":
+   * so lassen, wie es ist; eine leere Liste nimmt alle weg.
+   */
+  readonly zielaenderungen?: readonly Zielaenderung[];
   /** Die Monatsrate — nur bei einer freien Rücklage; sonst folgt sie aus Ziel ÷ Frist. */
   readonly rate?: Cent;
   /** Beginn des LAUFENDEN Zyklus, ISO. Ein Ausbuchen setzt ihn neu. */
@@ -158,7 +169,8 @@ export function hatZiel(r: Ruecklage): boolean {
 /**
  * Monatliche Rücklage — was sie pro Monat kostet, auch wenn nichts fließt.
  *
- * Mit Ziel und Frist die Rechnung, sonst die eingetragene Rate. Die Rückfalllinie auf 0
+ * Mit Ziel und Frist der Betrag, mit dem sie BEGONNEN hat (was in einem Monat gilt, sagt
+ * `monatsRuecklageIm`), sonst die eingetragene Rate. Die Rückfalllinie auf 0
  * ist kein Zierrat: eine Rücklage ohne beides ist an der Grenze abgewiesen worden, aber
  * eine 0 rechnet sich hier weiter, ein `undefined` fiele durch jede Summe.
  */
@@ -187,13 +199,14 @@ export function monatsRuecklage(r: Ruecklage): Cent {
  */
 export function monatsRuecklageIm(r: Ruecklage, monat: string): Cent {
   if (monat < r.beginn.slice(0, 7)) return 0;
-  if (hatZiel(r)) return sollRuecklage(r, `${monat}-01`) >= (r.ziel as Cent) ? 0 : monatsRuecklage(r);
+  if (hatZiel(r)) return zielrateIm(zielangaben(r), monat);
   const gilt = (r.raten ?? []).filter((v) => v.abMonat <= monat);
   return (r.raten ?? []).length > 0 ? (gilt[gilt.length - 1]?.betrag ?? 0) : (r.rate ?? 0);
 }
 
 /**
- * Was am Ende beisammen sein soll: das Ziel der Raten und dazu, womit die Rücklage begann.
+ * Was am Ende beisammen sein soll: das Ziel der Raten und dazu, womit die Rücklage begann. Hat
+ * es sich geändert, das letzte.
  * `ziel` allein ist nur, was die Raten noch bringen müssen (`Ruecklage.anfangsbestand`).
  * Fehlt bei einer freien Rate; bei einem Wertverlust, dessen Sache schon nichts mehr wert ist,
  * bleibt der Anfangsbestand allein.
@@ -201,19 +214,20 @@ export function monatsRuecklageIm(r: Ruecklage, monat: string): Cent {
  * Beispiel: 600 waren schon da, 1800 kommen aus den Raten → 2400.
  */
 export function zielGesamt(r: Ruecklage): Cent | undefined {
-  if (hatZiel(r)) return (r.anfangsbestand ?? 0) + (r.ziel as Cent);
+  if (hatZiel(r)) return letztesZiel(r).ziel;
   return ruecklagengruppe(r) === "wertverlust" ? r.anfangsbestand : undefined;
 }
 
 /**
  * Der Monat (`YYYY-MM`), an dessen Erstem das Ziel beisammen ist: der nach der letzten Rate,
- * denn die eines Monats zählt erst im Folgemonat (`ruecklagenstand`). Fehlt ohne Ziel.
+ * denn die eines Monats zählt erst im Folgemonat (`ruecklagenstand`). Fehlt ohne Ziel. Nach einer
+ * Änderung der zuletzt eingetragene.
  *
  * Beispiel: 1200 in 12 Monaten ab Januar → im Januar darauf.
  */
 export function zielmonat(r: Ruecklage): string | undefined {
   if (!hatZiel(r)) return undefined;
-  return toIso(addMonate(parseIso(`${r.beginn.slice(0, 7)}-01`), r.fristMonate as number)).slice(0, 7);
+  return letztesZiel(r).bis;
 }
 
 /**
@@ -240,10 +254,7 @@ export function freieRate(r: Pick<Ruecklage, "rate" | "raten">): Cent {
  */
 export function sollRuecklage(r: Ruecklage, am: string): Cent {
   const monate = Math.max(0, monateZwischen(r.beginn, am));
-  if (hatZiel(r)) {
-    const ziel = r.ziel as Cent;
-    return Math.min(Math.round((ziel * monate) / (r.fristMonate as number)), ziel);
-  }
+  if (hatZiel(r)) return monate === 0 ? 0 : zielratenBis(zielangaben(r), monatPlus(r.beginn.slice(0, 7), monate - 1));
   const reihe = r.raten ?? [];
   if (reihe.length === 0) return (r.rate ?? 0) * monate;
   // Mit Reihe aufsummiert, Monat für Monat ab dem Beginn — dieselbe Zahl wie

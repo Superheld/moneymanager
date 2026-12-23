@@ -606,12 +606,13 @@ beforeAll(async () => {
  *   • 87 — die Art der Rücklage (Wertverlust oder Sparrate) als Spalte. Ihr UPDATE trifft
  *     hier nichts: die Kaufangaben schreibt der Spielstand erst danach, samt der Art.
  *   • 98 — was ein Budget beim Start mitbrachte und die Wechsel seiner Art, beides leer.
+ *   • 102 — die Änderungen am Ziel einer Rücklage, leer.
  *   • 99 — für welchen Kündigungstermin ein Vertrag behalten wird, leer.
  *   • 100 — der Tag, an dem ein Vertrag den Turnus gewechselt hat, leer.
  *   • 85/86 — das Vertragsende statt des gespeicherten Status. Der Spielstand schreibt
  *     keinen Status mehr; die Probe rechnet über keinen gekündigten Vertrag.
  */
-const NUR_SCHEMA_DANACH = new Set([82, 83, 84, 85, 86, 87, 88, 89, 98, 99, 100]);
+const NUR_SCHEMA_DANACH = new Set([82, 83, 84, 85, 86, 87, 88, 89, 98, 99, 100, 102]);
 
 function migrationen(db: Database, filter: (version: number) => boolean): void {
   for (const m of MIGRATIONS.filter((x) => filter(x.version))) for (const sql of m.sql) db.run(sql);

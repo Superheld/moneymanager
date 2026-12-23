@@ -19,7 +19,7 @@ Eine Rücklage legt Monat für Monat etwas für eine Sache zurück, die noch kom
 
 | Frage | Feld | Werte |
 |---|---|---|
-| Woraus ergibt sich die Rate? | **Form** | mit Ziel (`ziel` + `frist_monate`, Rate = Ziel ÷ Frist, gedeckelt aufs Ziel) oder frei (Reihe `ruecklage_rate`) |
+| Woraus ergibt sich die Rate? | **Form** | mit Ziel (`ziel` + `frist_monate`, Rate = Ziel ÷ Frist, gedeckelt aufs Ziel; geändert ab einem Monat, unten) oder frei (Reihe `ruecklage_rate`) |
 | Was trägt sie? | **Kategorie** (`kategorie_id`, freiwillig) | mit Kategorie: deren Ausgaben samt Unterkategorien, ab ihrem Fundfenster (`findet_ab`) — und was ihr zugeordnet ist. Ohne: nur, was ihr an der Buchung zugeordnet ist |
 
 **Eine Sorte gibt es nicht mehr** (seit Migration 90). Von Migration 79 bis dahin
@@ -76,6 +76,44 @@ daneben sagt es.
 (`../budgets/CLAUDE.md`): eine geänderte Rate gilt ab dem gewählten Monat, die Monate
 davor behalten ihre; die letzte Version lässt sich nicht entfernen
 (`ruecklageRateLoeschen`).
+
+### Ein geändertes Ziel gilt ab einem Monat (seit 2026-12-23, Migration 102)
+
+Bis dahin galt es seit dem Beginn: ein höheres Ziel liess den Stand springen und vergangene
+Monate anders kosten. Jetzt bleibt, was zurückgelegt ist, und nur der Rest verteilt sich.
+
+| 1.200 in 12 Monaten ab Januar, im Juli wird das Ziel 1.800 | bis Juni | ab Juli |
+|---|---|---|
+| je Monat | 100 | (1.800 − 600) ÷ 6 = 200 |
+| Stand im Juli | 600 | |
+
+**Die eine Stelle ist `zielplan.ts`** (`zielratenBis`, `zielrateIm`); Soll, Stand, Kosten,
+Verlauf und Ansprüche fragen sie. `ziel` und `fristMonate` sagen nur, womit der laufende Zyklus
+BEGONNEN hat, die Änderungen stehen als Reihe daneben (`zielaenderungen`, Tabelle
+`ruecklage_zielaenderung`), wie die Artwechsel eines Budgets. Wer wissen will, was gilt, fragt
+`zielIm` (in einem Monat) oder `zielGesamt` und `zielmonat` (zuletzt), nie das Feld.
+
+- **Eine Änderung trägt das GANZE Ziel und den Endmonat**, der Stammsatz das Ziel ohne den
+  Anfangsbestand und eine Zahl von Monaten. Die Reihe hält fest, was eingetragen wurde.
+- **Gerundet wird je Abschnitt aus dem, was wirklich da ist**: am Ende steht auf den Cent das Ziel.
+- **Ist schon so viel da, ist sie fertig**: nichts kommt dazu, nichts geht zurück, und der Endmonat
+  ist gleich. Sonst muss nach dem Monat, ab dem es gilt, einer übrig sein (`ruecklage.bisVorGiltAb`);
+  der nächste heisst, dass dieser eine den ganzen Rest trägt.
+- **Ausgegebenes zählt nicht mit**: was fehlt, misst sich am Zurückgelegten, wie ohne Änderung.
+- **Spätere Änderungen fallen weg** (`mitZielAb`), wie beim Artwechsel. Ab dem Beginn gibt es kein
+  Davor, dann ändert sich der Stammsatz selbst.
+- **Beim Abschliessen bleibt die Reihe stehen**: der Monat sagt, zu welchem Zyklus eine Änderung
+  gehört (`zyklen`). Was ab dem Abschlussmonat gegolten hätte, fällt weg. Der neue Zyklus dauert so
+  lange, wie der alte zuletzt dauern sollte.
+- **Wertverlust und Altbestand haben keine Reihe.** Beim ersten folgt das Ziel aus dem Wert, beim
+  zweiten gilt ein geändertes weiter seit dem Beginn.
+- **Gibt es eine Änderung, lassen sich Beginn, Form und Art nicht mehr ändern**
+  (`ruecklage.zielGeaendert`, `zielFortfuehren` in `ruecklagenPflege`): jedes davon schriebe die
+  Monate um, die die Reihe festhält. Die alte Maske ändert das Ziel ab dem laufenden Monat (`zielAb`)
+  und schickt es sonst zurück, wie es dasteht. Ohne den Monat (ein Gerät der Leitung 12) gilt es
+  seit dem Beginn, solange es keine Änderung gibt.
+- **Zwischen Ziel und festem Betrag lässt sich nicht ab einem Monat wechseln.** `hatZiel` und jede
+  Rechnung dahinter fragen die ganze Rücklage, nicht einen Monat; das wäre ein eigener Umbau.
 
 Ziel oder Rate, nie beides: durchgesetzt an der Anwendungsgrenze
 (`ruecklagenPflege`), nicht im Schema — die Spalten sind nullable, weil SQLite ein „genau
@@ -324,7 +362,7 @@ Die Rate ist damit 20 im Monat, wie von Anfang an, und der Stand folgt dem Wertv
 der Vergangenheit, und was da schon angespart war, steht als Anfangsbestand. Eingetragen, nicht
 gerechnet, deshalb behält ihn jedes Speichern, auch das der alten Maske. Zwei Dinge dazu:
 
-- **`ziel` ist auch hier nur, was die Raten bringen.** Alles zusammen sagt `zielGesamt`: 600 schon
+- **`ziel` ist auch hier nur, was die Raten vom Beginn an bringen sollten.** Alles zusammen sagt `zielGesamt`: 600 schon
   da, 2400 gewollt → `ziel` 1800. Geschafft ist es im `zielmonat`, dem Monat nach der letzten Rate.
 - **`monatsRuecklageIm` liest die Reihe im gefragten Monat**, vor dem Beginn ist es null. So
   verlangt der laufende Monat nichts, was erst im Herbst gilt.

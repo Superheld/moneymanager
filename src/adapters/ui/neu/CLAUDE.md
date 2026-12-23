@@ -92,9 +92,11 @@ für die nächsten. Was man ihnen nicht ansieht:
 - **Rücklagen: was fehlt, misst sich am Zurückgelegten, nicht am Stand.** Ist schon etwas
   ausgegeben, liegt der Stand darunter, die Raten enden trotzdem am Ziel. Deshalb steht das
   Ausgegebene dabei. Der Stand ist EINE Liste, nach Arten getrennt stehen sie in den Details.
-- **Ein fester Betrag gilt ab einem Monat, ein geändertes Ziel seit dem Beginn**, denn dort folgt
-  der Betrag aus Ziel und Monat. Was das für heute heisst, sagt das Formular vor dem Speichern
-  (`ruecklagenplan`, dieselbe Rechnung wie danach).
+- **Rücklagen: ein fester Betrag und ein geändertes Ziel gelten beide ab einem Monat.** Was bis
+  dahin zurückgelegt ist, bleibt; das und den Betrag ab dann sagt das Formular vor dem Speichern
+  (`zielaenderungsplan`, dieselbe Rechnung wie danach), auch, was es für heute heisst, wenn ein
+  vergangener Monat gewählt ist, und welche spätere Änderung wegfällt. Vorbelegt ist das Ziel, das
+  heute gilt. Nur bei einer, die noch ausgebucht wird (`ziele` ist leer), gilt es seit dem Beginn.
 - **In die alte Oberfläche führen bei den Rücklagen**: der Ersatz einer Sache (anlegen, Wert und
   Haltbarkeit ändern), Kategorie und Art ändern, das Ausbuchen, und eine Buchung einer Rücklage
   ohne Kategorie zuordnen.
