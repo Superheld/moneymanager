@@ -49,6 +49,17 @@ export async function bereichskontenLaden(repo: ZahlungskontoRepository, bereich
 }
 
 /**
+ * Setzt EIN Konto, wie `bereichskontenSetzen` es für die ganze Auswahl tut (dort stehen die
+ * Regeln, welche Klasse es bekommt). Mit seiner Kennung statt einer Liste: eine Liste, die
+ * seit Minuten offen ist, nähme ein anderes Konto wieder heraus. Was sonst am Konto steht, bleibt.
+ */
+export async function bereichskontoSetzen(repo: ZahlungskontoRepository, bereich: Kontenbereich, kontoId: string, dazu: boolean): Promise<void> {
+  const konto = (await repo.alle()).find((k) => k.id === kontoId);
+  if (!konto) throw new FachlicherFehler("konto.fehlt");
+  if (gehoertDazu(konto, bereich) !== dazu) await repo.speichern({ ...konto, klasse: dazu ? bereich : "liquide" });
+}
+
+/**
  * Setzt, welche Konten der Bereich benutzt: `kontoIds` sind danach genau seine Konten
  * unter den geführten.
  *

@@ -16,6 +16,7 @@ import type {
 } from "../../core";
 import type { VermoegenRepository } from "../../application/ports";
 import { getDb } from "./db";
+import { inTransaktion, type Anweisung } from "./transaktion";
 
 interface GegenstandZeile {
   id: string;
@@ -46,6 +47,44 @@ interface StandZeile {
   restschuld: number;
 }
 
+/** Die Anweisung hinter Speichern und Anlegen, damit beide dasselbe schreiben. */
+const gegenstandAnweisung = (g: Vermoegensgegenstand): Anweisung => ({
+  sql: `INSERT INTO vermoegensgegenstand (id, bezeichnung, art, aktiv, vorsorgeziel_id)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT(id) DO UPDATE SET bezeichnung     = excluded.bezeichnung,
+                                     art             = excluded.art,
+                                     aktiv           = excluded.aktiv,
+                                     vorsorgeziel_id = excluded.vorsorgeziel_id`,
+  werte: [g.id, g.bezeichnung, g.art, g.aktiv === false ? 0 : 1, g.vorsorgezielId ?? null],
+});
+
+const wertAnweisung = (w: Vermoegenswert, erfasstAm: string): Anweisung => ({
+  sql: `INSERT INTO vermoegenswert (gegenstand_id, stichtag, wert, erfasst_am)
+       VALUES ($1, $2, $3, $4)`,
+  werte: [w.gegenstandId, w.stichtag, w.wert, erfasstAm],
+});
+
+const verbindlichkeitAnweisung = (v: Verbindlichkeit): Anweisung => ({
+  sql: `INSERT INTO verbindlichkeit (id, bezeichnung, art, vertrag_id, gegenstand_id, aktiv)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT(id) DO UPDATE SET bezeichnung   = excluded.bezeichnung,
+                                     art           = excluded.art,
+                                     vertrag_id    = excluded.vertrag_id,
+                                     gegenstand_id = excluded.gegenstand_id,
+                                     aktiv         = excluded.aktiv`,
+  werte: [v.id, v.bezeichnung, v.art, v.vertragId ?? null, v.gegenstandId ?? null, v.aktiv === false ? 0 : 1],
+});
+
+const standAnweisung = (s: Verbindlichkeitsstand, erfasstAm: string): Anweisung => ({
+  sql: `INSERT INTO verbindlichkeit_stand (verbindlichkeit_id, stichtag, restschuld, erfasst_am)
+       VALUES ($1, $2, $3, $4)`,
+  werte: [s.verbindlichkeitId, s.stichtag, s.restschuld, erfasstAm],
+});
+
+async function ausfuehren(a: Anweisung): Promise<void> {
+  await (await getDb()).execute(a.sql, a.werte as unknown[]);
+}
+
 export const sqliteVermoegenRepository: VermoegenRepository = {
   async gegenstaende() {
     const db = await getDb();
@@ -65,16 +104,11 @@ export const sqliteVermoegenRepository: VermoegenRepository = {
   },
 
   async gegenstandSpeichern(g: Vermoegensgegenstand) {
-    const db = await getDb();
-    await db.execute(
-      `INSERT INTO vermoegensgegenstand (id, bezeichnung, art, aktiv, vorsorgeziel_id)
-       VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT(id) DO UPDATE SET bezeichnung     = excluded.bezeichnung,
-                                     art             = excluded.art,
-                                     aktiv           = excluded.aktiv,
-                                     vorsorgeziel_id = excluded.vorsorgeziel_id`,
-      [g.id, g.bezeichnung, g.art, g.aktiv === false ? 0 : 1, g.vorsorgezielId ?? null],
-    );
+    await ausfuehren(gegenstandAnweisung(g));
+  },
+
+  async gegenstandAnlegen(g: Vermoegensgegenstand, wert: Vermoegenswert, erfasstAm: string) {
+    await inTransaktion(await getDb(), [gegenstandAnweisung(g), wertAnweisung(wert, erfasstAm)]);
   },
 
   async gegenstandLoeschen(id: string) {
@@ -101,12 +135,7 @@ export const sqliteVermoegenRepository: VermoegenRepository = {
   },
 
   async wertEintragen(w: Vermoegenswert, erfasstAm: string) {
-    const db = await getDb();
-    await db.execute(
-      `INSERT INTO vermoegenswert (gegenstand_id, stichtag, wert, erfasst_am)
-       VALUES ($1, $2, $3, $4)`,
-      [w.gegenstandId, w.stichtag, w.wert, erfasstAm],
-    );
+    await ausfuehren(wertAnweisung(w, erfasstAm));
   },
 
   async wertEntfernen(gegenstandId: string, stichtag: string) {
@@ -133,24 +162,11 @@ export const sqliteVermoegenRepository: VermoegenRepository = {
   },
 
   async verbindlichkeitSpeichern(v: Verbindlichkeit) {
-    const db = await getDb();
-    await db.execute(
-      `INSERT INTO verbindlichkeit (id, bezeichnung, art, vertrag_id, gegenstand_id, aktiv)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       ON CONFLICT(id) DO UPDATE SET bezeichnung   = excluded.bezeichnung,
-                                     art           = excluded.art,
-                                     vertrag_id    = excluded.vertrag_id,
-                                     gegenstand_id = excluded.gegenstand_id,
-                                     aktiv         = excluded.aktiv`,
-      [
-        v.id,
-        v.bezeichnung,
-        v.art,
-        v.vertragId ?? null,
-        v.gegenstandId ?? null,
-        v.aktiv === false ? 0 : 1,
-      ],
-    );
+    await ausfuehren(verbindlichkeitAnweisung(v));
+  },
+
+  async verbindlichkeitAnlegen(v: Verbindlichkeit, stand: Verbindlichkeitsstand, erfasstAm: string) {
+    await inTransaktion(await getDb(), [verbindlichkeitAnweisung(v), standAnweisung(stand, erfasstAm)]);
   },
 
   async verbindlichkeitLoeschen(id: string) {
@@ -172,12 +188,7 @@ export const sqliteVermoegenRepository: VermoegenRepository = {
   },
 
   async standEintragen(s: Verbindlichkeitsstand, erfasstAm: string) {
-    const db = await getDb();
-    await db.execute(
-      `INSERT INTO verbindlichkeit_stand (verbindlichkeit_id, stichtag, restschuld, erfasst_am)
-       VALUES ($1, $2, $3, $4)`,
-      [s.verbindlichkeitId, s.stichtag, s.restschuld, erfasstAm],
-    );
+    await ausfuehren(standAnweisung(s, erfasstAm));
   },
 
   async standEntfernen(verbindlichkeitId: string, stichtag: string) {

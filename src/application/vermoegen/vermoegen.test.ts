@@ -49,6 +49,10 @@ function fakeVermoegen() {
     gegenstandSpeichern: async (g) => {
       stand.gegenstaende = [...stand.gegenstaende.filter((x) => x.id !== g.id), g];
     },
+    gegenstandAnlegen: async (g, w) => {
+      stand.gegenstaende.push(g);
+      stand.werte.push(w);
+    },
     gegenstandLoeschen: async (id) => {
       stand.gegenstaende = stand.gegenstaende.filter((g) => g.id !== id);
       stand.werte = stand.werte.filter((w) => w.gegenstandId !== id);
@@ -69,6 +73,10 @@ function fakeVermoegen() {
     verbindlichkeiten: async () => [...stand.verbindlichkeiten],
     verbindlichkeitSpeichern: async (v) => {
       stand.verbindlichkeiten = [...stand.verbindlichkeiten.filter((x) => x.id !== v.id), v];
+    },
+    verbindlichkeitAnlegen: async (v, s) => {
+      stand.verbindlichkeiten.push(v);
+      stand.staende.push(s);
     },
     verbindlichkeitLoeschen: async (id) => {
       stand.verbindlichkeiten = stand.verbindlichkeiten.filter((v) => v.id !== id);

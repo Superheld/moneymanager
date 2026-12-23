@@ -96,6 +96,9 @@ export {
   // Ein Vorschlag ist keine Entscheidung: `klasseVorschlag` leitet aus dem Typ ab, was
   // beim Anlegen sinnvoll voreingestellt ist. Ändern kann der Nutzer es immer.
   klasseVorschlag,
+  // Ebenso die Art aus dem Namen eines Vermögenswerts oder einer Schuld.
+  vermoegensartVorschlag,
+  schuldartVorschlag,
   MERKMALSHERKUENFTE,
   // Die drei Merkmalsarten einer Erkennungsregel — die Maske bietet sie je Zeile an.
   MERKMALSARTEN,
@@ -396,6 +399,20 @@ export {
   type Vorsorgesicht,
   type VorsorgezielEingabe,
 } from "./vorsorge/vorsorge";
+export type {
+  Depotblatt,
+  Eintragsart,
+  Papier,
+  Schuldblatt,
+  Vermoegensblatt,
+  Vermoegensdetails,
+  Vermoegensposten,
+  Vermoegensstand,
+  Vermoegenswahl,
+  Vorsorgewahlposten,
+  Wertblatt,
+} from "./vermoegen/vermoegensseiten";
+export type { Depotaenderung, NeuerVermoegenswert, NeueSchuld, Schuldaenderung, Vermoegenswertaenderung, Vorsorgewahl } from "./vermoegen/vermoegensangaben";
 export type { Vorsorgeangaben, Vorsorgedetails, Vorsorgerate, Vorsorgeueberblick } from "./vorsorge/vorsorgeseiten";
 export type { Vorsorgeaenderung } from "./vorsorge/vorsorgePflege";
 export {

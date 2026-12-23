@@ -23,6 +23,8 @@ import { RuecklagenDetails } from "./ruecklagen/RuecklagenDetails";
 import { RuecklagenStand } from "./ruecklagen/RuecklagenStand";
 import { UebersichtDetails } from "./uebersicht/UebersichtDetails";
 import { UebersichtStand } from "./uebersicht/UebersichtStand";
+import { VermoegenDetails } from "./vermoegen/VermoegenDetails";
+import { VermoegenStand } from "./vermoegen/VermoegenStand";
 import { VertraegeDetails } from "./vertraege/VertraegeDetails";
 import { VertraegeStand } from "./vertraege/VertraegeStand";
 import { VorsorgeDetails } from "./vorsorge/VorsorgeDetails";
@@ -123,7 +125,7 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     symbol: <path d="M4 20V10M10 20V4M16 20v-8M21 20H3" />,
     platz: "mehr",
     alt: "vermoegen",
-    seiten: [STAND, DETAILS],
+    seiten: [{ ...STAND, Seite: VermoegenStand }, { ...DETAILS, Seite: VermoegenDetails }],
   },
   {
     id: "analyse",

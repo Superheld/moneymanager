@@ -98,6 +98,13 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   vorsorgeAendern: weg("keine", "vermoegen"),
   vorsorgeAnnahmeLoeschen: weg("keine", "vermoegen"),
   depotAendern: weg("keine", "depot"),
+  depotAngabenAendern: weg("keine", "depot"),
+  vermoegenswertErstellen: weg("keine", "vermoegen"),
+  vermoegenswertAngabenAendern: weg("keine", "vermoegen"),
+  schuldErstellen: weg("keine", "vermoegen"),
+  schuldAngabenAendern: weg("keine", "vermoegen"),
+  // Am Konto ist es seine Klasse, am Depot und am Vermögenswert ein Verweis.
+  vorsorgeZaehlt: weg("keine", "konten", "depot", "vermoegen"),
   vermoegenswertAnlegen: weg("keine", "vermoegen"),
   vermoegenswertAendern: weg("keine", "vermoegen"),
   vermoegenswertFuehren: weg("keine", "vermoegen"),

@@ -153,6 +153,11 @@ gegen eine engere Auswahl desselben Bestands:
 - **Keine Vorgabe für die Rendite**, auch nicht im Dialog. Sie ist die Annahme des
   Nutzers und steht im Untertitel der Karte neben jedem Ergebnis.
 
+**Einstellen lässt sich das je Sache mit einem Aufruf** (`vorsorgeZaehlt` in
+`application/vermoegen/vermoegensangaben.ts`, seit 2026-12-23): am Depot und am Vermögenswert der
+Verweis auf das Ziel, am Konto die Klasse, nach derselben Regel wie `bereichskontenSetzen`. Was
+zählt, ist damit nicht neu entschieden.
+
 **Ob es reicht, sagt `vorsorgeaussicht`** (seit 2026-12-23, für die neue Oberfläche): dieselbe
 Kette, dazu die Sparraten, die schon laufen. `vorsorgestand` fragt, was das Ziel verlangt, wenn
 nichts mehr dazukäme; auf „und wenn ich so weitermache" gab es vorher keine Antwort. Drei Regeln:
@@ -183,4 +188,12 @@ Im Code heisst es wie im Schema: `Vermoegensgegenstand`, `Verbindlichkeit`,
 `Verbindlichkeitsstand`. In der Oberfläche heisst es **Vermögenswert**, **Schuld**,
 **Wert** bzw. **Restschuld** mit **Stichtag**, die Summe **Nettovermögen**, der Bereich
 **Vermögen** — und nichts davon hat ein Synonym. Verbindlich ist `src/i18n/i18n.ts`,
-Namensraum `vermoegen`.
+Namensraum `vermoegen`. Die neue Oberfläche (`neu.vermoegen`) kommt ohne „Nettovermögen",
+„Vermögenswert" und „Stichtag" aus: „Alles zusammen", „Besitz", „Schulden", „Stand".
+
+## Je Papier gibt es nur „seit Kauf"
+
+`depotposition` hält je Stichtag Stückzahl und Wert. Eine Veränderung „in diesem Jahr" gibt das
+nicht sauber her: ein Zukauf oder Teilverkauf steckt mit im Wert, über den Kurs je Stück gerechnet
+sähe ein Aktiensplit wie ein Verlust aus, und ohne Abruf um den Jahreswechsel fehlt der Anfang.
+Gezeigt wird deshalb nur, was die Bank über den Kauf sagt (`positionsergebnis`).
