@@ -153,6 +153,22 @@ gegen eine engere Auswahl desselben Bestands:
 - **Keine Vorgabe für die Rendite**, auch nicht im Dialog. Sie ist die Annahme des
   Nutzers und steht im Untertitel der Karte neben jedem Ergebnis.
 
+**Ob es reicht, sagt `vorsorgeaussicht`** (seit 2026-12-23, für die neue Oberfläche): dieselbe
+Kette, dazu die Sparraten, die schon laufen. `vorsorgestand` fragt, was das Ziel verlangt, wenn
+nichts mehr dazukäme; auf „und wenn ich so weitermache" gab es vorher keine Antwort. Drei Regeln:
+
+- **Die laufenden Raten kommen aus den Verträgen**, nicht aus einem Feld
+  (`application/vorsorge/vorsorgeseiten.ts`): dieselbe Grenze wie in der Ergebnisrechnung
+  (`istVorsorgeregel`), ohne Verträge, die eine Schuld abzahlen — sie bauen Vermögen auf, aber
+  nichts, das je ausgezahlt wird. Überweist jemand ohne Vertrag, steht dort null.
+- **Eine Rate zählt bis zum Ende ihres Vertrags**, danach wächst nur noch, was da ist.
+- **Der Anteil wird abgerundet**: 100 % steht nur da, wenn es reicht.
+
+**Ändern mit Monat** (`vorsorgeAendern`): nur, was genannt ist, ab dem genannten Monat, bis zum
+nächsten Eintrag der Reihe; nie vor dem ersten. Einen Eintrag nimmt `vorsorgeAnnahmeLoeschen`
+zurück, ausser es gälte dann heute keiner mehr. Die alte Maske und das Anlegen gehen weiter über
+`vorsorgezielFestlegen` und gelten ab dem laufenden Monat.
+
 **Die Zeile „Vorsorge und Anlage" der Ergebnisrechnung kostet die Sparrate des Ziels**
 (seit 2026-11-15, `vorsorgerateIm` in `../ergebnis.ts`) — über dieselbe Kette und
 denselben Bestand wie die Karte hier, aber zum Anfang JEDES Monats gerechnet statt zu

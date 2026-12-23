@@ -253,6 +253,8 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
       ["budgetblatt", ["budget-lebensmittel", { ab: 0, anzahl: 5 }, heute]],
       ["budgetwahl", [heute]],
       ["budgetannahme", ["kat-schule-lernen", heute]],
+      ["vorsorgeueberblick", [heute]],
+      ["vorsorgedetails", [heute]],
       ["vertragsstand", [heute]],
       ["vertragsjahr", [Number(heute.slice(0, 4)), heute]],
       ["vertragsmonat", [heute.slice(0, 7), heute]],

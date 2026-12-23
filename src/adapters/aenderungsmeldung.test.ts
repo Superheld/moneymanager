@@ -340,6 +340,8 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     bezeichnung: "Ruhestand", zielMonat: "2050-01", wunschMonatlich: 200000, renteMonatlich: 100000, entnahmeJahre: 25, renditeBp: 300,
   }, HEUTE)),
   vorsorgezielLoeschen: direkt(() => dienste.vorsorgezielLoeschen()),
+  vorsorgeAendern: direkt(() => dienste.vorsorgeAendern("vorsorge-1", { abMonat: "2026-06", renditeBp: 100 })),
+  vorsorgeAnnahmeLoeschen: direkt(() => dienste.vorsorgeAnnahmeLoeschen("vorsorge-1", "2026-03", HEUTE)),
   depotAendern: direkt(() => dienste.depotAendern("depot-1", { verrechnungskontoId: "konto-giro" })),
   vermoegenswertAnlegen: direkt(() => dienste.vermoegenswertAnlegen({ bezeichnung: "Werkhof", art: "immobilie" })),
   vermoegenswertAendern: direkt(() => dienste.vermoegenswertAendern("gegenstand-fahrzeug", { bezeichnung: "Transporter", art: "fahrzeug" })),

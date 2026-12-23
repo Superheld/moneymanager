@@ -390,7 +390,7 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
     "budgetLoeschen", "budgetBetragLoeschen", "budgetAnlegen", "budgetErstellen", "budgetAendern", "budgetvorschlagVerwerfen", "regionSetzen",
     "experimentSetzen", "personAnlegen", "bereichskontenSetzen", "kategorieAnlegen", "standardkategorienAnlegen",
     "bankzugangSpeichern", "bankzugangLoeschen", "kontozuordnungSpeichern", "kontozuordnungLoeschen", "personLoeschen",
-    "kategorieLoeschen", "vorsorgezielFestlegen", "vorsorgezielLoeschen", "depotAendern", "vermoegenswertAnlegen",
+    "kategorieLoeschen", "vorsorgezielFestlegen", "vorsorgezielLoeschen", "vorsorgeAendern", "vorsorgeAnnahmeLoeschen", "depotAendern", "vermoegenswertAnlegen",
     "vermoegenswertAendern", "vermoegenswertFuehren", "vermoegenswertLoeschen", "wertEintragen", "wertEntfernen",
     "schuldAnlegen", "schuldAendern", "schuldFuehren", "schuldLoeschen", "restschuldEintragen", "restschuldEntfernen",
     "uebertragvorschlagVerwerfen", "ruecklageAnlegen", "ruecklageAktualisieren", "ruecklageRateLoeschen",

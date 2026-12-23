@@ -92,4 +92,9 @@ export const sqliteVorsorgeRepository: VorsorgeRepository = {
       [a.zielId, a.abMonat, a.zielMonat, a.wunschMonatlich, a.renteMonatlich, a.entnahmeMonate, a.renditeBp],
     );
   },
+
+  async annahmeLoeschen(zielId: string, abMonat: string) {
+    const db = await getDb();
+    await db.execute("DELETE FROM vorsorgeziel_annahme WHERE ziel_id = $1 AND ab_monat = $2", [zielId, abMonat]);
+  },
 };

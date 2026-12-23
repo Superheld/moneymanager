@@ -14,24 +14,10 @@ import { Blatt } from "../bausteine/Blatt";
 import { Betragsfeld, Formular, useAnnahmen, Wahlfeld } from "../bausteine/Formular";
 import { Knopf } from "../bausteine/Knopf";
 import { Block, Liste, Zeile } from "../bausteine/Liste";
+import { Monatsfeld } from "../bausteine/Monatsfeld";
 import { Klage, useSchreiben } from "../bausteine/Schreiben";
 import { Betrag } from "../bausteine/Zahlen";
-import { heute, monatVersetzt, useMonat } from "../bausteine/zeit";
-
-/** So weit zurück und so weit voraus lässt sich ein Monat wählen, wenn niemand mehr verlangt. */
-const ZURUECK = 12;
-const VORAUS = 3;
-
-/** Ein Monat zur Wahl, der jüngste zuerst; nie vor `nichtVor`. */
-export function Monatsfeld({ name, wert, nichtVor, zurueck = ZURUECK, onAendern }: { name: string; wert: string; nichtVor?: string; zurueck?: number; onAendern: (monat: string) => void }) {
-  const monat = useMonat();
-  let m = heute().slice(0, 7);
-  for (let i = 0; i < VORAUS; i++) m = monatVersetzt(m, 1);
-  const monate: string[] = [];
-  for (let i = 0; i <= zurueck + VORAUS; i++, m = monatVersetzt(m, -1)) if (!nichtVor || m >= nichtVor) monate.push(m);
-  if (!monate.includes(wert)) monate.push(wert);
-  return <Wahlfeld name={name} wert={wert} onAendern={onAendern} optionen={monate.map((x) => ({ wert: x, text: monat.mitJahr(x) }))} />;
-}
+import { useMonat } from "../bausteine/zeit";
 
 /** Was am Monatsende mit dem Rest geschieht. */
 export function Artfeld({ wert, onAendern }: { wert: Budgetblatt["art"]; onAendern: (art: Budgetblatt["art"]) => void }) {

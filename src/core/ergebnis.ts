@@ -540,7 +540,7 @@ export interface ErgebnisOptionen {
 }
 
 /** Eine geplante Umbuchung, die in der Zeile Vorsorge steht, solange kein Ziel sie ersetzt. */
-export function istVorsorgeregel(basis: Ergebnisbasis, r: Zahlungsregel): boolean {
+export function istVorsorgeregel(basis: Pick<Ergebnisbasis, "vorsorgeKonten">, r: Zahlungsregel): boolean {
   return (
     r.charakter === "Umschichtung" &&
     (!r.gegenkontoId ||

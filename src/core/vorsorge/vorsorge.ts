@@ -135,6 +135,58 @@ export function vorsorgestand(a: Vorsorgeannahmen, vermoegenHeute: Cent, heute: 
   };
 }
 
+// ---------------------------------------------------------------- Mit dem, was weiter dazukommt
+//
+// `Vorsorgestand` fragt, was das Ziel verlangt, wenn nichts mehr dazukäme. Hier steht die
+// Antwort auf „und wenn ich so weitermache": dieselben Zahlen, dazu die laufenden Sparraten.
+
+/** Was aus `monatlich` nach `monate` Monaten wird — die Umkehrung von `noetigeSparrate`. */
+export function angespart(monatlich: Cent, monate: number, renditeBp: number): Cent {
+  if (monatlich <= 0 || monate <= 0) return 0;
+  const i = monatszins(renditeBp);
+  if (i === 0) return monatlich * monate;
+  return Math.round((monatlich * (Math.pow(1 + i, monate) - 1)) / i);
+}
+
+/** Eine laufende Sparrate; `monate` ist gesetzt, wenn feststeht, wie lange sie noch läuft. */
+export interface LaufendeSparrate {
+  readonly jeMonat: Cent;
+  readonly monate?: number;
+}
+
+export interface Vorsorgeaussicht {
+  /** Was aus den laufenden Raten bis zum Ziel wird. */
+  readonly ausSparen: Cent;
+  /** Das Hochgerechnete und `ausSparen`. */
+  readonly zusammen: Cent;
+  /** Was am Zieltag über den Bedarf hinaus da ist; negativ: was dann fehlt. */
+  readonly uebrig: Cent;
+  /** Was je Monat noch dazukommen müsste; 0, wenn es reicht, `null`, wenn keine Zeit mehr bleibt. */
+  readonly mehr: Cent | null;
+  /** Wie viel vom Bedarf gedeckt ist, abgerundet: 100 steht nur da, wenn es reicht. */
+  readonly prozent: number;
+  /** Rente und Entnahme im Monat, wenn es so kommt. */
+  readonly monatlich: Cent;
+}
+
+export function vorsorgeaussicht(a: Vorsorgeannahmen, stand: Vorsorgestand, raten: readonly LaufendeSparrate[]): Vorsorgeaussicht {
+  const n = stand.monateBisZiel;
+  const ausSparen = raten.reduce((s, r) => {
+    const monate = Math.max(0, Math.min(n, r.monate ?? n));
+    return s + hochgerechnet(angespart(r.jeMonat, monate, a.renditeBp), n - monate, a.renditeBp);
+  }, 0);
+  const zusammen = stand.hochgerechnet + ausSparen;
+  const uebrig = zusammen - stand.kapitalbedarf;
+  return {
+    ausSparen,
+    zusammen,
+    uebrig,
+    mehr: noetigeSparrate(-uebrig, n, a.renditeBp),
+    prozent: stand.kapitalbedarf > 0 ? Math.floor((zusammen / stand.kapitalbedarf) * 100) : 100,
+    monatlich: a.renteMonatlich + moeglicheEntnahme(zusammen, a.entnahmeMonate, a.renditeBp),
+  };
+}
+
 // ---------------------------------------------------------------- Entnahme
 //
 // Dieselbe Rechnung in Gegenrichtung: nicht „was brauche ich", sondern „was trägt, was

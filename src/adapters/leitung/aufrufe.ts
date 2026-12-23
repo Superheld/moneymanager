@@ -189,6 +189,11 @@ export const ERLAUBT: readonly string[] = [
   "budgetannahme",
   "budgetErstellen",
   "budgetAendern",
+  // Vorsorge: Stand mit der Rechnung dahinter, Details; die beiden letzten schreiben.
+  "vorsorgeueberblick",
+  "vorsorgedetails",
+  "vorsorgeAendern",
+  "vorsorgeAnnahmeLoeschen",
   // Verträge: Stand, ein Jahr und einer seiner Monate, alle Verträge, einer, und was das
   // Formular annimmt; die letzten drei schreiben.
   "vertragsstand",

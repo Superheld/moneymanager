@@ -377,6 +377,8 @@ export {
   type Vorsorgesicht,
   type VorsorgezielEingabe,
 } from "./vorsorge/vorsorge";
+export type { Vorsorgeangaben, Vorsorgedetails, Vorsorgerate, Vorsorgeueberblick } from "./vorsorge/vorsorgeseiten";
+export type { Vorsorgeaenderung } from "./vorsorge/vorsorgePflege";
 export {
   vermoegenswertAnlegen,
   vermoegenswertAendern,
