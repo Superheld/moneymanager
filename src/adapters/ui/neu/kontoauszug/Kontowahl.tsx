@@ -12,8 +12,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { Kontowahl as Konto } from "../../../../application";
-import { Auswahl } from "../../bausteine/Auswahl";
-import { Wahlknoepfe } from "../bausteine/Bedienung";
+import { Sachwahl } from "../bausteine/Bedienung";
 import { useRahmen } from "../bausteine/rahmenKontext";
 
 let konten: readonly Konto[] | null = null;
@@ -42,17 +41,9 @@ export function useKontenliste(): { readonly konten: readonly Konto[] | null; re
   return { konten: liste, merken: setzen };
 }
 
-/** Bis zu so vielen Konten stehen alle als Knöpfe da, darüber eine Liste zum Aufklappen. */
-const ALS_KNOEPFE = 4;
-
 export function Kontowahl({ konten, wert, immerListe = false }: { konten: readonly Konto[]; wert: string; /** Wo der Platz den Buchungen gehört. */ immerListe?: boolean }) {
   const { t } = useTranslation();
   const { angabeSetzen } = useRahmen();
   const optionen = konten.map((k) => ({ wert: k.id, text: k.stillgelegt ? t("neu.konten.stillgelegtName", { name: k.name }) : k.name }));
-  if (konten.length <= ALS_KNOEPFE && !immerListe) return <Wahlknoepfe name={t("neu.konten.waehlen")} wert={wert} optionen={optionen} onWahl={angabeSetzen} />;
-  return (
-    <div className="n-feld">
-      <Auswahl ariaLabel={t("neu.konten.waehlen")} wert={wert} optionen={optionen} aufAenderung={angabeSetzen} />
-    </div>
-  );
+  return <Sachwahl name={t("neu.konten.waehlen")} wert={wert} optionen={optionen} onWahl={angabeSetzen} immerListe={immerListe} />;
 }

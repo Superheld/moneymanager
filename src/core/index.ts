@@ -47,6 +47,7 @@ export * from "./konten/vormerkung";
 export * from "./buchung/kontostand";
 export * from "./konten/kontobelegung";
 export * from "./buchung/historie";
+export * from "./buchung/ausgaben";
 export * from "./buchung/journal";
 export * from "./monatsausblick";
 export * from "./einordnung";

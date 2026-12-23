@@ -7,6 +7,7 @@ import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { Auswahl } from "../../bausteine/Auswahl";
 import { useAngefasst } from "./angefasst";
 import { useOeffner } from "./blattwechsel";
 import { Rundknopf } from "./Knopf";
@@ -46,6 +47,29 @@ export function Wahlknoepfe<W extends string>({
         </Toggle>
       ))}
     </ToggleGroup>
+  );
+}
+
+/** Bis zu so vielen stehen alle als Knöpfe da, darüber eine Liste zum Aufklappen. */
+const ALS_KNOEPFE = 4;
+
+/** Eines von so vielen wählen, wie es eben gibt (Konten): wenige als Knöpfe, viele als Liste. */
+export function Sachwahl<W extends string>({
+  immerListe = false,
+  ...wahl
+}: {
+  name: string;
+  optionen: readonly { readonly wert: W; readonly text: string }[];
+  wert: W;
+  onWahl: (wert: W) => void;
+  /** Wo der Platz dem gehört, was darunter steht. */
+  immerListe?: boolean;
+}) {
+  if (wahl.optionen.length <= ALS_KNOEPFE && !immerListe) return <Wahlknoepfe {...wahl} />;
+  return (
+    <div className="n-feld">
+      <Auswahl ariaLabel={wahl.name} wert={wahl.wert} optionen={wahl.optionen} aufAenderung={(w) => wahl.onWahl(w as W)} />
+    </div>
   );
 }
 

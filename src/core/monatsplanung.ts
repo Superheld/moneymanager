@@ -65,6 +65,11 @@ const HERKUNFT: Record<Planungsart, readonly ErgebnisZeileId[]> = {
 
 const summe = (werte: readonly Cent[]): Cent => werte.reduce((s, w) => s + w, 0);
 
+/** Was in einem Monat unter einer dieser Arten gebucht ist, vorzeichenbehaftet wie die Zeilen. */
+export function istDerArt(e: MonatsErgebnis, art: Planungsart): Cent {
+  return summe(e.zeilen.filter((z) => HERKUNFT[art].includes(z.id)).map((z) => z.ist ?? 0));
+}
+
 /** Was die Vorschau über die Ergebnisbasis hinaus braucht. */
 export type Planungseingabe = Pick<VorschauEingabe, "vormerkungen" | "erkennungen">;
 
@@ -78,7 +83,6 @@ export function monatsplanung(basis: Ergebnisbasis, eingabe: Planungseingabe): M
   const bisHeute = ist.some((b) => b.datum > heute)
     ? ergebnisVon(ergebnisbasis({ ...basis.eingabe, ist: ist.filter((b) => b.datum <= heute) }))
     : monat;
-  const istVon = (e: MonatsErgebnis, art: Planungsart) => summe(e.zeilen.filter((z) => HERKUNFT[art].includes(z.id)).map((z) => z.ist ?? 0));
   const mitRate = !!vorsorge && vorsorgerateIm(vorsorge, monat.label) !== undefined;
   const regelJeId = new Map(regeln.map((r) => [r.id, r]));
 
@@ -98,11 +102,11 @@ export function monatsplanung(basis: Ergebnisbasis, eingabe: Planungseingabe): M
     const art = artVon(z, z.planRef && regelJeId.get(z.planRef.quelleId));
     if (art) erwartet[art] += z.betrag;
   }
-  erwartet.budgets = hochrechnung(monat.zeilen.filter((z) => z.id === "laufend")) - istVon(monat, "budgets");
+  erwartet.budgets = hochrechnung(monat.zeilen.filter((z) => z.id === "laufend")) - istDerArt(monat, "budgets");
 
   const zeilen = PLANUNGSZEILEN.map((art): Planungszeile => {
-    const gebucht = istVon(bisHeute, art);
-    const ende = istVon(monat, art) + erwartet[art];
+    const gebucht = istDerArt(bisHeute, art);
+    const ende = istDerArt(monat, art) + erwartet[art];
     return {
       art,
       gebucht,
