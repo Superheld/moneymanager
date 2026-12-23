@@ -6,7 +6,7 @@ import { addTage, parseIso, toIso } from "../basis/datum";
 import type { Zahlungsregel } from "../basis/zahlungsregel";
 import { gebuchteFaelligkeiten, naechstgelegeneFaelligkeit } from "./faelligkeit";
 import { offeneZahlungen } from "./offeneFaelligkeiten";
-import { ersteZahlungFuer } from "./vertragskosten";
+import { ersteZahlungFuer, turnusSeitFuer } from "./vertragskosten";
 
 const regel = (over: Partial<Zahlungsregel> = {}): Zahlungsregel => ({
   id: "v1",
@@ -42,6 +42,61 @@ describe("Nach einem Wechsel des Turnus", () => {
   it("jährlich auf monatlich: die Jahresrate begleicht nur ihren eigenen Monat", () => {
     const monatlich = regel({ betrag: -1000, rhythmus: "monatlich", startdatum: ersteZahlungFuer("2026-07-01", "monatlich", "2025-03-01") });
     expect(naechste(monatlich, [am("2026-06-01")], "2026-06-10")).toBe("2026-07-01");
+  });
+});
+
+describe("Mit dem Tag des Wechsels", () => {
+  /** Monatlich seit Januar 2026, an `heute` umgestellt auf `rhythmus` mit dieser nächsten Zahlung. */
+  const umgestellt = (rhythmus: Zahlungsregel["rhythmus"], naechste: string, heute: string) =>
+    regel({ rhythmus, startdatum: ersteZahlungFuer(naechste, rhythmus, "2026-01-01"), turnusSeit: turnusSeitFuer({ rhythmus: "monatlich" }, rhythmus, heute, naechste) });
+
+  it("letzte Monatsrate am 01.12., erste Jahresrate am 01.01.: sie bleibt offen, auch am selben Tag umgestellt", () => {
+    for (const heute of ["2026-12-01", "2026-12-10"]) {
+      const r = umgestellt("jaehrlich", "2027-01-01", heute);
+      expect(erledigt(r, "2026-12-01"), heute).toEqual([]);
+      // Die Jahresrate selbst darf weiter ein paar Tage früher kommen.
+      expect(erledigt(r, "2026-12-29"), heute).toEqual(["2027-01-01"]);
+    }
+  });
+
+  it("dasselbe monatlich auf vierteljährlich", () => {
+    const r = umgestellt("quartalsweise", "2027-01-01", "2026-12-05");
+    expect(erledigt(r, "2026-12-01")).toEqual([]);
+    expect(erledigt(r, "2026-12-29")).toEqual(["2027-01-01"]);
+  });
+
+  it("ohne den Tag gilt im Bestand, was vorher galt", () => {
+    const r = umgestellt("jaehrlich", "2027-01-01", "2026-12-10");
+    expect(erledigt({ ...r, turnusSeit: undefined }, "2026-12-01")).toEqual(["2027-01-01"]);
+  });
+
+  it("erst umgestellt, als die erste Jahresrate schon gebucht war: sie begleicht ihren Termin", () => {
+    // Ob jemand den vergangenen Termin nennt, den nächsten oder gar keinen (die alte Maske).
+    for (const naechste of ["2027-01-01", "2028-01-01"]) {
+      expect(erledigt(umgestellt("jaehrlich", naechste, "2027-01-05"), "2027-01-01"), naechste).toEqual(["2027-01-01"]);
+    }
+    const alteMaske = regel({ startdatum: "2026-01-01", turnusSeit: turnusSeitFuer({ rhythmus: "monatlich" }, "jaehrlich", "2027-01-05") });
+    expect(erledigt(alteMaske, "2027-01-01")).toEqual(["2027-01-01"]);
+  });
+
+  it("früh gebucht und übersprungen: die Jahresrate vom 10. gilt als bezahlt, wenn die nächste ein Jahr später eingetragen ist", () => {
+    const r = umgestellt("jaehrlich", "2028-01-10", "2027-01-05");
+    expect(r.turnusSeit).toBe("2027-01-10");
+    expect(erledigt(r, "2027-01-03")).toEqual(["2027-01-10"]);
+    // Nennt jemand den 10. selbst, ist er noch offen.
+    expect(erledigt(umgestellt("jaehrlich", "2027-01-10", "2027-01-05"), "2027-01-03")).toEqual([]);
+  });
+
+  it("jährlich auf monatlich: die eben gebuchte Jahresrate bezahlt nicht den ersten Monat", () => {
+    const r = regel({ rhythmus: "monatlich", startdatum: "2026-07-01", turnusSeit: turnusSeitFuer({ rhythmus: "jaehrlich" }, "monatlich", "2026-06-22", "2026-07-01") });
+    expect(erledigt(r, "2026-06-20")).toEqual([]);
+  });
+
+  it("ohne anderen Turnus und ohne den heutigen Tag bleibt, was dastand", () => {
+    const bisher = { rhythmus: "jaehrlich", turnusSeit: "2026-02-01" } as const;
+    expect(turnusSeitFuer(bisher, "jaehrlich", "2026-06-10", "2026-08-01")).toBe("2026-02-01");
+    expect(turnusSeitFuer(bisher, "monatlich", undefined)).toBe("2026-02-01");
+    expect(turnusSeitFuer(undefined, "monatlich", "2026-06-10")).toBeUndefined();
   });
 });
 

@@ -52,7 +52,7 @@ export function naechstgelegeneFaelligkeit(
  *
  * Der Wert ist die Hälfte des längsten Vierteljahrs (92 Tage): im monatlichen und im
  * vierteljährlichen Takt greift die Grenze damit nie. Was näher liegt, kann auch hier eine
- * Rate des alten Turnus sein; am Datum allein ist das nicht zu sehen.
+ * Rate des alten Turnus sein; das entscheidet `Zahlungsregel.turnusSeit`, wo es gesetzt ist.
  */
 const HOECHSTENS_VORAUS_TAGE = 46;
 
@@ -65,7 +65,7 @@ const HOECHSTENS_VORAUS_TAGE = 46;
  * WELCHE Fälligkeit eine solche Zahlung erledigt: die, die ihr am nächsten liegt —
  * dieselbe Messung wie im Zuordnungsvorschlag und in der Erkennung der Umbuchungen.
  *
- * Vier Dinge daran:
+ * Fünf Dinge daran:
  *
  *   • **Nur die Richtung der Regel zählt.** Eine Erstattung gehört zum Vertrag, ist aber
  *     keine Rate — sie erledigt keine Fälligkeit.
@@ -76,6 +76,10 @@ const HOECHSTENS_VORAUS_TAGE = 46;
  *     einen halben Takt; was dabei vor dem Beginn landet, gibt es in keiner Projektion.
  *   • **Im Voraus zählt sie nur bis `HOECHSTENS_VORAUS_TAGE`.** Kommt sie früher,
  *     begleicht sie nichts.
+ *   • **Bis zum Wechsel des Turnus nur, was bis dahin fällig war** (`turnusSeit`). Eine Rate
+ *     des alten Turnus ist keine des neuen, auch wenn dessen erste schon am nächsten Tag
+ *     folgt. Fälligkeiten bis zum Wechsel begleicht sie weiter: wer den Turnus erst umstellt,
+ *     wenn die erste neue Rate schon gebucht ist, hat sie damit bezahlt.
  *   • **Eine Zahlung, die mehr als einen halben Takt zu spät kommt, begleicht ihre
  *     Fälligkeit nicht mehr.** Sie zählt für die FOLGENDE, sobald sie nah genug an ihr
  *     liegt. Das ist die Grenze der Messung, nicht ihr Fehler: an der Buchung steht der
@@ -89,7 +93,9 @@ export function gebuchteFaelligkeiten(
   for (const z of zahlungen) {
     if (Math.sign(z.betrag) !== Math.sign(regel.betrag)) continue;
     const { faelligkeit, tage } = naechstgelegeneFaelligkeit(regel, z.datum, true);
-    if (tage >= -HOECHSTENS_VORAUS_TAGE) gebucht.add(faelligkeit);
+    if (tage < -HOECHSTENS_VORAUS_TAGE) continue;
+    if (regel.turnusSeit && z.datum <= regel.turnusSeit && faelligkeit > regel.turnusSeit) continue;
+    gebucht.add(faelligkeit);
   }
   return gebucht;
 }

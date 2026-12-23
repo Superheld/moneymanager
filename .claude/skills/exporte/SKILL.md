@@ -112,7 +112,8 @@ wiederfindet.
 
 **Vom Vertrag kommen Name, Kategorie, `ende` und `behaltenZum`** (Fassung 7: für welchen
 Kündigungstermin entschieden ist, ihn zu behalten) — die beiden letzten sind Entscheidungen.
-Die Konditionen (Laufzeit, Frist) bleiben draussen, sie beschreiben, was vereinbart ist. Der
+Die Konditionen (Laufzeit, Frist) bleiben draussen, sie beschreiben, was vereinbart ist; ebenso
+die Zahlung mit Betrag und Turnus, und mit ihr der Tag, an dem der Turnus gewechselt hat. Der
 Konfigurationsexport kennt nur Kategorien und damit keinen Vertrag. Zurück kommt der Abschnitt
 nicht: der Wiedereinlesende liest Buchungen.
 

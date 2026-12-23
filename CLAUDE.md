@@ -245,7 +245,8 @@ prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Te
 - **Ordnen:** `kategorie` · `budget` + `budget_betrag` + `budget_artwechsel` (das Budget,
   monatlich oder mit Übertrag, die Reihe seiner Beträge und, seit Migration 98, die Monate,
   ab denen es die Art wechselt, siehe `src/core/budgets/CLAUDE.md`) ·
-  `vertrag` (samt seiner Zahlung, seit Migration 84) ·
+  `vertrag` (samt seiner Zahlung, seit Migration 84, und dem Tag, an dem ihr Turnus
+  zuletzt gewechselt hat, seit Migration 100) ·
   `vertrag_erkennung` ·
   `ruecklage` (was abgeschlossen wird — seit Migration 90 ohne die, die weiterlief) +
   `ruecklage_ausbuchung` + `ruecklage_rate` (die Reihe der freien Raten) +

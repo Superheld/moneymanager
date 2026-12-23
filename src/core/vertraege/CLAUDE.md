@@ -39,9 +39,24 @@ Einzelnen stehen in `src/core/konten/CLAUDE.md` unter „Die Liquiditätsvorscha
 **Im Voraus begleicht eine Zahlung eine Fälligkeit nur ein halbes Vierteljahr weit**
 (`HOECHSTENS_VORAUS_TAGE`). Ohne die Grenze reichte der Jahrestakt ein halbes Jahr zurück, und
 nach einem Wechsel von monatlich auf jährlich galt die letzte Monatsrate als die nächste
-Jahresrate. Eng ist sie nicht: folgt die erste Jahresrate schon in den Wochen nach der letzten
-Monatsrate, gilt sie weiter als bezahlt, denn am Datum allein sieht eine solche Rate aus wie
-eine früh bezahlte Jahresrate.
+Jahresrate. Eng ist sie nicht: in den Wochen vor dem Termin sieht eine Monatsrate am Datum
+allein aus wie eine früh bezahlte Jahresrate. Das trennt erst der Tag des Wechsels.
+
+**Zahlungen bis zum Wechsel des Turnus begleichen nur, was bis dahin fällig war**
+(`Vertragszahlung.turnusSeit`, Migration 100). Drei Dinge daran:
+
+- **Es setzt sich selbst** (`turnusSeitFuer`), sobald ein anderer Turnus gespeichert wird, in
+  beiden Wegen (`vertragAendern`, `vertragAktualisieren`). Keine Maske zeigt oder schickt es, jede
+  andere Änderung lässt es stehen. Leer heisst „kein Wechsel bekannt": dann gilt nur die Grenze
+  oben.
+- **Der Tag des Wechsels zählt noch zum alten Turnus.** Wer umstellt, sobald die letzte alte Rate
+  gebucht ist, tut es oft am selben Tag. Was an diesem Tag oder davor fällig war, begleicht eine
+  Zahlung weiter: die Jahresrate vom 1., am 5. umgestellt, ist bezahlt.
+- **Die eingetragene nächste Zahlung kann den Tag nach hinten schieben**: überspringt sie eine
+  Fälligkeit, die noch kommt, gilt die als erledigt.
+
+Was er nicht weiss: eine alte Rate, die erst NACH dem Umstellen gebucht wird, und eine neue, die
+beim Umstellen schon früh gebucht, aber noch nicht fällig ist. Beide sehen aus wie ihr Gegenteil.
 
 **Die Vertragsliste liest die Vorschau der Übersicht** (`offeneZahlungen`): beide müssen für
 dieselbe Rate denselben Tag nennen. Eine `Vertragszeile` trägt deshalb zwei Termine —

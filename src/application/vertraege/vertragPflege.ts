@@ -13,6 +13,7 @@ import {
   istCent,
   parseIso,
   RHYTHMUS_MONATE,
+  turnusSeitFuer,
   type Cent,
   type Charakter,
   type Rhythmus,
@@ -183,7 +184,9 @@ async function vertragLesen(repo: VertragRepository, id: string): Promise<Vertra
   return v;
 }
 
-export async function vertragAendern(deps: VertragPflegeDeps, vertragId: string, a: Vertragsaenderung): Promise<void> {
+/** `heute` ist der Tag, an dem ein anderer Turnus gilt (`turnusSeitFuer`); ein älteres Gerät schickt ihn nicht. */
+export async function vertragAendern(deps: VertragPflegeDeps, vertragId: string, a: Vertragsaenderung, heute: string | undefined): Promise<void> {
+  if (heute !== undefined) tagPruefen(heute, "datum.ungueltig");
   const v = await vertragLesen(deps.vertragRepo, vertragId);
   await kategoriePruefen(deps.kategorieRepo, a.kategorieId);
   const neu: Vertrag = {
@@ -192,7 +195,7 @@ export async function vertragAendern(deps: VertragPflegeDeps, vertragId: string,
     ...(a.kategorieId !== undefined ? { kategorieId: a.kategorieId ?? undefined } : {}),
     ...(a.ende !== undefined ? { ende: a.ende ?? undefined } : {}),
     ...(a.kuendigung ? kuendigungAus(a.kuendigung, v) : {}),
-    zahlung: await zahlungAus(deps, v, a),
+    zahlung: await zahlungAus(deps, v, a, heute),
   };
   if (neu.ende !== v.ende && neu.ende !== undefined) tagPruefen(neu.ende, "ende.ungueltig");
   if (neu.ende !== undefined && neu.ende < neu.beginn) throw new FachlicherFehler("ende.vorBeginn");
@@ -215,7 +218,7 @@ function kuendigungAus(k: Kuendigungsangaben, v: Vertrag): Partial<Vertrag> {
   };
 }
 
-async function zahlungAus(deps: VertragPflegeDeps, v: Vertrag, a: Vertragsaenderung): Promise<Vertragszahlung | undefined> {
+async function zahlungAus(deps: VertragPflegeDeps, v: Vertrag, a: Vertragsaenderung, heute: string | undefined): Promise<Vertragszahlung | undefined> {
   const { betrag, rhythmus, naechste, kontoId, nachKontoId } = a;
   if ([betrag, rhythmus, naechste, kontoId, nachKontoId].every((x) => x === undefined)) return v.zahlung;
   if (betrag !== undefined) betragPruefen(betrag);
@@ -240,6 +243,7 @@ async function zahlungAus(deps: VertragPflegeDeps, v: Vertrag, a: Vertragsaender
     ...da,
     ...(betrag !== undefined ? { betrag: vorzeichenbehaftet(betrag, da.charakter) } : {}),
     rhythmus: turnus,
+    turnusSeit: turnusSeitFuer(da, turnus, heute, naechste),
     ...(naechste !== undefined ? { ersteZahlung: ersteZahlungFuer(naechste, turnus, da.ersteZahlung) } : {}),
     ...(kontoId !== undefined ? { kontoId } : {}),
     ...(umbuchung && nachKontoId !== undefined ? { gegenkontoId: nachKontoId } : {}),

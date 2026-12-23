@@ -2,7 +2,7 @@
 // waren das zwei Zeilen in zwei Tabellen (Vertrag und abgeleitete Zahlungsregel); die
 // Regel, die die Planung liest, wird seither aus dem Vertrag gebaut (`regelAusVertrag`).
 
-import { FachlicherFehler, regelAusVertrag } from "../../core";
+import { FachlicherFehler, regelAusVertrag, turnusSeitFuer } from "../../core";
 import type {
   Cent,
   Charakter,
@@ -94,11 +94,13 @@ export interface VertragErgebnis {
   regel: Zahlungsregel;
 }
 
-function zahlungAus(eingabe: VertragEingabe): Vertragszahlung {
+function zahlungAus(eingabe: VertragEingabe, bisher?: Vertragszahlung, heute?: string): Vertragszahlung {
   return {
     betrag: vorzeichenbehaftet(eingabe.betrag, eingabe.charakter),
     rhythmus: eingabe.rhythmus,
     ersteZahlung: eingabe.ersteZahlung || eingabe.beginn,
+    // Steht in keiner Maske: es folgt aus dem Wechsel selbst.
+    turnusSeit: turnusSeitFuer(bisher, eingabe.rhythmus, heute),
     charakter: eingabe.charakter,
     kontoId: eingabe.kontoId || undefined,
     // Nur bei einer Umschichtung. Bei Aufwand oder Ertrag verlässt das Geld den
@@ -124,7 +126,7 @@ function endeAus(eingabe: VertragEingabe): string | undefined {
 }
 
 /** Der ganze Vertrag aus einer geprüften Eingabe — für Anlegen und Ändern derselbe Weg. */
-function vertragAus(id: string, eingabe: VertragEingabe, bisher?: Vertrag): Vertrag {
+function vertragAus(id: string, eingabe: VertragEingabe, bisher?: Vertrag, heute?: string): Vertrag {
   const anbieter = eingabe.anbieter.trim();
   if (!anbieter) throw new FachlicherFehler("anbieter.fehlt");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(eingabe.beginn)) throw new FachlicherFehler("beginn.ungueltig");
@@ -149,7 +151,7 @@ function vertragAus(id: string, eingabe: VertragEingabe, bisher?: Vertrag): Vert
     // auf ihn zeigt; die Planung liest dieselbe Kategorie über die gebaute Regel.
     kategorieId: eingabe.kategorieId || undefined,
     notizen: eingabe.notizen?.trim() || undefined,
-    zahlung: zahlungAus(eingabe),
+    zahlung: zahlungAus(eingabe, bisher?.zahlung, heute),
   };
 }
 
@@ -218,16 +220,21 @@ export async function vertragAnlegen(
  *
  * Einen Vertrag, den es nicht mehr gibt, legt das Speichern nicht wieder an: ein zweites
  * Gerät kann ihn gelöscht haben, während die Maske offen stand.
+ *
+ * `heute` ist der Tag, an dem ein anderer Turnus gilt (`turnusSeitFuer`); ein älteres Gerät
+ * schickt ihn nicht.
  */
 export async function vertragAktualisieren(
   vertragRepo: VertragRepository,
   vertragId: string,
   eingabe: VertragEingabe,
   zuordnung?: VertragZuordnungsDeps,
+  heute?: string,
 ): Promise<VertragErgebnis> {
+  if (heute !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(heute)) throw new FachlicherFehler("datum.ungueltig");
   const bisher = (await vertragRepo.alle()).find((v) => v.id === vertragId);
   if (!bisher) throw new FachlicherFehler("vertrag.unbekannt");
-  return sichern(vertragRepo, vertragAus(vertragId, ergaenztAusBestand(eingabe, bisher), bisher), eingabe, zuordnung);
+  return sichern(vertragRepo, vertragAus(vertragId, ergaenztAusBestand(eingabe, bisher), bisher, heute), eingabe, zuordnung);
 }
 
 /** Löscht einen Vertrag samt seiner Zahlung und seiner Zuordnungen. */

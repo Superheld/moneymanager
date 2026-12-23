@@ -155,8 +155,8 @@ describe("Das Blatt", () => {
     db.run("UPDATE vertrag SET betrag = NULL, rhythmus = NULL, erste_zahlung = NULL, charakter = NULL, konto_id = NULL WHERE id = 'vertrag-internet'");
     const b = await blatt("vertrag-internet");
     expect([b.betrag, b.rhythmus, b.naechste, b.imJahr]).toEqual([undefined, undefined, undefined, undefined]);
-    await expect(dienste.vertragAendern("vertrag-internet", { kontoId: "konto-giro" })).rejects.toThrow("betrag.groesserNull");
-    await dienste.vertragAendern("vertrag-internet", { betrag: 4500, rhythmus: "monatlich", naechste: "2026-07-05", kontoId: "konto-giro" });
+    await expect(dienste.vertragAendern("vertrag-internet", { kontoId: "konto-giro" }, HEUTE)).rejects.toThrow("betrag.groesserNull");
+    await dienste.vertragAendern("vertrag-internet", { betrag: 4500, rhythmus: "monatlich", naechste: "2026-07-05", kontoId: "konto-giro" }, HEUTE);
     expect(await blatt("vertrag-internet")).toMatchObject({ betrag: 4500, art: "ausgabe", naechste: { datum: "2026-07-05" } });
   });
 });
@@ -191,7 +191,7 @@ describe("Kündigen oder behalten", () => {
 
   it("überlebt das Speichern in der alten Maske", async () => {
     await dienste.vertragBehalten("vertrag-internet", "2026-10-01");
-    await dienste.vertragAktualisieren("vertrag-internet", { anbieter: "Halvern", beginn: "2024-10-01", verlaengerung: "automatisch", betrag: 4900, rhythmus: "monatlich", charakter: "Aufwand" });
+    await dienste.vertragAktualisieren("vertrag-internet", { anbieter: "Halvern", beginn: "2024-10-01", verlaengerung: "automatisch", betrag: 4900, rhythmus: "monatlich", charakter: "Aufwand" }, HEUTE);
     expect(vertrag("vertrag-internet")).toMatchObject({ betrag: -4900, behalten_zum: "2026-10-01" });
   });
 
@@ -213,30 +213,54 @@ describe("Ändern: nur was genannt ist", () => {
     [{ kuendigung: { verlaengerungMonate: null } }, { verlaengerung_monate: null }],
   ])("%o", async (aenderung, erwartet) => {
     const vorher = vertrag("vertrag-internet");
-    await dienste.vertragAendern("vertrag-internet", aenderung);
+    await dienste.vertragAendern("vertrag-internet", aenderung, HEUTE);
     expect(vertrag("vertrag-internet")).toEqual({ ...vorher, ...erwartet });
   });
 
   it("ein anderer Tag verschiebt den Takt und lässt den Beginn, wo er war", async () => {
     const vorher = String(vertrag("vertrag-internet").erste_zahlung);
-    await dienste.vertragAendern("vertrag-internet", { naechste: "2026-07-20" });
+    await dienste.vertragAendern("vertrag-internet", { naechste: "2026-07-20" }, HEUTE);
     expect(vertrag("vertrag-internet").erste_zahlung).toBe(`${vorher.slice(0, 7)}-20`);
     expect((await blatt("vertrag-internet")).angaben.termin).toBe("2026-07-20");
-    await dienste.vertragAendern("vertrag-internet", { rhythmus: "jaehrlich", naechste: "2026-09-01" });
+    await dienste.vertragAendern("vertrag-internet", { rhythmus: "jaehrlich", naechste: "2026-09-01" }, HEUTE);
     expect(vertrag("vertrag-internet")).toMatchObject({ rhythmus: "jaehrlich", erste_zahlung: expect.stringMatching(/-09-01$/) });
+  });
+
+  it("nur ein anderer Turnus setzt den Tag des Wechsels, in beiden Oberflächen, und nichts sonst rührt ihn an", async () => {
+    const alt = { anbieter: "Halvern", beginn: "2024-10-01", verlaengerung: "automatisch", betrag: 4900, charakter: "Aufwand" } as const;
+    const tag = () => vertrag("vertrag-internet").turnus_seit;
+    await dienste.vertragAendern("vertrag-internet", { rhythmus: "monatlich", naechste: "2026-07-20", betrag: 4900 }, HEUTE);
+    await dienste.vertragAktualisieren("vertrag-internet", { ...alt, rhythmus: "monatlich" }, HEUTE);
+    expect(tag()).toBeNull();
+    await dienste.vertragAendern("vertrag-internet", { rhythmus: "jaehrlich", naechste: "2026-07-20" }, HEUTE);
+    expect(tag()).toBe(HEUTE);
+    await dienste.vertragAendern("vertrag-internet", { betrag: 5000, naechste: "2026-08-01" }, "2026-06-20");
+    await dienste.vertragBehalten("vertrag-internet", "2026-10-01");
+    await dienste.vertragAktualisieren("vertrag-internet", { ...alt, rhythmus: "jaehrlich" }, "2026-06-21");
+    expect(tag()).toBe(HEUTE);
+    await dienste.vertragAktualisieren("vertrag-internet", { ...alt, rhythmus: "quartalsweise" }, "2026-06-22");
+    expect(tag()).toBe("2026-06-22");
+  });
+
+  it("die letzte Monatsrate, am selben Tag umgestellt, bezahlt die erste Jahresrate nicht", async () => {
+    const id = await dienste.vertragErstellen({ name: "Kesselmann", art: "ausgabe", betrag: 1000, rhythmus: "monatlich", naechste: "2026-06-15", kontoId: "konto-giro" }, HEUTE);
+    buche("letzte", HEUTE, -1000, id);
+    await dienste.vertragAendern(id, { rhythmus: "jaehrlich", naechste: "2026-07-01", betrag: 10000 }, HEUTE);
+    expect((await blatt(id)).angaben.termin).toBe("2026-07-01");
+    expect((await dienste.vertraege(HEUTE)).zeilen.find((z) => z.vertrag.id === id)!.offeneZahlung).toMatchObject({ datum: "2026-07-01", betrag: -10000 });
   });
 
   it("beenden und doch weiterlaufen lassen; die Buchungen bleiben", async () => {
     // Der Spielstand schreibt Zuordnungen direkt; gepflegt ist er erst nach dem Start.
     await dienste.appStarten();
     const { uebrige } = await blatt("vertrag-internet");
-    await dienste.vertragAendern("vertrag-internet", { ende: "2026-06-14" });
+    await dienste.vertragAendern("vertrag-internet", { ende: "2026-06-14" }, HEUTE);
     const b = await blatt("vertrag-internet");
     expect(b).toMatchObject({ beendet: true, ende: "2026-06-14", uebrige: { treffer: uebrige.treffer } });
     expect([b.naechste, b.kuendigung]).toEqual([undefined, undefined]);
     const alle = await dienste.vertragsuebersicht(HEUTE);
     expect(alle[alle.length - 1]).toMatchObject({ id: "vertrag-internet", beendet: true });
-    await dienste.vertragAendern("vertrag-internet", { ende: null });
+    await dienste.vertragAendern("vertrag-internet", { ende: null }, HEUTE);
     expect((await blatt("vertrag-internet")).naechste).toBeDefined();
   });
 
@@ -253,13 +277,13 @@ describe("Ändern: nur was genannt ist", () => {
     [{ kuendigung: { fristMonate: 6000 } }, "vertrag.monate"],
   ])("weist %o ab, und nichts ändert sich", async (aenderung, fehler) => {
     const vorher = vertrag("vertrag-internet");
-    await expect(dienste.vertragAendern("vertrag-internet", aenderung)).rejects.toThrow(fehler);
+    await expect(dienste.vertragAendern("vertrag-internet", aenderung, HEUTE)).rejects.toThrow(fehler);
     expect(vertrag("vertrag-internet")).toEqual(vorher);
   });
 
   it("eine Umbuchung bleibt eine, und ihre Konten sind verschieden", async () => {
-    await expect(dienste.vertragAendern("vertrag-sparrate", { nachKontoId: "konto-giro" })).rejects.toThrow("konten.verschieden");
-    await dienste.vertragAendern("vertrag-sparrate", { betrag: 25000, kuendigung: { erinnern: true } });
+    await expect(dienste.vertragAendern("vertrag-sparrate", { nachKontoId: "konto-giro" }, HEUTE)).rejects.toThrow("konten.verschieden");
+    await dienste.vertragAendern("vertrag-sparrate", { betrag: 25000, kuendigung: { erinnern: true } }, HEUTE);
     expect(vertrag("vertrag-sparrate")).toMatchObject({ betrag: -25000, art: "umbuchung", gegenkonto_id: "konto-tagesgeld" });
   });
 });
@@ -315,7 +339,7 @@ describe("Ein neuer Vertrag", () => {
 
   it("denselben Namen gibt es nicht zweimal, ausser der erste ist beendet", async () => {
     await expect(dienste.vertragErstellen({ ...NEU, name: "halvern " }, HEUTE)).rejects.toThrow("vertrag.nameGibtEs");
-    await dienste.vertragAendern("vertrag-internet", { ende: "2026-06-14" });
+    await dienste.vertragAendern("vertrag-internet", { ende: "2026-06-14" }, HEUTE);
     await dienste.vertragErstellen({ ...NEU, name: "Halvern" }, HEUTE);
     expect(zeilen("SELECT count(*) FROM vertrag WHERE anbieter = 'Halvern'")).toEqual([[2]]);
   });

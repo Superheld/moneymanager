@@ -98,3 +98,27 @@ export function ersteZahlungFuer(naechste: string, rhythmus: Rhythmus, bisher: s
   }
   return naechste;
 }
+
+/**
+ * `Vertragszahlung.turnusSeit` nach einem Speichern: der Tag des Wechsels, wenn sich der Turnus
+ * wirklich ändert, sonst, was schon dastand.
+ *
+ * `naechste` ist die nächste Zahlung, wenn jemand sie dabei nennt. Liegt die Fälligkeit davor
+ * noch in der Zukunft, gilt sie als Tag des Wechsels: sie zu überspringen heisst, dass sie
+ * erledigt ist, und eine früh gebuchte Rate muss sie dann begleichen dürfen. Beispiel: die
+ * Jahresrate vom 10. ist am 3. gebucht, am 5. stellt jemand um und nennt den 10. des nächsten
+ * Jahres.
+ *
+ * Ohne `heute` (ein Gerät, das den Tag noch nicht mitschickt) bleibt, was dastand.
+ */
+export function turnusSeitFuer(
+  bisher: { readonly rhythmus: Rhythmus; readonly turnusSeit?: string } | undefined,
+  rhythmus: Rhythmus,
+  heute: string | undefined,
+  naechste?: string,
+): string | undefined {
+  if (!bisher || !heute || bisher.rhythmus === rhythmus) return bisher?.turnusSeit;
+  if (!naechste) return heute;
+  const davor = toIso(addMonate(parseIso(naechste), -RHYTHMUS_MONATE[rhythmus]));
+  return davor > heute ? davor : heute;
+}

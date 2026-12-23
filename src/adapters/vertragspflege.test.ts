@@ -203,7 +203,7 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
   },
   async vertragAktualisieren() {
     // Ein anderer Betrag am Umbuchungsvertrag: seine Beine passen nicht mehr.
-    await dienste.vertragAktualisieren(ids.sparrate, { ...SPARRATE, betrag: 16000 });
+    await dienste.vertragAktualisieren(ids.sparrate, { ...SPARRATE, betrag: 16000 }, HEUTE);
     expect(await zuordnung("ab-0")).toBeUndefined();
   },
   async vertragErstellen() {
@@ -212,7 +212,7 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
     expect((await zuordnung("o-1"))?.vertragId).toBe(id);
   },
   async vertragAendern() {
-    await dienste.vertragAendern(ids.sparrate, { betrag: 16000 });
+    await dienste.vertragAendern(ids.sparrate, { betrag: 16000 }, HEUTE);
     expect(await zuordnung("ab-0")).toBeUndefined();
   },
   async vertragLoeschen() {
