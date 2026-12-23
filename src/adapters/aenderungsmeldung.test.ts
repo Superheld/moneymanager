@@ -444,6 +444,14 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     async () => ({ b: await buchung(gebuchtMitBeleg()), k: await sqliteKategorieRepository.alle() }),
     ({ b, k }) => dienste.buchungenSammelbearbeiten([b], { kategorieId: "kat-steuern" }, k),
   ),
+  kategorieSetzen: fall(
+    async () => {
+      const ids = [gebuchtMitBeleg(0), gebuchtMitBeleg(1)];
+      await dienste.pruefmarkerSetzen(ids[0], true);
+      return ids;
+    },
+    (ids) => dienste.kategorieSetzen(ids, "kat-steuern"),
+  ),
   buchungenLoeschen: fall(
     async () => [await buchung(gebuchtMitBeleg(0)), await buchung(gebuchtMitBeleg(1))],
     (b) => dienste.buchungenLoeschen(b, new Set()),
@@ -543,6 +551,7 @@ const GENAU: Readonly<Record<string, { fall: Fall; reichweite: Reichweite }>> = 
     })),
     reichweite: "einordnung",
   },
+  "Kategorie zuordnen": { fall: direkt(() => dienste.kategorieSetzen([gebuchtMitBeleg()], "kat-steuern")), reichweite: "einordnung" },
   "Vertrag von Hand": { fall: direkt(() => dienste.vertragZuordnenVonHand(gebuchtMitBeleg(), "vertrag-internet")), reichweite: "einordnung" },
   "Betrag im Buchungsdialog": {
     fall: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungBearbeiten(b, { datum: b.datum, betrag: -9990, charakter: b.charakter })),
@@ -590,6 +599,7 @@ describe("Die Änderungsmeldung jedes Schreibwegs", () => {
     const name = label.startsWith("Notiz über") ? "buchungenSammelbearbeiten"
       : label === "Prüf-Marker" ? "pruefmarkerSetzen"
       : label === "Abhaken" ? "buchungenAbhaken"
+      : label === "Kategorie zuordnen" ? "kategorieSetzen"
       : label === "Vertrag von Hand" ? "vertragZuordnenVonHand" : "buchungBearbeiten";
     const { m, e } = await durchspielen(name, f);
     expect(fehlt(m, e)).toEqual([]);

@@ -375,6 +375,54 @@ li[data-ueber] .n-balkenzeile-kopf .n-zahl {
   background: var(--warn);
 }
 
+/* Was unter einer anderen Zeile steht, rückt ein; der Rand links sagt, wozu es gehört. */
+.n-liste > li[data-tiefe] {
+  padding-left: 14px;
+}
+.n-liste > li[data-tiefe="2"] {
+  padding-left: 28px;
+}
+.n-liste > li[data-tiefe] > :first-child {
+  border-left: 3px solid var(--line);
+}
+.n-posten {
+  padding: 0 14px 12px;
+  font-size: var(--fs-sm);
+}
+.n-app .n-posten,
+.n-blatt .n-posten {
+  margin-top: -4px;
+  padding: 0 14px 12px;
+}
+.n-posten > li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+.n-posten > li > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.n-eigene-zeile {
+  display: block;
+}
+.n-app .n-mitte {
+  text-align: center;
+}
+.n-marke {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 7px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--auf-akzent);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-bold);
+  text-align: center;
+}
+
 /* --- Säulen --- */
 .n-saeulen {
   display: grid;
@@ -447,7 +495,7 @@ li > .n-saeule-flaeche {
 .n-knopf {
   width: 100%;
   min-height: 50px;
-  padding: 0 18px;
+  padding: 6px 16px;
   border: 1px solid transparent;
   border-radius: 13px;
   background: var(--accent);
@@ -474,8 +522,11 @@ li > .n-saeule-flaeche {
   flex-wrap: wrap;
   gap: 8px;
 }
+/* So breit wie die Beschriftung, dann den Rest teilen: ein langer Kategoriename bricht erst um,
+   wenn neben ihm wirklich kein Platz mehr ist. */
 .n-reihe > .n-knopf {
-  flex: 1 1 130px;
+  flex: 1 1 auto;
+  min-width: 110px;
   width: auto;
 }
 .n-rund {

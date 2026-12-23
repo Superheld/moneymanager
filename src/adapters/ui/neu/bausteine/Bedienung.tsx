@@ -15,17 +15,20 @@ export function Wahlknoepfe<W extends string>({
   optionen,
   wert,
   onWahl,
+  gesperrt = false,
 }: {
   /** Die Frage, die die Knöpfe beantworten: der Name der Gruppe. */
   name: string;
   optionen: readonly { readonly wert: W; readonly text: string }[];
   wert: W;
   onWahl: (wert: W) => void;
+  gesperrt?: boolean;
 }) {
   return (
     <ToggleGroup
       className="n-wahl"
       aria-label={name}
+      disabled={gesperrt}
       value={[wert]}
       onValueChange={(neu) => {
         const w = neu[0] as W | undefined;

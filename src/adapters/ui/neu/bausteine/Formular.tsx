@@ -12,7 +12,7 @@ import { useTranslation } from "react-i18next";
 import type { Cent } from "../../../../application";
 import { Auswahl, type AuswahlOption } from "../../bausteine/Auswahl";
 import { Datumsfeld } from "../../bausteine/Datumsfeld";
-import { fehlerNachricht, useGeld } from "../../bausteine/einstellungenKontext";
+import { fehlerNachricht, useGeld, type Geld } from "../../bausteine/einstellungenKontext";
 import { Aufklapper } from "./Bedienung";
 import { Knopf } from "./Knopf";
 
@@ -184,6 +184,22 @@ export function Textfeld({
   );
 }
 
+/**
+ * „1.200“ ist im Deutschen zwölfhundert. `parseBetrag` liest 1,20, weil dort der letzte
+ * Trenner immer das Komma ist: ein Import kennt die Schreibweise der Datei nicht. Hier hat
+ * der Haushalt sie eingestellt, also gelten saubere Dreiergruppen SEINES Tausenderzeichens
+ * als Tausender. Alles andere („1.20“, „1.200,50“, „0.500“) liest `parseBetrag` wie bisher.
+ */
+export function betragLesen(text: string, geld: Pick<Geld, "locale" | "parse">): Cent | null {
+  const teile = new Intl.NumberFormat(geld.locale).formatToParts(1234567.5);
+  const teil = (art: string) => teile.find((t) => t.type === art)?.value ?? "";
+  // Österreich gruppiert mit einem Leerzeichen, getippt wird dort trotzdem der Punkt.
+  const gruppe = /\s/.test(teil("group")) && teil("decimal") === "," ? "." : teil("group");
+  if (gruppe !== "." && gruppe !== ",") return geld.parse(text);
+  const sauber = new RegExp(`^[^\\d.,]*[1-9]\\d{0,2}(\\${gruppe}\\d{3})+[^\\d.,]*$`).test(text);
+  return geld.parse(sauber ? text.split(gruppe).join("") : text);
+}
+
 /** Ein Betrag: hinein und hinaus gehen Cent, getippt wird in der Schreibweise des Haushalts. */
 export function Betragsfeld({ name, cent, onAendern, ...rest }: Feldangaben & { cent: Cent | null; onAendern: (cent: Cent | null) => void }) {
   const { t } = useTranslation();
@@ -192,7 +208,7 @@ export function Betragsfeld({ name, cent, onAendern, ...rest }: Feldangaben & { 
   // Kommt der Wert von aussen neu (die App schlägt einen Betrag vor), zieht das Feld nach;
   // solange es selbst die Quelle ist, bleibt stehen, was getippt wurde.
   useEffect(() => {
-    setText((da) => (geld.parse(da) === cent ? da : cent === null ? "" : geld.format(cent)));
+    setText((da) => (betragLesen(da, geld) === cent ? da : cent === null ? "" : geld.format(cent)));
   }, [cent, geld]);
   return (
     <Schreibfeld
@@ -202,15 +218,14 @@ export function Betragsfeld({ name, cent, onAendern, ...rest }: Feldangaben & { 
       tastatur="decimal"
       onText={(neu) => {
         setText(neu);
-        onAendern(geld.parse(neu));
+        onAendern(betragLesen(neu, geld));
       }}
-      // Beim Verlassen steht da, was verstanden wurde: ein Punkt vor drei Ziffern wird als
-      // Komma gelesen (`parseBetrag`), und das soll man sehen, bevor man speichert.
+      // Beim Verlassen steht da, was verstanden wurde: das soll man sehen, bevor man speichert.
       onVerlassen={() => {
-        const gelesen = geld.parse(text);
+        const gelesen = betragLesen(text, geld);
         if (gelesen !== null) setText(geld.format(gelesen));
       }}
-      pruefen={(w) => (geld.parse(w) === null ? t("neu.keinBetrag") : null)}
+      pruefen={(w) => (betragLesen(w, geld) === null ? t("neu.keinBetrag") : null)}
     />
   );
 }

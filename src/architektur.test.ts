@@ -863,6 +863,7 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
   // Einstellung voreinstellt.
   konstanten: [
     "ABRUF_QUELLEN",
+    "AUFGABENSEITE_HOECHSTENS",
     "BUCHUNGSLISTE_HOECHSTENS",
     "ENTWURF_VERTRAG_ID",
     "EXPERIMENTE_AUS",
@@ -871,6 +872,7 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
     "KOSTENZEILEN",
     "MERKMALSARTEN",
     "MERKMALSHERKUENFTE",
+    "MONATSSEITE_HOECHSTENS",
     "REGIONEN",
     "RHYTHMUS_MONATE",
     "STANDARD_EINSTELLUNGEN",

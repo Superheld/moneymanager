@@ -56,13 +56,27 @@ Komponente ohne Angaben; sie holt ihre Daten selbst und zeichnet nur Bausteine:
 ```tsx
 export function VertraegeStand() {
   const { oeffnen } = useRahmen();
-  const [versuch, setVersuch] = useState(0);
-  const stand = useNachladen(() => vertraegestand(), [versuch]);
-  return <Geladenes stand={stand} onNochmal={() => setVersuch(versuch + 1)}>{(s) => …}</Geladenes>;
+  const { stand, nochmal } = useFrisch(() => vertraegestand(heute()), "stand", HAENGT_AM_GELD);
+  return <Geladenes stand={stand} onNochmal={nochmal}>{(s) => …}</Geladenes>;
 }
 ```
 
+`useFrisch` (`bausteine/frisch.ts`) holt neu, sobald eine Änderungsmeldung trifft, wovon die
+Seite abhängt; niemand reicht dafür einen Rückruf durch. Nach einer Änderung bleibt das Alte
+stehen, bis das Neue da ist; bei einer anderen Frage (`schluessel`, z. B. ein anderes Konto)
+steht es nie da. Eine Liste, die mit dem Bestand wächst, nimmt `useSeitenweise` mit `inSeiten`.
+
 `Marke` am Bereich zeichnet, was neben seinem Namen steht (wie viel zu erledigen ist).
+
+Gebaut sind die Übersicht, die Konten und „Zu erledigen"; sie sind die Vorlage für die
+nächsten. Drei Entscheidungen, die man ihnen nicht ansieht:
+
+- **Eine Kategorie setzt nur `kategorieSetzen`** (Kennung und Kategorie, hakt mit ab). Keine
+  Seite schickt eine ganze Buchung zurück: sie kann seit Minuten offen sein.
+- **Rückt eine Liste nach, gilt einen Augenblick lang kein Tipp** (`review/Aufgaben.tsx`): der
+  zweite eines Doppeltipps hakte sonst eine Buchung ab, die niemand gesehen hat.
+- **Übersicht, Details, zeigt nur Gebuchtes** (`analysekosten`). Was im laufenden Monat noch
+  kommt, trägt bisher allein der grosse Aufruf `uebersicht` der alten Oberfläche.
 
 ## Was der Rahmen tut (`NeueOberflaeche.tsx`)
 
@@ -79,6 +93,8 @@ export function VertraegeStand() {
   (`bausteine/verlauf.ts`, die einzige Stelle, die in die History schreibt). Der Wechsel
   zwischen den Seiten eines Bereichs zählt nicht. In der History stehen nur der Bereich und
   eine Kennung (`angabe`), nie ein Betrag oder ein Name.
+- **`angabeSetzen` wechselt die Angabe ohne einen Schritt für „Zurück"**: wer drei Konten
+  ansieht, geht mit einem Schritt zurück.
 - **Der Pfeil im Kopf** führt zur Übersicht, wie im Entwurf, nicht zum vorigen Bereich.
 
 ## Bausteine
@@ -95,7 +111,14 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | Liste mit Zeilen | `Liste` mit `Zeile` (`Liste`): als Ganzes ein Knopf (`onKlick`) ODER Anzeige mit Knöpfen darunter (`aktionen`), nie beides |
 | Zeile mit Balken | `BalkenZeile`; ein Balken allein: `Balken` mit `name` (`Liste`) |
 | Säulen je Monat | `Saeulen`: mit Zahlen (bis sechs) oder antippbar mit `onWahl` (ein Jahr) |
-| etwas ansehen oder ändern | `Blatt`; Ändern aus dem Ansehen: ein `Blatt` IM `Blatt` |
+| Einzelposten unter einer Summe; eine Zeile unter einer anderen | `Zeile` mit `posten`; mit `tiefe` |
+| eine Buchung als Zeile, und ihr Blatt | `Buchungszeile`, `BuchungBlatt` (Kennung und Name genügen) |
+| eine Kategorie wählen | `Kategorienblatt`, die naheliegenden: `naheliegende` (`Kategorienwahl`) |
+| etwas ansehen oder ändern | `Blatt`; Ändern aus dem Ansehen: ein `Blatt` IM `Blatt`; wechselt der Inhalt, mit `stelle` |
+| laden und nach einer Änderung neu laden | `useFrisch` (`frisch`) |
+| ein Knopf, der schreibt | `useSchreiben` mit `Klage` (`Schreiben`): einmal je Tipp, der Fehler steht am Ort |
+| unter einer Liste, die seitenweise kommt | `WeitereZeilen` |
+| heute, ein Monatsname, der Monat davor | `heute`, `useMonat`, `monatVersetzt` (`zeit`) |
 | Knopf | `Knopf`, `Knopfreihe`, `Rundknopf` (`Knopf`) |
 | Konto wählen, filtern | `Wahlknoepfe` (`Bedienung`) |
 | Monat oder Jahr blättern | `Blaettern` (`Bedienung`) |
@@ -107,6 +130,8 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 **Formulare fragen nur, was die App nicht wissen kann.** Alles andere nimmt sie an, sagt es
 in EINEM Satz (`satz`) und legt dieselben Annahmen als Felder hinter „Ändern" (`annahmen`).
 `useAnnahmen` hält sie: geraten wird mit jeder Eingabe neu, ein angefasstes Feld bleibt.
+Ein `Betragsfeld` liest „1.200“ als zwölfhundert, wo der Punkt das Tausenderzeichen ist
+(`betragLesen`); `parseBetrag` bleibt, wie der Import ihn braucht.
 `onSpeichern` gibt einen Satz zurück, wenn es nicht geht; ein geworfener Fehler steht an
 derselben Stelle.
 

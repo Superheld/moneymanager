@@ -141,6 +141,7 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   dublettenFreigabeAufheben: weg("mitschrift", "import"),
   umbuchungErfassen: weg("mitschrift"),
   buchungenSammelbearbeiten: weg("mitschrift"),
+  kategorieSetzen: weg("mitschrift"),
   buchungenLoeschen: weg("mitschrift", "import"),
   buchungErfassen: weg("mitschrift"),
   buchungBearbeiten: weg("mitschrift"),

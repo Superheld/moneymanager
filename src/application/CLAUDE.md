@@ -100,7 +100,7 @@ Drei Regeln, die für jede weitere Seite gelten:
   `freibestandLaden` neben `freiJeKontoLaden`: wer mehr als `frei` zeigt, rechnet aus demselben
   Lesen weiter.
 - **Eine Buchung in einer Liste ist eine `Kurzzeile`** (`buchung/kurzzeile.ts`), nicht die
-  ganze Buchung: wer etwas mit ihr tut, schickt ihre Kennung (`buchungenAbhaken`), und der
+  ganze Buchung: wer etwas mit ihr tut, schickt ihre Kennung (`buchungenAbhaken`, `kategorieSetzen`), und der
   Ort der Daten liest den frischen Stand.
 
 **Kontoauszug und Herkunft liefern seit 2026-12-07 Seiten** (`kontoauszugLaden`,

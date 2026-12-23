@@ -46,16 +46,20 @@ function Stand() {
 }
 const Details = () => <Geladenes stand={useNachladen(laden.details, [])}>{(w) => <p>{w}</p>}</Geladenes>;
 function Konten() {
-  const { angabe, oeffnen } = useRahmen();
+  const { angabe, angabeSetzen, oeffnen, altOeffnen } = useRahmen();
   return (
     <>
       <p>Konto {angabe ?? "keins"}</p>
       <Knopf onKlick={() => oeffnen("uebersicht", { seite: "details" })}>Zu den Details</Knopf>
+      <Knopf onKlick={() => angabeSetzen("k2")}>Anderes Konto</Knopf>
+      <Knopf onKlick={() => altOeffnen("konten", "kontenverwaltung")}>Ändern</Knopf>
     </>
   );
 }
 
-const PROBE: readonly Bereichseintrag[] = BEREICHE.map((b) =>
+// Die echten Namen und Plätze, aber ohne die gebauten Seiten: die prüfen ihre eigenen Tests.
+const LEER: readonly Bereichseintrag[] = BEREICHE.map((b) => ({ ...b, Marke: undefined, seiten: b.seiten.map(({ id, name }) => ({ id, name })) }));
+const PROBE: readonly Bereichseintrag[] = LEER.map((b) =>
   b.id === "uebersicht"
     ? { ...b, seiten: [{ ...b.seiten[0], Seite: Stand }, { ...b.seiten[1], Seite: Details }] }
     : b.id === "konten"
@@ -126,6 +130,25 @@ describe("Navigation", () => {
     expect(screen.getByRole("tab", { name: t("neu.seite.details") })).toHaveAttribute("aria-selected", "true");
     await zurueck();
     expect(screen.getByText("Konto k1")).toBeInTheDocument();
+  });
+
+  it("wechselt die Angabe, ohne dem Zurück-Knopf einen Schritt hinzuzufügen", async () => {
+    const u = userEvent.setup();
+    zeichne();
+    act(() => gehe({ bereich: "konten", angabe: "k1" }));
+    await u.click(screen.getByRole("button", { name: "Anderes Konto" }));
+    expect(screen.getByText("Konto k2")).toBeInTheDocument();
+    await zurueck();
+    expect(titel()).toBe(t("neu.bereich.uebersicht"));
+  });
+
+  it("öffnet die alte Oberfläche auf dem Bildschirm, den ein Bereich nennt", async () => {
+    const u = userEvent.setup();
+    zeichne();
+    act(() => gehe({ bereich: "konten" }));
+    await u.click(screen.getByRole("button", { name: "Ändern" }));
+    expect(alterScreen).toHaveBeenCalledWith("kontenverwaltung");
+    await zurueck();
   });
 
   it("sagt, was es noch nicht gibt, und öffnet denselben Bereich in der alten Oberfläche", async () => {

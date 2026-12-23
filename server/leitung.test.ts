@@ -296,6 +296,14 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
       zurueck: async (): Promise<void> => undefined,
     },
     {
+      fall: "Kategorie zuordnen (Summen über Buchungen)",
+      name: "kategorieSetzen",
+      argumente: async (): Promise<unknown[]> => [["buchung-0002"], "kat-steuern"],
+      zurueck: async (): Promise<void> => {
+        await dienste.kategorieSetzen(["buchung-0002"], null);
+      },
+    },
+    {
       fall: "Notiz aus der Sammelbearbeitung (nur die Zeile)",
       name: "buchungenSammelbearbeiten",
       argumente: async (): Promise<unknown[]> => [[(await dienste.buchungLaden("buchung-0002"))!], { notiz: "Brunnmeier Probe" }, (await dienste.kategorienliste())],

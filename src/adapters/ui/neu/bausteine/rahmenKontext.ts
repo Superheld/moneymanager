@@ -5,6 +5,7 @@
 // Rangfolge vorbei (`architektur.test.ts`, „Die neue Oberfläche").
 
 import { createContext, useContext } from "react";
+import type { ScreenId } from "../../bausteine/AppShell";
 
 export type BereichId =
   | "uebersicht"
@@ -22,13 +23,21 @@ export interface Rahmen {
   /** Womit der Bereich geöffnet wurde, z. B. die Kennung eines Kontos. */
   readonly angabe?: string;
   readonly oeffnen: (bereich: BereichId, ziel?: { readonly seite?: string; readonly angabe?: string }) => void;
-  /** Denselben Bereich in der alten Oberfläche zeigen; „Zurück" führt wieder hierher. */
-  readonly altOeffnen: (bereich: BereichId) => void;
+  /**
+   * Die Angabe des offenen Bereichs wechseln (ein anderes Konto), ohne eine Stelle für den
+   * Zurück-Knopf: wer drei Konten ansieht, will danach mit EINEM Schritt zurück.
+   */
+  readonly angabeSetzen: (angabe: string) => void;
+  /**
+   * Denselben Bereich in der alten Oberfläche zeigen; „Zurück" führt wieder hierher. `screen`,
+   * wo die alte die Sache in einem anderen Bereich führt (ein Konto ändern).
+   */
+  readonly altOeffnen: (bereich: BereichId, screen?: ScreenId) => void;
   readonly sperren: () => void;
 }
 
 /** Ohne Rahmen (Test eines einzelnen Bereichs) tun die Wege nichts. */
-export const RahmenKontext = createContext<Rahmen>({ oeffnen: () => {}, altOeffnen: () => {}, sperren: () => {} });
+export const RahmenKontext = createContext<Rahmen>({ oeffnen: () => {}, angabeSetzen: () => {}, altOeffnen: () => {}, sperren: () => {} });
 
 export function useRahmen(): Rahmen {
   return useContext(RahmenKontext);

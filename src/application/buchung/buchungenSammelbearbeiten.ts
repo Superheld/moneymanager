@@ -18,13 +18,70 @@
 
 import { FachlicherFehler, type IstBuchung, type Kategorie } from "../../core";
 import { verwerfen, zuruecksetzen } from "../import";
-import type { LedgerPort, UmsatzRepository } from "../ports";
+import type { BuchungenNachId, BuchungenSammelspeichern, KategorieRepository, LedgerPort, UmsatzRepository } from "../ports";
 
 export interface SammelAenderung {
   /** Neue Kategorie; `null` leert sie ausdrücklich, `undefined` lässt sie stehen. */
   kategorieId?: string | null;
   /** Neue Bezeichnung/Notiz; leerer String leert sie, `undefined` lässt sie stehen. */
   notiz?: string;
+}
+
+/**
+ * Kann eine Kategorie an dieser Buchung stehen? Ein Umbuchungs-Bein verschiebt nur eigenes
+ * Geld; eine Kategorie daran stünde gegen seinen Charakter `Umschichtung`.
+ */
+const traegtKategorie = (b: IstBuchung): boolean => !b.transferId;
+
+/** Die Buchung mit dieser Kategorie; ohne `kategorie` mit keiner. Alles Übrige bleibt. */
+function mitKategorie(b: IstBuchung, kategorie: Kategorie | undefined): IstBuchung {
+  const wechselt = kategorie?.id !== b.kategorieId;
+  return {
+    ...b,
+    kategorieId: kategorie?.id,
+    // Die Herkunft beschreibt die KATEGORIE: sie springt nur um, wenn die sich tatsächlich
+    // ändert. Wer nur die Bezeichnung setzt, trifft keine Kategorie-Entscheidung — und
+    // entzieht die Buchung damit auch nicht der Automatik.
+    kategorieHerkunft: wechselt ? "manuell" : b.kategorieHerkunft,
+    // Der Charakter folgt der Kategorie, wie im Einzeldialog. Bei einer Umschichtung bleibt
+    // er stehen (die kommt aus der Umbuchung, nicht aus der Kategorie).
+    charakter: wechselt && kategorie && b.charakter !== "Umschichtung" ? kategorie.defaultCharakter : b.charakter,
+  };
+}
+
+/**
+ * Setzt die Kategorie von Buchungen und hakt sie ab: wer sagt, wofür eine Zahlung war, hat
+ * sie angesehen. `kategorieId` null heisst ausdrücklich keine (ungeplant).
+ *
+ * Dieselbe Änderung wie bei `buchungenSammelbearbeiten` (`mitKategorie`), mit zwei
+ * Unterschieden, die beide am Aufrufer hängen: hinein kommen nur Kennungen, gelesen wird der
+ * frische Stand — ein Bildschirm, der seit Minuten offen ist, schreibt so nichts Veraltetes
+ * zurück. Und es gilt alles oder nichts: eine Umbuchung wird deshalb abgewiesen statt
+ * übersprungen, sonst meldete der Aufruf Erfolg, ohne zugeordnet zu haben.
+ */
+export async function kategorieSetzen(
+  deps: { readonly ledger: BuchungenNachId & BuchungenSammelspeichern; readonly kategorieRepo: KategorieRepository },
+  istbuchungIds: readonly string[],
+  kategorieId: string | null,
+): Promise<void> {
+  // Kommt im Server-Betrieb von aussen.
+  if (!Array.isArray(istbuchungIds) || istbuchungIds.some((id) => typeof id !== "string")) {
+    throw new Error("Ungültige Liste von Buchungen");
+  }
+  if (kategorieId !== null && typeof kategorieId !== "string") throw new Error("Ungültige Kategorie");
+  const ids = [...new Set(istbuchungIds)];
+  const [buchungen, kategorien] = await Promise.all([deps.ledger.nachIds(ids), kategorieId === null ? [] : deps.kategorieRepo.alle()]);
+  const kategorie = kategorien.find((k) => k.id === kategorieId);
+  if (kategorieId !== null && !kategorie) throw new FachlicherFehler("kategorie.waehlen");
+  const gefunden = new Set(buchungen.map((b) => b.id));
+  const fehlt = ids.find((id) => !gefunden.has(id));
+  if (fehlt !== undefined) throw new FachlicherFehler("buchung.fehlt", { id: fehlt });
+  if (!buchungen.every(traegtKategorie)) throw new FachlicherFehler("kategorie.umbuchung");
+  // Was schon so dasteht, braucht keinen Eintrag im Journal: zwei Geräte ordnen dieselbe Liste zu.
+  const zuSchreiben = buchungen.filter((b) => b.zuPruefen || b.kategorieId !== kategorie?.id);
+  if (zuSchreiben.length > 0) {
+    await deps.ledger.speichernViele(zuSchreiben.map((b) => ({ ...mitKategorie(b, kategorie), zuPruefen: undefined })));
+  }
 }
 
 /**
@@ -60,27 +117,14 @@ export async function buchungenSammelbearbeiten(
   let geaendert = 0;
   let uebersprungen = 0;
   for (const b of buchungen) {
-    if (setztKategorie && b.transferId) {
+    if (setztKategorie && !traegtKategorie(b)) {
       uebersprungen++;
       continue;
     }
-    const neueKategorie = setztKategorie ? (aenderung.kategorieId ?? undefined) : b.kategorieId;
-    const kategorieWechselt = setztKategorie && neueKategorie !== b.kategorieId;
-    const aktualisiert: IstBuchung = {
-      ...b,
-      kategorieId: neueKategorie,
-      // Die Herkunft beschreibt die KATEGORIE: sie springt nur um, wenn die sich
-      // tatsächlich ändert. Wer nur die Bezeichnung setzt, trifft keine
-      // Kategorie-Entscheidung — und entzieht die Buchung damit auch nicht der Automatik.
-      kategorieHerkunft: kategorieWechselt ? "manuell" : b.kategorieHerkunft,
-      // Der Charakter folgt der Kategorie, wie im Einzeldialog. Bei einer Umschichtung
-      // bleibt er stehen (die kommt aus der Umbuchung, nicht aus der Kategorie).
-      charakter: kategorieWechselt && kategorie && b.charakter !== "Umschichtung"
-        ? kategorie.defaultCharakter
-        : b.charakter,
+    await ledger.speichern({
+      ...(setztKategorie ? mitKategorie(b, kategorie) : b),
       notiz: setztNotiz ? aenderung.notiz!.trim() || undefined : b.notiz,
-    };
-    await ledger.speichern(aktualisiert);
+    });
     geaendert++;
   }
   return { geaendert, uebersprungen };

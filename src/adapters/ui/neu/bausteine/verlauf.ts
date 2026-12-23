@@ -129,6 +129,14 @@ export function gehe(ziel: Ort): void {
   abgleichen();
 }
 
+/** Dieselbe Stelle mit einer anderen Angabe: der Eintrag wird ersetzt, keiner kommt dazu. */
+export function angabeErsetzen(angabe: string): void {
+  anmelden();
+  if (anstehend) anstehend = { ...anstehend, angabe };
+  else if (!unterwegs) window.history.replaceState({ [FELD]: { ...eintrag(), angabe } }, "");
+  ortSetzen({ ...ortLesen(), angabe });
+}
+
 /** Der Pfeil im Kopf. Liegt die Übersicht direkt davor, geht er zurück statt vorwärts. */
 export function zurUebersicht(): void {
   const e = eintrag();
