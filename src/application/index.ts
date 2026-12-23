@@ -399,18 +399,21 @@ export {
   type Vorsorgesicht,
   type VorsorgezielEingabe,
 } from "./vorsorge/vorsorge";
-export type {
-  Depotblatt,
-  Eintragsart,
-  Papier,
-  Schuldblatt,
-  Vermoegensblatt,
-  Vermoegensdetails,
-  Vermoegensposten,
-  Vermoegensstand,
-  Vermoegenswahl,
-  Vorsorgewahlposten,
-  Wertblatt,
+export {
+  VERMOEGENSSPANNEN,
+  type Depotblatt,
+  type Eintragsart,
+  type Papier,
+  type Schuldblatt,
+  type Vermoegensblatt,
+  type Vermoegensdetails,
+  type Vermoegensposten,
+  type Vermoegensspanne,
+  type Vermoegensstand,
+  type Vermoegensstufe,
+  type Vermoegenswahl,
+  type Vorsorgewahlposten,
+  type Wertblatt,
 } from "./vermoegen/vermoegensseiten";
 export type { Depotaenderung, NeuerVermoegenswert, NeueSchuld, Schuldaenderung, Vermoegenswertaenderung, Vorsorgewahl } from "./vermoegen/vermoegensangaben";
 export type { Vorsorgeangaben, Vorsorgedetails, Vorsorgerate, Vorsorgeueberblick } from "./vorsorge/vorsorgeseiten";
@@ -485,12 +488,15 @@ export {
   type Ruecklageblatt,
   type Ruecklagenart,
   type Ruecklagendetails,
+  type Ruecklagenereignis,
   type Ruecklagenformular,
   type Ruecklagenposten,
   type Ruecklagenseite,
   type Wartende,
 } from "./ruecklagen/ruecklagenseiten";
 export type { NeueRuecklage, Ruecklagenaenderung } from "./ruecklagen/ruecklageAendern";
+export type { Ausbuchung, Ersatzaenderung, Ersatzsache, NeuerErsatz } from "./ruecklagen/ruecklageUmstellen";
+export type { Zuordenbar } from "./ruecklagen/ruecklagensuche";
 export { ruecklagenplan, zielaenderungsplan, zielfelder, type Ruecklagenform } from "./ruecklagen/ruecklagenform";
 export {
   kontoloeschungPruefen,
@@ -566,6 +572,7 @@ export {
   type Zahlungsart,
 } from "./vertraege/vertragsseiten";
 export type { Kuendigungsangaben, NeuerVertrag, Vertragsaenderung } from "./vertraege/vertragPflege";
+export { mitRegelaenderung, type Regelaenderung, type Vertragsregel } from "./vertraege/vertragsregel";
 export type { Blattbudget, Buchungsblatt } from "./buchungsblatt";
 export {
   BUDGETSEITE_HOECHSTENS,

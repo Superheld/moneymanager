@@ -551,6 +551,13 @@ Migration 90 dem Budget mit Übertrag (`../budgets/CLAUDE.md`). Auch der Vorschl
 Hauptkategorie, in der nur selten etwas anfällt, dann viel" steht dort, weil er ein Budget
 anlegt.
 
+## Was die neue Oberfläche schreibt
+
+Kennung und Änderung, nie die ganze Rücklage: `ruecklageAendern` (Name, Konto, Betrag, Ziel) und
+`ruecklageUmstellen.ts` (Ersatz, Kategorie, Ziel oder fester Betrag, Ausbuchen, „Als Sparziel
+führen"). Die zweite Datei rechnet nichts: sie liest den frischen Stand, setzt die Eingabe zusammen
+und ruft `ruecklagenPflege`. Ein Wechsel der Art (Sparrate, Wertverlust) geht dort nicht.
+
 ## Wie der Umbau hierher kam (ADR-0006)
 
 Fünf Pakete, die Migrationen 79 bis 81; Paket 5 kam ohne Migration aus. Was davon noch wirkt:

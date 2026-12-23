@@ -38,8 +38,9 @@ import { buchungsname } from "../buchung/buchungszeile";
 import { getrageneZeilen, type GetrageneZeilen } from "../getrageneZeilen";
 import { eindeutigeNamen } from "../kategorien/kategorienamen";
 import { anspruchsbestandLaden, uebertragAnspruecheAus, type BudgetanspruchDeps } from "../kontobelegung";
-import type { BelegeNachBuchung, VertragRepository, ZahlungskontoRepository, ZahlungsregelRepository } from "../ports";
+import type { BelegeNachBuchung, RuecklagenAusbuchung, VertragRepository, ZahlungskontoRepository, ZahlungsregelRepository } from "../ports";
 import { seitePruefen, type Seitenwahl } from "../seitenwahl";
+import { ruecklagenGeschichte } from "./ruecklagensichten";
 import { wartendeZuordnungen, type WartendeZuordnung } from "./wartendeZuordnungen";
 
 /** So viele Monate zeigt ein Verlauf, der laufende eingeschlossen. */
@@ -187,12 +188,14 @@ export interface Ruecklagendetails {
   readonly zusammen: readonly { readonly monat: string; readonly stand: Cent }[];
   /** Diesen Monat bis heute: was zurückgelegt werden soll, und was auf den Konten dafür eingegangen ist. */
   readonly monat: { readonly vorgesehen: Cent; readonly eingegangen: Cent };
+  /** So viele Zeilen hat die Geschichte (`ruecklagengeschichteLaden`). */
+  readonly geschichte: number;
 }
 
 const ARTEN: readonly Ruecklagenart[] = ["ziel", "frei", "wertverlust", "ausbuchen"];
 
 export async function ruecklagendetailsLaden(deps: RuecklagenseitenDeps, heute: string): Promise<Ruecklagendetails> {
-  const [{ b, konten, kontoNamen }, regeln] = await Promise.all([laden(deps), deps.regelRepo.alle()]);
+  const [{ b, konten, kontoNamen }, regeln, ausbuchungen] = await Promise.all([laden(deps), deps.regelRepo.alle(), deps.ruecklagenRepo.ausbuchungen()]);
   const { ruecklagen, beendete } = b.ruecklagenbestand;
   const alle = ruecklagen.map((r) => posten(b, r, kontoNamen, heute));
   const { vonMonat, bisMonat } = verlaufsfenster(heute, VERLAUF_MONATE);
@@ -207,7 +210,45 @@ export async function ruecklagendetailsLaden(deps: RuecklagenseitenDeps, heute: 
     gruppen: ARTEN.map((art) => ({ art, ruecklagen: alle.filter((r) => r.art === art) })).filter((g) => g.ruecklagen.length > 0),
     zusammen: [...je].map(([monat, stand]) => ({ monat, stand })).sort((x, y) => x.monat.localeCompare(y.monat)),
     monat: { vorgesehen: fluss.bedarf, eingegangen: fluss.ist },
+    geschichte: geschichteAus(b, ausbuchungen).length,
   };
+}
+
+/** Ein Mal, dass eine Rücklage gebraucht oder abgeschlossen wurde, auch eine, die danach erledigt war. */
+export interface Ruecklagenereignis {
+  readonly id: string;
+  readonly name: string;
+  readonly datum: string;
+  readonly ausgegeben: Cent;
+  /** Fehlt, wenn es aus der Zeit stammt, in der das nicht festgehalten wurde. */
+  readonly angespart?: Cent;
+  /** Was mehr ausgegeben wurde, als da war. */
+  readonly ungedeckt?: Cent;
+  /** Was dabei auf dem Konto frei wurde. */
+  readonly frei?: Cent;
+  /** Danach war sie erledigt; sonst begann sie von vorn. */
+  readonly beendet?: true;
+  readonly buchung?: { readonly id: string; readonly name: string };
+}
+
+const geschichteAus = ({ bestand, sicht, ruecklagenbestand: { ruecklagen, beendete } }: Bestand, ausbuchungen: readonly RuecklagenAusbuchung[]) =>
+  ruecklagenGeschichte(ausbuchungen, beendete, sicht.buchungen, [], { ruecklagen: [...ruecklagen, ...beendete], entnahmen: bestand.entnahmen ?? new Map() });
+
+/** Die Geschichte aller Rücklagen, das jüngste zuerst. Es sind seltene Ereignisse, deshalb ohne Seiten. */
+export async function ruecklagengeschichteLaden(deps: RuecklagenseitenDeps): Promise<readonly Ruecklagenereignis[]> {
+  const zeilen = geschichteAus(...(await Promise.all([anspruchsbestandLaden(deps), deps.ruecklagenRepo.ausbuchungen()])));
+  const belege = belegZuBuchung(await deps.umsatzRepo.zuBuchungen(zeilen.flatMap((z) => (z.buchung ? [z.buchung.id] : []))));
+  return zeilen.map((z) => ({
+    id: z.id,
+    name: z.bezeichnung,
+    datum: z.datum,
+    ausgegeben: z.ausgabe,
+    ...(z.angespart === null ? {} : { angespart: z.angespart }),
+    ...(z.ungedeckt ? { ungedeckt: z.ungedeckt } : {}),
+    ...(z.frei ? { frei: z.frei } : {}),
+    ...(z.beendet ? { beendet: true as const } : {}),
+    ...(z.buchung ? { buchung: { id: z.buchung.id, name: buchungsname(z.buchung.notiz, belege.get(z.buchung.id)) } } : {}),
+  }));
 }
 
 // ── Das Blatt einer Rücklage ─────────────────────────────────────────────────────────
@@ -238,6 +279,9 @@ export interface Ruecklageblatt extends Ruecklagenposten, GetrageneZeilen {
   readonly nurDa?: Cent;
   /** Deren Ausgaben trägt sie von selbst. */
   readonly kategorie?: string;
+  readonly kategorieId?: string;
+  /** Lässt sich zwischen Ziel und festem Betrag wechseln? Nicht mehr, sobald sich das Ziel ab einem Monat geändert hat. */
+  readonly umstellbar?: true;
   /** Der erste Monat, seit dem letzten Abschliessen. */
   readonly beginn: string;
   /** Was am Beginn schon da war. */
@@ -259,6 +303,12 @@ export interface Ruecklageblatt extends Ruecklagenposten, GetrageneZeilen {
     readonly bisHeute: Cent;
     /** Was ein Verkauf bringen müsste, damit zusammen mit dem Zurückgelegten der Wert wieder da ist. */
     readonly verkauf: Cent;
+    /** So viele Monate hält sie ab dem Tag. */
+    readonly haelt: number;
+    /** Der Tag, an dem die Rücklage begann: bis dahin zählt, was die Sache schon verloren hatte. */
+    readonly beginn: string;
+    /** Die Buchung ihres Kaufs; fehlt, wenn keine gewählt ist oder es sie nicht mehr gibt. */
+    readonly buchung?: { readonly id: string; readonly name: string };
   };
   /** Der älteste zuerst, der letzte ist der laufende Monat. */
   readonly verlauf: readonly Ruecklagenverlaufsmonat[];
@@ -298,20 +348,36 @@ export async function ruecklageblattLaden(deps: RuecklagenseitenDeps, ruecklageI
     getrageneZeilen(getragenSeitBeginn(b.sicht, r, heute), seite, deps.umsatzRepo, namen),
     wartende(deps, l, r.id),
   ]);
+  const kauf = verlust && b.sicht.buchungen.find((x) => x.id === r.kauf?.buchungId);
+  const kaufname = kauf && buchungsname(kauf.notiz, belegZuBuchung(await deps.umsatzRepo.zuBuchungen([kauf.id])).get(kauf.id));
 
   return {
     ...p,
     ...(r.kontoId ? { kontoId: r.kontoId } : {}),
     konten: konten.filter((k) => istAktiv(k) || k.id === r.kontoId).map((k) => ({ id: k.id, name: k.bezeichnung })),
     ...(nurDa === undefined ? {} : { nurDa }),
-    ...(kategorie ? { kategorie } : {}),
+    ...(kategorie ? { kategorie, kategorieId: r.kategorieId } : {}),
+    // Mit Ziel ruht eine Reihe fester Beträge aus der Zeit davor; sie gälte nach dem Wechsel wieder.
+    ...(p.art !== "wertverlust" && (p.ziel ? !r.raten?.length && zielreihe(r).length === 1 : true) ? { umstellbar: true as const } : {}),
     beginn,
     ...(r.anfangsbestand ? { angespart: r.anfangsbestand } : {}),
     ...(bis ? { bis } : {}),
     aenderbarAb: beginn > dieser ? beginn : dieser,
     betraege: zielGesamt(r) !== undefined ? [] : r.raten?.length ? r.raten : r.rate ? [{ abMonat: beginn, betrag: r.rate }] : [],
     ziele: p.art === "ziel" ? zielreihe(r) : [],
-    ...(verlust && r.kauf ? { wertverlust: { wert: verlust.kaufpreis, am: r.kauf.datum, bisHeute: verlust.bisHeute, verkauf: verlust.verkaufNoetig } } : {}),
+    ...(verlust && r.kauf
+      ? {
+          wertverlust: {
+            wert: verlust.kaufpreis,
+            am: r.kauf.datum,
+            bisHeute: verlust.bisHeute,
+            verkauf: verlust.verkaufNoetig,
+            haelt: r.kauf.nutzungsdauerMonate,
+            beginn: r.beginn,
+            ...(kauf ? { buchung: { id: kauf.id, name: kaufname ?? "" } } : {}),
+          },
+        }
+      : {}),
     verlauf: verlauf.map((m) => ({
       monat: m.monat,
       ...(r.anfangsbestand && m.monat === beginn && m.uebertrag > 0 ? { schonDa: m.uebertrag } : {}),

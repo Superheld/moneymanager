@@ -17,7 +17,8 @@ vi.mock("../../dienste", async (importOriginal) => {
   const echt = await importOriginal<typeof import("../../dienste")>();
   const namen = [
     "ruecklagenseite", "ruecklagendetails", "ruecklageblatt", "ruecklageErstellen", "ruecklageAendern", "ruecklageAbschliessen",
-    "ruecklageLoeschen", "ruecklageRateLoeschen", "ruecklageZuordnen",
+    "ruecklageLoeschen", "ruecklageRateLoeschen", "ruecklageZuordnen", "ruecklagengeschichte",
+    "ersatzErstellen", "ersatzAendern", "ruecklageKategorieAendern", "ruecklageFormAendern", "ruecklageAlsSparziel", "altruecklageAusbuchen",
   ] as const;
   return { ...echt, ...Object.fromEntries(namen.map((n) => [n, vi.fn(echt[n] as (...a: unknown[]) => unknown)])) };
 });
@@ -215,12 +216,28 @@ describe("Neue Rücklage", () => {
     expect(b.getByRole("textbox", { name: t("neu.ruecklagen.wofuer") })).toHaveValue("Ohlert");
   });
 
-  it("der Ersatz einer Sache wird in der alten Oberfläche angelegt", async () => {
+  it("der Ersatz einer Sache: die Buchung des Kaufs füllt Wert und Tag, gefragt wird nur noch, wie lange sie hält", async () => {
     spielstand();
+    db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, kategorie_id, charakter, quelle, notiz) VALUES ('kauf', '2025-06-10', -60000, 'konto-giro', 'kat-haushalt', 'Aufwand', 'manuell', 'Brunkhorst')");
     const { u, b } = await formular();
-    await u.click(b.getByRole("button", { name: new RegExp(t("neu.ruecklagen.ersatz")) }));
-    await u.click(await b.findByRole("button", { name: new RegExp(`^${t("neu.buchung.inDerAlten")}`) }));
-    expect(alterScreen).toHaveBeenCalledWith("ruecklagen");
+    await u.click(b.getByRole("button", { name: new RegExp(`^${t("neu.ruecklagen.ersatz.titel")}`) }));
+    const e = await blatt(t("neu.ruecklagen.ersatz.titel"));
+    await u.type(e.getByRole("textbox", { name: t("neu.ruecklagen.wofuer") }), "Werkbank");
+    await u.click(e.getByRole("button", { name: new RegExp(`^${t("neu.ruecklagen.ersatz.buchung")}`) }));
+    const suche = await blatt(t("neu.ruecklagen.ersatz.buchung"));
+    await u.type(suche.getByRole("textbox", { name: t("neu.ruecklagen.suche") }), "brunk 600");
+    await u.click(await suche.findByRole("button", { name: /^Brunkhorst/ }));
+    const wieder = await blatt(t("neu.ruecklagen.ersatz.titel"));
+    expect(feld(wieder, "neu.ruecklagen.ersatz.wert")).toHaveValue("600,00");
+    expect(wieder.getByRole("textbox", { name: t("neu.ruecklagen.ersatz.am") })).toHaveValue("10.06.2025");
+    await u.type(wieder.getByRole("textbox", { name: t("neu.ruecklagen.ersatz.haelt") }), "60");
+    const satz = text(t("neu.ruecklagen.ersatz.titel"));
+    expect(satz).toContain(t("neu.ruecklagen.betragJeMonat", { betrag: euro(1000) }));
+    expect(satz).toContain(t("neu.ruecklagen.ersatz.schonVerloren", { datum: "15.06.2026", betrag: euro(12000) }));
+    await u.dblClick(wieder.getByRole("button", { name: t("neu.speichern") }));
+    await waitFor(() => expect(blaetter()).toHaveLength(0));
+    expect(spion(dienste.ersatzErstellen).mock.calls).toEqual([[{ name: "Werkbank", sache: { wert: 60000, am: "2025-06-10", haelt: 60, buchungId: "kauf" }, kontoId: "konto-tagesgeld" }, HEUTE]]);
+    expect(reihen("SELECT kauf_buchung_id, anfangsbestand, gruppe FROM ruecklage WHERE bezeichnung = 'Werkbank'")).toEqual([["kauf", 12000, "wertverlust"]]);
   });
 });
 
@@ -260,12 +277,18 @@ describe("Das Blatt einer Rücklage", () => {
     expect(text("Fernseher")).toContain(t("neu.ruecklagen.blatt.verkauf") + euro(wertverlust!.verkauf));
   });
 
-  it("ohne Kategorie führt der Weg zum Zuordnen in die alten Buchungen", async () => {
+  it("ohne Kategorie lässt sich eine Buchung suchen und zuordnen, einmal", async () => {
     spielstand();
+    db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, kategorie_id, charakter, quelle, notiz) VALUES ('linse', '2026-06-02', -7000, 'konto-giro', 'kat-freizeit-hobby', 'Aufwand', 'manuell', 'Linsenkauf')");
     const { u, b } = await ruecklageOeffnen("Teleskop");
     await u.click(b.getByRole("button", { name: new RegExp(t("neu.ruecklagen.blatt.zuordnen")) }));
-    await u.click(await b.findByRole("button", { name: new RegExp(`^${t("neu.buchung.inDerAlten")}`) }));
-    expect(alterScreen).toHaveBeenCalledWith("konten");
+    await u.type(await b.findByRole("textbox", { name: t("neu.ruecklagen.suche") }), "linsen");
+    const zeile = within((await b.findByText("Linsenkauf")).closest("li")!);
+    await new Promise((r) => setTimeout(r, 400));
+    await u.dblClick(zeile.getByRole("button", { name: t("neu.ruecklagen.gehoertDazu") }));
+    expect(await b.findByText(t("neu.ruecklagen.nichtsZuzuordnen"))).toBeInTheDocument();
+    expect(spion(dienste.ruecklageZuordnen).mock.calls).toEqual([[{ istbuchungId: "linse", kategorieId: "kat-freizeit-hobby", ruecklageId: "rue-fall-teleskop" }]]);
+    expect(b.getByRole("button", { name: /^Linsenkauf/ })).toBeInTheDocument();
   });
 
   it("ein Fehler steht im Blatt; eine Rücklage, die es nicht mehr gibt, ebenso", async () => {
@@ -366,7 +389,7 @@ describe("Ändern", () => {
     expect(spion(dienste.ruecklageAendern).mock.calls[0]![1]).toEqual({ ziel: { cent: 96000, bis: "2026-11" } });
   });
 
-  it("beim Ersatz einer Sache nur Name und Konto, der Wert in der alten Oberfläche", async () => {
+  it("beim Ersatz einer Sache gehen Name und Konto auch allein", async () => {
     spielstand();
     const { u, b } = await aendern("Fernseher");
     expect(b.queryByRole("textbox", { name: new RegExp(`^${t("neu.ruecklagen.ziel")}`) })).toBeNull();
@@ -376,21 +399,83 @@ describe("Ändern", () => {
     await aufklappen(u, b);
     await auswahlWaehlen(u, t("neu.ruecklagen.konto"), t("neu.ruecklagen.keinKonto"));
     await speichern(u, b);
-    await waitFor(() => expect(spion(dienste.ruecklageAendern).mock.calls).toEqual([["rue-fall-fernseher", { name: "Bildschirm", kontoId: null }]]));
-    await u.click((await blatt("Bildschirm")).getByRole("button", { name: t("neu.bearbeiten", { name: "Bildschirm" }) }));
-    const nochmal = await blatt(t("neu.ruecklagen.aendern", { name: "Bildschirm" }));
-    await aufklappen(u, nochmal);
-    await u.click(nochmal.getByRole("button", { name: new RegExp(`^${t("neu.ruecklagen.alt.wertverlust")}`) }));
-    expect(alterScreen).toHaveBeenCalledWith("ruecklagen");
+    await waitFor(() => expect(blaetter()).toHaveLength(1));
+    // Ohne neue Angaben zur Sache rechnet niemand etwas neu.
+    expect(spion(dienste.ersatzAendern).mock.calls).toEqual([["rue-fall-fernseher", { name: "Bildschirm", kontoId: null }, HEUTE]]);
   });
 
-  it("die von früher wird nicht abgeschlossen, sondern in der alten Oberfläche ausgebucht", async () => {
+  it("der Ersatz einer Sache: Wert und Haltbarkeit ändern, die Kategorie von früher lösen", async () => {
     spielstand();
+    const { u, b } = await aendern("Fernseher");
+    const haelt = b.getByRole("textbox", { name: t("neu.ruecklagen.ersatz.haelt") });
+    expect(haelt).toHaveValue("60");
+    await u.clear(haelt);
+    await u.type(haelt, "48");
+    await speichern(u, b);
+    await waitFor(() => expect(reihen("SELECT nutzungsdauer_monate, kauf_preis, kategorie_id FROM ruecklage WHERE id = 'rue-fall-fernseher'")).toEqual([[48, 120000, "kat-haushalt"]]));
+    await u.click((await blatt("Fernseher")).getByRole("button", { name: t("neu.bearbeiten", { name: "Fernseher" }) }));
+    const nochmal = await blatt(t("neu.ruecklagen.aendern", { name: "Fernseher" }));
+    await aufklappen(u, nochmal);
+    await u.click(nochmal.getByRole("button", { name: /^Kategorie/ }));
+    await u.click((await blatt(t("neu.ruecklagen.kategorieLoesen", { name: "Haushalt" }))).getByRole("button", { name: t("neu.entfernen") }));
+    await waitFor(() => expect(reihen("SELECT kategorie_id, nutzungsdauer_monate FROM ruecklage WHERE id = 'rue-fall-fernseher'")).toEqual([[null, 48]]));
+  });
+
+  it("die Kategorie wechselt in einem eigenen Blatt, das sagt, was es für früher heisst", async () => {
+    spielstand();
+    const { u, b } = await aendern("Trainingslager");
+    await aufklappen(u, b);
+    await u.click(b.getByRole("button", { name: /^Kategorie/ }));
+    const k = await blatt(t("neu.ruecklagen.kategorieFrage"));
+    await k.findByRole("combobox");
+    await auswahlWaehlen(u, t("neu.ruecklagen.kategorie"), t("neu.ruecklagen.keineKategorie"));
+    expect(k.getByText(t("neu.ruecklagen.kategorieAnders"))).toBeInTheDocument();
+    await speichern(u, k);
+    await waitFor(() => expect(blaetter()).toHaveLength(1));
+    expect(spion(dienste.ruecklageKategorieAendern).mock.calls).toEqual([["rue-fall-lager", null, HEUTE]]);
+    expect(raten("rue-fall-lager")).toEqual([["2026-04", 3000]]);
+  });
+
+  it("vom festen Betrag zum Ziel: das Blatt sagt, was heute da wäre, und so steht es danach da", async () => {
+    spielstand();
+    const { u, b } = await aendern("Trainingslager");
+    await aufklappen(u, b);
+    await u.click(b.getByRole("button", { name: new RegExp(`^${t("neu.ruecklagen.umZiel")}`) }));
+    const f = await blatt(t("neu.ruecklagen.bisZumZiel"));
+    await u.type(feld(f, "neu.ruecklagen.ziel"), "600");
+    await auswahlWaehlen(u, t("neu.ruecklagen.bisWann"), "Oktober 2026");
+    // 600 in sechs Monaten seit April: im Juni sind zwei Raten da.
+    expect(text(t("neu.ruecklagen.bisZumZiel"))).toContain(t("neu.ruecklagen.neuGerechnet", { monat: "April 2026", betrag: euro(20000), statt: euro(6000) }));
+    await speichern(u, f);
+    await waitFor(() => expect(blaetter()).toHaveLength(1));
+    expect((await dienste.ruecklageblatt("rue-fall-lager", { ab: 0, anzahl: 1 }, HEUTE))!).toMatchObject({ art: "ziel", stand: 20000, bis: "2026-10" });
+  });
+
+  it("die von früher wird ausgebucht, mit ihrer Buchung, und beginnt von vorn", async () => {
+    spielstand();
+    db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, kategorie_id, charakter, quelle, notiz) VALUES ('ersatz', '2026-06-14', -45000, 'konto-giro', 'kat-haushalt', 'Aufwand', 'manuell', 'Tillmanns')");
     const { u, b } = await aendern("Kuechenmaschine");
     await aufklappen(u, b);
     expect(b.queryByRole("button", { name: t("neu.ruecklagen.abschliessen") })).toBeNull();
-    await u.click(b.getByRole("button", { name: new RegExp(`^${t("neu.ruecklagen.alt.ausbuchen")}`) }));
-    expect(alterScreen).toHaveBeenCalledWith("ruecklagen");
+    await u.click(b.getByRole("button", { name: t("neu.ruecklagen.ausbuchen.knopf") }));
+    const a = await blatt(t("neu.ruecklagen.ausbuchen.titel", { name: "Kuechenmaschine" }));
+    await a.findByRole("combobox");
+    await auswahlWaehlen(u, t("neu.ruecklagen.ausbuchen.buchung"), /Tillmanns/);
+    expect(a.queryByRole("textbox", { name: new RegExp(`^${t("neu.ruecklagen.ausbuchen.betrag").replace("?", "\\?")}`) })).toBeNull();
+    await u.dblClick(a.getByRole("button", { name: t("neu.ruecklagen.ausbuchen.knopf") }));
+    await waitFor(() => expect(blaetter()).toHaveLength(1));
+    expect(spion(dienste.altruecklageAusbuchen).mock.calls).toEqual([["rue-fall-kueche", { datum: "2026-06-14", buchungId: "ersatz", ziel: 48000 }]]);
+    expect(reihen("SELECT beginn FROM ruecklage WHERE id = 'rue-fall-kueche'")).toEqual([["2026-06-14"]]);
+    expect(reihen("SELECT budgetrelevant FROM ist_buchung WHERE id = 'ersatz'")).toEqual([[0]]);
+  });
+
+  it("oder sie wird nach einer Rückfrage wie jede andere geführt", async () => {
+    spielstand();
+    const { u, b } = await aendern("Kuechenmaschine");
+    await aufklappen(u, b);
+    await u.click(b.getByRole("button", { name: new RegExp(`^${t("neu.ruecklagen.sparziel.titel")}`) }));
+    await u.click((await blatt(t("neu.ruecklagen.sparziel.titel"))).getByRole("button", { name: t("neu.ruecklagen.sparziel.knopf") }));
+    await waitFor(() => expect(reihen("SELECT findet_ab, ziel, frist_monate FROM ruecklage WHERE id = 'rue-fall-kueche'")).toEqual([[HEUTE, 48000, 12]]));
   });
 
   it("abschliessen sagt, was frei wird, und beendet schliesst es auch das Blatt", async () => {
@@ -426,6 +511,22 @@ describe("Ändern", () => {
 });
 
 describe("Details", () => {
+  it("was schon abgeschlossen ist, steht zugeklappt am Ende, auch von einer, die es nicht mehr gibt", async () => {
+    spielstand();
+    const soll = await dienste.ruecklagengeschichte();
+    const u = oeffnen();
+    await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
+    const panel = within(await screen.findByRole("tabpanel", { name: t("neu.seite.details") }));
+    const zeile = await panel.findByRole("button", { name: new RegExp(t("neu.ruecklagen.geschichte.titel", { count: soll.length })) });
+    expect(gezaehlt(dienste.ruecklagengeschichte)).toBe(0);
+    await u.click(zeile);
+    const fest = glatt((await panel.findByText("Familienfest")).closest("li")!.textContent);
+    expect(fest).toContain(t("neu.ruecklagen.geschichte.erledigt"));
+    expect(fest).toContain(euro(69500));
+    await u.click(panel.getAllByRole("button", { name: /^Kuechenmaschine/ }).find((x) => x.textContent!.includes("Sandmeyer"))!);
+    expect(blaetter()).toHaveLength(1);
+  });
+
   it("trennt die Arten, zeigt alle zusammen und was diesen Monat eingegangen ist", async () => {
     spielstand();
     const d = await dienste.ruecklagendetails(HEUTE);

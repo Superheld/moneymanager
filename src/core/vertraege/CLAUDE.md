@@ -370,6 +370,10 @@ Stammdaten, **solange niemand den Abschnitt angefasst hat**: dasselbe Muster wie
 Richtung im Buchungsdialog — die Ableitung gilt bis zur ersten eigenen Wahl, danach nie
 wieder.
 
+**Die neue Oberfläche schreibt nur die Änderung** (`vertragsregel.ts`): die Merkmale als ganze
+Liste, jede Grenze für sich, `null` nimmt eine weg. Ein halbes Fenster weist sie ab, statt es
+fallen zu lassen: gespeichert sähe es aus, als gälte es. Beim Anlegen zeigt sie die Regel nicht.
+
 **Der gemeinsame Verwendungszweck steht in der Lupe, wird aber KEIN Merkmal.** Womit alle
 Zahlungen einer Gruppe beginnen, ist die Angabe, an der zwei Verträge beim selben
 Einzieher auseinandergehen — als automatisches Merkmal wäre es trotzdem falsch: ohne

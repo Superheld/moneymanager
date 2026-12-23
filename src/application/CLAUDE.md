@@ -105,10 +105,13 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `ruecklagendetails` | ebenda | die Rücklagen je Art, alle zusammen über sechs Monate, was diesen Monat eingegangen ist |
 | `ruecklageblatt` | ebenda | eine Rücklage: Stand, was wartet, Buchungen seit dem Beginn, Verlauf, Beträge oder Ziele |
 | `ruecklagenformular` | ebenda | das Formular „Neue Rücklage": Konten und Kategorien zur Wahl |
+| `ruecklagengeschichte` | ebenda | jedes Mal, dass eine Rücklage gebraucht oder abgeschlossen wurde, erst auf Nachfrage |
+| `zuordenbareBuchungen` | `ruecklagen/ruecklagensuche.ts` | Buchungen, die sich einer Rücklage zuordnen lassen, höchstens acht zum Suchtext |
 | `vorsorgeueberblick` | `vorsorge/vorsorgeseiten.ts` | reicht es, was ist da, was kommt je Monat dazu, und die Rechnung dahinter mit ihren Annahmen |
 | `vorsorgedetails` | ebenda | jeder Posten, der zählt, jeder Vertrag, der einzahlt, sechs Monatsstände |
 | `vermoegensstand` | `vermoegen/vermoegensseiten.ts` | was bleibt, Besitz und Schulden, und jede Zeile, aus der die Summen bestehen |
-| `vermoegensdetails` | ebenda | sechs Monatsstände, die Papiere je Depot |
+| `vermoegensdetails` | ebenda | die Papiere je Depot |
+| `vermoegensverlauf` | ebenda | was an jedem Monats- oder Jahresende blieb, und woraus |
 | `vermoegensblatt`, `depotblatt` | ebenda | ein Vermögenswert, eine Schuld mit allem Eingetragenen; ein Depot |
 | `vermoegenswahl` | ebenda | die Formulare: Verträge und Vermögenswerte zur Wahl |
 | `vorsorgewahl` | ebenda | jedes Depot, Konto und jeder Vermögenswert, und ob es zur Vorsorge zählt |
@@ -116,7 +119,8 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `vertragsjahr`, `vertragsmonat` | ebenda | ein Jahr nach Monaten; die Zahlungen eines Monats, erst wenn er gewählt ist |
 | `vertragsuebersicht` | ebenda | alle Verträge mit Turnus, letzter und nächster Buchung |
 | `vertragsblatt` | ebenda | ein Vertrag: Angaben, Buchungen seitenweise, die letzten Zahlungen |
-| `vertragswahl`, `vertragsannahme` | ebenda | das Formular „Neuer Vertrag": was zur Wahl steht, und was die Buchungen über einen Namen sagen |
+| `vertragsregel` | `vertraege/vertragsregel.ts` | woran die Buchungen eines Vertrags zu erkennen sind |
+| `vertragswahl`, `vertragsannahme` | `vertraege/vertragsseiten.ts` | das Formular „Neuer Vertrag": was zur Wahl steht, und was die Buchungen über einen Namen sagen |
 | `bankzugangsseite` | `fints/bankzugangsseite.ts` | die Bankzugänge der Einstellungen: Namen, Konten, Tage, TAN-Verfahren; nie Ausweis, Anmeldename oder Bankparameter |
 | `sicherungsstand` | `sicherung.ts` | wie viele Tagessicherungen es gibt, von wann bis wann |
 

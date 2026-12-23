@@ -32,14 +32,14 @@ const schluessel = (name: string) => name.trim().toLocaleLowerCase("de");
 
 export function BudgetNeu({ idee, onSchliessen }: { /** Ein angenommener Vorschlag: seine Kategorie, Art und sein Betrag stehen schon da. */ idee?: Budgetidee; onSchliessen: () => void }) {
   const { t } = useTranslation();
-  const { altOeffnen } = useRahmen();
+  const { oeffnen } = useRahmen();
   const { stand, nochmal } = useFrisch(() => budgetwahl(heute()), "wahl", HAENGT_AM_GELD);
   return (
     <Blatt titel={t("neu.budgets.neu")} onSchliessen={onSchliessen}>
       <Geladenes stand={stand} onNochmal={nochmal}>
         {(wahl) =>
           wahl.konten.length === 0 ? (
-            <Leer titel={t("neu.konten.leer")} aktion={<Knopf onKlick={() => altOeffnen("konten", "kontenverwaltung")}>{t("neu.konten.leerKnopf")}</Knopf>}>
+            <Leer titel={t("neu.konten.leer")} aktion={<Knopf onKlick={() => oeffnen("konten")}>{t("neu.konten.leerKnopf")}</Knopf>}>
               {t("neu.budgets.erstKonto")}
             </Leer>
           ) : (

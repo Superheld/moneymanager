@@ -261,10 +261,13 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
       ["ruecklagendetails", [heute]],
       ["ruecklageblatt", ["rue-fall-reise", { ab: 0, anzahl: 5 }, heute]],
       ["ruecklagenformular", []],
+      ["ruecklagengeschichte", []],
+      ["zuordenbareBuchungen", ["rue-fall-teleskop", ""]],
       ["vorsorgeueberblick", [heute]],
       ["vorsorgedetails", [heute]],
       ["vermoegensstand", [heute]],
-      ["vermoegensdetails", [heute]],
+      ["vermoegensdetails", []],
+      ["vermoegensverlauf", ["jahre", heute]],
       ["vermoegensblatt", ["vermoegenswert", "gegenstand-fahrzeug", heute]],
       ["vermoegenswahl", [null, heute]],
       ["depotblatt", ["depot-1", heute]],
@@ -275,6 +278,7 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
       ["vertragsuebersicht", [heute]],
       ["vertragsblatt", ["vertrag-miete", { ab: 0, anzahl: 5 }, heute]],
       ["vertragswahl", [heute]],
+      ["vertragsregel", ["vertrag-miete"]],
       ["vertragsannahme", ["Steenbeck", null, heute]],
     ];
     for (const [name, argumente] of aufrufe) {

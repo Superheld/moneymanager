@@ -252,11 +252,12 @@ describe("Was der Bereich Rücklagen nachfragt", () => {
       sqliteRuecklagenRepository.ausbuchungen(),
       sqliteVertragszuordnungRepository.alle(),
     ]);
+    const notizen = new Map(buchungen.map((b) => [b.id, b.notiz]));
     // Die beiden Listen, wie `ruecklagenLaden` sie bis 2026-12-06 baute und mitschickte.
     const buchungswahl = spurenAus(buchungen, umsaetze)
       .filter((sp) => sp.betrag < 0)
       .sort((a, b) => b.datum.localeCompare(a.datum))
-      .map((sp) => ({ id: sp.id, datum: sp.datum, betrag: sp.betrag, bezeichnung: sp.gegenpartei || sp.verwendungszweck || "", kategorieId: sp.kategorieId }));
+      .map((sp) => ({ id: sp.id, datum: sp.datum, betrag: sp.betrag, bezeichnung: sp.gegenpartei || sp.verwendungszweck || notizen.get(sp.id) || "", kategorieId: sp.kategorieId }));
     const kaufVon = new Map<string, string>();
     for (const a of ausbuchungen) if (a.zyklusKaufBuchungId) kaufVon.set(a.zyklusKaufBuchungId, a.ruecklageId);
     for (const r of [...ruecklagen, ...beendete]) if (r.kauf?.buchungId) kaufVon.set(r.kauf.buchungId, r.id);
@@ -264,7 +265,7 @@ describe("Was der Bereich Rücklagen nachfragt", () => {
     const kaufwahl: Kaufbuchung[] = spurenAus(buchungen.filter((b) => b.charakter === "Aufwand" && b.transferId == null && b.betrag < 0 && !mitVertrag.has(b.id)), umsaetze)
       .sort((a, b) => b.datum.localeCompare(a.datum))
       .map((sp) => ({
-        id: sp.id, datum: sp.datum, betrag: sp.betrag, bezeichnung: sp.gegenpartei || sp.verwendungszweck || "", kategorieId: sp.kategorieId,
+        id: sp.id, datum: sp.datum, betrag: sp.betrag, bezeichnung: sp.gegenpartei || sp.verwendungszweck || notizen.get(sp.id) || "", kategorieId: sp.kategorieId,
         ...(kaufVon.has(sp.id) ? { kaufVon: kaufVon.get(sp.id) } : {}),
       }));
 

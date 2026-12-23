@@ -22,6 +22,7 @@ import {
   wirdGefuehrt,
   type Cent,
   type Kontoklasse,
+  type Nettovermoegen,
   type Verbindlichkeitsart,
   type VermoegensEingabe,
   type Vermoegensart,
@@ -32,7 +33,7 @@ import type { VorsorgeRepository } from "../ports";
 import type { Vorsorgewahl } from "./vermoegensangaben";
 import { vermoegensbestandLaden, type Beobachtungszeile, type VermoegenDeps } from "./vermoegensichten";
 
-/** So viele Monate zeigt ein Verlauf, der laufende eingeschlossen. */
+/** So viele Monate zeigt der Verlauf eines Depots, der laufende eingeschlossen. */
 const VERLAUF_MONATE = 6;
 
 export interface VermoegensseitenDeps extends VermoegenDeps {
@@ -128,7 +129,7 @@ function posten(x: { readonly id: string; readonly bezeichnung: string }, b: Beo
   return { id: x.id, name: x.bezeichnung, ...(b ? { betrag: b.betrag, am: b.stichtag } : {}) };
 }
 
-// ── Details: der Verlauf und die Papiere ─────────────────────────────────────────────
+// ── Details: die Papiere und der Verlauf ─────────────────────────────────────────────
 
 /** Ein Papier im Depot, wie die Bank es zuletzt gemeldet hat. */
 export interface Papier {
@@ -152,18 +153,42 @@ const papier = ({ kennung, name, wert, stueck, ergebnis }: Positionszeile): Papi
 const papiere = (liste: readonly Positionszeile[]): Papier[] => liste.map(papier).sort((a, b) => (b.wert ?? -1) - (a.wert ?? -1) || a.name.localeCompare(b.name));
 
 export interface Vermoegensdetails {
-  /** Je Monat, was an seinem letzten Tag blieb; im laufenden heute. Der älteste zuerst. */
-  readonly verlauf: readonly { readonly monat: string; readonly netto: Cent }[];
   readonly depots: readonly { readonly id: string; readonly name: string; readonly papiere: readonly Papier[] }[];
 }
 
-export async function vermoegensdetailsLaden(deps: VermoegensseitenDeps, heute: string): Promise<Vermoegensdetails> {
-  const [e, depots] = await Promise.all([vermoegensbestandLaden(deps), depotsichtenLaden(deps)]);
-  const erster = toIso(addMonate({ ...parseIso(heute), d: 1 }, 1 - VERLAUF_MONATE));
-  return {
-    verlauf: nettovermoegenVerlauf(e, erster, heute).map((n) => ({ monat: n.stichtag.slice(0, 7), netto: n.netto })),
-    depots: depots.map((d) => ({ id: d.depot.id, name: d.depot.bezeichnung, papiere: papiere(d.positionen) })),
-  };
+export async function vermoegensdetailsLaden(deps: VermoegensseitenDeps): Promise<Vermoegensdetails> {
+  const depots = await depotsichtenLaden(deps);
+  return { depots: depots.map((d) => ({ id: d.depot.id, name: d.depot.bezeichnung, papiere: papiere(d.positionen) })) };
+}
+
+/** Dieselben Stufen wie der Verlauf der Analyse; anders als dort steht der laufende Monat dabei. */
+export const VERMOEGENSSPANNEN = ["6", "12", "jahre"] as const;
+export type Vermoegensspanne = (typeof VERMOEGENSSPANNEN)[number];
+
+/** Was am letzten Tag blieb; im laufenden Monat oder Jahr heute. */
+export interface Vermoegensstufe {
+  /** „YYYY-MM", bei den Jahren „YYYY". */
+  readonly id: string;
+  readonly konten: Cent;
+  readonly depots: Cent;
+  readonly vermoegenswerte: Cent;
+  readonly schulden: Cent;
+  readonly netto: Cent;
+}
+
+/** Der älteste zuerst, der letzte ist heute. Nie vor dem ersten Tag, zu dem es etwas gibt. */
+export async function vermoegensverlaufLaden(deps: VermoegensseitenDeps, spanne: Vermoegensspanne, heute: string): Promise<readonly Vermoegensstufe[]> {
+  if (!VERMOEGENSSPANNEN.includes(spanne)) throw new Error(`Unbekannte Spanne: ${String(spanne)}`);
+  const e = await vermoegensbestandLaden(deps);
+  const tage = [...e.buchungen.map((b) => b.datum), ...[...e.depotwerte, ...e.werte, ...e.staende].map((w) => w.stichtag)];
+  const erster = tage.reduce((a, b) => (b < a ? b : a), heute);
+  const stufe = (id: string, n: Nettovermoegen): Vermoegensstufe => ({ id, konten: n.konten, depots: n.depots, vermoegenswerte: n.vermoegenswerte, schulden: n.schulden, netto: n.netto });
+  if (spanne === "jahre") {
+    const [von, bis] = [parseIso(erster).y, parseIso(heute).y];
+    return Array.from({ length: bis - von + 1 }, (_, i) => von + i).map((y) => stufe(String(y), nettovermoegen(e, y === bis ? heute : toIso({ y, m: 12, d: 31 }))));
+  }
+  const ab = toIso(addMonate({ ...parseIso(heute), d: 1 }, 1 - Number(spanne)));
+  return nettovermoegenVerlauf(e, erster > ab ? erster : ab, heute).map((n) => stufe(n.stichtag.slice(0, 7), n));
 }
 
 // ── Das Blatt eines Vermögenswerts oder einer Schuld ─────────────────────────────────

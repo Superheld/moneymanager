@@ -131,13 +131,6 @@ describe("Ausgaben", () => {
     const geaendert = nachher.zeilen.find((z) => vorher.zeilen.every((v) => v.kategorieId !== z.kategorieId || v.betrag !== z.betrag))!;
     await waitFor(() => expect(text()).toContain(euro(geaendert.betrag)));
   });
-
-  it("führt zu den übrigen Auswertungen der alten Oberfläche", async () => {
-    spielstand();
-    const u = oeffnen();
-    await u.click(await zeile(t("neu.analyse.mehrDazu")));
-    expect(alterScreen).toHaveBeenCalledWith("analyse");
-  });
 });
 
 describe("Verlauf", () => {
