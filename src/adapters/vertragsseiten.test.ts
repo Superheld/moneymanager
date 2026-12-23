@@ -344,3 +344,34 @@ describe("Ein neuer Vertrag", () => {
     expect(w.namen).toEqual(expect.arrayContaining((await dienste.vertragsstand(HEUTE)).ideen.map((i) => i.name)));
   });
 });
+
+describe("Woran die App die Buchungen erkennt", () => {
+  const regel = async () => (await dienste.vertragsregel("vertrag-internet")).regel;
+
+  it("geändert wird nur, was genannt ist, und null nimmt eine Grenze weg", async () => {
+    const vorher = await regel();
+    await dienste.vertragsregelAendern("vertrag-internet", { tagVon: 1, tagBis: 9 });
+    expect(await regel()).toEqual({ ...vorher, tagVon: 1, tagBis: 9 });
+    await dienste.vertragsregelAendern("vertrag-internet", { tagVon: null, tagBis: null, kontoId: null });
+    expect(await regel()).toEqual({ ...vorher, kontoId: undefined });
+  });
+
+  it.each<[string, object, string]>([
+    ["halbes Fenster", { monatVon: 3 }, "vertrag.fensterHalb"],
+    ["verdrehte Spanne", { betragVon: 200, betragBis: 100 }, "vertrag.spanneVerdreht"],
+    ["krummer Betrag", { betragVon: 1.5 }, "betrag.groesserNull"],
+    ["kein Datum", { gueltigAb: "gestern" }, "datum.ungueltig"],
+    ["fremdes Konto", { kontoId: "gibt-es-nicht" }, "konto.waehlen"],
+    ["Tag 32", { tagVon: 1, tagBis: 32 }, "Tag"],
+    ["unbekannte Art", { merkmale: [{ art: "farbe", muster: "x" }] }, "Art"],
+  ])("weist ab: %s", async (_name, aenderung, code) => {
+    const vorher = await regel();
+    await expect(dienste.vertragsregelAendern("vertrag-internet", aenderung)).rejects.toThrow(code);
+    expect(await regel()).toEqual(vorher);
+  });
+
+  it("eine Umbuchung hat keine Merkmale", async () => {
+    const id = (await dienste.vertragsliste()).find((v) => v.zahlung?.charakter === "Umschichtung")!.id;
+    await expect(dienste.vertragsregel(id)).rejects.toThrow();
+  });
+});

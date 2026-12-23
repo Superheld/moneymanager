@@ -376,6 +376,12 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   ),
   ruecklageErstellen: direkt(() => dienste.ruecklageErstellen({ name: "Ohlert", form: { ziel: 60000, bis: "2026-12" }, seit: "2026-03", angespart: 10000, kontoId: "konto-tagesgeld" })),
   ruecklageAendern: direkt(() => dienste.ruecklageAendern("rue-fall-lager", { name: "Lager", jeMonat: { cent: 4000, abMonat: "2026-06" }, kontoId: null })),
+  ersatzErstellen: direkt(() => dienste.ersatzErstellen({ name: "Werkbank", sache: { wert: 60000, am: "2025-06-01", haelt: 60 } }, HEUTE)),
+  ersatzAendern: direkt(() => dienste.ersatzAendern("rue-fall-fernseher", { sache: { wert: 90000, am: "2024-06-15", haelt: 48 } }, HEUTE)),
+  ruecklageKategorieAendern: direkt(() => dienste.ruecklageKategorieAendern("rue-fall-lager", null, HEUTE)),
+  ruecklageFormAendern: direkt(() => dienste.ruecklageFormAendern("rue-fall-lager", { ziel: 60000, bis: "2027-01" }, HEUTE)),
+  ruecklageAlsSparziel: direkt(() => dienste.ruecklageAlsSparziel("rue-fall-kueche", HEUTE)),
+  altruecklageAusbuchen: fall(async () => gebuchtMitBeleg(2), (kauf) => dienste.altruecklageAusbuchen("rue-fall-kueche", { datum: HEUTE, buchungId: kauf })),
   ruecklageRateLoeschen: fall(
     async () => db.run("INSERT INTO ruecklage_rate (ruecklage_id, ab_monat, betrag) VALUES ('rue-fall-lager', '2026-05', 4000)"),
     () => dienste.ruecklageRateLoeschen("rue-fall-lager", "2026-05"),
@@ -403,6 +409,7 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     async () => (await dienste.vertragserkennungen()).find((e) => e.vertragId === "vertrag-internet")!,
     (regel) => dienste.vertragserkennungSpeichern({ ...regel, merkmale: [{ art: "empfaenger", muster: "Niemand" }] }),
   ),
+  vertragsregelAendern: direkt(() => dienste.vertragsregelAendern("vertrag-internet", { merkmale: [{ art: "empfaenger", muster: "Niemand" }] })),
   importUebernehmen: direkt(() => dienste.importUebernehmen({
     quelle: "csv", zeitpunkt: `${HEUTE}T10:00:00`, konten: [{ quelleKey: "giro", kontoId: "konto-giro" }],
     rohUmsaetze: [{ buchungstag: "2026-06-12", betrag: -2390, waehrung: "EUR", gegenpartei: "Kesselmann", verwendungszweck: "", kontoName: "giro", quelle: "csv" }],

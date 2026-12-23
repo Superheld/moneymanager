@@ -12,10 +12,9 @@ import { Abhakliste } from "../bausteine/Abhakliste";
 import { Aufklapper } from "../bausteine/Bedienung";
 import { Blatt } from "../bausteine/Blatt";
 import { BuchungBlatt, type Buchungswahl } from "../bausteine/BuchungBlatt";
-import { Buchungszeile } from "../bausteine/Buchungszeile";
+import { Buchungszeile, useBuchungsname } from "../bausteine/Buchungszeile";
 import { HAENGT_AN_ALLEM, inSeiten } from "../bausteine/frisch";
 import { Balken, Block, Liste, Zeile } from "../bausteine/Liste";
-import { useRahmen } from "../bausteine/rahmenKontext";
 import { Saeulen } from "../bausteine/Saeulen";
 import { WeitereZeilen } from "../bausteine/WeitereZeilen";
 import { Betrag, GrosseZahl } from "../bausteine/Zahlen";
@@ -24,6 +23,7 @@ import { Fehlgeschlagen, Laedt } from "../bausteine/Zustaende";
 import { RuecklageAendern } from "./RuecklageAendern";
 import { alsSatz } from "./teile";
 import { WartendeBuchungen } from "./Wartende";
+import { Zuordnen } from "./Zuordnen";
 
 /** Welche Rücklage; der Name steht schon da, bevor sie geladen ist. */
 export interface RuecklageAngabe {
@@ -70,7 +70,7 @@ export function RuecklageBlatt({ ruecklage, onSchliessen }: { ruecklage: Rueckla
         <p>{t("neu.ruecklagen.weg")}</p>
       ) : (
         <>
-          <Kopf b={b} />
+          <Kopf b={b} onOeffnen={setBuchung} />
           <WartendeBuchungen wartend={b.wartend} mitTitel />
           <Buchungen b={b} zeilen={s.zeilen} onOeffnen={setBuchung} />
           <WeitereZeilen geladen={s.zeilen.length} treffer={s.treffer} laedt={liste.laedt} onLaden={liste.weitereLaden} />
@@ -83,8 +83,9 @@ export function RuecklageBlatt({ ruecklage, onSchliessen }: { ruecklage: Rueckla
   );
 }
 
-function Kopf({ b }: { b: Ruecklageblatt }) {
+function Kopf({ b, onOeffnen }: { b: Ruecklageblatt; onOeffnen: (z: Buchungswahl) => void }) {
   const { t } = useTranslation();
+  const benannt = useBuchungsname();
   const geld = useGeld();
   const monat = useMonat();
   const datum = useDatum();
@@ -115,6 +116,8 @@ function Kopf({ b }: { b: Ruecklageblatt }) {
         />
         {b.kategorie && <Zeile name={t("neu.ruecklagen.kategorie")} wert={b.kategorie} />}
         {w && <Zeile name={t("neu.ruecklagen.blatt.wert", { datum: datum.mitJahr(w.am) })} wert={<Betrag cent={w.wert} />} />}
+        {w?.buchung && <Zeile name={t("neu.ruecklagen.blatt.kauf")} wert={benannt(w.buchung.name)} onKlick={() => onOeffnen(w.buchung!)} />}
+        {w && <Zeile name={t("neu.ruecklagen.blatt.haelt")} wert={t("neu.ruecklagen.blatt.monate", { count: w.haelt })} />}
         {w && <Zeile name={t("neu.ruecklagen.blatt.wertverlust")} wert={<Betrag cent={w.bisHeute} />} />}
         {w && <Zeile name={t("neu.ruecklagen.blatt.verkauf")} wert={<Betrag cent={w.verkauf} />} />}
       </Liste>
@@ -125,7 +128,6 @@ function Kopf({ b }: { b: Ruecklageblatt }) {
 function Buchungen({ b, zeilen, onOeffnen }: { b: Ruecklageblatt; zeilen: readonly Kurzzeile[]; onOeffnen: (z: Buchungswahl) => void }) {
   const { t } = useTranslation();
   const monat = useMonat();
-  const { altOeffnen } = useRahmen();
   const oeffnen = (z: Kurzzeile) => onOeffnen({ id: z.id, name: z.name });
   const sparziel = b.art === "ziel" || b.art === "frei";
   // Bei den anderen ist es der Normalfall, dass keine da ist: ein leerer Block sagte nur das.
@@ -146,11 +148,9 @@ function Buchungen({ b, zeilen, onOeffnen }: { b: Ruecklageblatt; zeilen: readon
           </Liste>
         </Block>
       )}
-      {sparziel && !b.kategorie && (
+      {sparziel && (
         <Aufklapper text={t("neu.ruecklagen.blatt.zuordnen")}>
-          <Liste>
-            <Zeile name={t("neu.buchung.inDerAlten")} klein={t("neu.ruecklagen.blatt.zuordnenKlein")} weiter={t("neu.oeffnen")} onKlick={() => altOeffnen("konten")} />
-          </Liste>
+          <Zuordnen ruecklageId={b.id} />
         </Aufklapper>
       )}
     </>

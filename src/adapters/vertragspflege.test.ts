@@ -227,6 +227,10 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
     await dienste.vertragserkennungSpeichern({ ...regel, merkmale: [{ art: "empfaenger", muster: "Niemand" }] });
     expect(await zuordnung("q-0")).toBeUndefined();
   },
+  async vertragsregelAendern() {
+    await dienste.vertragsregelAendern(ids.quellmann, { merkmale: [{ art: "empfaenger", muster: "Niemand" }] });
+    expect(await zuordnung("q-0")).toBeUndefined();
+  },
   async vertraegeSammelZuordnen() {
     await dienste.vertragZuordnenVonHand("q-0", null);
     await dienste.vertraegeSammelZuordnen(["q-0"], { art: "automatik" });
@@ -413,6 +417,7 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   kontoStilllegen: "Ändert nur, ob das Konto geführt wird; Buchungen bleiben.",
   kontoWiederaufnehmen: "Wie kontoStilllegen.",
   ruecklageAusbuchen: "Setzt an der Buchung nur, ob sie gegen ein Budget zählt.",
+  altruecklageAusbuchen: "Wie ruecklageAusbuchen.",
   ...Object.fromEntries([
     "budgetLoeschen", "budgetBetragLoeschen", "budgetAnlegen", "budgetErstellen", "budgetAendern", "budgetvorschlagVerwerfen", "regionSetzen",
     "experimentSetzen", "personAnlegen", "bereichskontenSetzen", "kategorieAnlegen", "standardkategorienAnlegen",
@@ -421,7 +426,8 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
     "vermoegenswertErstellen", "vermoegenswertAngabenAendern", "schuldErstellen", "schuldAngabenAendern", "depotAngabenAendern", "vorsorgeZaehlt",
     "vermoegenswertAendern", "vermoegenswertFuehren", "vermoegenswertLoeschen", "wertEintragen", "wertEntfernen",
     "schuldAnlegen", "schuldAendern", "schuldFuehren", "schuldLoeschen", "restschuldEintragen", "restschuldEntfernen",
-    "uebertragvorschlagVerwerfen", "ruecklageAnlegen", "ruecklageAktualisieren", "ruecklageErstellen", "ruecklageAendern", "ruecklageRateLoeschen",
+    "uebertragvorschlagVerwerfen", "ruecklageAnlegen", "ruecklageAktualisieren", "ruecklageErstellen", "ruecklageAendern", "ersatzErstellen", "ersatzAendern", "ruecklageKategorieAendern", "ruecklageFormAendern", "ruecklageAlsSparziel",
+    "ruecklageRateLoeschen",
     "ruecklageZuordnen", "ruecklageAbschliessen", "ruecklageLoeschen", "modellTrainieren", "herkunftUmschalten",
     "wortSperren", "wortFreigeben", "grundausstattungZurueck", "letztesKontoMerken",
   ].map((n) => [n, "Berührt weder Buchung, Beleg, Vertrag noch Erkennung."])),

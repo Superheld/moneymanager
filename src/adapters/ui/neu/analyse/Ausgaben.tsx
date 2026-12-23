@@ -1,6 +1,5 @@
 // Analyse, Ausgaben: ein Monat zum Blättern, je Kategorie gegen den Schnitt der Monate davor.
-// Antippen zeigt die Kategorie. In zwei Spalten steht diese Seite links; hier liegt deshalb auch
-// der Weg zu dem, was es nur in der alten Oberfläche gibt.
+// Antippen zeigt die Kategorie.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,8 +7,7 @@ import type { Ausgabenmonat } from "../../../../application";
 import { ausgabenmonat } from "../../../dienstzugang";
 import { Blaettern } from "../bausteine/Bedienung";
 import { HAENGT_AM_GELD, useFrisch } from "../bausteine/frisch";
-import { Block, Liste, Zeile } from "../bausteine/Liste";
-import { useRahmen } from "../bausteine/rahmenKontext";
+import { Block } from "../bausteine/Liste";
 import { heute, monatVersetzt, useMonat } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
 import { KategorieBlatt, type Kategorieangabe } from "./KategorieBlatt";
@@ -18,7 +16,6 @@ import { Ausgabenkopf, Ausgabenzeilen, useStrichtext } from "./teile";
 export function Ausgaben() {
   const { t } = useTranslation();
   const name = useMonat();
-  const { altOeffnen } = useRahmen();
   const [monat, setMonat] = useState(() => heute().slice(0, 7));
   const { stand, nochmal } = useFrisch(() => ausgabenmonat(monat, heute()), monat, HAENGT_AM_GELD);
   const [offen, setOffen] = useState<Kategorieangabe | null>(null);
@@ -35,9 +32,6 @@ export function Ausgaben() {
       <Geladenes stand={stand} onNochmal={nochmal}>
         {(x) => <Monat m={x} onOeffnen={setOffen} />}
       </Geladenes>
-      <Liste>
-        <Zeile name={t("neu.analyse.mehrDazu")} klein={t("neu.analyse.mehrDazuKlein")} weiter={t("neu.oeffnen")} onKlick={() => altOeffnen("analyse")} />
-      </Liste>
       {offen && <KategorieBlatt kategorie={offen} monat={monat} onSchliessen={() => setOffen(null)} />}
     </>
   );

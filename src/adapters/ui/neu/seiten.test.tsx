@@ -283,7 +283,19 @@ describe("Übersicht", () => {
   it("sagt ohne Konto, was fehlt, und führt dorthin; ohne Aufgaben fehlt der Hinweis", async () => {
     const u = oeffnen("uebersicht");
     await u.click(await screen.findByRole("button", { name: t("neu.uebersicht.leerKnopf") }));
-    expect(alterScreen).toHaveBeenCalledWith("kontenverwaltung");
+    expect(await screen.findByRole("heading", { level: 1, name: t("neu.bereich.konten") })).toBeInTheDocument();
+  });
+
+  it("nennt, was der App noch fehlt, in einer Zeile, und führt dorthin; fehlt nichts, fehlt die Zeile", async () => {
+    spielstand();
+    const u = oeffnen("uebersicht");
+    const zeile = (was: string) => new RegExp(t("neu.uebersicht.fehlt.titel", { was: t(`neu.uebersicht.fehlt.${was}`) }));
+    await screen.findByText(t("neu.uebersicht.zuletzt"));
+    expect(screen.queryByRole("button", { name: zeile("budgets") })).toBeNull();
+    const { budgetLoeschen } = await import("../../dienstzugang");
+    for (const b of db.exec("SELECT id FROM budget")[0].values) await act(async () => void (await budgetLoeschen(String(b[0]))));
+    await u.click(await screen.findByRole("button", { name: zeile("budgets") }));
+    expect(await screen.findByRole("heading", { level: 1, name: t("neu.bereich.budgets") })).toBeInTheDocument();
   });
 
   it("Details: der laufende Monat bis heute und die Monate davor", async () => {

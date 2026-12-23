@@ -26,6 +26,7 @@ import { frischeDb, pluginApi, sqlLaden } from "./testwerkzeug/harness";
 import i18n from "./i18n/i18n";
 import App from "./App";
 import { OBERFLAECHE_SCHLUESSEL, oberflaeche, oberflaecheWaehlen } from "./adapters/ui/bausteine/oberflaechenwahl";
+import { gehe } from "./adapters/ui/neu/bausteine/verlauf";
 
 const t = (k: string) => String(i18n.t(k));
 let db: Database;
@@ -70,13 +71,10 @@ describe("Schalter alt/neu", () => {
     oberflaecheWaehlen("neu");
     render(<App />);
     await neueNavigation();
-    await u.click(screen.getByRole("button", { name: t("neu.mehr") }));
-    await u.click(await screen.findByRole("button", { name: new RegExp(`^${t("neu.bereich.vermoegen")}`) }));
-    // Was es hier noch nicht gibt: der lange Verlauf.
-    await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
-    await u.click(await screen.findByRole("button", { name: new RegExp(`^${t("neu.vermoegen.lang")}`) }));
+    // Über den Verlauf, wie `altOeffnen` es tut: kein Bereich soll den Test tragen, der selbst wegfällt.
+    act(() => gehe({ bereich: "vermoegen" }));
+    act(() => gehe({ bereich: "vermoegen", alt: true }));
     await alteDa();
-    expect(screen.getByRole("heading", { level: 1, name: t("vermoegen.titel") })).toBeInTheDocument();
     expect(oberflaeche()).toBe("neu");
     await u.click(screen.getByRole("button", { name: new RegExp(t("neu.zurNeuen")) }));
     await neueNavigation();

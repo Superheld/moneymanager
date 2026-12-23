@@ -87,15 +87,26 @@ describe("Der Stand", () => {
 
 describe("Details und Blätter", () => {
   it("die letzte Säule ist die Zahl im Stand, die davor der Stand am Monatsende", async () => {
-    const d = await dienste.vermoegensdetails(HEUTE);
-    expect(d.verlauf.map((m) => m.monat)).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"]);
-    expect(d.verlauf[5].netto).toBe((await dienste.vermoegensstand(HEUTE)).netto);
-    expect(d.verlauf[4].netto).toBe((await dienste.vermoegen("2026-05-31")).netto.netto);
+    const v = await dienste.vermoegensverlauf("6", HEUTE);
+    expect(v.map((m) => m.id)).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"]);
+    expect(v[5].netto).toBe((await dienste.vermoegensstand(HEUTE)).netto);
+    expect(v[4].netto).toBe((await dienste.vermoegen("2026-05-31")).netto.netto);
+    expect(await dienste.vermoegensverlauf("12", HEUTE)).toHaveLength(12);
+  });
+
+  it("über die Jahre: jedes Jahr bis zum ersten Tag, zu dem es etwas gibt, das laufende mit heute", async () => {
+    const [jahre, monate] = [await dienste.vermoegensverlauf("jahre", HEUTE), await dienste.vermoegensverlauf("12", HEUTE)];
+    // Die älteste Beobachtung des Spielstands ist von 2022, älter als jede Buchung.
+    expect(jahre.map((j) => j.id)).toEqual(["2022", "2023", "2024", "2025", "2026"]);
+    expect(jahre[4]).toEqual({ ...monate[11], id: "2026" });
+    expect(jahre[3]).toEqual({ ...monate[5], id: "2025" });
+    for (const j of jahre) expect(j.konten + j.depots + j.vermoegenswerte - j.schulden).toBe(j.netto);
+    await expect(dienste.vermoegensverlauf("alles" as "6", HEUTE)).rejects.toThrow();
   });
 
   it("die Papiere tragen, was die Bank meldet, das wertvollste zuerst; ohne Kaufkurs steht kein Ergebnis da", async () => {
     db.run("UPDATE depotposition SET einstand_kurs = 80, stueck = 10, wert = 85000 WHERE kennung = 'P2'");
-    const [mit, ohne] = (await dienste.vermoegensdetails(HEUTE)).depots.map((d) => d.papiere);
+    const [mit, ohne] = (await dienste.vermoegensdetails()).depots.map((d) => d.papiere);
     expect(mit.map((p) => p.name)).toEqual(["Sammelanlage Breit", "Sammelanlage Schmal"]);
     expect(mit[0].seitKauf).toBeUndefined();
     expect(mit[1]).toMatchObject({ wert: 85000, stueck: 10, seitKauf: 5000 });
@@ -223,7 +234,7 @@ describe("Was zur Vorsorge zählt", () => {
 
 it.each<[string, () => Promise<unknown>]>([
   ["vermoegensstand", () => dienste.vermoegensstand(HEUTE)],
-  ["vermoegensdetails", () => dienste.vermoegensdetails(HEUTE)],
+  ["vermoegensverlauf", () => dienste.vermoegensverlauf("jahre", HEUTE)],
   ["depotblatt", () => dienste.depotblatt("depot-1", HEUTE)],
   ["vorsorgewahl", () => dienste.vorsorgewahl(HEUTE)],
 ])("%s liest die Buchungen einmal und keinen Beleg", async (_name, aufruf) => {

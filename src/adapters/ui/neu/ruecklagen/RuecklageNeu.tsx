@@ -1,6 +1,8 @@
 // Eine neue Rücklage: wofür, und entweder ein Ziel mit dem Monat, in dem es da sein soll, oder ein
 // fester Betrag je Monat. Was daraus folgt, steht im Satz darunter, bevor gespeichert wird.
 //
+// Für den Ersatz einer Sache gibt es ein eigenes Blatt (`Ersatz.tsx`): dort fragt die App anderes.
+//
 // Sie darf in der Vergangenheit beginnen und schon Angespartes mitbringen: so zieht eine
 // Rücklage um, die es ausserhalb der App längst gibt.
 
@@ -9,16 +11,16 @@ import { useTranslation } from "react-i18next";
 import { ruecklagenplan, type Ruecklagenform, type Ruecklagenformular } from "../../../../application";
 import { ruecklageErstellen, ruecklagenformular } from "../../../dienstzugang";
 import { useGeld } from "../../bausteine/einstellungenKontext";
-import { Aufklapper, Wahlknoepfe } from "../bausteine/Bedienung";
+import { Wahlknoepfe } from "../bausteine/Bedienung";
 import { Blatt } from "../bausteine/Blatt";
 import { Betragsfeld, Formular, Textfeld, useAnnahmen, Wahlfeld } from "../bausteine/Formular";
 import { HAENGT_AM_GELD, useFrisch } from "../bausteine/frisch";
 import { Liste, Zeile } from "../bausteine/Liste";
 import { Monatsfeld, Zielmonatsfeld } from "../bausteine/Monatsfeld";
-import { useRahmen } from "../bausteine/rahmenKontext";
 import { heute, monatVersetzt, useMonat } from "../bausteine/zeit";
 import { Geladenes } from "../bausteine/Zustaende";
-import { alsSatz } from "./teile";
+import { ErsatzNeu } from "./Ersatz";
+import { alsSatz, Kontofeld } from "./teile";
 
 /** Eine Rücklage, die schon läuft, kann vor Jahren begonnen haben. */
 const SEIT_WANN_ZURUECK = 36;
@@ -47,7 +49,7 @@ function Eingabe({ wahl, onFertig }: { wahl: Ruecklagenformular; onFertig: () =>
   const { t } = useTranslation();
   const geld = useGeld();
   const monat = useMonat();
-  const { altOeffnen } = useRahmen();
+  const [ersatz, setErsatz] = useState(false);
   const dieser = heute().slice(0, 7);
   const [name, setName] = useState("");
   const [art, setArt] = useState<"ziel" | "fest">("ziel");
@@ -127,24 +129,10 @@ function Eingabe({ wahl, onFertig }: { wahl: Ruecklagenformular; onFertig: () =>
           <Betragsfeld name={t("neu.ruecklagen.jeMonat")} cent={werte.jeMonat} onAendern={(c) => aendern("jeMonat", c)} pflicht />
         )}
       </Formular>
-      <Aufklapper text={t("neu.ruecklagen.ersatz")}>
-        <Liste>
-          <Zeile name={t("neu.buchung.inDerAlten")} klein={t("neu.ruecklagen.ersatzKlein")} weiter={t("neu.oeffnen")} onKlick={() => altOeffnen("ruecklagen")} />
-        </Liste>
-      </Aufklapper>
+      <Liste>
+        <Zeile name={t("neu.ruecklagen.ersatz.titel")} klein={t("neu.ruecklagen.ersatz.klein")} weiter={t("neu.oeffnen")} onKlick={() => setErsatz(true)} />
+      </Liste>
+      {ersatz && <ErsatzNeu wahl={wahl} onFertig={onFertig} onSchliessen={() => setErsatz(false)} />}
     </>
-  );
-}
-
-/** Wo das Geld liegt; auf keinem Konto geht auch. */
-export function Kontofeld({ wert, konten, onAendern }: { wert: string; konten: Ruecklagenformular["konten"]; onAendern: (id: string) => void }) {
-  const { t } = useTranslation();
-  return (
-    <Wahlfeld
-      name={t("neu.ruecklagen.konto")}
-      wert={wert}
-      onAendern={onAendern}
-      optionen={[...konten.map((k) => ({ wert: k.id, text: k.name })), { wert: KEINS, text: t("neu.ruecklagen.keinKonto") }]}
-    />
   );
 }

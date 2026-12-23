@@ -2,8 +2,8 @@
 // das weiter die alte Maske bedient: dort kommt beim Ändern jedes Feld herein, hier nur die
 // Kennung und was sich ändert; gelesen wird der frische Stand, und was nicht genannt ist, bleibt.
 //
-// Wert und Haltbarkeit eines Wertverlusts, die Kategorie und der Wechsel zwischen Ziel und festem
-// Betrag gehen hier nicht: sie bleiben der alten Maske.
+// Was seltener wechselt (die Sache, die ersetzt wird, die Kategorie, Ziel oder fester Betrag, das
+// Ausbuchen), steht in `ruecklageUmstellen.ts`.
 
 import { FachlicherFehler, hatZiel, istAktiv, istAltbestand, istCent, laufendeZielaenderungen, monatsRuecklageIm, ruecklagengruppe, zielGesamt, zielmonat, type Cent } from "../../core";
 import type { BudgetRepository, KategorieRepository, RuecklagenRepository, ZahlungskontoRepository } from "../ports";

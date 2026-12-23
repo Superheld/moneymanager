@@ -107,9 +107,19 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   (`zielaenderungsplan`, dieselbe Rechnung wie danach), auch, was es für heute heisst, wenn ein
   vergangener Monat gewählt ist, und welche spätere Änderung wegfällt. Vorbelegt ist das Ziel, das
   heute gilt. Nur bei einer, die noch ausgebucht wird (`ziele` ist leer), gilt es seit dem Beginn.
-- **In die alte Oberfläche führen bei den Rücklagen**: der Ersatz einer Sache (anlegen, Wert und
-  Haltbarkeit ändern), Kategorie und Art ändern, das Ausbuchen, und eine Buchung einer Rücklage
-  ohne Kategorie zuordnen.
+- **Rücklagen: der Ersatz einer Sache hat sein eigenes Formular** (`ruecklagen/Ersatz.tsx`). Gefragt
+  sind Wert, Tag und Haltbarkeit, die Buchung des Kaufs füllt die ersten beiden. Ohne neue Angaben
+  zur Sache wird beim Speichern nichts neu gerechnet.
+- **Rücklagen: was seltener wechselt, hat je ein kleines Blatt** (`ruecklagen/Umstellen.tsx`):
+  Kategorie, Ziel oder fester Betrag, das Ausbuchen einer von früher. Ziel und fester Betrag
+  wechseln seit dem Beginn; angeboten wird es nur, solange sich das Ziel nicht ab einem Monat
+  geändert hat (`umstellbar`).
+- **Rücklagen: zugeordnet wird auch von der Rücklage aus** (`ruecklagen/Zuordnen.tsx`), aber nur, was
+  noch niemand zugeordnet hat; eine Entscheidung ändert man an der Buchung.
+- **Verträge: die Erkennung zeigt ihre Treffer vor dem Speichern** (`vertraege/Erkennungsregel.tsx`).
+  Gespeichert ordnet sie den ganzen Bestand neu zu, ausser dem von Hand Zugeordneten. Eine Umbuchung
+  hat keine: die App erkennt sie an Konten, Betrag und Tag.
+- **Der Weg zum ersten Konto führt in den Bereich Konten**, von überall gleich.
 - **Budgets, Details:** die sechs Säulen enden mit dem gezeigten Monat, nicht mit dem laufenden.
   Die letzte ist so immer die Summe der Liste darüber.
 - **Vorsorge: was je Monat dazukommt, fragt niemand ab**, es steht in den Verträgen; was
@@ -129,12 +139,15 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   gehört. Wieder dazugenommen bekommt es `vorsorge`, auch wenn es vorher `investment` war.
 - **Die Säulen eines Eintrags sind seine letzten sechs Beträge, nicht sechs Monate**: dazwischen
   hat niemand etwas gesagt. Deshalb steht das Jahr dabei.
-- **In die alte Oberfläche führt beim Vermögen** nur der Verlauf über mehrere Jahre.
+- **Vermögen, Details:** der Verlauf beginnt mit dem ersten Tag, zu dem es irgendetwas gibt. Ein Haus,
+  das erst später eingetragen ist, fehlt davor; deshalb steht unter den Säulen, woraus jede besteht.
 - **Die Übersicht zeigt zuerst, was passiert ist und was noch kommt**, dann Konten und Budgets:
   das ist der erste Blick des Eigentümers. Was noch kommt, steht in `Liste` mit `geplant`
   (gestrichelt, ohne Fläche); eine Umbuchung zwischen eigenen Konten ist EINE Zeile ohne
   Vorzeichen und zählt in keine Summe. Die Summen „offen" stehen nicht mehr als Karten da: die
   Verträge stecken in den Abgängen, die Budgets stehen Zeile für Zeile darunter.
+- **Was der App noch fehlt, ist EINE Zeile**, der nächste Schritt der Einrichtung (`fehlt`), und sie
+  steht nur da, solange etwas fehlt.
 - **In den Details stehen zwei Rechnungen untereinander.** „Bis heute" und „Voraussichtlich
   am …" kommen aus einer Antwort (`monatsplan`): Verträge mit dem Betrag, der wirklich abging,
   und eine Buchung mit einem Tag nach heute erst unter „noch". Die Säulen der Monate davor
@@ -169,8 +182,6 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   voraussichtliches Ende steht im Ausblick mit der Zahl und den Worten der Übersicht.
 - **Analyse: mehr als sonst ist keine Warnung.** Der Strich im Balken (`marke`) zeigt den Schnitt,
   gefärbt wird nichts. Im laufenden Monat steht kein „weniger": er ist noch nicht zu Ende.
-- **In die alte Oberfläche führt bei der Analyse** eine Zeile unter den Ausgaben: Bericht,
-  Planrechnung, Depot, Befunde, Einnahmen je Kategorie, Ausblick über zwölf Monate, Reichweite.
 
 ## Die vier Formen
 
@@ -207,7 +218,7 @@ das Konto. Was darunter steht, bleibt dabei an seiner Stelle im Baum.
   wechseln reicht nicht: ein Formular darin behielte die Werte der vorigen Sache.
 - **Ein geändertes Formular fragt vorher** (`Rueckfrage` aus `Formular`), auch bei der
   Navigation. Geändert ist, was jemand angefasst hat (`angefasst.ts`); ein eigenes Feld in einem
-  Formular ruft deshalb `useAngefasst()`. Escape, „Schließen" und „Zurück" fragen nicht, wie am
+  Formular ruft deshalb `useAngefasst()`, und was in einem Blatt darüber gewählt wird, meldet `Beruehrt`. Escape, „Schließen" und „Zurück" fragen nicht, wie am
   Handy.
 - **Ein `Knopf`, der an Ort und Stelle etwas tut, sagt das mit `amOrt`** (abhaken, mehr laden).
   Ohne die Angabe macht das offene Blatt für ihn Platz. So herum, weil eine vergessene Angabe

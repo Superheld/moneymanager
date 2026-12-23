@@ -62,6 +62,7 @@ import type { Umsatz } from "../import/umsatz";
 import { buchungszeile, zeilenkontext, type Buchungszeile, type Zeilenkontext } from "../buchung/buchungszeile";
 import { vertragsnamenLaden } from "../vertraege/vertragszuordnung";
 import { anspruchsbestandLaden, uebertragAnspruecheAus, type BudgetanspruchDeps } from "../kontobelegung";
+import { suchtreffer } from "./suchtreffer";
 import { wartendeZuordnungen, type WartendeZuordnung } from "./wartendeZuordnungen";
 
 /**
@@ -116,15 +117,9 @@ export function kaufbuchungswahl(
 ): Kaufbuchung[] {
   const frei = sicht.kaufwahl.filter((b) => !b.kaufVon || b.kaufVon === ruecklageId);
   const vorn = frei.filter((b) => b.id === gewaehlt);
-  const worte = suche.toLowerCase().split(/\s+/).filter(Boolean);
-  if (worte.length === 0) return vorn;
-  const trifft = (b: Kaufbuchung) => {
-    const name = b.bezeichnung.toLowerCase();
-    // Der Betrag in Haupteinheiten, mit Punkt und mit Komma: wer „1199" oder „1199,00"
-    // tippt, meint dieselbe Zahlung.
-    const betrag = (Math.abs(b.betrag) / 100).toFixed(2);
-    return worte.every((w) => name.includes(w) || b.datum.includes(w) || betrag.startsWith(w.replace(",", ".")));
-  };
+  if (!suche.trim()) return vorn;
+  const passt = suchtreffer(suche);
+  const trifft = (b: Kaufbuchung) => passt({ name: b.bezeichnung, datum: b.datum, betrag: b.betrag });
   return [...vorn, ...frei.filter((b) => b.id !== gewaehlt && trifft(b)).slice(0, KAUFWAHL_ANZAHL)];
 }
 
@@ -695,6 +690,8 @@ export function abschlussvorschau(s: { readonly verlaufsicht: Zustaendigkeitssic
  * jüngsten.
  */
 function buchungswahlAus(buchungen: readonly IstBuchung[], umsaetze: readonly Umsatz[]): Buchungswahl[] {
+  // Eine von Hand erfasste Buchung hat keinen Beleg; ihr Name ist ihre Notiz.
+  const notizen = new Map(buchungen.map((b) => [b.id, b.notiz]));
   return spurenAus(buchungen, umsaetze)
     // Nur Abflüsse: eine Rücklage wird ausgegeben, nicht eingenommen.
     .filter((sp) => sp.betrag < 0)
@@ -703,7 +700,7 @@ function buchungswahlAus(buchungen: readonly IstBuchung[], umsaetze: readonly Um
       id: sp.id,
       datum: sp.datum,
       betrag: sp.betrag,
-      bezeichnung: sp.gegenpartei || sp.verwendungszweck || "",
+      bezeichnung: sp.gegenpartei || sp.verwendungszweck || notizen.get(sp.id) || "",
       kategorieId: sp.kategorieId,
     }));
 }
@@ -722,6 +719,7 @@ function kaufwahlAus(e: {
   mitVertrag: ReadonlySet<string>;
 }): Kaufbuchung[] {
   const kaufVon = new Map<string, string>();
+  const notizen = new Map(e.buchungen.map((b) => [b.id, b.notiz]));
   for (const a of e.ausbuchungen) if (a.zyklusKaufBuchungId) kaufVon.set(a.zyklusKaufBuchungId, a.ruecklageId);
   for (const r of e.ruecklagen) if (r.kauf?.buchungId) kaufVon.set(r.kauf.buchungId, r.id);
   return spurenAus(e.buchungen.filter((b) => b.charakter === "Aufwand" && b.transferId == null && b.betrag < 0 && !e.mitVertrag.has(b.id)), e.umsaetze)
@@ -730,7 +728,7 @@ function kaufwahlAus(e: {
       id: sp.id,
       datum: sp.datum,
       betrag: sp.betrag,
-      bezeichnung: sp.gegenpartei || sp.verwendungszweck || "",
+      bezeichnung: sp.gegenpartei || sp.verwendungszweck || notizen.get(sp.id) || "",
       kategorieId: sp.kategorieId,
       ...(kaufVon.has(sp.id) ? { kaufVon: kaufVon.get(sp.id) } : {}),
     }));

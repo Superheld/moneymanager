@@ -165,10 +165,12 @@ import { kontobelegungLaden, type Belegungssicht } from "../application/kontobel
 import {
   ruecklageblattLaden,
   ruecklagendetailsLaden,
+  ruecklagengeschichteLaden,
   ruecklagenformularLaden,
   ruecklagenseiteLaden,
   type Ruecklageblatt,
   type Ruecklagendetails,
+  type Ruecklagenereignis,
   type Ruecklagenformular,
   type Ruecklagenseite,
 } from "../application/ruecklagen/ruecklagenseiten";
@@ -178,6 +180,19 @@ import {
   type NeueRuecklage,
   type Ruecklagenaenderung,
 } from "../application/ruecklagen/ruecklageAendern";
+import {
+  altruecklageAusbuchen as altruecklageAusbuchenUseCase,
+  ersatzAendern as ersatzAendernUseCase,
+  ersatzErstellen as ersatzErstellenUseCase,
+  ruecklageAlsSparziel as ruecklageAlsSparzielUseCase,
+  ruecklageFormAendern as ruecklageFormAendernUseCase,
+  ruecklageKategorieAendern as ruecklageKategorieAendernUseCase,
+  type Ausbuchung,
+  type Ersatzaenderung,
+  type NeuerErsatz,
+} from "../application/ruecklagen/ruecklageUmstellen";
+import type { Ruecklagenform } from "../application/ruecklagen/ruecklagenform";
+import { zuordenbareLaden, type Zuordenbar } from "../application/ruecklagen/ruecklagensuche";
 import { geldJeKontoLaden, type GeldJeKonto } from "../application/ruecklagen/geldJeKonto";
 import {
   uebertragvorschlaegeLaden,
@@ -224,13 +239,16 @@ import {
   vermoegensblattLaden,
   vermoegensdetailsLaden,
   vermoegensstandLaden,
+  vermoegensverlaufLaden,
   vermoegenswahlLaden,
   vorsorgewahlLaden,
   type Depotblatt,
   type Eintragsart,
   type Vermoegensblatt,
   type Vermoegensdetails,
+  type Vermoegensspanne,
   type Vermoegensstand,
+  type Vermoegensstufe,
   type Vermoegenswahl,
   type Vorsorgewahlposten,
 } from "../application/vermoegen/vermoegensseiten";
@@ -416,6 +434,12 @@ import {
   type NeuerVertrag,
   type Vertragsaenderung,
 } from "../application/vertraege/vertragPflege";
+import {
+  vertragsregelAendern as vertragsregelAendernUseCase,
+  vertragsregelLaden,
+  type Regelaenderung,
+  type Vertragsregel,
+} from "../application/vertraege/vertragsregel";
 import {
   vertragsannahmeLaden,
   vertragsblattLaden,
@@ -1011,8 +1035,13 @@ export function vermoegensstand(heute: string): Promise<Vermoegensstand> {
 }
 
 /** Vermögen, Details: sechs Monate und die Papiere in den Depots. */
-export function vermoegensdetails(heute: string): Promise<Vermoegensdetails> {
-  return vermoegensdetailsLaden(VORSORGE_DEPS, heute);
+export function vermoegensdetails(): Promise<Vermoegensdetails> {
+  return vermoegensdetailsLaden(VORSORGE_DEPS);
+}
+
+/** Vermögen, Details: was an jedem Monats- oder Jahresende blieb, und woraus. */
+export function vermoegensverlauf(spanne: Vermoegensspanne, heute: string): Promise<readonly Vermoegensstufe[]> {
+  return vermoegensverlaufLaden(VORSORGE_DEPS, spanne, heute);
 }
 
 export function vermoegensblatt(art: Eintragsart, id: string, heute: string): Promise<Vermoegensblatt | null> {
@@ -1208,6 +1237,46 @@ export function ruecklageErstellen(neu: NeueRuecklage): Promise<string> {
 /** Name, Konto, Betrag (ab einem Monat) oder Ziel ändern; was nicht genannt ist, bleibt. */
 export function ruecklageAendern(ruecklageId: string, aenderung: Ruecklagenaenderung): Promise<void> {
   return ruecklageAendernUseCase(RUECKLAGEN_DEPS, ruecklageId, aenderung);
+}
+
+/** Jedes Mal, dass eine Rücklage gebraucht oder abgeschlossen wurde, auch die inzwischen erledigten. */
+export function ruecklagengeschichte(): Promise<readonly Ruecklagenereignis[]> {
+  return ruecklagengeschichteLaden(RUECKLAGEN_DEPS);
+}
+
+/** Buchungen, die sich dieser Rücklage zuordnen lassen und zum Suchtext passen. */
+export function zuordenbareBuchungen(ruecklageId: string, suche: string): Promise<readonly Zuordenbar[]> {
+  return zuordenbareLaden(RUECKLAGEN_DEPS, ruecklageId, suche);
+}
+
+/** Eine Rücklage für den Ersatz einer Sache anlegen; gibt die Kennung zurück. */
+export function ersatzErstellen(neu: NeuerErsatz, heute: string): Promise<string> {
+  return ersatzErstellenUseCase(RUECKLAGEN_DEPS, neu, heute);
+}
+
+/** Name, Konto oder die Sache selbst; was nicht genannt ist, bleibt. */
+export function ersatzAendern(ruecklageId: string, aenderung: Ersatzaenderung, heute: string): Promise<void> {
+  return ersatzAendernUseCase(RUECKLAGEN_DEPS, ruecklageId, aenderung, heute);
+}
+
+/** `null`: keine Kategorie mehr. */
+export function ruecklageKategorieAendern(ruecklageId: string, kategorieId: string | null, heute: string): Promise<void> {
+  return ruecklageKategorieAendernUseCase(RUECKLAGEN_DEPS, ruecklageId, kategorieId, heute);
+}
+
+/** Vom Ziel zum festen Betrag oder umgekehrt, seit ihrem Beginn. */
+export function ruecklageFormAendern(ruecklageId: string, form: Ruecklagenform, heute: string): Promise<void> {
+  return ruecklageFormAendernUseCase(RUECKLAGEN_DEPS, ruecklageId, form, heute);
+}
+
+/** Eine von früher ab heute wie jede andere führen. */
+export function ruecklageAlsSparziel(ruecklageId: string, heute: string): Promise<void> {
+  return ruecklageAlsSparzielUseCase(RUECKLAGEN_DEPS, ruecklageId, heute);
+}
+
+/** Eine von früher ausbuchen; die Buchung dazu zählt dann in kein Budget. */
+export function altruecklageAusbuchen(ruecklageId: string, ausbuchung: Ausbuchung): Promise<void> {
+  return gemeldet((m) => altruecklageAusbuchenUseCase({ ruecklagenRepo: sqliteRuecklagenRepository, ledger: m.ledger }, ruecklageId, ausbuchung));
 }
 
 export function ruecklageAnlegen(eingabe: RuecklagenEingabe) {
@@ -1648,6 +1717,16 @@ export function vertragErstellen(neu: NeuerVertrag, heute: string): Promise<stri
 /** Einen Vertrag ändern oder beenden; was nicht genannt ist, bleibt. */
 export function vertragAendern(vertragId: string, aenderung: Vertragsaenderung, heute: string): Promise<void> {
   return danachPflegen(() => vertragAendernUseCase(VERTRAG_DEPS, vertragId, aenderung, heute));
+}
+
+/** Woran die App die Buchungen dieses Vertrags erkennt. */
+export function vertragsregel(vertragId: string): Promise<Vertragsregel> {
+  return vertragsregelLaden(VERTRAG_DEPS, vertragId);
+}
+
+/** Merkmale oder Grenzen ändern; die Buchungen ordnet die App danach neu zu, ausser den von Hand zugeordneten. */
+export function vertragsregelAendern(vertragId: string, aenderung: Regelaenderung): Promise<void> {
+  return danachPflegen(() => vertragsregelAendernUseCase(VERTRAG_DEPS, vertragId, aenderung));
 }
 
 export function vertragsvorschlagIgnorieren(schluessel: string) {

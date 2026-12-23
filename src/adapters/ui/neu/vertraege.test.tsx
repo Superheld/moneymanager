@@ -18,6 +18,7 @@ vi.mock("../../dienste", async (importOriginal) => {
   const namen = [
     "vertragsstand", "vertragsjahr", "vertragsmonat", "vertragsuebersicht", "vertragsblatt", "vertragsannahme", "vertragErstellen", "vertragAendern",
     "vertragLoeschen", "vertragsvorschlagIgnorieren", "vertragZuordnenVonHand", "zuordnungsvorschlaege", "buchungenAbhaken",
+    "vertragsregelAendern", "vertragskategorieUebertragen",
   ] as const;
   return { ...echt, ...Object.fromEntries(namen.map((n) => [n, vi.fn(echt[n] as (...a: unknown[]) => unknown)])) };
 });
@@ -133,7 +134,7 @@ describe("Stand", () => {
     expect(await screen.findByText(t("neu.vertraege.leer"))).toBeInTheDocument();
     await u.click(await screen.findByRole("button", { name: t("neu.vertraege.neu") }));
     await u.click(await (await blatt(t("neu.vertraege.neu"))).findByRole("button", { name: t("neu.konten.leerKnopf") }));
-    expect(alterScreen).toHaveBeenCalledWith("kontenverwaltung");
+    expect(await screen.findByRole("heading", { level: 1, name: t("neu.bereich.konten") })).toBeInTheDocument();
   });
 
   it.each([
@@ -370,8 +371,61 @@ describe("Das Blatt", () => {
     await u.dblClick(zeileVon(b, "Von Hand").getByRole("button", { name: t("neu.vertraege.gehoertDazu") }));
     await waitFor(() => expect(reihen("SELECT vertrag_id, vertrag_herkunft FROM ist_buchung WHERE id = 'fehlt'")).toEqual([["vertrag-internet", "manuell"]]));
     expect(gezaehlt(dienste.vertragZuordnenVonHand)).toBe(1);
+  });
+
+  it("die Erkennung: die Probe zählt vor dem Speichern mit, und geschickt wird nur, was sich geändert hat", async () => {
+    spielstand();
+    const { u, b } = await vertragOeffnen("Halvern");
+    await aufklappen(u, b, t("neu.selten"));
     await u.click(b.getByRole("button", { name: new RegExp(t("neu.vertraege.erkennung")) }));
-    expect(alterScreen).toHaveBeenCalledWith("vertraege");
+    const e = await blatt(t("neu.vertraege.erkennung"));
+    const { regel } = await dienste.vertragsregel("vertrag-internet");
+    const probe = await dienste.erkennungsprobe(regel);
+    expect(await e.findByRole("heading", { name: t("neu.vertraege.regel.treffer", { count: probe.anzahl }) })).toBeInTheDocument();
+    await u.click(e.getByRole("button", { name: t("neu.vertraege.regel.dazu") }));
+    const m = await blatt(t("neu.vertraege.regel.dazu"));
+    await u.type(m.getByRole("textbox", { name: t("neu.vertraege.regel.was") }), "Nirgends*");
+    await auswahlWaehlen(u, t("neu.vertraege.regel.pflicht"), t("neu.vertraege.regel.pflichtJa"));
+    await u.click(m.getByRole("button", { name: t("neu.vertraege.regel.uebernehmen") }));
+    const wieder = await blatt(t("neu.vertraege.erkennung"));
+    expect(await wieder.findByRole("heading", { name: t("neu.vertraege.regel.treffer", { count: 0 }) })).toBeInTheDocument();
+    expect(await wieder.findByText(t("neu.vertraege.regel.passtNie"))).toBeInTheDocument();
+    await u.click(wieder.getByRole("button", { name: /^Nirgends/ }));
+    await u.click((await blatt(t("neu.vertraege.regel.steht"))).getByRole("button", { name: t("neu.entfernen") }));
+    const drittes = await blatt(t("neu.vertraege.erkennung"));
+    expect(drittes.queryByRole("button", { name: /^Nirgends/ })).toBeNull();
+    await u.click(drittes.getAllByRole("button", { name: new RegExp(`${t("neu.aendern")}$`) }).slice(-1)[0]!);
+    await auswahlWaehlen(u, t("neu.vertraege.regel.tagVon"), "1.");
+    await u.click(speichern(drittes));
+    expect(await drittes.findByRole("alert")).toHaveTextContent(t("fehler.vertrag.fensterHalb"));
+    await auswahlWaehlen(u, t("neu.vertraege.regel.tagBis"), "9.");
+    await u.dblClick(speichern(drittes));
+    await waitFor(() => expect(blaetter()).toHaveLength(1));
+    expect(spion(dienste.vertragsregelAendern).mock.calls.slice(-1)).toEqual([["vertrag-internet", { tagVon: 1, tagBis: 9 }]]);
+    expect((await dienste.vertragsregel("vertrag-internet")).regel).toEqual({ ...regel, tagVon: 1, tagBis: 9 });
+  });
+
+  it("die Kategorie geht erst nach der Rückfrage auf alle Zahlungen", async () => {
+    spielstand();
+    db.run("UPDATE ist_buchung SET kategorie_id = 'kat-sport' WHERE vertrag_id = 'vertrag-internet'");
+    const { u, b } = await vertragOeffnen("Halvern");
+    await aufklappen(u, b, t("neu.selten"));
+    const name = zeileVon(b, t("neu.vertraege.uebertragen.titel")).getByRole("button").querySelector("small")!.textContent!;
+    await u.click(b.getByRole("button", { name: new RegExp(t("neu.vertraege.uebertragen.titel")) }));
+    const f = await blatt(t("neu.vertraege.uebertragen.frage", { name }));
+    expect(gezaehlt(dienste.vertragskategorieUebertragen)).toBe(0);
+    await u.dblClick(f.getByRole("button", { name: t("neu.vertraege.uebertragen.knopf") }));
+    await waitFor(() => expect(blaetter()).toHaveLength(1));
+    expect(gezaehlt(dienste.vertragskategorieUebertragen)).toBe(1);
+    expect(reihen("SELECT count(*) FROM ist_buchung WHERE vertrag_id = 'vertrag-internet' AND kategorie_id = 'kat-sport'")).toEqual([[0]]);
+  });
+
+  it("Vertragsnummer und Notizen stehen da, wenn es sie gibt", async () => {
+    spielstand();
+    db.run("UPDATE vertrag SET vertragsnummer = 'K-77', notizen = 'Erst nach Rückruf' WHERE id = 'vertrag-internet'");
+    const { b } = await vertragOeffnen("Halvern");
+    expect(zeileVon(b, t("neu.vertraege.nummer")).getByText("K-77")).toBeInTheDocument();
+    expect(b.getByText("Erst nach Rückruf")).toBeInTheDocument();
   });
 
   it("sagt, wenn es den Vertrag nicht mehr gibt", async () => {

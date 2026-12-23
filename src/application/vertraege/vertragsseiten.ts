@@ -329,6 +329,8 @@ export interface Vertragsblatt {
   readonly ende?: string;
   readonly beendet?: true;
   readonly kuendigung?: Kuendigungsangabe;
+  readonly nummer?: string;
+  readonly notizen?: string;
   /** Was das Formular zum Ändern sonst noch braucht. */
   readonly angaben: {
     /** Der nächste Termin nach dem Turnus; er kann in der Zukunft liegen, auch wenn einer überfällig ist. */
@@ -386,6 +388,8 @@ export async function vertragsblattLaden(deps: VertragsblattDeps, vertragId: str
     ...(v.ende ? { ende: v.ende } : {}),
     ...(vertragsstatus(v, heute) === "beendet" ? { beendet: true as const } : {}),
     ...kuendigungZu(v, heute),
+    ...(v.vertragsnummer ? { nummer: v.vertragsnummer } : {}),
+    ...(v.notizen ? { notizen: v.notizen } : {}),
     angaben: {
       ...(termin ? { termin } : {}),
       seit: v.beginn,
