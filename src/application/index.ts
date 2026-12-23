@@ -292,6 +292,7 @@ export { umbuchungErfassen } from "./buchung/umbuchungErfassen";
 export { type VerbuchenErgebnis } from "./buchung/umsatzVerbuchen";
 export {
   buchungenSammelbearbeiten,
+  kategorieSetzen,
   buchungenLoeschen,
   type SammelAenderung,
 } from "./buchung/buchungenSammelbearbeiten";

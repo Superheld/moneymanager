@@ -75,6 +75,7 @@ const de = {
     kategorie: {
       waehlen: "Bitte eine Kategorie wählen.",
       zyklus: "Diese Elternkategorie würde einen Zyklus erzeugen.",
+      umbuchung: "Eine Umbuchung trägt keine Kategorie, sie verschiebt nur eigenes Geld.",
     },
     rahmen: { groesserNull: "Der Betrag pro Monat muss größer als 0 sein." },
     budget: {
@@ -3303,6 +3304,7 @@ const en: typeof de = {
     kategorie: {
       waehlen: "Please select a category.",
       zyklus: "This parent category would create a cycle.",
+      umbuchung: "A transfer carries no category, it only moves your own money.",
     },
     rahmen: { groesserNull: "The limit must be greater than 0." },
     budget: {

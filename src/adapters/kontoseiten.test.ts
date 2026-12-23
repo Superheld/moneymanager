@@ -337,6 +337,54 @@ describe("buchungenAbhaken", () => {
   });
 });
 
+describe("kategorieSetzen", () => {
+  const zeile = async (id: string) => (await sqliteLedgerRepository.nachIds([id]))[0];
+  const offene = async () => (await dienste.aufgaben(SEITE, HEUTE)).buchungen.zeilen.map((z) => z.id);
+  const journal = () => Number(wert("SELECT COUNT(*) FROM buchung_journal"));
+
+  it("ordnet zu und hakt ab, sonst nichts — dasselbe wie die Sammelbearbeitung und Abhaken", async () => {
+    const ids = await offene();
+    const kategorien = await dienste.kategorienliste();
+    const vorher = await sqliteLedgerRepository.nachIds(ids);
+    await dienste.buchungenSammelbearbeiten(vorher, { kategorieId: "kat-steuern" }, kategorien);
+    await dienste.buchungenAbhaken(ids);
+    const erwartet = await sqliteLedgerRepository.nachIds(ids);
+    await sqliteLedgerRepository.speichernViele(vorher);
+    const eintraege = journal();
+
+    await dienste.kategorieSetzen([...ids, ids[0]], "kat-steuern");
+    expect(await sqliteLedgerRepository.nachIds(ids)).toEqual(erwartet);
+    expect(erwartet[0]).toMatchObject({ kategorieId: "kat-steuern", kategorieHerkunft: "manuell" });
+    expect(journal() - eintraege, "je Buchung ein Eintrag").toBe(ids.length);
+    // Noch einmal dasselbe schreibt nichts.
+    await dienste.kategorieSetzen(ids, "kat-steuern");
+    expect(journal() - eintraege).toBe(ids.length);
+  });
+
+  it("nimmt die Kategorie auf ausdrücklichen Wunsch weg, und der Charakter folgt der neuen", async () => {
+    const [id] = await offene();
+    const davor = await zeile(id);
+    await dienste.kategorieSetzen([id], null);
+    expect(await zeile(id)).toEqual({ ...davor, kategorieId: undefined, kategorieHerkunft: davor.kategorieId ? "manuell" : davor.kategorieHerkunft, zuPruefen: undefined });
+    const ertrag = (await dienste.kategorienliste()).find((k) => k.defaultCharakter === "Ertrag")!;
+    await dienste.kategorieSetzen([id], ertrag.id);
+    expect((await zeile(id)).charakter).toBe("Ertrag");
+  });
+
+  it("schreibt nichts bei unbekannter Buchung, unbekannter Kategorie, einer Umbuchung oder einem Fehler mittendrin", async () => {
+    const ids = await offene();
+    const bein = wert("SELECT id FROM ist_buchung WHERE transfer_id IS NOT NULL LIMIT 1");
+    await expect(dienste.kategorieSetzen([...ids, "gibt-es-nicht"], "kat-steuern")).rejects.toThrow("buchung.fehlt");
+    await expect(dienste.kategorieSetzen(ids, "gibt-es-nicht")).rejects.toThrow("kategorie.waehlen");
+    await expect(dienste.kategorieSetzen([...ids, bein], "kat-steuern")).rejects.toThrow("kategorie.umbuchung");
+    const letzte = (await sqliteLedgerRepository.nachIds(ids))[ids.length - 1].id;
+    db.run(`CREATE TRIGGER stopp BEFORE UPDATE ON ist_buchung WHEN NEW.id = '${letzte}' BEGIN SELECT RAISE(ABORT, 'Probe'); END`);
+    await expect(dienste.kategorieSetzen(ids, "kat-steuern")).rejects.toThrow();
+    db.run("DROP TRIGGER stopp");
+    expect(await offene()).toEqual(ids);
+  });
+});
+
 describe("buchungsblatt", () => {
   it("nennt Vertrag und höchstens fünf weitere vom selben Empfänger, die jüngsten zuerst", async () => {
     const id = wert("SELECT id FROM ist_buchung WHERE vertrag_id = 'vertrag-miete' ORDER BY datum DESC LIMIT 1");

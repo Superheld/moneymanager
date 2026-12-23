@@ -190,6 +190,7 @@ export const ERLAUBT: readonly string[] = [
   "dublettenFreigabeAufheben",
   "umbuchungErfassen",
   "buchungenSammelbearbeiten",
+  "kategorieSetzen",
   "buchungenLoeschen",
   "abgleich",
   // Die Herkunft der Zeilen eines Kontos, seitenweise (seit Leitung 3).

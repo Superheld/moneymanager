@@ -360,6 +360,7 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   vertragskategorieUebertragen: "Schreibt Kategorien; die Erkennung fragt nach Empfänger, Zweck, Gläubiger-ID, Betrag, Datum und Weg.",
   vertragsvorschlagIgnorieren: "Schreibt eine Einstellung.",
   buchungenSammelbearbeiten: "Ändert nur Kategorie und Notiz.",
+  kategorieSetzen: "Ändert nur Kategorie und Prüfmarke.",
   pruefmarkerSetzen: "Setzt die Prüfmarke einer Buchung.",
   buchungenAbhaken: "Nimmt die Prüfmarke von Buchungen.",
   kategorieAbgleichAnwenden: "Schreibt Kategorien.",

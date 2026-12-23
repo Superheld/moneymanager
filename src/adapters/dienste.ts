@@ -300,6 +300,7 @@ import { umbuchungErfassen as umbuchungErfassenUseCase } from "../application/bu
 import {
   buchungenLoeschen as buchungenLoeschenUseCase,
   buchungenSammelbearbeiten as buchungenSammelbearbeitenUseCase,
+  kategorieSetzen as kategorieSetzenUseCase,
   type SammelAenderung,
 } from "../application/buchung/buchungenSammelbearbeiten";
 import type { IstBuchung } from "../core";
@@ -1886,6 +1887,11 @@ export function buchungenSammelbearbeiten(
   kategorien: readonly Kategorie[],
 ) {
   return gemeldet((m) => buchungenSammelbearbeitenUseCase(m.ledger, buchungen, aenderung, kategorien));
+}
+
+/** Ordnet Buchungen einer Kategorie zu (`null`: keiner) und hakt sie ab: alle oder keine. */
+export function kategorieSetzen(istbuchungIds: readonly string[], kategorieId: string | null) {
+  return gemeldet((m) => kategorieSetzenUseCase({ ledger: m.ledger, kategorieRepo: sqliteKategorieRepository }, istbuchungIds, kategorieId));
 }
 
 export function buchungenLoeschen(

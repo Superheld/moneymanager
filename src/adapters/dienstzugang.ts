@@ -271,6 +271,7 @@ export const dublettenFreigeben = weiche("dublettenFreigeben");
 export const dublettenFreigabeAufheben = weiche("dublettenFreigabeAufheben");
 export const umbuchungErfassen = weiche("umbuchungErfassen");
 export const buchungenSammelbearbeiten = weiche("buchungenSammelbearbeiten");
+export const kategorieSetzen = weiche("kategorieSetzen");
 export const buchungenLoeschen = weiche("buchungenLoeschen");
 export const abgleich = weiche("abgleich");
 export const herkunftszeilen = weiche("herkunftszeilen");
