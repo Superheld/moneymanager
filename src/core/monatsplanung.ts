@@ -1,8 +1,8 @@
 // Der laufende Monat bis zu seinem Ende: was gebucht ist, was noch erwartet wird, was am Ende
 // steht — je Zeile der Ergebnisrechnung, Verträge nach Fälligkeit.
 //
-// **Gebucht** kommt aus `monatsErgebnis`. **Noch erwartet** hat zwei Quellen, und sie sind
-// nicht austauschbar:
+// **Gebucht** kommt aus `monatsErgebnis`, über die Buchungen bis heute. **Noch erwartet** hat
+// drei Quellen, und sie sind nicht austauschbar:
 //
 //   • Was aus Verträgen und von der Bank noch kommt, sagt `vorschauAlleKonten`, und nicht der
 //     Plan des Kalendermonats. Der Plan fragt nur, welche Fälligkeit in diesem Monat LIEGT:
@@ -11,9 +11,13 @@
 //     offen ist, kommt aus derselben Vorschau; die Zahlen müssen gleich sein.
 //   • Der offene Rest der Budgets kommt aus der Hochrechnung der Ergebnisrechnung: ein Budget
 //     gilt als ausgegeben, bis der Monat das Gegenteil zeigt.
+//   • Eine Buchung mit einem Tag nach heute ist noch nicht passiert. Ihre Fälligkeit gilt der
+//     Vorschau als erledigt, deshalb kommt sie hier dazu: als Unterschied zwischen dem Monat
+//     mit allen Buchungen und dem bis heute. Bei den Budgets steckt sie schon im Rest.
 //
 // Rücklagen, Budgets mit Übertrag und die Rate eines Vorsorgeziels stehen vom Ersten an mit
-// dem ganzen Monat unter „gebucht"; dort kommt nichts mehr dazu.
+// dem ganzen Monat unter „gebucht"; dazu kommt dort nur, was eine vorausdatierte Buchung
+// über das Zurückgelegte hinaus kostet.
 //
 // **Liegt direkt in `src/core/`**, weil Verträge, Budgets, Rücklagen und Vorsorge
 // zusammenkommen, wie in `ergebnis.ts`.
@@ -21,14 +25,14 @@
 import { parseIso, tageImMonat, toIso } from "./basis/datum";
 import type { Cent } from "./basis/geld";
 import type { Zahlungsregel } from "./basis/zahlungsregel";
-import { hochrechnung, istVorsorgeregel, monatsErgebnis, vorsorgerateIm, type ErgebnisZeileId, type Ergebnisbasis } from "./ergebnis";
+import { ergebnisbasis, hochrechnung, istVorsorgeregel, monatsErgebnis, vorsorgerateIm, type ErgebnisZeileId, type Ergebnisbasis, type MonatsErgebnis } from "./ergebnis";
 import { vorschauAlleKonten, type Vorschauzeile, type VorschauEingabe } from "./vertraege/offeneFaelligkeiten";
 
 /** Einnahmen, dann die Kosten in der Reihenfolge von `KOSTENZEILEN`. Die Tilgung steht bei den Verträgen: sie ist Teil einer Rate. */
 export const PLANUNGSZEILEN = ["einnahmen", "vertraege", "budgets", "ungeplant", "ruecklagen", "vorsorge"] as const;
 export type Planungsart = (typeof PLANUNGSZEILEN)[number];
 
-/** Vorzeichenbehaftet, Kosten negativ. `ende` ist `gebucht` + `erwartet`. */
+/** Vorzeichenbehaftet, Kosten negativ. `gebucht` reicht bis heute, `ende` ist `gebucht` + `erwartet`. */
 export interface Planungswerte {
   readonly gebucht: Cent;
   readonly erwartet: Cent;
@@ -68,7 +72,13 @@ export function monatsplanung(basis: Ergebnisbasis, eingabe: Planungseingabe): M
   const { konten, regeln, ist, vertragJeBuchung, heute, vorsorge } = basis.eingabe;
   const { y, m, d } = parseIso(heute);
   const letzter = tageImMonat(y, m);
-  const monat = monatsErgebnis(basis, toIso({ y, m, d: 1 }), { nachFaelligkeit: true });
+  const ergebnisVon = (b: Ergebnisbasis) => monatsErgebnis(b, toIso({ y, m, d: 1 }), { nachFaelligkeit: true });
+  const monat = ergebnisVon(basis);
+  // Ein zweites Mal eingeordnet wird nur, wenn es etwas Vorausdatiertes gibt.
+  const bisHeute = ist.some((b) => b.datum > heute)
+    ? ergebnisVon(ergebnisbasis({ ...basis.eingabe, ist: ist.filter((b) => b.datum <= heute) }))
+    : monat;
+  const istVon = (e: MonatsErgebnis, art: Planungsart) => summe(e.zeilen.filter((z) => HERKUNFT[art].includes(z.id)).map((z) => z.ist ?? 0));
   const mitRate = !!vorsorge && vorsorgerateIm(vorsorge, monat.label) !== undefined;
   const regelJeId = new Map(regeln.map((r) => [r.id, r]));
 
@@ -88,18 +98,17 @@ export function monatsplanung(basis: Ergebnisbasis, eingabe: Planungseingabe): M
     const art = artVon(z, z.planRef && regelJeId.get(z.planRef.quelleId));
     if (art) erwartet[art] += z.betrag;
   }
-  const laufend = monat.zeilen.filter((z) => z.id === "laufend");
-  erwartet.budgets = hochrechnung(laufend) - summe(laufend.map((z) => z.ist ?? 0));
+  erwartet.budgets = hochrechnung(monat.zeilen.filter((z) => z.id === "laufend")) - istVon(monat, "budgets");
 
   const zeilen = PLANUNGSZEILEN.map((art): Planungszeile => {
-    const eigene = monat.zeilen.filter((z) => HERKUNFT[art].includes(z.id));
-    const gebucht = summe(eigene.map((z) => z.ist ?? 0));
+    const gebucht = istVon(bisHeute, art);
+    const ende = istVon(monat, art) + erwartet[art];
     return {
       art,
       gebucht,
-      erwartet: erwartet[art],
-      ende: gebucht + erwartet[art],
-      ...(eigene.some((z) => z.id === "tilgung") ? { mitTilgung: true as const } : {}),
+      erwartet: ende - gebucht,
+      ende,
+      ...(art === "vertraege" && monat.zeilen.some((z) => z.id === "tilgung") ? { mitTilgung: true as const } : {}),
     };
   });
   return {
