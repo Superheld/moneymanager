@@ -202,7 +202,7 @@ export {
   type Buchungshistorie,
   type Rueckwegstand,
 } from "./buchung/buchungshistorie";
-export { pruefmarkerSetzen } from "./buchung/pruefmarker";
+export { buchungenAbhaken, pruefmarkerSetzen } from "./buchung/pruefmarker";
 export {
   zuordnungenAbgleichen,
   zuordnungVonHand,
@@ -344,6 +344,9 @@ export {
 } from "./analysesichten";
 export {
   geldJeWocheLaden,
+  kontowochenLaden,
+  KONTOWOCHEN,
+  type Kontoausblick,
   type Geldwochensicht,
   type Kontowochen,
   type Wochenreihe,
@@ -474,6 +477,27 @@ export type { AbrufBefund, Abrufergebnis, DepotBefund } from "./abrufAusfuehren"
 export type { Abrufstand, Zugangsstand } from "./fints/abrufstand";
 export type { Anspruchsart, Belegungshinweis, Belegungssicht } from "./kontobelegung";
 export { freiJeKontoLaden, type FreiJeKontoDeps } from "./freiJeKonto";
+// Die Seiten der neuen Oberfläche: Übersicht, Konto, „Zu erledigen", eine Buchung.
+export type { Standbudget, Standkonto, Uebersichtsstand } from "./uebersichtsstand";
+export {
+  MONATSSEITE_HOECHSTENS,
+  type Depotwertangabe,
+  type Kontomonat,
+  type Kontoseite,
+  type Kontostandsicht,
+  type Kontowahl,
+  type Monatsfilter,
+} from "./kontoseiten";
+export {
+  AUFGABENSEITE_HOECHSTENS,
+  type Aufgabensicht,
+  type Aufgabenzeile,
+  type DoppelteAufgabe,
+  type DoppelteZeile,
+  type Kuendigungsaufgabe,
+} from "./aufgabensicht";
+export type { Blattbudget, Buchungsblatt } from "./buchungsblatt";
+export type { Kurzzeile } from "./buchung/kurzzeile";
 export type {
   Abzugsart,
   Abzugsgruppe,

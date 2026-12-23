@@ -170,6 +170,14 @@ export const ERLAUBT: readonly string[] = [
   "konten",
   // Seit Leitung 10: Vormerkungen und Depot des gewählten Kontos, vorher in `konten` für jedes.
   "kontodetail",
+  // Die Seiten der neuen Oberfläche, je eine Frage: Übersicht, ein Konto (Stand, ein Monat,
+  // die nächsten Wochen), „Zu erledigen", eine Buchung. Neue Namen heben die Version nicht.
+  "uebersichtsstand",
+  "kontostand",
+  "kontomonat",
+  "kontowochen",
+  "aufgaben",
+  "buchungsblatt",
   // Was der Kontoauszug nachfragt, statt aus einer mitgeschickten Sicht selbst zu rechnen
   // (seit Leitung 3): das Gebuchte eines Kontos seitenweise, der Vergleich eines Verdachts.
   "kontoauszug",
@@ -196,6 +204,7 @@ export const ERLAUBT: readonly string[] = [
   "buchungBearbeiten",
   "buchungLoeschen",
   "pruefmarkerSetzen",
+  "buchungenAbhaken",
   "umbuchungLoeschen",
   "bankzeileVerwerfen",
   "buchungSplitten",

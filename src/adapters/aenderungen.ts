@@ -146,6 +146,7 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   buchungBearbeiten: weg("mitschrift"),
   buchungLoeschen: weg("mitschrift", "import"),
   pruefmarkerSetzen: weg("mitschrift"),
+  buchungenAbhaken: weg("mitschrift"),
   umbuchungLoeschen: weg("mitschrift", "import"),
   bankzeileVerwerfen: weg("mitschrift", "import"),
   buchungSplitten: weg("mitschrift"),

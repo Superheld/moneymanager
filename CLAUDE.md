@@ -126,7 +126,8 @@ Kategorisierungskette hereinreicht, `aenderungsmeldung.ts`, die Form, in der jed
 Schreibaufruf sagt, was er in welchen Bereichen geändert hat, `core/liquiditaet.ts`, das Kontostand gegen die Last
 der Budgets vorausrechnet, `core/geldJeWoche.ts` mit `geldwochensicht.ts`, dieselbe Vorschau
 nach Wochen, `freiJeKonto.ts` in Kern und Anwendung, was je Konto nach Zurückgelegtem,
-Verträgen und Budgets frei bleibt, und die Sichten des Kontoauszugs, `kontensichten.ts`,
+Verträgen und Budgets frei bleibt, die Seiten der neuen Oberfläche (`uebersichtsstand.ts`,
+`kontoseiten.ts`, `aufgabensicht.ts`, `buchungsblatt.ts`), und die Sichten des Kontoauszugs, `kontensichten.ts`,
 `herkunftsicht.ts` und `kontobelegung.ts` der Anwendung, und `inboxsicht.ts`, die
 Review-Inbox mit Dublettenverdacht und der Begründung eines Vorschlags) —
 sie rechnen über mehrere Bereiche hinweg, und das ist ihre Aufgabe, kein Fehler. In `ui/` liegen aus demselben Grund

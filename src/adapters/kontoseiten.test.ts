@@ -1,0 +1,390 @@
+// Die Seiten der neuen Oberfläche gegen den erfundenen Spielstand: Übersicht, Konto (Stand,
+// ein Monat, die nächsten Wochen), „Zu erledigen", eine Buchung — und das Abhaken.
+//
+// Zwei Zusicherungen stehen über allem:
+//
+// 1. **Was dasselbe meint, ist dieselbe Zahl**, egal welcher Aufruf sie liefert. Die Seiten
+//    stehen nebeneinander; „frei" oben und „frei" im Konto dürfen sich nicht widersprechen.
+// 2. **Ein Aufruf liest jede grosse Tabelle höchstens einmal ganz.** Auf dem Server liest die
+//    Frage nach einem Schreiben kalt.
+
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRequire } from "node:module";
+import initSqlJs, { type Database, type SqlJsStatic } from "sql.js";
+import { MIGRATIONS } from "./persistence/migrations";
+import { seedEinspielen } from "../testwerkzeug/seedDaten";
+import { pluginApi } from "../testwerkzeug/harness";
+import * as dienste from "./dienste";
+import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
+import { sqliteUmsatzRepository } from "./persistence/sqliteImportRepositories";
+import type { Monatsfilter } from "../application/kontoseiten";
+import { FachlicherFehler } from "../core";
+
+const halter = vi.hoisted(() => {
+  let aktuell: unknown = null;
+  return { setzen: (d: unknown) => (aktuell = d), lesen: () => aktuell };
+});
+vi.mock("./persistence/db", () => ({ getDb: async () => halter.lesen() }));
+
+const STICHTAG = new Date(2026, 5, 15);
+const HEUTE = "2026-06-15";
+const MONAT = "2026-06";
+const ALLES: Monatsfilter = { suche: "", art: "alle", waehrung: { code: "EUR", skala: 2 }, locale: "de-DE" };
+const SEITE = { ab: 0, anzahl: 20 };
+
+let SQL: SqlJsStatic;
+let db: Database;
+/** Jede Abfrage, die lief — für die Frage, wie oft eine Tabelle ganz gelesen wurde. */
+let abfragen: string[];
+
+beforeAll(async () => {
+  const require = createRequire(import.meta.url);
+  SQL = await initSqlJs({ locateFile: () => require.resolve("sql.js/dist/sql-wasm.wasm") });
+});
+
+beforeEach(() => {
+  db = new SQL.Database();
+  for (const m of MIGRATIONS) for (const sql of m.sql) db.run(sql);
+  seedEinspielen(db, STICHTAG);
+  abfragen = [];
+  const api = pluginApi(db);
+  halter.setzen({
+    ...api,
+    select: (sql: string, werte?: unknown[]) => {
+      abfragen.push(sql);
+      return api.select(sql, werte);
+    },
+  });
+});
+
+const summe = <T,>(liste: readonly T[], wert: (x: T) => number): number => liste.reduce((s, x) => s + wert(x), 0);
+const wert = (sql: string): string => String(db.exec(sql)[0].values[0][0]);
+
+/** Alle Zeilen eines Monats, über alle Seiten. */
+async function ganzerMonat(kontoId: string, monat: string, filter = ALLES) {
+  const erste = (await dienste.kontomonat(kontoId, monat, filter, SEITE, HEUTE))!;
+  const zeilen = [...erste.zeilen];
+  while (zeilen.length < erste.treffer) {
+    zeilen.push(...(await dienste.kontomonat(kontoId, monat, filter, { ...SEITE, ab: zeilen.length }, HEUTE))!.zeilen);
+  }
+  return { ...erste, zeilen };
+}
+
+/** Dieselbe Zahlung ein zweites Mal gebucht, aus einem anderen Lauf. */
+function doppeltBuchen(): void {
+  const laeufe = db.exec("SELECT id FROM import_lauf ORDER BY id LIMIT 2")[0].values.map((z) => String(z[0]));
+  ["a", "b"].forEach((n, i) => {
+    db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, charakter, quelle) VALUES (?, '2026-06-09', -4321, 'konto-giro', 'Aufwand', 'import')", [`zwei-${n}`]);
+    db.run(
+      `INSERT INTO umsatz_roh (id, lauf_id, zahlung_id, buchungstag, betrag, waehrung, gegenpartei, verwendungszweck, roh_hash)
+       VALUES (?, ?, ?, '2026-06-09', -4321, 'EUR', 'Tielbeck', 'Probe', ?)`,
+      [`u-zwei-${n}`, laeufe[i], `u-zwei-${n}`, `h-zwei-${n}`],
+    );
+    db.run(
+      `INSERT INTO umsatz_verarbeitung (umsatz_id, zahlungskonto_id, status, istbuchung_id, geaendert_am)
+       VALUES (?, 'konto-giro', 'verbucht', ?, '2026-06-09T00:00:00Z')`,
+      [`u-zwei-${n}`, `zwei-${n}`],
+    );
+  });
+}
+
+describe("Was dasselbe meint, ist dieselbe Zahl", () => {
+  it("Stand und frei je Konto: Übersicht, Konto und Kontoliste", async () => {
+    const stand = await dienste.uebersichtsstand(HEUTE);
+    const liste = new Map((await dienste.konten()).zeilen.map((z) => [z.konto.id, z]));
+    expect(stand.konten.length).toBeGreaterThan(3);
+    for (const k of stand.konten) {
+      const { konto, bis } = await dienste.kontostand(k.id, HEUTE);
+      expect({ stand: konto!.stand, frei: konto!.frei, depot: konto!.depot }, k.name).toEqual({ stand: k.stand, frei: k.frei, depot: k.depot });
+      expect(bis).toBe(stand.bis);
+      expect(k.stand).toBe(liste.get(k.id)!.realerStand);
+      expect(k.depot?.wert).toBe(liste.get(k.id)!.depot?.aktuell?.gesamtwert);
+      expect(konto!.frei).toBe(konto!.stand - summe(konto!.gruppen.flatMap((g) => g.posten), (p) => p.betrag) + konto!.unterwegs);
+    }
+    expect(stand.bis).toBe("2026-06-30");
+  });
+
+  it("offen je Budget: Übersicht, Bereich Budgets, Abzug am Konto und Blatt einer Buchung", async () => {
+    const stand = await dienste.uebersichtsstand(HEUTE);
+    const bereich = await dienste.budgetmonat(HEUTE);
+    expect(stand.budgets.length).toBeGreaterThan(1);
+    expect(stand.budgets.map((b) => [b.id, b.verbraucht, b.betrag, b.offen])).toEqual(
+      bereich.staende.map((s) => [s.budget.id, s.verbraucht, s.rahmen, Math.max(0, s.rest)]),
+    );
+    expect(stand.offen.budgets).toBe(summe(stand.budgets, (b) => b.offen));
+
+    const abzuege = new Map<string, number>();
+    for (const k of stand.konten) {
+      const { konto } = await dienste.kontostand(k.id, HEUTE);
+      for (const p of konto!.gruppen.flatMap((g) => g.posten)) if (p.quelle === "budget") abzuege.set(p.id, p.betrag);
+    }
+    const gefuehrt = new Set(stand.konten.map((k) => k.id));
+    const mitKonto = bereich.staende.filter((s) => s.budget.kontoId && gefuehrt.has(s.budget.kontoId)).map((s) => s.budget.id);
+    expect(mitKonto.length).toBeGreaterThan(0);
+    for (const b of stand.budgets) if (mitKonto.includes(b.id)) expect(abzuege.get(b.id) ?? 0, b.name).toBe(b.offen);
+
+    // Und auf dem Blatt der Buchungen, die dagegen zählen — auch bei einem mit Übertrag.
+    const uebertrag = bereich.uebertrag.map((u) => ({ id: u.budget.id, offen: Math.max(0, u.rest) }));
+    let gesehen = 0;
+    for (const { id, offen } of [...stand.budgets, ...uebertrag]) {
+      const zeile = (await dienste.budgetzeilen(id, "2026-05-01", "2026-07-01"))[0];
+      if (!zeile) continue;
+      gesehen++;
+      const blatt = await dienste.buchungsblatt(zeile.buchung.id, HEUTE);
+      expect(blatt!.budgets).toContainEqual(expect.objectContaining({ id, offen }));
+    }
+    expect(gesehen).toBeGreaterThan(1);
+  });
+
+  it("offene Verträge: Übersicht, Bereich Verträge und die Abzüge an den Konten", async () => {
+    const stand = await dienste.uebersichtsstand(HEUTE);
+    expect(stand.offen.vertraege).toBeGreaterThan(0);
+    expect(stand.offen.vertraege).toBe(-(await dienste.vertraege(HEUTE)).kennzahlen.nochBisMonatsende);
+    let anKonten = 0;
+    for (const k of stand.konten) {
+      const { konto } = await dienste.kontostand(k.id, HEUTE);
+      anKonten += konto!.gruppen.find((g) => g.art === "vertraege")?.summe ?? 0;
+    }
+    expect(anKonten).toBe(stand.offen.vertraege);
+  });
+
+  it("die Zahl der Aufgaben: Übersicht und Liste", async () => {
+    doppeltBuchen();
+    const liste = await dienste.aufgaben(SEITE, HEUTE);
+    expect(liste.doppelte.treffer).toBeGreaterThan(0);
+    expect(liste.anzahl).toBe(liste.buchungen.treffer + liste.kuendigungen.length + liste.doppelte.treffer);
+    expect((await dienste.uebersichtsstand(HEUTE)).aufgaben).toBe(liste.anzahl);
+  });
+
+  it("die Wochen eines liquiden Kontos beginnen beim selben Stand wie die Vorschau der Analyse", async () => {
+    // Dass auch die Wochen selbst gleich sind, prüft `application/geldwochensicht.test.ts`.
+    const { start, wochen } = (await dienste.kontowochen("konto-giro", HEUTE))!;
+    expect(wochen).toHaveLength(5);
+    expect(wochen[0].von).toBe(HEUTE);
+    const { liquiditaet } = await dienste.analyseausblick(HEUTE);
+    expect(start).toBe(liquiditaet.zeilen.find((z) => z.kontoId === "konto-giro")!.start);
+  });
+});
+
+describe("kontostand", () => {
+  it("nennt ohne Kennung das erste Konto und trägt die Auswahl aller, stillgelegte zuletzt", async () => {
+    const sicht = await dienste.kontostand(null, HEUTE);
+    expect(sicht.konto!.id).toBe(sicht.konten[0].id);
+    expect(sicht.konten).toHaveLength((await dienste.konten()).zeilen.length);
+    expect(sicht.konten[sicht.konten.length - 1]).toEqual({ id: "konto-alt", name: "Altes Girokonto", stillgelegt: true });
+  });
+
+  it("zeigt ein stillgelegtes Konto mit Stand und ohne frei; ein unbekanntes gar nicht", async () => {
+    const alt = (await dienste.kontostand("konto-alt", HEUTE)).konto!;
+    const liste = (await dienste.konten()).zeilen.find((z) => z.konto.id === "konto-alt")!;
+    expect(alt).toMatchObject({ stand: liste.realerStand, frei: null, gruppen: [], erwartet: [] });
+    const fehlt = await dienste.kontostand("gibt-es-nicht", HEUTE);
+    expect(fehlt.konto).toBeNull();
+    expect(fehlt.konten.length).toBeGreaterThan(0);
+  });
+});
+
+describe("Ein Depot", () => {
+  it("zeigt an Übersicht und Konto den Wert laut Bank, nicht den gebuchten Stand", async () => {
+    db.run("INSERT INTO bankkonto_zuordnung (zugang_id, schluessel, zahlungskonto_id) SELECT zugang_id, schluessel, 'konto-depot' FROM depot WHERE id = 'depot-1'");
+    const [stichtag, betrag] = db.exec("SELECT stichtag, gesamtwert FROM depotwert WHERE depot_id = 'depot-1' ORDER BY stichtag DESC LIMIT 1")[0].values[0];
+    const depot = { wert: Number(betrag), stichtag: String(stichtag) };
+    expect((await dienste.kontostand("konto-depot", HEUTE)).konto!.depot).toEqual(depot);
+    expect((await dienste.uebersichtsstand(HEUTE)).konten.find((k) => k.id === "konto-depot")!.depot).toEqual(depot);
+  });
+});
+
+describe("kontomonat", () => {
+  it("Anfang plus alle Buchungen ergibt das Ende, und das ist der Anfang des nächsten — jedes Konto, jeder Monat", async () => {
+    for (const { id } of (await dienste.kontostand(null, HEUTE)).konten) {
+      let monat = MONAT;
+      let danach: number | undefined;
+      for (;;) {
+        const m = await ganzerMonat(id, monat);
+        expect(m.anfang + summe(m.zeilen, (z) => z.betrag), `${id} ${monat}`).toBe(m.ende);
+        if (danach !== undefined) expect(m.ende).toBe(danach);
+        danach = m.anfang;
+        if (!m.davor) break;
+        const [j, n] = monat.split("-").map(Number);
+        monat = n === 1 ? `${j - 1}-12` : `${j}-${String(n - 1).padStart(2, "0")}`;
+      }
+    }
+  }, 60_000);
+
+  it("endet im laufenden Monat beim Stand von heute", async () => {
+    const m = (await dienste.kontomonat("konto-giro", MONAT, ALLES, SEITE, HEUTE))!;
+    expect(m).toMatchObject({ laufend: true, davor: true, danach: false });
+    expect(m.ende).toBe((await dienste.kontostand("konto-giro", HEUTE)).konto!.stand);
+    expect((await dienste.kontomonat("konto-giro", "2026-05", ALLES, SEITE, HEUTE))!).toMatchObject({ laufend: false, danach: true });
+  });
+
+  it("eine schon gebuchte Zeile im nächsten Monat lässt sich erreichen und steckt nicht im Ende von diesem", async () => {
+    const vorher = (await dienste.kontomonat("konto-giro", MONAT, ALLES, SEITE, HEUTE))!;
+    db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, charakter, quelle) VALUES ('voraus', '2026-07-01', -700, 'konto-giro', 'Aufwand', 'manuell')");
+    expect(await dienste.kontomonat("konto-giro", MONAT, ALLES, SEITE, HEUTE)).toEqual({ ...vorher, danach: true });
+    expect(await dienste.kontomonat("konto-giro", "2026-07", ALLES, SEITE, HEUTE)).toMatchObject({
+      anfang: vorher.ende, ende: vorher.ende - 700, danach: false, gebucht: 1,
+    });
+  });
+
+  it("Filter und Suche wählen wie der Kontoauszug und lassen Anfang und Ende stehen", async () => {
+    const alles = await ganzerMonat("konto-giro", "2026-05");
+    expect(alles.treffer).toBe(alles.gebucht);
+    let gezaehlt = 0;
+    const suchwort = alles.zeilen.find((z) => z.name)!.name.split(" ")[0];
+    const faelle: Partial<Monatsfilter>[] = [{ art: "ausgaben" }, { art: "einnahmen" }, { art: "umbuchung" }, { suche: suchwort }];
+    for (const filter of faelle) {
+      const m = await ganzerMonat("konto-giro", "2026-05", { ...ALLES, ...filter });
+      expect([m.anfang, m.ende, m.gebucht]).toEqual([alles.anfang, alles.ende, alles.gebucht]);
+      expect(m.treffer).toBeGreaterThan(0);
+      const auszug = await dienste.kontoauszug("konto-giro", { ...ALLES, kategorie: "alle", nurDubletten: false, ...filter }, { ab: 0, anzahl: 5000 }, HEUTE);
+      const erwartet = auszug!.zeilen.filter((z) => z.buchung.datum.startsWith("2026-05"));
+      expect(m.zeilen.map((z) => [z.id, z.name, z.kategorie ?? ""])).toEqual(erwartet.map((z) => [z.buchung.id, z.bezeichnung, z.kategorieName]));
+      if (filter.art) gezaehlt += m.treffer;
+    }
+    expect(gezaehlt).toBe(alles.gebucht);
+  });
+
+  it("trägt je Zeile den Marker und die fehlende Kategorie", async () => {
+    const m = await ganzerMonat("konto-giro", MONAT);
+    expect(m.zeilen.find((z) => z.name === "Kolbeck")).toEqual({
+      id: expect.any(String), datum: "2026-06-03", name: "Kolbeck", betrag: -8790, kategorie: null, ansehen: true,
+    });
+  });
+
+  it("lehnt einen falschen Monat und eine zu grosse Seite ab; ein unbekanntes Konto gibt es nicht", async () => {
+    await expect(dienste.kontomonat("konto-giro", "2026-13", ALLES, SEITE, HEUTE)).rejects.toThrow();
+    await expect(dienste.kontomonat("konto-giro", MONAT, ALLES, { ab: 0, anzahl: 26 }, HEUTE)).rejects.toThrow();
+    expect(await dienste.kontomonat("gibt-es-nicht", MONAT, ALLES, SEITE, HEUTE)).toBeNull();
+  });
+});
+
+describe("kontowochen", () => {
+  it("rechnet auch ein Konto, das nicht liquide ist, und keines, das niemand mehr führt", async () => {
+    expect((await dienste.kontowochen("konto-tagesgeld", HEUTE))!.wochen).toHaveLength(5);
+    expect(await dienste.kontowochen("konto-alt", HEUTE)).toBeNull();
+    expect(await dienste.kontowochen("gibt-es-nicht", HEUTE)).toBeNull();
+  });
+});
+
+describe("aufgaben", () => {
+  it("nennt die Buchungen zum Ansehen über alle Konten, seitenweise", async () => {
+    const { buchungen } = await dienste.aufgaben(SEITE, HEUTE);
+    const markiert = (await sqliteLedgerRepository.alle()).filter((b) => b.zuPruefen);
+    expect(buchungen.treffer).toBe(markiert.length);
+    expect(new Set(buchungen.zeilen.map((z) => z.id))).toEqual(new Set(markiert.map((b) => b.id)));
+    expect(new Set(buchungen.zeilen.map((z) => z.kontoName)).size).toBeGreaterThan(1);
+    expect(buchungen.zeilen.map((z) => z.datum)).toEqual(buchungen.zeilen.map((z) => z.datum).sort().reverse());
+    const zweite = await dienste.aufgaben({ ab: 1, anzahl: 1 }, HEUTE);
+    expect(zweite.buchungen).toEqual({ treffer: buchungen.treffer, ab: 1, zeilen: [buchungen.zeilen[1]] });
+    await expect(dienste.aufgaben({ ab: 0, anzahl: 21 }, HEUTE)).rejects.toThrow();
+  });
+
+  it("nennt dieselben nahen Kündigungstermine wie der Bereich Verträge", async () => {
+    db.run(`UPDATE vertrag SET art = 'abo', ende = NULL, beginn = '2025-08-01', mindestlaufzeit_monate = 12, verlaengerung = 'automatisch',
+              verlaengerung_monate = 12, kuendigungsfrist_monate = 1 WHERE id = 'vertrag-internet'`);
+    const { kuendigungen } = await dienste.aufgaben(SEITE, HEUTE);
+    expect(kuendigungen).toContainEqual({ vertragId: "vertrag-internet", name: expect.any(String), kuendigenBis: "2026-07-01", endeDatum: "2026-08-01" });
+    const nah = (await dienste.vertraege(HEUTE)).zeilen.filter((z) => z.kuendigungNaht).map((z) => z.vertrag.id);
+    expect(new Set(kuendigungen.map((k) => k.vertragId))).toEqual(new Set(nah));
+  });
+
+  it("nennt ein Paar einmal, und nach der Freigabe nicht mehr", async () => {
+    const vorher = (await dienste.aufgaben(SEITE, HEUTE)).doppelte.treffer;
+    doppeltBuchen();
+    const { doppelte } = await dienste.aufgaben(SEITE, HEUTE);
+    expect(doppelte.treffer).toBe(vorher + 1);
+    const [a, b] = doppelte.paare.find((p) => p.zeilen[0].id === "zwei-a")!.zeilen;
+    expect(a).toMatchObject({ umsatzId: "u-zwei-a", name: "Tielbeck", betrag: -4321, kontoId: "konto-giro" });
+    expect(b).toMatchObject({ id: "zwei-b", umsatzId: "u-zwei-b" });
+    await dienste.dublettenFreigeben(a.umsatzId, b.umsatzId);
+    expect((await dienste.aufgaben(SEITE, HEUTE)).doppelte.treffer).toBe(vorher);
+  });
+});
+
+describe("buchungenAbhaken", () => {
+  const offene = async () => (await dienste.aufgaben(SEITE, HEUTE)).buchungen.zeilen.map((z) => z.id);
+  const journal = () => Number(wert("SELECT COUNT(*) FROM buchung_journal"));
+
+  it("nimmt den Marker von allen und ändert sonst nichts — wie das Abhaken einer einzelnen", async () => {
+    const ids = await offene();
+    expect(ids.length).toBeGreaterThan(1);
+    const vorher = await sqliteLedgerRepository.nachIds(ids);
+    const eintraege = journal();
+    // Schon abgehakt oder doppelt genannt ist kein Fehler.
+    await dienste.pruefmarkerSetzen(ids[0], false);
+    await dienste.buchungenAbhaken([...ids, ids[1]]);
+    expect(await offene()).toEqual([]);
+    expect(await sqliteLedgerRepository.nachIds(ids)).toEqual(vorher.map((b) => ({ ...b, zuPruefen: undefined })));
+    expect(journal() - eintraege, "je Buchung ein Eintrag").toBe(ids.length);
+    await dienste.buchungenAbhaken(ids);
+    expect(journal() - eintraege).toBe(ids.length);
+  });
+
+  it("schreibt nichts, wenn eine Kennung unbekannt ist", async () => {
+    const ids = await offene();
+    await expect(dienste.buchungenAbhaken([...ids, "gibt-es-nicht"])).rejects.toThrow(FachlicherFehler);
+    expect(await offene()).toEqual(ids);
+  });
+
+  it("schreibt keine, wenn das Schreiben einer scheitert", async () => {
+    const ids = await offene();
+    const letzte = (await sqliteLedgerRepository.nachIds(ids))[ids.length - 1].id;
+    db.run(`CREATE TRIGGER stopp BEFORE UPDATE ON ist_buchung WHEN NEW.id = '${letzte}' BEGIN SELECT RAISE(ABORT, 'Probe'); END`);
+    await expect(dienste.buchungenAbhaken(ids)).rejects.toThrow();
+    db.run("DROP TRIGGER stopp");
+    expect(await offene()).toEqual(ids);
+  });
+});
+
+describe("buchungsblatt", () => {
+  it("nennt Vertrag und höchstens fünf weitere vom selben Empfänger, die jüngsten zuerst", async () => {
+    const id = wert("SELECT id FROM ist_buchung WHERE vertrag_id = 'vertrag-miete' ORDER BY datum DESC LIMIT 1");
+    const blatt = (await dienste.buchungsblatt(id, HEUTE))!;
+    expect(blatt).toMatchObject({ id, kontoId: "konto-giro", vertrag: { id: "vertrag-miete" }, budgets: [] });
+    expect(blatt.kontoName).not.toBe("");
+    expect(blatt.weitere).toHaveLength(5);
+    const empfaenger = (await sqliteUmsatzRepository.zuBuchungen([id]))[0].gegenpartei;
+    const erwartet = (await sqliteUmsatzRepository.alle())
+      .filter((u) => u.istbuchungId && u.istbuchungId !== id && u.gegenpartei === empfaenger)
+      .map((u) => u.istbuchungId!)
+      .reverse()
+      .slice(0, 5);
+    expect(blatt.weitere.map((w) => w.id)).toEqual(erwartet);
+  });
+
+  it("nennt die Teile einer aufgeteilten und das andere Konto einer Umbuchung", async () => {
+    const blatt = (await dienste.buchungsblatt(wert("SELECT istbuchung_id FROM ist_buchung_aufteilung WHERE id = 'teil-2'"), HEUTE))!;
+    expect(blatt.aufgeteilt).toBe(true);
+    expect(summe(blatt.teile!, (t) => t.betrag)).toBe(blatt.betrag);
+    const bein = wert("SELECT id FROM ist_buchung WHERE gegenkonto_id = 'konto-tagesgeld' LIMIT 1");
+    expect(await dienste.buchungsblatt(bein, HEUTE)).toMatchObject({
+      umbuchung: true, gegenkonto: { id: "konto-tagesgeld", name: "Ruecklage" }, budgets: [],
+    });
+    expect(await dienste.buchungsblatt("gibt-es-nicht", HEUTE)).toBeNull();
+  });
+});
+
+describe("Jeder Aufruf liest jede grosse Tabelle höchstens einmal ganz", () => {
+  const ganz = (tabelle: "ist_buchung" | "umsatz_roh") =>
+    abfragen.filter((s) => new RegExp(`FROM ${tabelle}\\b`).test(s) && !/\bWHERE\b/.test(s)).length;
+
+  it.each<[string, () => Promise<unknown>, number, number]>([
+    ["uebersichtsstand", () => dienste.uebersichtsstand(HEUTE), 1, 1],
+    ["kontostand", () => dienste.kontostand("konto-giro", HEUTE), 1, 0],
+    ["kontomonat", () => dienste.kontomonat("konto-giro", MONAT, ALLES, SEITE, HEUTE), 0, 0],
+    ["kontowochen", () => dienste.kontowochen("konto-giro", HEUTE), 1, 0],
+    ["aufgaben", () => dienste.aufgaben(SEITE, HEUTE), 1, 1],
+  ])("%s", async (_name, aufruf, buchungen, belege) => {
+    await aufruf();
+    expect([ganz("ist_buchung"), ganz("umsatz_roh")]).toEqual([buchungen, belege]);
+  });
+
+  it("buchungsblatt — und für eine Vertragszahlung liest es das Ledger gar nicht ganz", async () => {
+    await dienste.buchungsblatt(wert("SELECT id FROM ist_buchung WHERE vertrag_id IS NULL AND charakter = 'Aufwand' LIMIT 1"), HEUTE);
+    expect([ganz("ist_buchung"), ganz("umsatz_roh")]).toEqual([1, 0]);
+    abfragen = [];
+    await dienste.buchungsblatt(wert("SELECT id FROM ist_buchung WHERE vertrag_id IS NOT NULL LIMIT 1"), HEUTE);
+    expect([ganz("ist_buchung"), ganz("umsatz_roh")]).toEqual([0, 0]);
+  });
+});

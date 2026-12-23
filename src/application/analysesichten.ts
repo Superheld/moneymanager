@@ -810,9 +810,28 @@ export interface Liquiditaetssicht {
  * Die Kontovorschauen der liquiden, aktiven Konten — was hineingeht, für jede Sicht
  * darauf gleich: „Reicht das Geld?" unten und die Wochen (`geldwochensicht.ts`).
  */
-export function liquideVorschauen(basis: Analysebasis, heute: string, tage: number): Kontovorschau[] {
+export function liquideVorschauen(basis: Vorschaubasis, heute: string, tage: number): Kontovorschau[] {
+  return kontovorschauen(basis, istLiquide, heute, tage);
+}
+
+/** Was eine Vorschau von der Analysebasis liest — mehr muss niemand dafür laden. */
+export type Vorschaubasis = Pick<
+  Analysebasis,
+  "konten" | "buchungen" | "regeln" | "vertragJeBuchung" | "kategorien" | "budgets" | "vormerkungen" | "erkennungen"
+>;
+
+/**
+ * Dieselbe Vorschau für die Konten, die `auswahl` nimmt — `kontowochenLaden` zeigt auch ein
+ * Konto, das nicht liquide ist, und soll dafür keine zweite Rechnung haben.
+ */
+export function kontovorschauen(
+  basis: Vorschaubasis,
+  auswahl: (k: Zahlungskonto) => boolean,
+  heute: string,
+  tage: number,
+): Kontovorschau[] {
   return liquiditaetsvorschau({
-    konten: basis.konten.filter(istLiquide),
+    konten: basis.konten.filter(auswahl),
     buchungen: basis.buchungen,
     regeln: basis.regeln,
     // Die Zuordnung zum Vertrag entscheidet, welche Rate schon gebucht ist — der Stand

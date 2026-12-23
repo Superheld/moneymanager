@@ -234,6 +234,28 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     expect(ueberNetz).toMatchObject({ id: istId });
   });
 
+  it("die Seiten der neuen Oberfläche antworten über die Leitung wie im Prozess", async () => {
+    const token = await angemeldetesGeraet();
+    const konto = (await dienste.kontostand(null, heute)).konto!.id;
+    const filter = { suche: "", art: "alle", waehrung: { code: "EUR", skala: 2 }, locale: "de-DE" };
+    const seite = { ab: 0, anzahl: 10 };
+    const aufrufe: [string, unknown[]][] = [
+      ["uebersichtsstand", [heute]],
+      ["kontostand", [null, heute]],
+      ["kontomonat", [konto, heute.slice(0, 7), filter, seite, heute]],
+      ["kontowochen", [konto, heute]],
+      ["aufgaben", [seite, heute]],
+      ["buchungsblatt", ["buchung-0001", heute]],
+    ];
+    for (const [name, argumente] of aufrufe) {
+      const antwort = await aufruf(token, name, argumente);
+      expect(antwort.status, name).toBe(200);
+      const direkt = await (Reflect.apply(Reflect.get(dienste, name), undefined, argumente) as Promise<unknown>);
+      expect(direkt, name).not.toBeNull();
+      expect(await ergebnis(antwort), name).toEqual(direkt);
+    }
+  });
+
   it("ein schreibender Aufruf ist danach lesend sichtbar", async () => {
     const token = await angemeldetesGeraet();
     const vorher = (await ergebnis(await aufruf(token, "stammdaten"))) as Awaited<ReturnType<typeof dienste.stammdaten>>;
@@ -263,6 +285,15 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
       name: "pruefmarkerSetzen",
       argumente: async (): Promise<unknown[]> => ["buchung-0001", true],
       zurueck: async (): Promise<void> => void (await dienste.pruefmarkerSetzen("buchung-0001", false)),
+    },
+    {
+      fall: "Mehrere abhaken (nur die Zeilen)",
+      name: "buchungenAbhaken",
+      argumente: async (): Promise<unknown[]> => {
+        for (const id of ["buchung-0001", "buchung-0002"]) await dienste.pruefmarkerSetzen(id, true);
+        return [["buchung-0001", "buchung-0002"]];
+      },
+      zurueck: async (): Promise<void> => undefined,
     },
     {
       fall: "Notiz aus der Sammelbearbeitung (nur die Zeile)",

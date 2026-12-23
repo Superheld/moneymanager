@@ -88,6 +88,7 @@ export const SCHREIBEND: readonly string[] = [
   "buchungBearbeiten",
   "buchungLoeschen",
   "pruefmarkerSetzen",
+  "buchungenAbhaken",
   "umbuchungLoeschen",
   "bankzeileVerwerfen",
   "buchungSplitten",

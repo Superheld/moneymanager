@@ -452,6 +452,14 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   buchungBearbeiten: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungBearbeiten(b, { datum: b.datum, betrag: -9990, charakter: b.charakter })),
   buchungLoeschen: direkt(() => dienste.buchungLoeschen(gebuchtMitBeleg())),
   pruefmarkerSetzen: direkt(() => dienste.pruefmarkerSetzen(gebuchtMitBeleg(), true)),
+  buchungenAbhaken: fall(
+    async () => {
+      const ids = [gebuchtMitBeleg(0), gebuchtMitBeleg(1)];
+      for (const id of ids) await dienste.pruefmarkerSetzen(id, true);
+      return ids;
+    },
+    (ids) => dienste.buchungenAbhaken(ids),
+  ),
   umbuchungLoeschen: direkt(() => dienste.umbuchungLoeschen("transfer-18")),
   bankzeileVerwerfen: direkt(() => dienste.bankzeileVerwerfen(gebuchtMitBeleg())),
   buchungSplitten: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungSplitten(b, [
@@ -524,6 +532,11 @@ const GENAU: Readonly<Record<string, { fall: Fall; reichweite: Reichweite }>> = 
     reichweite: "zeile",
   },
   "Prüf-Marker": { fall: direkt(() => dienste.pruefmarkerSetzen(gebuchtMitBeleg(), true)), reichweite: "zeile" },
+  // Die zweite trägt keinen Marker mehr: sie wird nicht geschrieben und deshalb nicht gemeldet.
+  "Abhaken": {
+    fall: fall(() => dienste.pruefmarkerSetzen(gebuchtMitBeleg(), true), () => dienste.buchungenAbhaken([gebuchtMitBeleg(), gebuchtMitBeleg(1)])),
+    reichweite: "zeile",
+  },
   "Kategorie im Buchungsdialog": {
     fall: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungBearbeiten(b, {
       datum: b.datum, betrag: b.betrag, charakter: b.charakter, kategorieId: "kat-steuern", notiz: b.notiz,
@@ -576,6 +589,7 @@ describe("Die Änderungsmeldung jedes Schreibwegs", () => {
     const { fall: f, reichweite } = GENAU[label];
     const name = label.startsWith("Notiz über") ? "buchungenSammelbearbeiten"
       : label === "Prüf-Marker" ? "pruefmarkerSetzen"
+      : label === "Abhaken" ? "buchungenAbhaken"
       : label === "Vertrag von Hand" ? "vertragZuordnenVonHand" : "buchungBearbeiten";
     const { m, e } = await durchspielen(name, f);
     expect(fehlt(m, e)).toEqual([]);

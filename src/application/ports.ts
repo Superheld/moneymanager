@@ -117,6 +117,25 @@ export interface BuchungenNachId {
   nachIds(ids: readonly string[]): Promise<IstBuchung[]>;
 }
 
+/** Mehrere Buchungen auf einmal speichern. */
+export interface BuchungenSammelspeichern {
+  /**
+   * Speichert alle oder keine: eine Transaktion, je Buchung mit ihrem Journaleintrag wie bei
+   * `LedgerPort.speichern`. Jede Buchung höchstens einmal in der Liste.
+   */
+  speichernViele(buchungen: readonly IstBuchung[]): Promise<void>;
+}
+
+/** Die jüngsten Buchungen eines Empfängers. */
+export interface BuchungenNachEmpfaenger {
+  /**
+   * Die Buchungen, an denen ein Beleg mit genau diesem Empfänger hängt, jüngste zuerst,
+   * höchstens `hoechstens` — ohne `ausser`. Gesucht wird in der Datenbank, damit für fünf
+   * Zeilen nicht jeder Beleg des Bestands gelesen wird.
+   */
+  vomEmpfaenger(gegenpartei: string, ausser: string, hoechstens: number): Promise<IstBuchung[]>;
+}
+
 /** Die Belege einzelner Buchungen. */
 export interface BelegeNachBuchung {
   /**

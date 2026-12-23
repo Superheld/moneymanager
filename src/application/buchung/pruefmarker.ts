@@ -15,8 +15,17 @@
 // in den Einstellungen: ein Zeitstempel kann nur ALLES auf einmal abräumen und niemals
 // eine einzelne Zeile von Hand vormerken.
 
-import { FachlicherFehler } from "../../core";
-import type { LedgerPort } from "../ports";
+import { FachlicherFehler, type IstBuchung } from "../../core";
+import type { BuchungenNachId, BuchungenSammelspeichern, LedgerPort } from "../ports";
+
+/**
+ * Die Buchung mit oder ohne Marker, sonst unverändert.
+ *
+ * `undefined` statt `false`, damit eine abgehakte Zeile wieder aussieht wie eine, die den
+ * Marker nie hatte — sonst unterscheiden sich zwei gleichwertige Zustände in jedem Vergleich
+ * und in jedem Test.
+ */
+const mitMarker = (b: IstBuchung, vorgemerkt: boolean): IstBuchung => ({ ...b, zuPruefen: vorgemerkt || undefined });
 
 /**
  * Setzt den Prüfmarker einer Buchung oder nimmt ihn weg.
@@ -32,8 +41,30 @@ export async function pruefmarkerSetzen(
 ): Promise<void> {
   const buchung = (await ledger.alle()).find((b) => b.id === istbuchungId);
   if (!buchung) throw new FachlicherFehler("buchung.fehlt", { id: istbuchungId });
-  // `undefined` statt `false`, damit eine abgehakte Zeile wieder aussieht wie eine, die
-  // den Marker nie hatte — sonst unterscheiden sich zwei gleichwertige Zustände in jedem
-  // Vergleich und in jedem Test.
-  await ledger.speichern({ ...buchung, zuPruefen: vorgemerkt || undefined });
+  await ledger.speichern(mitMarker(buchung, vorgemerkt));
+}
+
+/**
+ * Nimmt den Marker von mehreren Buchungen — alle oder keine, in einer Transaktion.
+ *
+ * Eine unbekannte Kennung ist ein Fehler, und dann ist nichts geschrieben: der Bildschirm
+ * zeigte eine Buchung, die es nicht mehr gibt, und soll neu laden statt „erledigt" zu
+ * melden. Eine schon abgehakte ist keiner — zwei Geräte haken dieselbe Liste ab —, sie wird
+ * nur nicht noch einmal geschrieben.
+ */
+export async function buchungenAbhaken(
+  ledger: BuchungenNachId & BuchungenSammelspeichern,
+  istbuchungIds: readonly string[],
+): Promise<void> {
+  // Kommt im Server-Betrieb von aussen; eine Liste aus Kennungen und sonst nichts.
+  if (!Array.isArray(istbuchungIds) || istbuchungIds.some((id) => typeof id !== "string")) {
+    throw new Error("Ungültige Liste von Buchungen");
+  }
+  const ids = [...new Set(istbuchungIds)];
+  const buchungen = await ledger.nachIds(ids);
+  const gefunden = new Set(buchungen.map((b) => b.id));
+  const fehlt = ids.find((id) => !gefunden.has(id));
+  if (fehlt !== undefined) throw new FachlicherFehler("buchung.fehlt", { id: fehlt });
+  const offen = buchungen.filter((b) => b.zuPruefen);
+  if (offen.length > 0) await ledger.speichernViele(offen.map((b) => mitMarker(b, false)));
 }
