@@ -34,7 +34,7 @@ export function Fehlgeschlagen({ onNochmal }: { onNochmal?: () => void }) {
       <b>{t("neu.fehler.titel")}</b>
       <p className="n-leise">{t("neu.fehler.text")}</p>
       {onNochmal && (
-        <Knopf zweit onKlick={onNochmal}>
+        <Knopf zweit amOrt onKlick={onNochmal}>
           {t("neu.fehler.nochmal")}
         </Knopf>
       )}

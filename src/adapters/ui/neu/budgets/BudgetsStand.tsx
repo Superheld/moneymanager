@@ -146,7 +146,7 @@ function Idee({ idee, giltTipp, onJa }: { idee: Budgetidee; giltTipp: () => bool
         <Knopf gesperrt={laeuft || abgelehnt} onKlick={() => giltTipp() && onJa()}>
           {t("neu.ja")}
         </Knopf>
-        <Knopf zweit gesperrt={laeuft || abgelehnt} onKlick={() => void nein()}>
+        <Knopf zweit amOrt gesperrt={laeuft || abgelehnt} onKlick={() => void nein()}>
           {t("neu.nein")}
         </Knopf>
       </Knopfreihe>

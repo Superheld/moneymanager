@@ -121,7 +121,7 @@ function Paar({ p, onEntfernen }: { p: DoppelteAufgabe; onEntfernen: () => void 
       aktionen={
         <>
           <Knopfreihe>
-            <Knopf gesperrt={laeuft} onKlick={() => void schreiben(() => dublettenFreigeben(a.umsatzId, b.umsatzId))}>
+            <Knopf amOrt gesperrt={laeuft} onKlick={() => void schreiben(() => dublettenFreigeben(a.umsatzId, b.umsatzId))}>
               {t("neu.aufgaben.esSindZwei")}
             </Knopf>
             <Knopf zweit onKlick={onEntfernen}>

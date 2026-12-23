@@ -100,7 +100,7 @@ function Kuendigungszeile({ k, giltTipp, onAnsehen }: { k: Kuendigungsaufgabe; g
       aktionen={
         <>
           <Knopfreihe>
-            <Knopf gesperrt={gesperrt} onKlick={() => giltTipp() && void antworten(() => vertragBehalten(k.vertragId, k.endeDatum))}>
+            <Knopf amOrt gesperrt={gesperrt} onKlick={() => giltTipp() && void antworten(() => vertragBehalten(k.vertragId, k.endeDatum))}>
               ✓ {t("neu.vertraege.behalten")}
             </Knopf>
             <Knopf zweit onKlick={() => giltTipp() && onAnsehen()}>

@@ -8,6 +8,7 @@ import { Button } from "@base-ui/react/button";
 import { Meter } from "@base-ui/react/meter";
 import { Children, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { InZeile, useOeffner } from "./blattwechsel";
 
 /** Ein Abschnitt mit Überschrift. */
 export function Block({ titel, children }: { titel?: ReactNode; children: ReactNode }) {
@@ -94,6 +95,7 @@ export function Zeile({
   /** Woraus der Wert besteht, klein darunter, jeder mit seinem Betrag. */
   posten?: readonly Posten[];
 } & Bedienung) {
+  const { kennung, offen, oeffnen } = useOeffner();
   const innen = (
     <>
       <span className="n-zeile-name">
@@ -110,9 +112,9 @@ export function Zeile({
     </>
   );
   return (
-    <li className={stark ? "n-stark" : undefined} data-tiefe={einzug(tiefe)}>
+    <li className={stark ? "n-stark" : undefined} data-tiefe={einzug(tiefe)} data-offen={offen || undefined}>
       {onKlick ? (
-        <Button type="button" className="n-zeile" onClick={onKlick}>
+        <Button type="button" className="n-zeile" aria-current={offen || undefined} onClick={(e) => oeffnen(onKlick, e.currentTarget)}>
           {innen}
         </Button>
       ) : (
@@ -131,7 +133,11 @@ export function Zeile({
           ))}
         </ul>
       )}
-      {aktionen && <div className="n-zeile-aktionen">{aktionen}</div>}
+      {aktionen && (
+        <InZeile value={kennung}>
+          <div className="n-zeile-aktionen">{aktionen}</div>
+        </InZeile>
+      )}
     </li>
   );
 }
@@ -180,6 +186,7 @@ export function BalkenZeile({
   tiefe?: number;
   onKlick?: () => void;
 }) {
+  const { offen, oeffnen } = useOeffner();
   const innen = (
     <>
       <span className="n-balkenzeile-kopf">
@@ -193,9 +200,9 @@ export function BalkenZeile({
     </>
   );
   return (
-    <li data-ueber={ueber || undefined} data-tiefe={einzug(tiefe)}>
+    <li data-ueber={ueber || undefined} data-tiefe={einzug(tiefe)} data-offen={offen || undefined}>
       {onKlick ? (
-        <Button type="button" className="n-balkenzeile" onClick={onKlick}>
+        <Button type="button" className="n-balkenzeile" aria-current={offen || undefined} onClick={(e) => oeffnen(onKlick, e.currentTarget)}>
           {innen}
         </Button>
       ) : (

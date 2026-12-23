@@ -32,7 +32,7 @@ Dazu gelten vier Grenzen, geprüft unter „Die neue Oberfläche":
 
 `ui/bausteine/oberflaechenwahl.ts`, je Gerät im `localStorage`, Vorgabe alt. Scheitert das
 Speichern, gilt die Wahl bis zum nächsten Start. Hin geht es in den alten Einstellungen
-(„Über die App"), zurück am Handy unter „Mehr", breit unten in der Navigation. Die Weiche
+(„Über die App"), zurück am Handy unter „Mehr", sonst unten in der Leiste. Die Weiche
 steht in `App.tsx` HINTER dem Tor (Passphrase, Passkey, Serverstörung, Zeitsperre): das Tor
 gibt es einmal, und keine der beiden Oberflächen kennt es. Sperren kann ein Bereich über
 `useRahmen().sperren`.
@@ -114,17 +114,48 @@ für die nächsten. Was man ihnen nicht ansieht:
   und eine Buchung mit einem Tag nach heute erst unter „noch". Die Säulen der Monate davor
   (`analysekosten`) verteilen Verträge weiter auf Monate, wie die Analyse.
 
+## Die vier Formen
+
+| Form (`data-neu`) | ab | Navigation | Seiten | Blatt |
+|---|---|---|---|---|
+| `handy` | – | unten, der Rest hinter „Mehr" | eine | von unten, sperrt den Rest |
+| `hoch`, Tablet hochkant | 700 px breit und 500 px hoch | schmale Leiste links, alle Bereiche | eine, 640 px | von unten, so breit wie die Spalte |
+| `quer`, Tablet quer | 1000 px | schmale Leiste | zwei | rechts, statt der Details |
+| `breit`, Rechner | 1200 px, nicht mit dem Finger | links, Namen neben den Zeichen | zwei, zusammen höchstens 1100 px | rechts, statt der Details |
+
+Die Höhe zählt, damit ein quer gehaltenes Handy ein Handy bleibt; der Finger, damit ein
+grosses Tablet quer nicht als Rechner gilt. **Die Schwellen stehen einmal**, in
+`bausteine/form.ts` (`ABFRAGEN`), und die Anordnung einmal, im Abschnitt „Tablet und Rechner"
+von `neu.css`. Keine Medienabfrage in CSS dafür: das Ergebnis steht als `data-neu`,
+`data-neu-leiste` und `data-neu-spalten` am Wurzelelement.
+
+**Alle Formen sind ein Baum.** Zwei Renderwege verlören jede offene Eingabe, wenn jemand das
+Tablet dreht. Auch das Blatt ist in jeder Form derselbe Dialog, nur `modal` oder nicht. Ein
+Bereich fragt nie nach der Form.
+
+**Neben der Liste sperrt das Blatt nichts**, und damit gelten vier Regeln
+(`bausteine/blattwechsel.ts`):
+
+- **Ein Klick links schliesst erst alles Offene und öffnet dann das Neue.** Nur die Angabe zu
+  wechseln reicht nicht: ein Formular darin behielte die Werte der vorigen Sache.
+- **Ein geändertes Formular fragt vorher** (`Rueckfrage` aus `Formular`), auch bei der
+  Navigation. Geändert ist, was jemand angefasst hat (`angefasst.ts`); ein eigenes Feld in einem
+  Formular ruft deshalb `useAngefasst()`. Escape, „Schließen" und „Zurück" fragen nicht, wie am
+  Handy.
+- **Ein `Knopf`, der an Ort und Stelle etwas tut, sagt das mit `amOrt`** (abhaken, mehr laden).
+  Ohne die Angabe macht das offene Blatt für ihn Platz. So herum, weil eine vergessene Angabe
+  dann höchstens einmal zu viel schliesst oder fragt und nie etwas wegwirft.
+- **Die Zeile, aus der das Blatt kommt, ist markiert** (`data-offen`, `aria-current`); das
+  machen `Zeile`, `BalkenZeile` und `Hinweis` selbst.
+
+Die Details bleiben unter dem Blatt stehen, `inert`, mit ihrer Scrollstelle.
+
 ## Was der Rahmen tut (`NeueOberflaeche.tsx`)
 
-- **Geladen wird, was zu sehen ist oder war.** Am Handy entsteht eine Seite beim ersten
-  Besuch und bleibt dann stehen, samt ihrer Scrollstelle; breit sind alle zu sehen und
-  entstehen alle. Beim Wechsel des BEREICHS werden sie abgebaut: ein Bereich, der im
+- **Geladen wird, was zu sehen ist oder war.** In einer Spalte entsteht eine Seite beim
+  ersten Besuch und bleibt dann stehen, samt ihrer Scrollstelle; in zweien sind alle zu sehen
+  und entstehen alle. Beim Wechsel des BEREICHS werden sie abgebaut: ein Bereich, der im
   Hintergrund stehen bliebe, zeigte beim Zurückkommen den Stand von vorhin.
-- **Handy und breit sind ein Baum.** Zwei Renderwege verlören jede offene Eingabe, wenn
-  jemand das Fenster über die Schwelle zieht. Unterschiede im Aussehen stehen in `neu.css`.
-- **Die Schwelle steht einmal**, in `bausteine/form.ts` (`BREIT_ABFRAGE`), und die Anordnung
-  einmal, im Abschnitt „Breit" von `neu.css`. Die breite Form ist noch nicht endgültig.
-  Keine Medienabfrage in CSS dafür: das Ergebnis steht als `data-neu` am Wurzelelement.
 - **Der Zurück-Knopf** führt erst aus dem Blatt, dann zum vorigen Bereich
   (`bausteine/verlauf.ts`, die einzige Stelle, die in die History schreibt). Der Wechsel
   zwischen den Seiten eines Bereichs zählt nicht. In der History stehen nur der Bereich und
@@ -176,8 +207,15 @@ Ein `Betragsfeld` liest „1.200“ als zwölfhundert, wo der Punkt das Tausende
 derselben Stelle.
 
 **`neu.css`** trägt alles Aussehen. Klassen beginnen mit `n-`, Farben kommen aus den Tokens.
-Die Schriftgrade sind dieselben Tokens, unter `data-neu` eine Stufe grösser: so ziehen die
-geteilten Bausteine mit. Mindestmasse: Schrift 14 px, Eingaben 16 px, Trefferflächen 44 px —
-auf jeder Breite, nicht nur schmal. Geprüft in `bausteine/bausteine.test.tsx`. Eine Ausnahme:
-die zwölf Säulen eines Jahres sind hoch, aber schmaler als 44 px; anders passt ein Jahr nicht
-auf ein Handy.
+Die Schriftgrade sind dieselben Tokens, am Handy eine Stufe grösser: so ziehen die geteilten
+Bausteine mit. Auch jedes andere Mass, das sich mit der Form ändert (Zeile, Knopf, Balken,
+Abstand der Abschnitte), ist ein Token `--n-…`: es steht oben für das Handy und im Abschnitt
+„Tablet und Rechner" noch einmal kleiner; keine Regel je Bereich.
+
+Mindestmasse, geprüft in `bausteine/bausteine.test.tsx`:
+
+- Schrift 14 px am Handy, 12 px sonst. Eingaben überall 16 px: darunter vergrössert iOS beim
+  Antippen die ganze Seite, auch auf dem iPad.
+- Trefferflächen 44 px. Kleiner nur unter `@media (pointer: fine)`, also mit der Maus. Eine
+  Ausnahme: die zwölf Säulen eines Jahres sind hoch, aber schmaler; anders passt ein Jahr nicht
+  auf ein Handy.
