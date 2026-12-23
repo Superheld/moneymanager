@@ -124,6 +124,43 @@ describe("Die Vertragszeile", () => {
   });
 });
 
+describe("Letzte Buchung und offene Zahlung", () => {
+  it("die letzte Buchung ist die jüngste zugeordnete bis heute, sonst null", async () => {
+    const alt = await alteListen();
+    const sicht = await dienste.vertraege(HEUTE);
+    for (const z of sicht.zeilen) {
+      const b = alt.get(z.vertrag.id)!.zahlungsliste.find((x) => x.datum <= HEUTE);
+      expect(z.letzteBuchung, z.vertrag.anbieter).toEqual(b ? { datum: b.datum, betrag: b.betrag } : null);
+    }
+    expect(sicht.zeilen.some((z) => z.letzteBuchung)).toBe(true);
+
+    // Vor jeder Buchung des Bestands gefragt, ist noch nichts gebucht.
+    const frueher = await dienste.vertraege("2000-01-01");
+    expect(frueher.zeilen.every((z) => z.letzteBuchung === null)).toBe(true);
+  });
+
+  it("nennt für jeden Vertrag denselben Tag und Betrag wie die Vorschau der Übersicht", async () => {
+    // Mehrere Tage, damit kommende und überfällige Raten vorkommen.
+    let verglichen = 0;
+    let ueberfaellig = 0;
+    for (const tag of ["2026-06-02", HEUTE, "2026-06-28", "2026-07-08"]) {
+      const sicht = await dienste.vertraege(tag);
+      const { vorschau } = await dienste.uebersicht(tag);
+      for (const z of sicht.zeilen) {
+        const erste = vorschau.find((v) => v.planRef?.quelleId === z.vertrag.id);
+        if (!erste) continue;
+        expect(z.offeneZahlung, `${z.vertrag.anbieter} am ${tag}`).toMatchObject({ datum: erste.datum, betrag: erste.betrag });
+        expect(z.offeneZahlung?.ueberfaelligSeit).toBe(erste.ueberfaelligSeit);
+        expect(z.offeneZahlung?.vorgemerkt).toBe(erste.vorgemerkt);
+        verglichen++;
+        if (erste.ueberfaelligSeit) ueberfaellig++;
+      }
+    }
+    expect(verglichen).toBeGreaterThan(0);
+    expect(ueberfaellig).toBeGreaterThan(0);
+  });
+});
+
 describe("Dasselbe wie vorher", () => {
   it("die Zahlungen eines Vertrags, Seite an Seite, sind die alte Liste — für jeden Vertrag", async () => {
     const alt = await alteListen();

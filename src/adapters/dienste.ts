@@ -1044,6 +1044,8 @@ const VERTRAG_DEPS = {
   ledger: sqliteLedgerRepository,
   umsatzRepo: sqliteUmsatzRepository,
   einstellungenRepo: sqliteEinstellungenRepository,
+  kontoRepo: sqliteZahlungskontoRepository,
+  vormerkungRepo: sqliteVormerkungRepository,
 };
 
 /**
