@@ -3316,6 +3316,7 @@ const de = {
     },
     konten: {
       waehlen: "Konto wählen",
+      buchungenAuf: "Buchungen auf „{{konto}}“",
       stillgelegtName: "{{name}} (stillgelegt)",
       nichtVerplant: "nicht verplant",
       verplant: "mehr verplant, als auf dem Konto liegt",
@@ -6969,6 +6970,7 @@ const en: typeof de = {
     },
     konten: {
       waehlen: "Choose account",
+      buchungenAuf: "Transactions on “{{konto}}”",
       stillgelegtName: "{{name}} (closed)",
       nichtVerplant: "not planned for",
       verplant: "more is planned for than the account holds",

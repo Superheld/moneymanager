@@ -133,7 +133,9 @@ von `neu.css`. Keine Medienabfrage in CSS dafür: das Ergebnis steht als `data-n
 
 **Alle Formen sind ein Baum.** Zwei Renderwege verlören jede offene Eingabe, wenn jemand das
 Tablet dreht. Auch das Blatt ist in jeder Form derselbe Dialog, nur `modal` oder nicht. Ein
-Bereich fragt nie nach der Form.
+Bereich fragt nach der Form nur, um in zwei Spalten wegzulassen, was daneben schon steht
+(`zweispaltig(useForm())`): die Kontowahl steht dann nur links, rechts nennt eine Überschrift
+das Konto. Was darunter steht, bleibt dabei an seiner Stelle im Baum.
 
 **Neben der Liste sperrt das Blatt nichts**, und damit gelten vier Regeln
 (`bausteine/blattwechsel.ts`):

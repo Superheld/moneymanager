@@ -10,8 +10,8 @@ import { Children, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { InZeile, useOeffner } from "./blattwechsel";
 
-/** Ein Abschnitt mit Überschrift. */
-export function Block({ titel, children }: { titel?: ReactNode; children: ReactNode }) {
+/** Ein Abschnitt mit Überschrift; ohne Inhalt die Überschrift allein. */
+export function Block({ titel, children }: { titel?: ReactNode; children?: ReactNode }) {
   return (
     <section className="n-block">
       {titel && <h2>{titel}</h2>}
