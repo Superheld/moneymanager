@@ -72,7 +72,8 @@ Bankzugänge zeigen sie, die unter der Buchung liegen) und `kontobelegung.ts` (K
 gegen die Ansprüche der Rücklagen, mit Budgets und Verträgen). Im Bereich `konten/`
 kannte das Konto, was über ihm liegt. Ebenso `inboxsicht.ts`, die Review-Inbox: sie zieht
 Belege und Läufe (`import`), den Dublettenverdacht (`dubletten`) und die
-Kategorisierungskette (`klassifikator`) zusammen. Der Abgleich und der Kontostands-Anker
+Kategorisierungskette (`klassifikator`) zusammen. Ebenso `geldwochensicht.ts`, die
+Liquiditätsvorschau nach Wochen. Der Abgleich und der Kontostands-Anker
 (`buchung/abgleichsicht.ts`, `buchung/kontostandAnker.ts`) rechnen dagegen nur über die
 Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bereich (`kontoAnlegen` in
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).

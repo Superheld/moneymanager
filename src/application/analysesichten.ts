@@ -26,6 +26,7 @@ import {
   istLiquide,
   liquiditaetsvorschau,
   liquiditaetskurve,
+  type Kontovorschau,
   type Kurventag,
   type Verlaufsbefund,
   type Vormerkung,
@@ -806,24 +807,11 @@ export interface Liquiditaetssicht {
 }
 
 /**
- * Die Liquiditätsvorschau je liquidem, aktivem Konto (`core/liquiditaet.ts`).
- *
- * Sie stand bis 2026-11-08 als Warnkarte ganz oben in der Übersicht und war dort zu
- * laut. Hier ist sie eine Tabelle im Register „Ausblick" — und anders als die Karte
- * zeigt sie JEDES Konto, nicht nur die mit Handlungsbedarf: eine Tabelle, die nur
- * erscheint, wenn etwas brennt, wäre wieder die Warnkarte.
- *
- * **Nur liquide Konten.** Gefragt ist, ob das Geld für das reicht, was abgeht — und
- * abgebucht wird vom Girokonto, nicht vom Depotverrechnungskonto. Die alte Karte nahm
- * alle Konten, weil sie nur Ausnahmen zeigte; als vollständige Liste stünden Rücklagen-
- * und Vorsorgekonten hier Zeile für Zeile ohne Aussage. Stillgelegte filtert der Kern.
- *
- * **Was hier NICHT im Minus steht, läuft im gerechneten Fenster nicht ins Minus — mehr
- * ist nicht geprüft.** Die Oberfläche schreibt das offen daneben; `bis` kommt deshalb
- * mit heraus.
+ * Die Kontovorschauen der liquiden, aktiven Konten — was hineingeht, für jede Sicht
+ * darauf gleich: „Reicht das Geld?" unten und die Wochen (`geldwochensicht.ts`).
  */
-export function analyseLiquiditaet(basis: Analysebasis, heute: string, tage = LIQUIDITAET_TAGE): Liquiditaetssicht {
-  const vorschauen = liquiditaetsvorschau({
+export function liquideVorschauen(basis: Analysebasis, heute: string, tage: number): Kontovorschau[] {
+  return liquiditaetsvorschau({
     konten: basis.konten.filter(istLiquide),
     buchungen: basis.buchungen,
     regeln: basis.regeln,
@@ -848,6 +836,27 @@ export function analyseLiquiditaet(basis: Analysebasis, heute: string, tage = LI
     heute,
     tage,
   });
+}
+
+/**
+ * Die Liquiditätsvorschau je liquidem, aktivem Konto (`core/liquiditaet.ts`).
+ *
+ * Sie stand bis 2026-11-08 als Warnkarte ganz oben in der Übersicht und war dort zu
+ * laut. Hier ist sie eine Tabelle im Register „Ausblick" — und anders als die Karte
+ * zeigt sie JEDES Konto, nicht nur die mit Handlungsbedarf: eine Tabelle, die nur
+ * erscheint, wenn etwas brennt, wäre wieder die Warnkarte.
+ *
+ * **Nur liquide Konten.** Gefragt ist, ob das Geld für das reicht, was abgeht — und
+ * abgebucht wird vom Girokonto, nicht vom Depotverrechnungskonto. Die alte Karte nahm
+ * alle Konten, weil sie nur Ausnahmen zeigte; als vollständige Liste stünden Rücklagen-
+ * und Vorsorgekonten hier Zeile für Zeile ohne Aussage. Stillgelegte filtert der Kern.
+ *
+ * **Was hier NICHT im Minus steht, läuft im gerechneten Fenster nicht ins Minus — mehr
+ * ist nicht geprüft.** Die Oberfläche schreibt das offen daneben; `bis` kommt deshalb
+ * mit heraus.
+ */
+export function analyseLiquiditaet(basis: Analysebasis, heute: string, tage = LIQUIDITAET_TAGE): Liquiditaetssicht {
+  const vorschauen = liquideVorschauen(basis, heute, tage);
   return {
     bis: toIso(addTage(parseIso(heute), tage)),
     kurve: liquiditaetskurve(vorschauen),
