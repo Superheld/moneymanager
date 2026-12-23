@@ -1,0 +1,35 @@
+// Was ein Bereich vom Rahmen braucht, ohne ihn zu kennen: woandershin gehen, sperren.
+//
+// Ein Kontext und kein Import, weil der Rahmen die Registrierung kennt und sie jeden
+// Bereich: ein Bereich, der ihn importierte, erreichte darüber alle anderen, an der
+// Rangfolge vorbei (`architektur.test.ts`, „Die neue Oberfläche").
+
+import { createContext, useContext } from "react";
+
+export type BereichId =
+  | "uebersicht"
+  | "vertraege"
+  | "budgets"
+  | "ruecklagen"
+  | "vorsorge"
+  | "aufgaben"
+  | "konten"
+  | "vermoegen"
+  | "analyse"
+  | "einstellungen";
+
+export interface Rahmen {
+  /** Womit der Bereich geöffnet wurde, z. B. die Kennung eines Kontos. */
+  readonly angabe?: string;
+  readonly oeffnen: (bereich: BereichId, ziel?: { readonly seite?: string; readonly angabe?: string }) => void;
+  /** Denselben Bereich in der alten Oberfläche zeigen; „Zurück" führt wieder hierher. */
+  readonly altOeffnen: (bereich: BereichId) => void;
+  readonly sperren: () => void;
+}
+
+/** Ohne Rahmen (Test eines einzelnen Bereichs) tun die Wege nichts. */
+export const RahmenKontext = createContext<Rahmen>({ oeffnen: () => {}, altOeffnen: () => {}, sperren: () => {} });
+
+export function useRahmen(): Rahmen {
+  return useContext(RahmenKontext);
+}

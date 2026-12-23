@@ -22,6 +22,7 @@ import { BestandsexportCard } from "./BestandsexportCard";
 import { ServerKarte } from "./ServerKarte";
 import { fensterBetrieb } from "../../dienstzugang";
 import { FensterKarte } from "./FensterKarte";
+import { OberflaecheKarte } from "./OberflaecheKarte";
 import { KonfigurationImportCard } from "./KonfigurationImportCard";
 import {
   useExperimentSchalter,
@@ -97,6 +98,7 @@ export function EinstellungenScreen({ onSperren }: { onSperren?: () => void }) {
           inhalt: () => (
             <>
               {!imFenster && <AktualisierungCard />}
+              <OberflaecheKarte />
               <ExperimenteCard />
               {imFenster ? <FensterKarte onSperren={onSperren} /> : <ServerKarte />}
             </>

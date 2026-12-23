@@ -22,6 +22,7 @@ import {
   STANDARD_EINSTELLUNGEN,
   geldFormatieren,
   geldFormatierenMitSymbol,
+  minorZuMajor,
   parseBetrag,
   waehrungssymbol,
   type Cent,
@@ -95,6 +96,15 @@ export function useGeld() {
       /** Betrag inkl. Währungssymbol (Position je Locale). */
       formatMitSymbol: (cent: Cent, opt: Omit<FormatOptionen, "waehrung" | "locale"> = {}) =>
         geldFormatierenMitSymbol(cent, { waehrung, locale, ...opt }),
+      /**
+       * Auf ganze Einheiten gerundet, ohne Symbol: NUR für die Beschriftung in einem
+       * Diagramm, wo die genaue Zahl daneben steht. Eine Liste rundet nicht. Gerundet wird
+       * der Betrag ohne Vorzeichen; `Math.round` rundete −50,5 sonst anders als 50,5.
+       */
+      ganz: (cent: Cent) => {
+        const hoehe = Math.round(Math.abs(minorZuMajor(cent, waehrung)));
+        return (cent < 0 && hoehe > 0 ? "−" : "") + hoehe.toLocaleString(locale);
+      },
       /** Eingetippten Text → Minor Units (null bei leer/unparsebar). */
       parse: (text: string) => parseBetrag(text, waehrung),
     }),

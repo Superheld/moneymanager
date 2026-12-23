@@ -1,0 +1,826 @@
+/* Die neue Oberfläche. Alles hier trägt `n-` oder hängt an `data-neu` am Wurzelelement
+   (`bausteine/form.ts`), das es nur gibt, solange sie gezeichnet ist: die alte bleibt
+   unberührt. Farben, Radien und Abstände kommen aus `styles/tokens`.
+
+   Grundform ist das Handy. Die breite Form steht ganz unten in EINEM Abschnitt. */
+
+/* --- Schriftgrade ---
+   Dieselben Tokens, eine Stufe grösser: mindestens 14 px. So ziehen die geteilten Bausteine
+   (Auswahlliste, Kalender, Meldungen, Buchungsdialog) mit, ohne dass jeder hier noch einmal
+   steht. */
+:root[data-neu] {
+  --fs-display: 46px;
+  --fs-h1: 26px;
+  --fs-h2: 23px;
+  --fs-h3: 19px;
+  --fs-title: 17px;
+  --fs-body: 17px;
+  --fs-sm: 15px;
+  --fs-tabelle: 15px;
+  --fs-ui: 15px;
+  --fs-xs: 14px;
+  --fs-2xs: 14px;
+  --fs-eyebrow: 14px;
+
+  --n-rand-links: max(16px, env(safe-area-inset-left, 0px));
+  --n-rand-rechts: max(16px, env(safe-area-inset-right, 0px));
+  --n-spalte: 480px;
+}
+:root[data-neu] body {
+  line-height: 1.4;
+}
+/* Meldungen über der Fussleiste, auch zwischen 700 und 1000 px, wo die alte Oberfläche
+   keine mehr hat. */
+:root[data-neu="handy"] {
+  --leiste-hoehe: 63px;
+}
+:root[data-neu="handy"] .meldungen {
+  bottom: calc(var(--leiste-hoehe) + var(--sp-3) + env(safe-area-inset-bottom));
+}
+
+/* --- Rahmen --- */
+.n-app {
+  height: 100vh;
+  height: 100dvh;
+  max-width: var(--n-spalte);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--cream);
+}
+@media (min-width: 520px) {
+  .n-app {
+    border-inline: 1px solid var(--line);
+  }
+}
+:where(.n-app) h1,
+:where(.n-app) h2,
+:where(.n-app) p,
+:where(.n-blatt) h2,
+:where(.n-blatt) p {
+  margin: 0;
+  max-width: none;
+}
+:where(.n-app) ul,
+:where(.n-blatt) ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+:where(.n-app) button,
+:where(.n-blatt) button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+:where(.n-app) small,
+:where(.n-blatt) small {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-regular);
+  color: var(--ink-2);
+}
+.n-app [data-disabled],
+.n-blatt [data-disabled] {
+  cursor: default;
+}
+.n-zeichen {
+  width: 25px;
+  height: 25px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.n-kopf {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) var(--n-rand-rechts) 4px var(--n-rand-links);
+}
+.n-kopf h1 {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.01em;
+}
+.n-mehr {
+  min-height: var(--trefferflaeche);
+  margin-right: -14px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+}
+.n-app .n-mehr {
+  color: var(--accent-deep);
+  font-weight: var(--fw-semi);
+}
+.n-seitenwahl {
+  display: flex;
+  gap: 4px;
+  margin: 0 var(--n-rand-rechts) 0 var(--n-rand-links);
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--line-soft);
+}
+.n-seitenwahl > button {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--trefferflaeche);
+  border: 0;
+  border-radius: 9px;
+  background: none;
+}
+.n-app .n-seitenwahl > button {
+  font-size: 16px;
+  font-weight: var(--fw-semi);
+  color: var(--ink-2);
+}
+.n-app .n-seitenwahl > button[data-active] {
+  background: var(--surface);
+  color: var(--ink);
+}
+.n-wisch {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.n-wisch::-webkit-scrollbar {
+  display: none;
+}
+/* `display` überschreibt das `hidden`, das Base UI der nicht gewählten Seite gibt: beim
+   Wischen ist sie zu sehen. Aus Fokus und Vorlesen nimmt sie `inert`. */
+.n-seite {
+  flex: 0 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  padding: 18px var(--n-rand-rechts) 28px var(--n-rand-links);
+}
+.n-seite:focus-visible {
+  outline-offset: -2px;
+}
+.n-seite > * {
+  flex-shrink: 0;
+}
+.n-nav {
+  display: flex;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+.n-nav-eintrag {
+  flex: 1;
+  min-width: 0;
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.n-app .n-nav-eintrag {
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-medium);
+  color: var(--ink-2);
+}
+.n-app .n-nav-eintrag[aria-current] {
+  color: var(--accent-deep);
+  font-weight: var(--fw-bold);
+}
+.n-nav-eintrag:focus-visible {
+  outline-offset: -2px;
+}
+
+/* --- Text und Zahlen --- */
+.n-zahl {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.n-leise {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+.n-weiter {
+  color: var(--accent-deep);
+  font-weight: var(--fw-semi);
+  white-space: nowrap;
+}
+.n-falsch {
+  color: var(--warn-deep);
+  font-weight: var(--fw-semi);
+}
+.n-nurvorlesen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.n-gross {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+/* Mit Cent und sechs Stellen ist die Zahl länger als im Entwurf; sie wird kleiner statt
+   abgeschnitten. */
+.n-gross > b {
+  font-size: min(var(--fs-display), 12vw);
+  line-height: 1.1;
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.02em;
+}
+/* Zwei nebeneinander, solange beide Zahlen hineinpassen, sonst untereinander. */
+.n-karten {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+}
+.n-karte {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.n-karte > b {
+  font-size: min(24px, 6.2vw);
+  font-weight: var(--fw-bold);
+}
+
+/* --- Abschnitt, Liste, Zeile --- */
+.n-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.n-block > h2 {
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-bold);
+  line-height: 1.3;
+}
+.n-liste {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.n-liste > li + li {
+  border-top: 1px solid var(--line);
+}
+.n-zeile {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.n-zeile-name {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.n-zeile-wert {
+  margin-left: auto;
+  font-weight: var(--fw-semi);
+  text-align: right;
+}
+.n-zeile-wert small {
+  display: block;
+}
+.n-zeile-aktionen {
+  padding: 0 14px 12px;
+}
+.n-stark {
+  background: var(--accent-wash);
+}
+.n-stark b,
+.n-stark .n-zeile-wert {
+  font-size: 21px;
+  font-weight: var(--fw-bold);
+}
+.n-balkenzeile {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.n-balkenzeile-kopf {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.n-balkenzeile-kopf > b {
+  min-width: 0;
+  font-weight: var(--fw-semi);
+  overflow-wrap: anywhere;
+}
+.n-balkenzeile-kopf .n-zahl > b {
+  font-size: 21px;
+  font-weight: var(--fw-bold);
+}
+li[data-ueber] .n-balkenzeile-kopf .n-zahl {
+  color: var(--warn-deep);
+}
+/* In einer Liste mit runden Ecken läge der Fokusring aussen unter dem Rand. */
+.n-zeile:focus-visible,
+.n-balkenzeile:focus-visible {
+  outline-offset: -3px;
+}
+.n-balken {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--line);
+  overflow: hidden;
+}
+.n-balken > i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--accent);
+}
+.n-balken[data-ueber] > i {
+  background: var(--warn);
+}
+
+/* --- Säulen --- */
+.n-saeulen {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  height: 170px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+.n-saeulen > * {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.n-saeule-flaeche {
+  position: relative;
+  flex: 1;
+  width: 100%;
+}
+/* Platz für die Zahl über der höchsten Säule. */
+li > .n-saeule-flaeche {
+  margin-top: 22px;
+}
+.n-saeule-flaeche > i {
+  position: absolute;
+  left: 50%;
+  width: min(100%, 34px);
+  transform: translateX(-50%);
+  border-radius: 5px 5px 2px 2px;
+  background: var(--accent);
+}
+.n-saeule-flaeche > i[data-ueber] {
+  background: var(--warn);
+}
+.n-saeule-flaeche > i[data-kommt] {
+  background: none;
+  border: 2px solid var(--accent);
+}
+.n-saeule-zahl {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.n-saeulen--wahl {
+  gap: 3px;
+  padding: 12px 8px;
+}
+.n-saeulen--wahl > button {
+  padding: 6px 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+.n-app .n-saeulen--wahl > button[data-pressed],
+.n-blatt .n-saeulen--wahl > button[data-pressed] {
+  background: var(--accent-wash);
+  color: var(--ink);
+  font-weight: var(--fw-bold);
+}
+
+/* --- Bedienteile --- */
+.n-knopf {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: var(--accent);
+  text-align: center;
+}
+.n-app .n-knopf,
+.n-blatt .n-knopf {
+  color: var(--auf-akzent);
+  font-weight: var(--fw-bold);
+}
+.n-knopf[data-disabled] {
+  opacity: 0.55;
+}
+.n-knopf--zweit {
+  border-color: var(--line);
+  background: none;
+}
+.n-app .n-knopf--zweit,
+.n-blatt .n-knopf--zweit {
+  color: var(--accent-deep);
+}
+.n-reihe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.n-reihe > .n-knopf {
+  flex: 1 1 130px;
+  width: auto;
+}
+.n-rund {
+  flex: none;
+  min-width: 46px;
+  min-height: 46px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.n-app .n-rund,
+.n-blatt .n-rund {
+  font-size: 20px;
+  font-weight: var(--fw-bold);
+}
+.n-rund[data-disabled] {
+  opacity: 0.35;
+}
+.n-rund .n-zeichen {
+  width: 22px;
+  height: 22px;
+  color: var(--accent-deep);
+}
+.n-wahl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.n-wahl > button {
+  min-height: 46px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.n-app .n-wahl > button,
+.n-blatt .n-wahl > button {
+  font-size: 16px;
+  font-weight: var(--fw-semi);
+}
+.n-app .n-wahl > button[data-pressed],
+.n-blatt .n-wahl > button[data-pressed] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--auf-akzent);
+}
+.n-blaettern {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.n-blaettern > b {
+  font-size: var(--fs-h3);
+  font-weight: var(--fw-bold);
+}
+.n-hinweis {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--accent-wash);
+  text-align: left;
+}
+.n-app .n-hinweis {
+  font-weight: var(--fw-semi);
+}
+.n-aufklapper {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.n-aufklapper-zeile {
+  width: 100%;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  text-align: left;
+}
+.n-aufklapper-inhalt {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 14px 14px;
+}
+.n-zustand {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.n-zustand > b {
+  font-size: var(--fs-h3);
+}
+
+/* --- Formular --- */
+.n-formular {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.n-feld {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.n-feld-name {
+  font-weight: var(--fw-semi);
+}
+.n-feld > input,
+.n-feld > .field {
+  width: 100%;
+  min-height: 52px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 18px;
+}
+.n-feld > input,
+.n-feld > .auswahl-trigger {
+  padding: 0 14px;
+}
+.n-feld > input[data-invalid] {
+  border-color: var(--warn);
+}
+.n-feld .datumsfeld-eingabe {
+  min-height: 50px;
+  font-size: 18px;
+}
+.n-feld .datumsfeld-knopf {
+  min-width: var(--trefferflaeche);
+  min-height: var(--trefferflaeche);
+}
+:root[data-neu] .auswahl-item {
+  min-height: var(--trefferflaeche);
+  font-size: 16px;
+}
+
+/* --- Blatt --- */
+.n-blatt-grund {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: oklch(0 0 0 / 0.45);
+  animation: n-erscheinen 0.18s ease;
+}
+.n-blatt {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 50;
+  width: 100%;
+  max-width: var(--n-spalte);
+  max-height: 88vh;
+  max-height: 88dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px var(--n-rand-rechts) max(20px, env(safe-area-inset-bottom, 0px)) var(--n-rand-links);
+  border-radius: 20px 20px 0 0;
+  background: var(--cream);
+  color: var(--ink);
+  outline: none;
+  animation: n-von-unten 0.22s ease;
+}
+.n-blatt > * {
+  flex-shrink: 0;
+}
+.n-blatt-kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.n-blatt-kopf > h2 {
+  min-width: 0;
+  font-size: var(--fs-h2);
+  font-weight: var(--fw-bold);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+@keyframes n-erscheinen {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes n-von-unten {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes n-von-rechts {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+/* --- Die alte Oberfläche, von hier aus geöffnet (`AlterBesuch.tsx`) --- */
+.n-besuch {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.n-besuch > .app {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.n-besuch-zurueck {
+  flex: none;
+  min-height: var(--trefferflaeche);
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--accent-wash);
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: var(--fw-semi);
+  text-align: left;
+  cursor: pointer;
+}
+.n-besuch-zurueck:focus-visible {
+  outline-offset: -3px;
+}
+/* Die Kerbe trägt hier die Zeile darüber, nicht noch einmal die Kopfleiste. */
+.n-besuch .topbar {
+  padding-top: var(--sp-2);
+}
+
+/* ============================================================
+   Breit: Navigation links, die Seiten nebeneinander, das Blatt von rechts.
+
+   Noch nicht endgültig; deshalb steht die ganze Anordnung hier, und die Schwelle dazu in
+   `bausteine/form.ts` (keine Medienabfrage: es gäbe sie sonst zweimal).
+   ============================================================ */
+:root[data-neu="breit"] {
+  --fs-h1: 30px;
+  --n-nav-breite: 236px;
+  --n-seite-mindestens: 340px;
+  --n-seite-hoechstens: 600px;
+  --n-blatt-breite: 480px;
+}
+:root[data-neu="breit"] .n-app {
+  max-width: none;
+  border: 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / var(--n-nav-breite) minmax(0, 1fr);
+}
+:root[data-neu="breit"] .n-kopf {
+  grid-area: 1 / 2;
+  padding: 18px 32px 6px;
+}
+:root[data-neu="breit"] .n-wisch {
+  grid-area: 2 / 2;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(var(--n-seite-mindestens), var(--n-seite-hoechstens));
+  gap: 32px;
+  padding: 0 32px;
+  scroll-snap-type: none;
+  scrollbar-width: auto;
+}
+:root[data-neu="breit"] .n-seite {
+  padding: 18px 0 28px;
+}
+.n-seitenname {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semi);
+}
+:root[data-neu="breit"] .n-gross > b {
+  font-size: var(--fs-display);
+}
+:root[data-neu="breit"] .n-karte > b {
+  font-size: 24px;
+}
+:root[data-neu="breit"] .n-nav {
+  grid-area: 1 / 1 / 3 / 2;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding: 18px 12px;
+  border-top: 0;
+  border-right: 1px solid var(--line);
+}
+:root[data-neu="breit"] .n-nav-eintrag {
+  flex: none;
+  width: 100%;
+  min-height: 48px;
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: var(--fs-body);
+}
+:root[data-neu="breit"] .n-nav-eintrag[aria-current] {
+  background: var(--accent-wash);
+}
+.n-nav > hr {
+  flex: none;
+  width: auto;
+  height: 1px;
+  margin: 10px 12px;
+  border: 0;
+  background: var(--line);
+}
+.n-nav-marke {
+  margin-left: auto;
+}
+.n-nav-unten {
+  margin-top: auto;
+  padding-top: 10px;
+}
+:root[data-neu="breit"] .n-nav-unten .n-nav-eintrag {
+  font-size: var(--fs-sm);
+}
+:root[data-neu="breit"] .n-blatt-grund {
+  background: oklch(0 0 0 / 0.18);
+}
+:root[data-neu="breit"] .n-blatt {
+  inset: 0 0 0 auto;
+  width: var(--n-blatt-breite);
+  max-width: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 24px 28px;
+  border-radius: 0;
+  animation-name: n-von-rechts;
+}

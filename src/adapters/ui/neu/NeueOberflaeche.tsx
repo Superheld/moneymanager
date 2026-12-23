@@ -1,0 +1,263 @@
+// Der Rahmen der neuen Oberfläche: Kopf, Seitenwahl, wischbare Seiten, Navigation. Er weiss
+// aus der Registrierung (`bereiche.tsx`), was es gibt, und zeichnet selbst keine Zahl.
+//
+// Das Tor davor (Passphrase, Passkey, Serverstörung, Zeitsperre) steht in `App.tsx` und gilt
+// für beide Oberflächen; wer hier ankommt, ist entsperrt.
+//
+// **Handy und breit sind EIN Baum.** Breit stehen die Seiten nebeneinander statt hinter der
+// Seitenwahl, sonst ändert sich das Aussehen (`neu.css`). Zwei Renderwege verlören beim
+// Ziehen des Fensters über die Schwelle jede offene Eingabe.
+
+import { Button } from "@base-ui/react/button";
+import { Tabs } from "@base-ui/react/tabs";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { fensterBetrieb } from "../../dienstzugang";
+import { AktualisierungKnopf } from "../bausteine/AktualisierungKnopf";
+import type { ScreenId } from "../bausteine/AppShell";
+import { Fehlergrenze } from "../bausteine/Fehlergrenze";
+import { oberflaecheWaehlen } from "../bausteine/oberflaechenwahl";
+import { BEREICHE, type Bereichseintrag, type Seiteneintrag } from "./bereiche";
+import { Blatt } from "./bausteine/Blatt";
+import { useBreit, useFormAmWurzelelement } from "./bausteine/form";
+import { Knopf, Rundknopf } from "./bausteine/Knopf";
+import { Liste, Zeile } from "./bausteine/Liste";
+import { RahmenKontext, useRahmen, type BereichId, type Rahmen } from "./bausteine/rahmenKontext";
+import { gehe, useOrt, zurUebersicht } from "./bausteine/verlauf";
+import { Zeichen } from "./bausteine/Zeichen";
+import "./neu.css";
+
+/** Ist in einem Bereich noch nichts gebaut, steht EIN Satz da und nicht einer je Seite. */
+function seitenVon(b: Bereichseintrag): readonly Seiteneintrag[] {
+  return b.seiten.some((s) => s.Seite) ? b.seiten : b.seiten.slice(0, 1);
+}
+
+export function NeueOberflaeche({
+  sperren,
+  onAlterScreen,
+  bereiche = BEREICHE,
+}: {
+  sperren: () => void;
+  /** Stellt die alte Oberfläche auf diesen Bereich, bevor sie erscheint. */
+  onAlterScreen: (screen: ScreenId) => void;
+  /** Nur für Tests: eine eigene Registrierung. */
+  bereiche?: readonly Bereichseintrag[];
+}) {
+  const { t } = useTranslation();
+  const breit = useBreit();
+  useFormAmWurzelelement(breit);
+  const ort = useOrt();
+  const bereich = bereiche.find((b) => b.id === ort.bereich) ?? bereiche[0];
+  const seiten = seitenVon(bereich);
+
+  // Welche Seite je Bereich zuletzt offen war: wer zurückkommt, landet dort wieder.
+  const [zuletzt, setZuletzt] = useState<Partial<Record<BereichId, string>>>({});
+  const aktiv = seiten.find((s) => s.id === zuletzt[bereich.id]) ?? seiten[0];
+  const stelle = seiten.indexOf(aktiv);
+
+  // Geladen wird, was schon einmal zu sehen war. Beim Wechsel des Bereichs beginnt das neu:
+  // seine Seiten werden abgebaut und holen beim nächsten Besuch den Stand von dann.
+  const [besucht, setBesucht] = useState<{ bereich: BereichId; seiten: readonly string[] }>({ bereich: bereich.id, seiten: [aktiv.id] });
+  if (besucht.bereich !== bereich.id) setBesucht({ bereich: bereich.id, seiten: [aktiv.id] });
+
+  const seiteZeigen = (id: string) => {
+    setZuletzt((v) => ({ ...v, [bereich.id]: id }));
+    setBesucht((v) => (v.seiten.includes(id) ? v : { ...v, seiten: [...v.seiten, id] }));
+  };
+
+  const [mehr, setMehr] = useState(false);
+  const wisch = useWischen({ bereich: bereich.id, stelle, breit, onStelle: (i) => seiten[i] && seiteZeigen(seiten[i].id) });
+
+  const rahmen = useMemo<Rahmen>(
+    () => ({
+      angabe: ort.angabe,
+      oeffnen: (id, ziel = {}) => {
+        const { seite } = ziel;
+        if (seite) setZuletzt((v) => ({ ...v, [id]: seite }));
+        gehe({ bereich: id, angabe: ziel.angabe });
+      },
+      altOeffnen: (id) => {
+        const b = bereiche.find((x) => x.id === id);
+        if (!b) return;
+        onAlterScreen(b.alt);
+        gehe({ bereich: id, alt: true });
+      },
+      sperren,
+    }),
+    [ort.angabe, bereiche, onAlterScreen, sperren],
+  );
+
+  const zurAlten = () => {
+    onAlterScreen(bereich.alt);
+    oberflaecheWaehlen("alt");
+  };
+
+  const imFuss = bereiche.filter((b) => b.platz === "fuss");
+  const inMehr = bereiche.filter((b) => b.platz === "mehr");
+  const navknopf = (b: Bereichseintrag) => {
+    const hier = b.id === bereich.id;
+    // Ein Bereich hinter „Mehr" hat am Handy keinen Eintrag; der Pfeil im Kopf führt von ihm
+    // zur Übersicht, und die trägt so lange die Markierung.
+    const vertritt = !breit && b.id === "uebersicht" && bereich.platz === "mehr";
+    return (
+      <Button key={b.id} type="button" className="n-nav-eintrag" aria-current={hier ? "page" : vertritt ? "true" : undefined} onClick={() => rahmen.oeffnen(b.id)}>
+        <Zeichen>{b.symbol}</Zeichen>
+        <span>{t(b.name)}</span>
+        {breit && b.Marke && (
+          <span className="n-nav-marke">
+            <b.Marke />
+          </span>
+        )}
+      </Button>
+    );
+  };
+
+  return (
+    <RahmenKontext.Provider value={rahmen}>
+      <Tabs.Root className="n-app" value={aktiv.id} onValueChange={(id) => seiten.some((s) => s.id === id) && seiteZeigen(String(id))}>
+        <header className="n-kopf">
+          {!breit && bereich.platz === "mehr" && (
+            <Rundknopf name={t("neu.zurUebersicht")} onKlick={zurUebersicht}>
+              ‹
+            </Rundknopf>
+          )}
+          <h1>{t(bereich.name)}</h1>
+          {!breit && (
+            <Button type="button" className="n-mehr" aria-haspopup="dialog" onClick={() => setMehr(true)}>
+              {t("neu.mehr")}
+            </Button>
+          )}
+        </header>
+
+        {!breit && seiten.length > 1 && (
+          <Tabs.List className="n-seitenwahl" aria-label={t("neu.seitenwahl")}>
+            {seiten.map((s) => (
+              <Tabs.Tab key={s.id} value={s.id}>
+                {t(s.name)}
+              </Tabs.Tab>
+            ))}
+          </Tabs.List>
+        )}
+
+        <main className="n-wisch" key={bereich.id} ref={wisch.ref} onScroll={wisch.beiScroll} onPointerDown={wisch.beiGriff} onWheel={wisch.beiGriff}>
+          {seiten.map((s) => {
+            const nebeneinander = breit || seiten.length === 1;
+            return (
+              <Tabs.Panel
+                key={s.id}
+                value={s.id}
+                keepMounted
+                className="n-seite"
+                // Base UI nimmt die nicht gewählte Seite aus Fokus und Vorlesen (`inert`); das
+                // ist am Handy richtig, sie liegt ausserhalb des Bildes. Breit sind alle da.
+                {...(nebeneinander ? { role: "region", "aria-labelledby": undefined, "aria-label": t(s.name), inert: false, hidden: false } : {})}
+              >
+                {breit && seiten.length > 1 && <p className="n-seitenname">{t(s.name)}</p>}
+                {(breit || s.id === aktiv.id || (besucht.bereich === bereich.id && besucht.seiten.includes(s.id))) && (
+                  <Fehlergrenze ruecksetzenBei={bereich.id}>{s.Seite ? <s.Seite /> : <NochNicht bereich={bereich.id} />}</Fehlergrenze>
+                )}
+              </Tabs.Panel>
+            );
+          })}
+        </main>
+
+        <nav className="n-nav" aria-label={t("neu.bereiche")}>
+          {imFuss.map(navknopf)}
+          {breit && (
+            <>
+              <hr />
+              {inMehr.map(navknopf)}
+              <div className="n-nav-unten">
+                {!fensterBetrieb() && <AktualisierungKnopf />}
+                <Button type="button" className="n-nav-eintrag" onClick={zurAlten}>
+                  {t("neu.zurAlten")}
+                </Button>
+              </div>
+            </>
+          )}
+        </nav>
+      </Tabs.Root>
+
+      {mehr && !breit && (
+        <Blatt titel={t("neu.mehr")} onSchliessen={() => setMehr(false)}>
+          <Liste>
+            {inMehr.map((b) => (
+              <Zeile key={b.id} name={t(b.name)} wert={b.Marke && <b.Marke />} weiter={t("neu.oeffnen")} onKlick={() => rahmen.oeffnen(b.id)} />
+            ))}
+          </Liste>
+          {!fensterBetrieb() && <AktualisierungKnopf />}
+          <Knopf zweit onKlick={zurAlten}>
+            {t("neu.zurAlten")}
+          </Knopf>
+        </Blatt>
+      )}
+    </RahmenKontext.Provider>
+  );
+}
+
+/** Der ehrliche Platz für etwas, das hier noch nicht gebaut ist. */
+function NochNicht({ bereich }: { bereich: BereichId }) {
+  const { t } = useTranslation();
+  const { altOeffnen } = useRahmen();
+  return (
+    <div className="n-zustand">
+      <b>{t("neu.nochNicht.titel")}</b>
+      <p className="n-leise">{t("neu.nochNicht.text")}</p>
+      <Knopf onKlick={() => altOeffnen(bereich)}>{t("neu.nochNicht.knopf")}</Knopf>
+    </div>
+  );
+}
+
+/**
+ * Seitenwahl und Wischen beieinander halten: ein Tipp auf die Seitenwahl schiebt die Seite
+ * herein, ein Wisch wählt sie.
+ */
+function useWischen({ bereich, stelle, breit, onStelle }: { bereich: string; stelle: number; breit: boolean; onStelle: (stelle: number) => void }) {
+  const ref = useRef<HTMLElement>(null);
+  // Solange die Seite von selbst gleitet, meldet das Scrollen auf dem Weg noch die alte
+  // Stelle; ohne die Merke spränge die Seitenwahl hin und zurück. Greift jemand ein, gilt er.
+  const unterwegsZu = useRef<number | null>(null);
+  const war = useRef<{ bereich: string; breit: boolean } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || breit) {
+      war.current = { bereich, breit };
+      return;
+    }
+    const gleiten = war.current?.bereich === bereich && war.current.breit === breit;
+    war.current = { bereich, breit };
+    const ziel = stelle * el.clientWidth;
+    if (Math.abs(el.scrollLeft - ziel) < 2) return;
+    const ruhig = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    unterwegsZu.current = ziel;
+    el.scrollTo?.({ left: ziel, behavior: gleiten && !ruhig ? "smooth" : "instant" });
+  }, [bereich, stelle, breit]);
+
+  // Dreht jemand das Handy, ist die Seite anders breit und die Stelle dazwischen.
+  useEffect(() => {
+    const beiGroesse = () => {
+      const el = ref.current;
+      if (el && !breit) el.scrollTo?.({ left: stelle * el.clientWidth, behavior: "instant" });
+    };
+    window.addEventListener("resize", beiGroesse);
+    return () => window.removeEventListener("resize", beiGroesse);
+  }, [stelle, breit]);
+
+  return {
+    ref,
+    beiGriff: () => {
+      unterwegsZu.current = null;
+    },
+    beiScroll: () => {
+      const el = ref.current;
+      if (!el || breit || !el.clientWidth) return;
+      if (unterwegsZu.current !== null) {
+        if (Math.abs(el.scrollLeft - unterwegsZu.current) < 2) unterwegsZu.current = null;
+        return;
+      }
+      const neu = Math.round(el.scrollLeft / el.clientWidth);
+      if (neu !== stelle) onStelle(neu);
+    },
+  };
+}

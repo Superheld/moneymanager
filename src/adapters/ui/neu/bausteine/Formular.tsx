@@ -1,0 +1,236 @@
+// Formulare nach EINEM Muster: gefragt wird nur, was die App nicht wissen kann. Was sie
+// annimmt, steht darunter in einem Satz mit „Ändern"; dahinter liegen dieselben Annahmen als
+// Felder.
+//
+// Mechanik von Base UI `Form` und `Field`: beim Absenden wird jedes Feld geprüft, der Fokus
+// springt ins erste, das nicht stimmt, und der Satz dazu gehört dem Feld.
+
+import { Field } from "@base-ui/react/field";
+import { Form } from "@base-ui/react/form";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import type { Cent } from "../../../../application";
+import { Auswahl, type AuswahlOption } from "../../bausteine/Auswahl";
+import { Datumsfeld } from "../../bausteine/Datumsfeld";
+import { fehlerNachricht, useGeld } from "../../bausteine/einstellungenKontext";
+import { Aufklapper } from "./Bedienung";
+import { Knopf } from "./Knopf";
+
+export function Formular({
+  children,
+  satz,
+  annahmen,
+  knopf,
+  onSpeichern,
+}: {
+  /** Die Felder, nach denen gefragt wird. */
+  children: ReactNode;
+  /** Was die App annimmt, als ein Satz: „Jeden Monat neu, vom Girokonto". */
+  satz?: string;
+  /** Dieselben Annahmen als Felder, hinter „Ändern". Ohne sie steht nur der Satz da. */
+  annahmen?: ReactNode;
+  /** Beschriftung des Knopfs, Vorgabe „Speichern". */
+  knopf?: string;
+  /** Schreibt. Ein zurückgegebener Satz ist die Absage und steht über dem Knopf, ein geworfener Fehler ebenso. */
+  onSpeichern: () => Promise<string | void> | string | void;
+}) {
+  const { t } = useTranslation();
+  const [klage, setKlage] = useState<string | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  // Der Zustand allein reicht nicht: ein zweites Tippen im selben Augenblick sieht ihn noch
+  // nicht und schriebe über die Leitung zweimal.
+  const gesperrt = useRef(false);
+
+  async function absenden() {
+    if (gesperrt.current) return;
+    gesperrt.current = true;
+    setLaeuft(true);
+    setKlage(null);
+    try {
+      setKlage((await onSpeichern()) || null);
+    } catch (e) {
+      setKlage(fehlerNachricht(t, e));
+    } finally {
+      gesperrt.current = false;
+      setLaeuft(false);
+    }
+  }
+
+  // Er wird aus Bausteinen zusammengesetzt („monatlich, vom …"), steht aber als Satz da.
+  const alsSatz = satz && satz.charAt(0).toLocaleUpperCase() + satz.slice(1);
+
+  return (
+    <Form className="n-formular" onFormSubmit={() => void absenden()} onInput={() => setKlage(null)}>
+      {children}
+      {annahmen ? (
+        <Aufklapper text={alsSatz} aktion={t("neu.aendern")}>
+          {annahmen}
+        </Aufklapper>
+      ) : (
+        alsSatz && <p className="n-leise">{alsSatz}</p>
+      )}
+      {klage && (
+        <p className="n-falsch" role="alert">
+          {klage}
+        </p>
+      )}
+      <Knopf absenden gesperrt={laeuft}>
+        {knopf ?? t("neu.speichern")}
+      </Knopf>
+    </Form>
+  );
+}
+
+/**
+ * Annahmen, die der App gehören, bis jemand sie anfasst: `geraten` darf sich mit jeder
+ * Eingabe ändern (aus dem Namen folgt der Rhythmus), ein geändertes Feld bleibt, wie es ist.
+ */
+export function useAnnahmen<T extends object>(geraten: T): { werte: T; aendern: <K extends keyof T>(feld: K, wert: T[K]) => void } {
+  const [beruehrt, setBeruehrt] = useState<Partial<T>>({});
+  return {
+    werte: { ...geraten, ...beruehrt },
+    aendern: (feld, wert) => setBeruehrt((v) => ({ ...v, [feld]: wert })),
+  };
+}
+
+interface Feldangaben {
+  readonly name: string;
+  /** Leer geht nicht. */
+  readonly pflicht?: boolean;
+  readonly hinweis?: ReactNode;
+}
+
+function Schreibfeld({
+  name,
+  pflicht = false,
+  hinweis,
+  text,
+  onText,
+  onVerlassen,
+  pruefen,
+  platzhalter,
+  tastatur,
+  hoechstens,
+  vorschlaege,
+}: Feldangaben & {
+  text: string;
+  onText: (text: string) => void;
+  onVerlassen?: () => void;
+  /** Der Satz, warum es so nicht geht; `null`, wenn es stimmt. Leeres prüft `pflicht`. */
+  pruefen?: (text: string) => string | null;
+  platzhalter?: string;
+  tastatur?: "decimal" | "numeric";
+  hoechstens?: number;
+  vorschlaege?: readonly string[];
+}) {
+  const { t } = useTranslation();
+  const liste = useId();
+  const stimmt = (wert: unknown) => {
+    const w = String(wert ?? "");
+    if (!w.trim()) return pflicht ? t("neu.fehlt") : null;
+    return pruefen?.(w) ?? null;
+  };
+  return (
+    <Field.Root className="n-feld" validate={stimmt}>
+      <Field.Label className="n-feld-name">{name}</Field.Label>
+      <Field.Control
+        value={text}
+        onValueChange={(w) => onText(String(w))}
+        onBlur={onVerlassen}
+        aria-required={pflicht || undefined}
+        placeholder={platzhalter}
+        inputMode={tastatur}
+        maxLength={hoechstens}
+        list={vorschlaege ? liste : undefined}
+        autoComplete="off"
+      />
+      {vorschlaege && (
+        <datalist id={liste}>
+          {vorschlaege.map((v) => (
+            <option key={v} value={v} />
+          ))}
+        </datalist>
+      )}
+      {hinweis && <Field.Description className="n-leise">{hinweis}</Field.Description>}
+      <Field.Error className="n-falsch" />
+    </Field.Root>
+  );
+}
+
+export function Textfeld({
+  wert,
+  onAendern,
+  nurZiffern = false,
+  ...rest
+}: Feldangaben & {
+  wert: string;
+  onAendern: (wert: string) => void;
+  platzhalter?: string;
+  /** Eine ganze Zahl (Monate, Jahre): Zifferntastatur, und anderes wird abgewiesen. */
+  nurZiffern?: boolean;
+  hoechstens?: number;
+  /** Zum Antippen vorgeschlagen; frei schreiben geht trotzdem. */
+  vorschlaege?: readonly string[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <Schreibfeld
+      {...rest}
+      text={wert}
+      onText={onAendern}
+      tastatur={nurZiffern ? "numeric" : undefined}
+      pruefen={nurZiffern ? (w) => (/^\d+$/.test(w.trim()) ? null : t("neu.ganzeZahl")) : undefined}
+    />
+  );
+}
+
+/** Ein Betrag: hinein und hinaus gehen Cent, getippt wird in der Schreibweise des Haushalts. */
+export function Betragsfeld({ name, cent, onAendern, ...rest }: Feldangaben & { cent: Cent | null; onAendern: (cent: Cent | null) => void }) {
+  const { t } = useTranslation();
+  const geld = useGeld();
+  const [text, setText] = useState(cent === null ? "" : geld.format(cent));
+  // Kommt der Wert von aussen neu (die App schlägt einen Betrag vor), zieht das Feld nach;
+  // solange es selbst die Quelle ist, bleibt stehen, was getippt wurde.
+  useEffect(() => {
+    setText((da) => (geld.parse(da) === cent ? da : cent === null ? "" : geld.format(cent)));
+  }, [cent, geld]);
+  return (
+    <Schreibfeld
+      {...rest}
+      name={t("neu.inWaehrung", { name, symbol: geld.symbol })}
+      text={text}
+      tastatur="decimal"
+      onText={(neu) => {
+        setText(neu);
+        onAendern(geld.parse(neu));
+      }}
+      // Beim Verlassen steht da, was verstanden wurde: ein Punkt vor drei Ziffern wird als
+      // Komma gelesen (`parseBetrag`), und das soll man sehen, bevor man speichert.
+      onVerlassen={() => {
+        const gelesen = geld.parse(text);
+        if (gelesen !== null) setText(geld.format(gelesen));
+      }}
+      pruefen={(w) => (geld.parse(w) === null ? t("neu.keinBetrag") : null)}
+    />
+  );
+}
+
+/** Eine Wahl aus einer Liste, auf dem vorhandenen Baustein `Auswahl`. */
+export function Wahlfeld({ name, wert, optionen, onAendern }: { name: string; wert: string; optionen: readonly AuswahlOption[]; onAendern: (wert: string) => void }) {
+  return (
+    <div className="n-feld">
+      <span className="n-feld-name">{name}</span>
+      <Auswahl ariaLabel={name} wert={wert} optionen={optionen} aufAenderung={onAendern} />
+    </div>
+  );
+}
+
+/** Ein Datum (ISO oder leer), auf dem vorhandenen Baustein `Datumsfeld`. */
+export function Datumfeld({ name, wert, onAendern }: { name: string; wert: string; onAendern: (iso: string) => void }) {
+  return (
+    <div className="n-feld">
+      <span className="n-feld-name">{name}</span>
+      <Datumsfeld ariaLabel={name} wert={wert} aufAenderung={onAendern} />
+    </div>
+  );
+}
