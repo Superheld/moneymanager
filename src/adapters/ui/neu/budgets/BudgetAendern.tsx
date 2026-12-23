@@ -5,7 +5,7 @@
 // jemand sie anfasst: so ändert sie nur, wer sie ändern will, und nicht, wer für einen früheren
 // Monat bloss den Betrag berichtigt.
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Budgetbetrag, Budgetblatt } from "../../../../application";
 import { budgetAendern, budgetBetragLoeschen, budgetLoeschen } from "../../../dienstzugang";
@@ -14,24 +14,10 @@ import { Blatt } from "../bausteine/Blatt";
 import { Betragsfeld, Formular, useAnnahmen, Wahlfeld } from "../bausteine/Formular";
 import { Knopf } from "../bausteine/Knopf";
 import { Block, Liste, Zeile } from "../bausteine/Liste";
-import { Klage, useSchreiben } from "../bausteine/Schreiben";
+import { Monatsfeld } from "../bausteine/Monatsfeld";
+import { Rueckfrage } from "../bausteine/Rueckfrage";
 import { Betrag } from "../bausteine/Zahlen";
-import { heute, monatVersetzt, useMonat } from "../bausteine/zeit";
-
-/** So weit zurück und so weit voraus lässt sich ein Monat wählen, wenn niemand mehr verlangt. */
-const ZURUECK = 12;
-const VORAUS = 3;
-
-/** Ein Monat zur Wahl, der jüngste zuerst; nie vor `nichtVor`. */
-export function Monatsfeld({ name, wert, nichtVor, zurueck = ZURUECK, onAendern }: { name: string; wert: string; nichtVor?: string; zurueck?: number; onAendern: (monat: string) => void }) {
-  const monat = useMonat();
-  let m = heute().slice(0, 7);
-  for (let i = 0; i < VORAUS; i++) m = monatVersetzt(m, 1);
-  const monate: string[] = [];
-  for (let i = 0; i <= zurueck + VORAUS; i++, m = monatVersetzt(m, -1)) if (!nichtVor || m >= nichtVor) monate.push(m);
-  if (!monate.includes(wert)) monate.push(wert);
-  return <Wahlfeld name={name} wert={wert} onAendern={onAendern} optionen={monate.map((x) => ({ wert: x, text: monat.mitJahr(x) }))} />;
-}
+import { useMonat } from "../bausteine/zeit";
 
 /** Was am Monatsende mit dem Rest geschieht. */
 export function Artfeld({ wert, onAendern }: { wert: Budgetblatt["art"]; onAendern: (art: Budgetblatt["art"]) => void }) {
@@ -144,18 +130,5 @@ function BetragFolge({ betraege, weg }: { betraege: readonly Budgetbetrag[]; weg
         ? t("neu.budgets.folge.davor", { monat: monat.mitJahr(weg.abMonat), statt: geld.formatMitSymbol(weg.betrag), betrag: geld.formatMitSymbol(davor.betrag) })
         : naechster && t("neu.budgets.folge.erster", { monat: monat.mitJahr(naechster.abMonat) })}
     </p>
-  );
-}
-
-function Rueckfrage({ titel, knopf, children, onTun, onFertig, onSchliessen }: { titel: string; knopf: string; children: ReactNode; onTun: () => Promise<unknown>; onFertig: () => void; onSchliessen: () => void }) {
-  const { laeuft, fehler, schreiben } = useSchreiben();
-  return (
-    <Blatt titel={titel} onSchliessen={onSchliessen}>
-      {children}
-      <Klage fehler={fehler} />
-      <Knopf gesperrt={laeuft} onKlick={async () => void ((await schreiben(onTun)) && onFertig())}>
-        {knopf}
-      </Knopf>
-    </Blatt>
   );
 }

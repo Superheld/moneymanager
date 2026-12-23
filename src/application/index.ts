@@ -64,6 +64,8 @@ export {
   // Welche der beiden Formen eine Rücklage hat. Eine Auskunft über EIN Objekt, und die
   // Oberfläche braucht sie: an ihr hängt, welche Felder die Maske zeigt.
   hatZiel,
+  // Ihr ganzes Ziel, das am Anfang schon Angesparte eingeschlossen.
+  zielGesamt,
   // Wird diese Rücklage noch ausgebucht statt abgeschlossen? Eine Auskunft über EINE Rücklage.
   istAltbestand,
   // Baum-Auskünfte über die Kategorien: sie ordnen ein, sie wählen nicht aus.
@@ -442,6 +444,18 @@ export {
   type Abschlussergebnis,
 } from "./ruecklagen/ruecklageAbschliessen";
 export type { WartendeZuordnung } from "./ruecklagen/wartendeZuordnungen";
+export {
+  RUECKLAGENSEITE_HOECHSTENS,
+  type Ruecklageblatt,
+  type Ruecklagenart,
+  type Ruecklagendetails,
+  type Ruecklagenformular,
+  type Ruecklagenposten,
+  type Ruecklagenseite,
+  type Wartende,
+} from "./ruecklagen/ruecklagenseiten";
+export type { NeueRuecklage, Ruecklagenaenderung } from "./ruecklagen/ruecklageAendern";
+export { ruecklagenplan, type Ruecklagenform } from "./ruecklagen/ruecklagenform";
 export {
   kontoloeschungPruefen,
   kontoVollstaendigLoeschen,

@@ -55,6 +55,8 @@ export const SCHREIBEND: readonly string[] = [
   "uebertragvorschlagVerwerfen",
   "ruecklageAnlegen",
   "ruecklageAktualisieren",
+  "ruecklageErstellen",
+  "ruecklageAendern",
   "ruecklageRateLoeschen",
   "ruecklageZuordnen",
   "ruecklageAbschliessen",

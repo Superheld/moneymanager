@@ -27,6 +27,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import {
   hatZiel,
+  zielGesamt,
   type GeldJeKonto,
   type IstBuchung,
   type Ruecklage,
@@ -359,7 +360,7 @@ export function RuecklagenScreen() {
                 {z.wertverlust && z.stand >= 0
                   ? `${geld.format(z.stand)} / ${geld.formatMitSymbol(z.wertverlust.kaufpreis)}`
                   : mitZiel && z.stand >= 0
-                    ? `${geld.format(z.stand)} / ${geld.formatMitSymbol(r.ziel as number)}`
+                    ? `${geld.format(z.stand)} / ${geld.formatMitSymbol(zielGesamt(r) as number)}`
                     : geld.formatMitSymbol(z.stand)}
               </span>
             </span>
@@ -374,7 +375,7 @@ export function RuecklagenScreen() {
             ) : mitZiel ? (
               <CoverageTrack
                 value={Math.max(0, z.stand)}
-                max={r.ziel as number}
+                max={zielGesamt(r) as number}
                 name={t("ruecklagen.fortschritt")}
                 style={{ marginTop: 6 }}
               />
@@ -454,7 +455,7 @@ export function RuecklagenScreen() {
           {istWertverlust ? (
             <div className="hinweis num">{t("ruecklagen.wertverlust.vonKaufpreis", { betrag: geld.formatMitSymbol(z.wertverlust!.kaufpreis) })}</div>
           ) : mitZiel ? (
-            <div className="hinweis num">{t("ruecklagen.vonZiel", { betrag: geld.formatMitSymbol(r.ziel as number) })}</div>
+            <div className="hinweis num">{t("ruecklagen.vonZiel", { betrag: geld.formatMitSymbol(zielGesamt(r) as number) })}</div>
           ) : null}
           {zuWenigDa && (
             <div className="hinweis num" style={{ color: "var(--warn-deep)" }}>

@@ -162,6 +162,22 @@ import {
   type Ruecklagensicht,
 } from "../application/ruecklagen/ruecklagensichten";
 import { kontobelegungLaden, type Belegungssicht } from "../application/kontobelegung";
+import {
+  ruecklageblattLaden,
+  ruecklagendetailsLaden,
+  ruecklagenformularLaden,
+  ruecklagenseiteLaden,
+  type Ruecklageblatt,
+  type Ruecklagendetails,
+  type Ruecklagenformular,
+  type Ruecklagenseite,
+} from "../application/ruecklagen/ruecklagenseiten";
+import {
+  ruecklageAendern as ruecklageAendernUseCase,
+  ruecklageErstellen as ruecklageErstellenUseCase,
+  type NeueRuecklage,
+  type Ruecklagenaenderung,
+} from "../application/ruecklagen/ruecklageAendern";
 import { geldJeKontoLaden, type GeldJeKonto } from "../application/ruecklagen/geldJeKonto";
 import {
   uebertragvorschlaegeLaden,
@@ -969,6 +985,38 @@ export function kontobelegung(heute: string): Promise<Belegungssicht> {
 /** Wo das Geld der Rücklagen liegt — je Konto, dieselbe Belegung wie oben; dazu, was auf keinem liegt. */
 export function geldJeKonto(heute: string): Promise<GeldJeKonto> {
   return geldJeKontoLaden(RUECKLAGEN_DEPS, heute);
+}
+
+// Die Rücklagen der neuen Oberfläche: je Seite EIN Aufruf (`application/ruecklagen/ruecklagenseiten.ts`).
+
+/** Rücklagen, Stand: jede mit Stand, Ziel und was fehlt, und was auf eine Zuordnung wartet. */
+export function ruecklagenseite(heute: string): Promise<Ruecklagenseite> {
+  return ruecklagenseiteLaden(RUECKLAGEN_DEPS, heute);
+}
+
+/** Rücklagen, Details: je Art, alle zusammen über sechs Monate, und was diesen Monat eingegangen ist. */
+export function ruecklagendetails(heute: string): Promise<Ruecklagendetails> {
+  return ruecklagendetailsLaden(RUECKLAGEN_DEPS, heute);
+}
+
+/** Eine Rücklage mit ihren Buchungen (seitenweise) und ihrem Verlauf; `null`, wenn sie weg oder beendet ist. */
+export function ruecklageblatt(ruecklageId: string, seite: Seitenwahl, heute: string): Promise<Ruecklageblatt | null> {
+  return ruecklageblattLaden(RUECKLAGEN_DEPS, ruecklageId, seite, heute);
+}
+
+/** Was das Formular „Neue Rücklage" anbietet: Konten und Kategorien. */
+export function ruecklagenformular(): Promise<Ruecklagenformular> {
+  return ruecklagenformularLaden(RUECKLAGEN_DEPS);
+}
+
+/** Ein Sparziel anlegen, auf Wunsch vergangen begonnen und mit schon Angespartem. Gibt die Kennung zurück. */
+export function ruecklageErstellen(neu: NeueRuecklage): Promise<string> {
+  return ruecklageErstellenUseCase(RUECKLAGEN_DEPS, neu);
+}
+
+/** Name, Konto, Betrag (ab einem Monat) oder Ziel ändern; was nicht genannt ist, bleibt. */
+export function ruecklageAendern(ruecklageId: string, aenderung: Ruecklagenaenderung): Promise<void> {
+  return ruecklageAendernUseCase(RUECKLAGEN_DEPS, ruecklageId, aenderung);
 }
 
 export function ruecklageAnlegen(eingabe: RuecklagenEingabe) {

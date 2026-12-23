@@ -409,7 +409,7 @@ export function RuecklageDialog({
 
         {form === "ziel" ? (
           <>
-            <FormField label={`${t("ruecklagen.feldZiel")} ${geld.symbol}`} required hint={t("ruecklagen.feldZielHinweis")}>
+            <FormField label={`${t("ruecklagen.feldZiel")} ${geld.symbol}`} required hint={r?.anfangsbestand && r.gruppe !== "wertverlust" ? t("ruecklagen.feldZielOhneAnfang", { betrag: geld.formatMitSymbol(r.anfangsbestand) }) : t("ruecklagen.feldZielHinweis")}>
               <input className="field" inputMode="decimal" value={ziel} onChange={(e) => setZiel(e.target.value)} placeholder={geld.format(0)} />
             </FormField>
             <FormField label={t("ruecklagen.feldFrist")} required hint={t("ruecklagen.feldFristHinweis")}>

@@ -73,14 +73,15 @@ gegen die Ansprüche der Rücklagen, mit Budgets und Verträgen), dazu `freiJeKo
 (was je Konto bis zum Monatsende frei bleibt, mit jedem Abzug). Im Bereich `konten/`
 kannte das Konto, was über ihm liegt. Ebenso `inboxsicht.ts`, die Review-Inbox: sie zieht
 Belege und Läufe (`import`), den Dublettenverdacht (`dubletten`) und die
-Kategorisierungskette (`klassifikator`) zusammen. Ebenso `geldwochensicht.ts`, die
+Kategorisierungskette (`klassifikator`) zusammen. Ebenso `getrageneZeilen.ts`, die Buchungen auf
+dem Blatt eines Budgets und einer Rücklage, die beide gleich zeigen. Ebenso `geldwochensicht.ts`, die
 Liquiditätsvorschau nach Wochen. Der Abgleich und der Kontostands-Anker
 (`buchung/abgleichsicht.ts`, `buchung/kontostandAnker.ts`) rechnen dagegen nur über die
 Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bereich (`kontoAnlegen` in
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
 
 **Die Seiten der neuen Oberfläche: je Seite EIN Aufruf, und er trägt nur, was dort steht**
-(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts` und `src/adapters/budgetseiten.test.ts`):
+(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts`, `src/adapters/budgetseiten.test.ts` und `src/adapters/ruecklagenseiten.test.ts`):
 
 | Aufruf | Use-Case | zeigt |
 |---|---|---|
@@ -96,6 +97,10 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `budgetdetails` | ebenda | die Budgets eines Monats, alle monatlichen zusammen über sechs Monate |
 | `budgetblatt` | ebenda | ein Budget: Stand, Buchungen des Monats, Verlauf, Beträge |
 | `budgetwahl`, `budgetannahme` | ebenda | das Formular „Neues Budget": was zur Wahl steht, und was sich aus einer Kategorie annehmen lässt |
+| `ruecklagenseite` | `ruecklagen/ruecklagenseiten.ts` | jede Rücklage mit Stand, Ziel und was fehlt, die zwei Summen, was auf eine Zuordnung wartet |
+| `ruecklagendetails` | ebenda | die Rücklagen je Art, alle zusammen über sechs Monate, was diesen Monat eingegangen ist |
+| `ruecklageblatt` | ebenda | eine Rücklage: Stand, was wartet, Buchungen seit dem Beginn, Verlauf, Beträge |
+| `ruecklagenformular` | ebenda | das Formular „Neue Rücklage": Konten und Kategorien zur Wahl |
 
 Drei Regeln, die für jede weitere Seite gelten:
 

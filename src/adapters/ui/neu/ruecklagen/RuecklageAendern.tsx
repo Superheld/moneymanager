@@ -1,0 +1,205 @@
+// Eine Rücklage ändern. Bei einem festen Betrag wird er gefragt, er gilt ab dem laufenden Monat,
+// und die Monate davor behalten ihren. Bei einem Ziel werden Ziel und Monat gefragt; der Betrag
+// je Monat folgt daraus und gilt seit dem Beginn. Was das für den Stand von heute heisst, steht
+// da, bevor gespeichert wird.
+
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ruecklagenplan, type Ruecklageblatt } from "../../../../application";
+import { abschlussvorschau, ruecklageAbschliessen, ruecklageAendern, ruecklageLoeschen, ruecklageRateLoeschen } from "../../../dienstzugang";
+import { useDatum, useGeld } from "../../bausteine/einstellungenKontext";
+import { useNachladen } from "../../bausteine/useNachladen";
+import { Blatt } from "../bausteine/Blatt";
+import { Betragsfeld, Datumfeld, Formular, Textfeld, useAnnahmen, Wahlfeld } from "../bausteine/Formular";
+import { Knopf } from "../bausteine/Knopf";
+import { Block, Liste, Zeile } from "../bausteine/Liste";
+import { Monatsfeld, Zielmonatsfeld } from "../bausteine/Monatsfeld";
+import { useRahmen } from "../bausteine/rahmenKontext";
+import { Rueckfrage } from "../bausteine/Rueckfrage";
+import { Betrag } from "../bausteine/Zahlen";
+import { heute, useMonat } from "../bausteine/zeit";
+import { Kontofeld } from "./RuecklageNeu";
+import { alsSatz } from "./teile";
+
+type Rate = Ruecklageblatt["betraege"][number];
+
+export function RuecklageAendern({ b, onSchliessen, onEntfernt }: { b: Ruecklageblatt; onSchliessen: () => void; onEntfernt: () => void }) {
+  const { t } = useTranslation();
+  const geld = useGeld();
+  const monat = useMonat();
+  const { altOeffnen } = useRahmen();
+  // Wie zurückgelegt wird, bestimmt die Felder; bei einem Wertverlust folgt alles aus seinem Wert.
+  const mitZiel = b.art !== "wertverlust" && !!b.ziel && !!b.bis;
+  const fest = b.art !== "wertverlust" && !b.ziel;
+  const { werte, aendern } = useAnnahmen({
+    name: b.name,
+    ziel: (b.ziel?.betrag ?? null) as number | null,
+    bis: b.bis ?? "",
+    cent: b.jeMonat as number | null,
+    abMonat: b.aenderbarAb,
+    kontoId: b.kontoId ?? "",
+  });
+  const [falsch, setFalsch] = useState<Rate | null>(null);
+  const [frage, setFrage] = useState<"abschliessen" | "entfernen" | null>(null);
+  const konto = b.konten.find((k) => k.id === werte.kontoId)?.name;
+  // Wer einen früheren Monat wählt, ändert nur bis zum nächsten Eintrag der Reihe.
+  const danach = b.betraege.find((v) => v.abMonat > werte.abMonat);
+  const neuesZiel = mitZiel && !!werte.ziel && (werte.ziel !== b.ziel?.betrag || werte.bis !== b.bis);
+  const plan = mitZiel ? ruecklagenplan({ form: { ziel: werte.ziel ?? 0, bis: werte.bis }, seit: b.beginn, angespart: b.angespart, ausgegeben: b.ausgegeben }, heute()) : null;
+  const vorher = b.stand - b.imMinus;
+
+  const speichern = async () => {
+    if ((mitZiel && !werte.ziel) || (fest && !werte.cent)) return t("neu.keinBetrag");
+    const aenderung = {
+      ...(werte.name.trim() !== b.name ? { name: werte.name } : {}),
+      ...(neuesZiel && werte.ziel ? { ziel: { cent: werte.ziel, bis: werte.bis } } : {}),
+      ...(fest && werte.cent && (werte.cent !== b.jeMonat || werte.abMonat !== b.aenderbarAb) ? { jeMonat: { cent: werte.cent, abMonat: werte.abMonat } } : {}),
+      ...(werte.kontoId !== (b.kontoId ?? "") ? { kontoId: werte.kontoId || null } : {}),
+    };
+    if (Object.keys(aenderung).length > 0) await ruecklageAendern(b.id, aenderung);
+    onSchliessen();
+  };
+
+  const namensfeld = <Textfeld name={t("neu.ruecklagen.wofuer")} wert={werte.name} onAendern={(w) => aendern("name", w)} pflicht hoechstens={60} />;
+  return (
+    <Blatt titel={t("neu.ruecklagen.aendern", { name: b.name })} onSchliessen={onSchliessen}>
+      <Formular
+        satz={alsSatz([
+          plan && t("neu.ruecklagen.betragJeMonat", { betrag: geld.formatMitSymbol(plan.jeMonat) }),
+          fest && t("neu.ruecklagen.abMonat", { monat: monat.mitJahr(werte.abMonat) }),
+          konto ? t("neu.ruecklagen.aufKonto", { konto }) : t("neu.ruecklagen.aufKeinem"),
+        ])}
+        onSpeichern={speichern}
+        annahmen={
+          <>
+            {fest && <Monatsfeld name={t("neu.ruecklagen.giltAb")} wert={werte.abMonat} nichtVor={b.beginn} onAendern={(w) => aendern("abMonat", w)} />}
+            {fest && danach && <p className="n-leise">{t("neu.ruecklagen.dannWieder", { monat: monat.mitJahr(danach.abMonat), betrag: geld.formatMitSymbol(danach.betrag) })}</p>}
+            {b.art !== "wertverlust" && namensfeld}
+            <Kontofeld wert={werte.kontoId} konten={b.konten} onAendern={(w) => aendern("kontoId", w)} />
+            {b.betraege.length > 1 && (
+              <Block titel={t("neu.ruecklagen.betraege")}>
+                <Liste>
+                  {[...b.betraege].reverse().map((v) => (
+                    <Zeile
+                      key={v.abMonat}
+                      name={t("neu.ruecklagen.abMonat", { monat: monat.mitJahr(v.abMonat) })}
+                      wert={<Betrag cent={v.betrag} />}
+                      weiter={t("neu.entfernen")}
+                      onKlick={() => setFalsch(v)}
+                    />
+                  ))}
+                </Liste>
+              </Block>
+            )}
+            <Liste>
+              <Zeile
+                name={t(`neu.ruecklagen.alt.${b.art === "wertverlust" ? "wertverlust" : "sparziel"}`)}
+                klein={t("neu.buchung.inDerAlten")}
+                weiter={t("neu.oeffnen")}
+                onKlick={() => altOeffnen("ruecklagen")}
+              />
+              {b.art === "ausbuchen" && (
+                <Zeile name={t("neu.ruecklagen.alt.ausbuchen")} klein={t("neu.buchung.inDerAlten")} weiter={t("neu.oeffnen")} onKlick={() => altOeffnen("ruecklagen")} />
+              )}
+            </Liste>
+            {b.art !== "ausbuchen" && !b.beginnt && (
+              <Knopf zweit onKlick={() => setFrage("abschliessen")}>
+                {t("neu.ruecklagen.abschliessen")}
+              </Knopf>
+            )}
+            <Knopf zweit onKlick={() => setFrage("entfernen")}>
+              {t("neu.ruecklagen.entfernen")}
+            </Knopf>
+          </>
+        }
+      >
+        {mitZiel && (
+          <>
+            <Betragsfeld name={t("neu.ruecklagen.ziel")} cent={werte.ziel} onAendern={(c) => aendern("ziel", c)} pflicht />
+            <Zielmonatsfeld name={t("neu.ruecklagen.bisWann")} wert={werte.bis} onAendern={(w) => aendern("bis", w)} />
+            {neuesZiel && plan && plan.heute !== vorher && (
+              <p className="n-leise">
+                {t("neu.ruecklagen.neuGerechnet", { monat: monat.mitJahr(b.beginn), betrag: geld.formatMitSymbol(plan.heute), statt: geld.formatMitSymbol(vorher) })}
+              </p>
+            )}
+          </>
+        )}
+        {fest && <Betragsfeld name={t("neu.ruecklagen.jeMonat")} cent={werte.cent} onAendern={(c) => aendern("cent", c)} pflicht />}
+        {b.art === "wertverlust" && namensfeld}
+      </Formular>
+      {falsch && (
+        <Rueckfrage
+          titel={t("neu.ruecklagen.betragEntfernen")}
+          knopf={t("neu.entfernen")}
+          onTun={() => ruecklageRateLoeschen(b.id, falsch.abMonat)}
+          onFertig={() => setFalsch(null)}
+          onSchliessen={() => setFalsch(null)}
+        >
+          <BetragFolge betraege={b.betraege} weg={falsch} />
+        </Rueckfrage>
+      )}
+      {frage === "abschliessen" && <Abschliessen b={b} onSchliessen={() => setFrage(null)} onNeu={onSchliessen} onBeendet={onEntfernt} />}
+      {frage === "entfernen" && (
+        <Rueckfrage titel={t("neu.ruecklagen.wirklich", { name: b.name })} knopf={t("neu.ruecklagen.entfernen")} onTun={() => ruecklageLoeschen(b.id)} onFertig={onEntfernt} onSchliessen={() => setFrage(null)}>
+          <p>{t("neu.ruecklagen.folge.betraege")}</p>
+          {b.stand > 0 && <p>{t("neu.ruecklagen.folge.stand", { betrag: geld.formatMitSymbol(b.stand) })}</p>}
+          <p>{t("neu.ruecklagen.folge.buchungen")}</p>
+        </Rueckfrage>
+      )}
+    </Blatt>
+  );
+}
+
+/** Was gilt, wenn dieser Eintrag weg ist: der davor, oder bis zum nächsten gar nichts. */
+function BetragFolge({ betraege, weg }: { betraege: readonly Rate[]; weg: Rate }) {
+  const { t } = useTranslation();
+  const geld = useGeld();
+  const monat = useMonat();
+  const i = betraege.findIndex((v) => v.abMonat === weg.abMonat);
+  const davor = betraege[i - 1];
+  const naechster = betraege[i + 1];
+  return (
+    <p>
+      {davor
+        ? t("neu.ruecklagen.folge.davor", { monat: monat.mitJahr(weg.abMonat), statt: geld.formatMitSymbol(weg.betrag), betrag: geld.formatMitSymbol(davor.betrag) })
+        : naechster && t("neu.ruecklagen.folge.erster", { monat: monat.mitJahr(naechster.abMonat) })}
+    </p>
+  );
+}
+
+/** Der Kauf ist getan, der Urlaub vorbei: was übrig ist, wird frei, und danach beginnt sie von vorn oder ist erledigt. */
+function Abschliessen({ b, onSchliessen, onNeu, onBeendet }: { b: Ruecklageblatt; onSchliessen: () => void; onNeu: () => void; onBeendet: () => void }) {
+  const { t } = useTranslation();
+  const geld = useGeld();
+  const datum = useDatum();
+  const mitZiel = b.art === "ziel" && !!b.ziel;
+  const [am, setAm] = useState(heute());
+  const [folge, setFolge] = useState<"neu" | "ende">(b.ziel ? "neu" : "ende");
+  const [ziel, setZiel] = useState<number | null>(b.ziel?.betrag ?? null);
+  const { wert: v } = useNachladen(am ? () => abschlussvorschau(b.id, am) : null, [b.id, am]);
+  const speichern = async () => {
+    if (folge === "neu" && mitZiel && !ziel) return t("neu.keinBetrag");
+    await ruecklageAbschliessen(b.id, { datum: am, folge, ...(folge === "neu" && mitZiel && ziel ? { ziel } : {}) }, heute());
+    (folge === "neu" ? onNeu : onBeendet)();
+  };
+  return (
+    <Blatt titel={t("neu.ruecklagen.abschluss.titel", { name: b.name })} onSchliessen={onSchliessen}>
+      <Formular
+        knopf={t("neu.ruecklagen.abschliessen")}
+        onSpeichern={speichern}
+        satz={t("neu.ruecklagen.abschluss.zum", { datum: am ? datum.mitJahr(am) : "" })}
+        annahmen={<Datumfeld name={t("neu.ruecklagen.abschluss.tag")} wert={am} onAendern={setAm} />}
+      >
+        {v && <p>{v.ungedeckt > 0 ? t("neu.ruecklagen.abschluss.minus", { betrag: geld.formatMitSymbol(v.ungedeckt) }) : v.frei > 0 ? t("neu.ruecklagen.abschluss.frei", { betrag: geld.formatMitSymbol(v.frei) }) : t("neu.ruecklagen.abschluss.nichts")}</p>}
+        <Wahlfeld
+          name={t("neu.ruecklagen.abschluss.danach")}
+          wert={folge}
+          onAendern={(w) => setFolge(w as "neu" | "ende")}
+          optionen={(["neu", "ende"] as const).map((f) => ({ wert: f, text: t(`neu.ruecklagen.abschluss.${f}`) }))}
+        />
+        {folge === "neu" && mitZiel && <Betragsfeld name={t("neu.ruecklagen.abschluss.neuesZiel")} cent={ziel} onAendern={setZiel} pflicht />}
+        {folge === "neu" && b.art === "wertverlust" && <p className="n-leise">{t("neu.ruecklagen.abschluss.neueSache")}</p>}
+      </Formular>
+    </Blatt>
+  );
+}

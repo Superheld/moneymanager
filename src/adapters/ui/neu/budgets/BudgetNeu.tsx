@@ -17,10 +17,11 @@ import { Blatt } from "../bausteine/Blatt";
 import { Betragsfeld, Formular, Textfeld, useAnnahmen, Wahlfeld } from "../bausteine/Formular";
 import { HAENGT_AM_GELD, useFrisch } from "../bausteine/frisch";
 import { Knopf } from "../bausteine/Knopf";
+import { Monatsfeld } from "../bausteine/Monatsfeld";
 import { useRahmen } from "../bausteine/rahmenKontext";
 import { heute, useMonat } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
-import { Artfeld, Monatsfeld } from "./BudgetAendern";
+import { Artfeld } from "./BudgetAendern";
 
 type Art = Budgetidee["art"];
 

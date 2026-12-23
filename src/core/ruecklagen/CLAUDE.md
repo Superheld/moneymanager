@@ -320,6 +320,15 @@ Die Rate ist damit 20 im Monat, wie von Anfang an, und der Stand folgt dem Wertv
 - **Nach dem Abschliessen stehen die drei Angaben noch für die ALTE Sache.** Wer neu
   beginnt, trägt die neue im Dialog ein; von selbst wird nichts umgeschrieben.
 
+**Auch ein Sparziel darf etwas mitbringen** (seit 2026-12-23, `ruecklageErstellen`): es beginnt in
+der Vergangenheit, und was da schon angespart war, steht als Anfangsbestand. Eingetragen, nicht
+gerechnet, deshalb behält ihn jedes Speichern, auch das der alten Maske. Zwei Dinge dazu:
+
+- **`ziel` ist auch hier nur, was die Raten bringen.** Alles zusammen sagt `zielGesamt`: 600 schon
+  da, 2400 gewollt → `ziel` 1800. Geschafft ist es im `zielmonat`, dem Monat nach der letzten Rate.
+- **`monatsRuecklageIm` liest die Reihe im gefragten Monat**, vor dem Beginn ist es null. So
+  verlangt der laufende Monat nichts, was erst im Herbst gilt.
+
 ## Ein Wertverlust ohne Kategorie, mit der Buchung seines Kaufs (Migration 89)
 
 **Ein Wertverlust hat keine Kategorie.** Er steht für EINE Sache; eine Kategorie fände
@@ -391,7 +400,7 @@ welcher Klasse (`ruecklagenKonten`): sie nennt es freiwillig und eigens dafür.
 
 | Kennzahl | zählt | warum so |
 |---|---|---|
-| Ziele gesamt | nur Rücklagen MIT Ziel | die anderen haben keins |
+| Ziele gesamt | nur Rücklagen MIT Ziel, je `zielGesamt` (mit dem Anfangsbestand) | die anderen haben keins; ohne ihn läge das Soll irgendwann darüber |
 | Soll heute | der Stand jeder Rücklage über null | was heute dasein sollte |
 | Tatsächlich da | was die Kontobelegung ihnen zuteilt | EINE Rechnung für gedeckt, `ruecklagenDeckung` liest sie |
 | Deckungsgrad | Tatsächlich da ÷ Soll mit Konto | ein Soll ohne Konto hat kein Gegenstück |

@@ -361,6 +361,8 @@ const FAELLE: Readonly<Record<string, Fall>> = {
       beginn: r.beginn, kategorieId: r.kategorieId, kontoId: r.kontoId,
     }, HEUTE),
   ),
+  ruecklageErstellen: direkt(() => dienste.ruecklageErstellen({ name: "Ohlert", form: { ziel: 60000, bis: "2026-12" }, seit: "2026-03", angespart: 10000, kontoId: "konto-tagesgeld" })),
+  ruecklageAendern: direkt(() => dienste.ruecklageAendern("rue-fall-lager", { name: "Lager", jeMonat: { cent: 4000, abMonat: "2026-06" }, kontoId: null })),
   ruecklageRateLoeschen: fall(
     async () => db.run("INSERT INTO ruecklage_rate (ruecklage_id, ab_monat, betrag) VALUES ('rue-fall-lager', '2026-05', 4000)"),
     () => dienste.ruecklageRateLoeschen("rue-fall-lager", "2026-05"),

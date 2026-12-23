@@ -31,12 +31,10 @@ import {
   type Budgetart,
   type Budgetbetrag,
   type Cent,
-  type IstBuchung,
   type Kategorie,
-  type Verbrauchsposten,
 } from "../../core";
-import { belegZuBuchung } from "../buchung/belegZuBuchung";
-import { kurzzeile, type Kurzzeile } from "../buchung/kurzzeile";
+import { getrageneZeilen, type GetrageneZeilen } from "../getrageneZeilen";
+import { eindeutigeNamen } from "../kategorien/kategorienamen";
 import { budgetname } from "../kontobelegung";
 import type { BelegeNachBuchung, EinstellungenRepository, UmsatzRepository, ZahlungskontoRepository } from "../ports";
 import { seitePruefen, type Seitenwahl } from "../seitenwahl";
@@ -217,8 +215,6 @@ export async function budgetdetailsLaden(deps: BudgetsichtDeps, monat: string, h
 
 /** So viele der übrigen Buchungen gibt eine Seite höchstens her; so bleibt die Antwort unter der Grenze. */
 export const BUDGETSEITE_HOECHSTENS = 12;
-/** So viele zum Abhaken stehen auf einmal da; sind sie abgehakt, rücken die nächsten nach. */
-export const BUDGET_ANSEHEN_HOECHSTENS = 8;
 
 /** Ein Konto zur Wahl. */
 export interface Budgetkonto {
@@ -242,7 +238,8 @@ export interface Budgetverlaufsmonat {
   readonly ohnePlan?: true;
 }
 
-export interface Budgetblatt {
+/** Die Buchungen sind die dieses Monats. */
+export interface Budgetblatt extends GetrageneZeilen {
   readonly id: string;
   readonly name: string;
   /** Die Art, die gerade gilt; vor dem Beginn die erste. */
@@ -273,10 +270,6 @@ export interface Budgetblatt {
   readonly betraege: readonly Budgetbetrag[];
   /** Der älteste zuerst, der letzte ist der laufende Monat. */
   readonly verlauf: readonly Budgetverlaufsmonat[];
-  /** Buchungen dieses Monats, die noch niemand angesehen hat, neueste zuerst. */
-  readonly ansehen: { readonly treffer: number; readonly zeilen: readonly Kurzzeile[] };
-  /** Die übrigen dieses Monats: eine Seite davon. */
-  readonly uebrige: { readonly treffer: number; readonly ab: number; readonly zeilen: readonly Kurzzeile[] };
 }
 
 export interface BudgetblattDeps extends BudgetsichtDeps {
@@ -300,15 +293,6 @@ export async function budgetblattLaden(deps: BudgetblattDeps, budgetId: string, 
   const jetzt = verlauf[verlauf.length - 1];
   const rest = jetzt?.rest ?? 0;
   const dach = elternBudget(b, budgets, kategorien);
-
-  const alle = jetzt ? jeBuchung(budgetBuchungen(sicht, b, jetzt.von, jetzt.bis)) : [];
-  const ansehen = alle.filter((z) => z.buchung.zuPruefen);
-  const uebrige = alle.filter((z) => !z.buchung.zuPruefen);
-  const oben = ansehen.slice(0, BUDGET_ANSEHEN_HOECHSTENS);
-  const unten = uebrige.slice(seite.ab, seite.ab + seite.anzahl);
-  const belege = belegZuBuchung(await deps.umsatzRepo.zuBuchungen([...oben, ...unten].map((z) => z.buchung.id)));
-  // Mit dem Anteil dieses Budgets statt des Betrags der Buchung: die Liste ergibt den Verbrauch.
-  const zeile = (z: Getragen): Kurzzeile => ({ ...kurzzeile(z.buchung, belege.get(z.buchung.id), namen), betrag: -z.betrag });
 
   return {
     id: b.id,
@@ -340,22 +324,8 @@ export async function budgetblattLaden(deps: BudgetblattDeps, budgetId: string, 
       danach: m.rest,
       ...(m.ohnePlan ? { ohnePlan: true as const } : {}),
     })),
-    ansehen: { treffer: ansehen.length, zeilen: oben.map(zeile) },
-    uebrige: { treffer: uebrige.length, ab: seite.ab, zeilen: unten.map(zeile) },
+    ...(await getrageneZeilen(jetzt ? budgetBuchungen(sicht, b, jetzt.von, jetzt.bis) : [], seite, deps.umsatzRepo, namen)),
   };
-}
-
-interface Getragen {
-  readonly buchung: IstBuchung;
-  /** Was die Buchung hier verbraucht; negativ bei einer Erstattung. */
-  readonly betrag: Cent;
-}
-
-/** Eine Zeile je Buchung, neueste zuerst: zwei Teile derselben Buchung können im selben Budget liegen. */
-function jeBuchung(posten: readonly Verbrauchsposten[]): Getragen[] {
-  const je = new Map<string, Getragen>();
-  for (const p of posten) je.set(p.buchung.id, { buchung: p.buchung, betrag: (je.get(p.buchung.id)?.betrag ?? 0) + p.betrag });
-  return [...je.values()].reverse();
 }
 
 // ── Ein neues Budget: was die App dazu schon weiss ───────────────────────────────────
@@ -383,9 +353,6 @@ export interface Budgetwahl {
 
 const vorEinemJahr = (heute: string) => toIso(addMonate(parseIso(heute), -12));
 
-/** Zwei Namen meinen dieselbe Kategorie, gleich wie sie gross geschrieben sind. */
-export const namensschluessel = (name: string) => name.trim().toLocaleLowerCase("de");
-
 export async function budgetwahlLaden(deps: BudgetsichtDeps & { readonly kontoRepo: ZahlungskontoRepository }, heute: string): Promise<Budgetwahl> {
   const [sicht, alleKonten, ruecklagen] = await Promise.all([budgetsichtLaden(deps), deps.kontoRepo.alle(), deps.ruecklagenRepo.alle()]);
   const { kategorien } = sicht;
@@ -402,16 +369,13 @@ export async function budgetwahlLaden(deps: BudgetsichtDeps & { readonly kontoRe
     if (name !== undefined) return { art: "ruecklage", name };
     return k.defaultCharakter === "Aufwand" ? undefined : { art: "keineAusgabe" };
   };
-  const namen = namenVon(kategorien);
-  const wieOft = new Map<string, number>();
-  for (const k of kategorien) wieOft.set(namensschluessel(k.name), (wieOft.get(namensschluessel(k.name)) ?? 0) + 1);
+  const namen = eindeutigeNamen(kategorien);
   return {
     konten: konten.map((k) => ({ id: k.id, name: k.bezeichnung })),
     ...(kontoId ? { kontoId } : {}),
     kategorien: kategorien.map((k) => {
-      const oben = k.elternId && namen.get(k.elternId);
       const h = hindernis(k);
-      return { id: k.id, name: oben && wieOft.get(namensschluessel(k.name))! > 1 ? `${k.name} (${oben})` : k.name, ...(h ? { hindernis: h } : {}) };
+      return { id: k.id, name: namen.get(k.id) ?? k.name, ...(h ? { hindernis: h } : {}) };
     }),
   };
 }

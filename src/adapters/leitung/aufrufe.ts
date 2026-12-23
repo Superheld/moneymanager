@@ -189,6 +189,13 @@ export const ERLAUBT: readonly string[] = [
   "budgetannahme",
   "budgetErstellen",
   "budgetAendern",
+  // Rücklagen: Stand, je Art, eine Rücklage, was das Formular anbietet; die beiden letzten schreiben.
+  "ruecklagenseite",
+  "ruecklagendetails",
+  "ruecklageblatt",
+  "ruecklagenformular",
+  "ruecklageErstellen",
+  "ruecklageAendern",
   // Was der Kontoauszug nachfragt, statt aus einer mitgeschickten Sicht selbst zu rechnen
   // (seit Leitung 3): das Gebuchte eines Kontos seitenweise, der Vergleich eines Verdachts.
   "kontoauszug",
