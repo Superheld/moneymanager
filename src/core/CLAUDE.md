@@ -172,7 +172,7 @@ auf" ausführbar macht.
 | `bericht.ts` | Ein abgeschlossener Monat oder ein Jahr auf einem Blatt: summiert Monatsergebnisse und ihre Überleitung, stellt den Zeitraum davor daneben, vergleicht das Nettovermögen an zwei Stichtagen. Rechnet nichts Eigenes — ein Jahr ist die Summe seiner Monate, und deshalb geht auch seine Überleitung exakt auf. |
 | `monatsausblick.ts` | Die Aufrechnung nach AUSZAHLUNG: was gebucht ist und was fällig wird. Sie trägt den Saldo-Ausblick der Analyse und ordnet noch über Betragsnähe zu. |
 
-Beide neuen Dateien liegen direkt in `src/core/`, aus demselben Grund wie `monatsausblick.ts`: sie
+Diese Dateien liegen direkt in `src/core/`, aus demselben Grund wie `monatsausblick.ts`: sie
 rechnen über alle Bereiche.
 
 **Der Blick nach vorn fragt nach Fälligkeit, der Blick zurück nach Kosten** (die
