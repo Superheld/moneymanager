@@ -9,7 +9,7 @@
 import { artIm, beginntMitUebertrag, betragImMonat, ersterPlanmonat, FachlicherFehler, istAktiv, istCent, mitArtAb, type Budgetart, type Cent, type Kategorie } from "../../core";
 import type { BudgetAnlegen, BudgetRepository, KategorieRepository, RuecklagenRepository, ZahlungskontoRepository } from "../ports";
 import { budgetAnlegen } from "./budgetAnlegen";
-import { namensschluessel } from "./budgetseiten";
+import { namensschluessel } from "../kategorien/kategorienamen";
 
 /** Ein Monat nach jedem Wechsel. */
 const NACH_ALLEM = "9999-12";

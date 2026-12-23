@@ -393,7 +393,7 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
     "kategorieLoeschen", "vorsorgezielFestlegen", "vorsorgezielLoeschen", "depotAendern", "vermoegenswertAnlegen",
     "vermoegenswertAendern", "vermoegenswertFuehren", "vermoegenswertLoeschen", "wertEintragen", "wertEntfernen",
     "schuldAnlegen", "schuldAendern", "schuldFuehren", "schuldLoeschen", "restschuldEintragen", "restschuldEntfernen",
-    "uebertragvorschlagVerwerfen", "ruecklageAnlegen", "ruecklageAktualisieren", "ruecklageRateLoeschen",
+    "uebertragvorschlagVerwerfen", "ruecklageAnlegen", "ruecklageAktualisieren", "ruecklageErstellen", "ruecklageAendern", "ruecklageRateLoeschen",
     "ruecklageZuordnen", "ruecklageAbschliessen", "ruecklageLoeschen", "modellTrainieren", "herkunftUmschalten",
     "wortSperren", "wortFreigeben", "grundausstattungZurueck", "letztesKontoMerken",
   ].map((n) => [n, "Berührt weder Buchung, Beleg, Vertrag noch Erkennung."])),

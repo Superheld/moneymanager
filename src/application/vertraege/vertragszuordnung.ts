@@ -486,6 +486,10 @@ export async function vertragszuordnungenAbraeumen(
 export async function vertragsBuchungenLaden(
   repo: VertragszuordnungRepository,
 ): Promise<Set<string>> {
-  const zuordnungen = await repo.alle();
+  return vertragsBuchungenAus(await repo.alle());
+}
+
+/** Dasselbe aus schon geladenen Zuordnungen. */
+export function vertragsBuchungenAus(zuordnungen: readonly Vertragszuordnung[]): Set<string> {
   return new Set(zuordnungen.filter((z) => z.vertragId).map((z) => z.istbuchungId));
 }

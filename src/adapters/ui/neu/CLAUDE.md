@@ -68,7 +68,7 @@ steht es nie da. Eine Liste, die mit dem Bestand wächst, nimmt `useSeitenweise`
 
 `Marke` am Bereich zeichnet, was neben seinem Namen steht (wie viel zu erledigen ist).
 
-Gebaut sind die Übersicht, die Verträge, die Budgets, die Konten und „Zu erledigen"; sie sind die Vorlage
+Gebaut sind die Übersicht, die Verträge, die Budgets, die Rücklagen, die Konten und „Zu erledigen"; sie sind die Vorlage
 für die nächsten. Was man ihnen nicht ansieht:
 
 - **Eine Kategorie setzt nur `kategorieSetzen`** (Kennung und Kategorie, hakt mit ab). Keine
@@ -87,6 +87,15 @@ für die nächsten. Was man ihnen nicht ansieht:
   `vertraege/teile.tsx`): geschrieben steht sie noch da, bis die Liste neu geholt ist.
 - **Ein Eintrag in einem `Wahlfeld` darf mit der Wahl nicht verschwinden.** Fällt „Konto wählen“
   weg, sobald eines gewählt ist, setzt die Auswahl (Base UI) sich auf den alten Wert zurück.
+- **Rücklagen: was fehlt, misst sich am Zurückgelegten, nicht am Stand.** Ist schon etwas
+  ausgegeben, liegt der Stand darunter, die Raten enden trotzdem am Ziel. Deshalb steht das
+  Ausgegebene dabei. Der Stand ist EINE Liste, nach Arten getrennt stehen sie in den Details.
+- **Ein fester Betrag gilt ab einem Monat, ein geändertes Ziel seit dem Beginn**, denn dort folgt
+  der Betrag aus Ziel und Monat. Was das für heute heisst, sagt das Formular vor dem Speichern
+  (`ruecklagenplan`, dieselbe Rechnung wie danach).
+- **In die alte Oberfläche führen bei den Rücklagen**: der Ersatz einer Sache (anlegen, Wert und
+  Haltbarkeit ändern), Kategorie und Art ändern, das Ausbuchen, und eine Buchung einer Rücklage
+  ohne Kategorie zuordnen.
 - **Budgets, Details:** die sechs Säulen enden mit dem gezeigten Monat, nicht mit dem laufenden.
   Die letzte ist so immer die Summe der Liste darüber.
 - **Die Übersicht zeigt zuerst, was passiert ist und was noch kommt**, dann Konten und Budgets:
@@ -149,6 +158,8 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | selten Gebrauchtes | `Aufklapper` (`Bedienung`) |
 | vor etwas, das sich nicht zurücknehmen lässt | `Rueckfrage` |
 | Formular | `Formular` mit `Textfeld`, `Betragsfeld`, `Wahlfeld`, `Datumfeld` (`Formular`) |
+| einen Monat wählen: ab wann, seit wann; bis wann | `Monatsfeld`, `Zielmonatsfeld` (`Monatsfeld`) |
+| bevor etwas verloren geht | `Rueckfrage` |
 | lädt, nichts da, hat nicht geklappt | `Geladenes` um `useNachladen`; einzeln `Laedt`, `Leer`, `Fehlgeschlagen` (`Zustaende`) |
 
 **Formulare fragen nur, was die App nicht wissen kann.** Alles andere nimmt sie an, sagt es

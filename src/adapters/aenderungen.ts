@@ -109,6 +109,8 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   // Rücklagen
   ruecklageAnlegen: weg("keine", "ruecklagen"),
   ruecklageAktualisieren: weg("keine", "ruecklagen"),
+  ruecklageErstellen: weg("keine", "ruecklagen"),
+  ruecklageAendern: weg("keine", "ruecklagen"),
   ruecklageRateLoeschen: weg("keine", "ruecklagen"),
   ruecklageZuordnen: weg("mitschrift"),
   ruecklageAbschliessen: weg("keine", "ruecklagen"),

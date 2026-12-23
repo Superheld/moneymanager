@@ -12,7 +12,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Buchungsblatt } from "../../../../application";
-import { buchungenAbhaken, buchungsblatt, budgetmonat, kategorienliste, kategorieSetzen, letztesKontoMerken } from "../../../dienstzugang";
+import { buchungenAbhaken, buchungsblatt, kategorienliste, kategorieSetzen, letztesKontoMerken } from "../../../dienstzugang";
 import { useDatum } from "../../bausteine/einstellungenKontext";
 import { useNachladen } from "../../bausteine/useNachladen";
 import { Aufklapper, Wahlknoepfe } from "./Bedienung";
@@ -62,8 +62,6 @@ export function BuchungBlatt({
   const [versuch, setVersuch] = useState(0);
   const braucht = fragt || alle;
   const kategorien = useNachladen(braucht ? kategorienliste : null, [braucht, versuch]);
-  // Budgets nehmen nur Ausgaben auf; bei einer Einnahme wären sie kein Vorschlag.
-  const budgets = useNachladen(fragt && b.betrag < 0 ? async () => (await budgetmonat(heute())).staende.map((s) => s.budget.kategorieId) : null, [fragt, versuch]);
   const zuordnung = useSchreiben();
 
   // Nach dem Schreiben stehen die Knöpfe noch da, bis das Blatt neu geholt ist. So lange gilt
@@ -93,8 +91,8 @@ export function BuchungBlatt({
               <Inhalt b={blatt} ausBudget={ausBudget} ausVertrag={ausVertrag} />
               {!alle && <Klage fehler={zuordnung.fehler} />}
               {/* Erst wenn alle da sind: ein Knopf, der nachträglich dazwischenrutscht, schiebt den unter dem Finger weg. */}
-              {fragt && (kategorien.laedt || budgets.laedt) && <Laedt />}
-              {fragt && !kategorien.laedt && !budgets.laedt && (
+              {fragt && kategorien.laedt && <Laedt />}
+              {fragt && !kategorien.laedt && (
                 <Block titel={t("neu.buchung.wofuer")}>
                   <Wahlknoepfe
                     name={t("neu.buchung.wofuer")}
@@ -102,7 +100,7 @@ export function BuchungBlatt({
                     gesperrt={gesperrt}
                     onWahl={(w: string) => (w === MEHR ? setAlle(true) : void zuordnen(w))}
                     optionen={[
-                      ...naheliegende(blatt, kategorien.wert ?? [], budgets.wert ?? []).map((k) => ({ wert: k.id, text: k.id === blatt.kategorieId ? `✓ ${k.name}` : k.name })),
+                      ...naheliegende(blatt, kategorien.wert ?? [], blatt.geplanteKategorien ?? []).map((k) => ({ wert: k.id, text: k.id === blatt.kategorieId ? `✓ ${k.name}` : k.name })),
                       { wert: MEHR, text: t("neu.buchung.andere") },
                     ]}
                   />

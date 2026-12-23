@@ -18,8 +18,8 @@ export function monatVersetzt(monat: string, um: -1 | 1): string {
   return toIso({ y: Math.floor(n / 12), m: (n % 12) + 1, d: 1 }).slice(0, 7);
 }
 
-/** Ein Monat („YYYY-MM") in der Sprache des Haushalts: „Dezember 2026", „Dez". */
-export function useMonat(): { mitJahr: (monat: string) => string; name: (monat: string) => string; kurz: (monat: string) => string } {
+/** Ein Monat („YYYY-MM") in der Sprache des Haushalts: „Dezember 2026", „Dez. 2026", „Dez". */
+export function useMonat(): { mitJahr: (monat: string) => string; kurzMitJahr: (monat: string) => string; name: (monat: string) => string; kurz: (monat: string) => string } {
   const { locale } = useEinstellungen();
   return useMemo(() => {
     const form = (o: Intl.DateTimeFormatOptions) => {
@@ -29,6 +29,6 @@ export function useMonat(): { mitJahr: (monat: string) => string; name: (monat: 
         return f.format(new Date(Date.UTC(j, m - 1, 1)));
       };
     };
-    return { mitJahr: form({ month: "long", year: "numeric" }), name: form({ month: "long" }), kurz: form({ month: "short" }) };
+    return { mitJahr: form({ month: "long", year: "numeric" }), kurzMitJahr: form({ month: "short", year: "numeric" }), name: form({ month: "long" }), kurz: form({ month: "short" }) };
   }, [locale]);
 }

@@ -69,14 +69,14 @@ describe("Schalter alt/neu", () => {
     const u = userEvent.setup();
     oberflaecheWaehlen("neu");
     render(<App />);
-    await u.click(within(await neueNavigation()).getByRole("button", { name: t("neu.bereich.ruecklagen") }));
+    await u.click(within(await neueNavigation()).getByRole("button", { name: t("neu.bereich.vorsorge") }));
     await u.click(await screen.findByRole("button", { name: t("neu.nochNicht.knopf") }));
     await alteDa();
-    expect(screen.getByRole("heading", { level: 1, name: t("ruecklagen.titel") })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: t("vermoegen.titel") })).toBeInTheDocument();
     expect(oberflaeche()).toBe("neu");
     await u.click(screen.getByRole("button", { name: new RegExp(t("neu.zurNeuen")) }));
     await neueNavigation();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(t("neu.bereich.ruecklagen"));
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(t("neu.bereich.vorsorge"));
   });
 
   it("steht hinter demselben Tor: gesperrt zeigt die neue nichts", async () => {

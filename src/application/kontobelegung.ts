@@ -32,9 +32,10 @@ import {
   type IstBuchung,
   type Kontobelegung,
   type Ruecklage,
+  type Vertragszuordnung,
   type Zahlungskonto,
 } from "../core";
-import { vertragsBuchungenLaden } from "./vertraege/vertragszuordnung";
+import { vertragsBuchungenAus, vertragsBuchungenLaden } from "./vertraege/vertragszuordnung";
 import type {
   BudgetRepository,
   KategorieRepository,
@@ -150,16 +151,20 @@ export async function anspruchsbestandLaden(deps: BudgetanspruchDeps): Promise<{
   budgets: readonly Budget[];
   /** Die Sicht dahinter — für den Verlauf einer Rücklage und ihre Buchungen je Monat. */
   sicht: Zustaendigkeitssicht;
+  /** Die laufenden und die beendeten Rücklagen für sich; die Sicht trägt sie zusammen. */
+  ruecklagenbestand: Ruecklagenbestand;
+  /** Die Zuordnungen zu Verträgen, aus denen `sicht.vertragsBuchungen` kommt. */
+  zuordnungen: readonly Vertragszuordnung[];
 }> {
-  const [buchungen, kategorien, budgets, vertragsBuchungen, rb] = await Promise.all([
+  const [buchungen, kategorien, budgets, zuordnungen, rb] = await Promise.all([
     deps.ledger.alle(),
     deps.kategorieRepo.alle(),
     deps.budgetRepo.alle(),
-    vertragsBuchungenLaden(deps.zuordnungRepo),
+    deps.zuordnungRepo.alle(),
     ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
   ]);
-  const sicht = zustaendigkeitssichtMit({ buchungen, kategorien, budgets, vertragsBuchungen }, rb);
-  return { bestand: anspruchsbestand(sicht), budgets, sicht };
+  const sicht = zustaendigkeitssichtMit({ buchungen, kategorien, budgets, vertragsBuchungen: vertragsBuchungenAus(zuordnungen) }, rb);
+  return { bestand: anspruchsbestand(sicht), budgets, sicht, ruecklagenbestand: rb, zuordnungen };
 }
 
 /**
