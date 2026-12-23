@@ -231,7 +231,7 @@ function budgetlast(
 }
 
 /** Der niedrigste Punkt einer Reihe von Tagesständen. */
-function befund(punkte: readonly Ereignis[]): Verlaufsbefund {
+export function befund(punkte: readonly Ereignis[]): Verlaufsbefund {
   let tiefstand = punkte[0]?.betrag ?? 0;
   let tiefstandAm = punkte[0]?.datum ?? "";
   let minusAb: string | undefined;
