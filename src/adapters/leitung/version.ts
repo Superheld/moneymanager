@@ -123,8 +123,21 @@
 //
 // Und ebenso: `vertragAktualisieren` und `vertragAendern` nehmen als letztes Argument den
 // heutigen Tag. Fehlt er, merkt sich der Vertrag einen Wechsel des Turnus nicht, wie vorher.
+//
+// **Version 13 (2026-12-23): ein geändertes Ziel einer Rücklage gilt ab einem Monat.**
+// `ruecklageAendern` nimmt an `ziel` ein `abMonat`, `ruecklageAktualisieren` ein `zielAb`;
+// `ruecklageblatt` nennt die `ziele`, und eine Rücklage trägt `zielaenderungen`. Alles kommt nur
+// dazu, und trotzdem eine neue Version: ein Server der Version 12 überginge `abMonat` still und
+// rechnete die Monate davor um, das Gegenteil dessen, was das Formular gerade zugesagt hat. So
+// sagt das Gerät stattdessen, dass der Server zu alt ist.
+//
+// Ein Gerät der Version 12 wird weiter verstanden: ohne den Monat gilt sein Ziel seit dem Beginn,
+// wie sein Formular es sagt. Hat sich das Ziel schon ab einem Monat geändert, wird das abgewiesen.
+// Eines der Version 11 wird damit nicht mehr verstanden und meldet „App zu alt". Ein neuer
+// Aufrufname hätte das vermieden, aber nur fürs Schreiben: das Blatt eines Servers der Version 12
+// nennt keine `ziele`, und das neue Formular rechnet mit ihnen.
 
-export const LEITUNG_VERSION = 12;
+export const LEITUNG_VERSION = 13;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";

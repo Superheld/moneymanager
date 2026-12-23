@@ -923,6 +923,7 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
     "speicherzeitraumTage",
     "verwerfen",
     "zielGesamt",
+    "zielfelder",
     "zurueckholen",
     "zuruecksetzen",
   ],
@@ -940,6 +941,7 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
     "vorbelegteZuordnung",
     "waehleAdapter",
     "wertverlustVorschau",
+    "zielaenderungsplan",
   ],
   // Was nur ansteht und nicht anwächst: die Vormerkungen sind, was die Bank noch nicht
   // gebucht hat, keine Geschichte.

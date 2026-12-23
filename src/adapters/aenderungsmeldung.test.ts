@@ -104,6 +104,7 @@ const TABELLEN: Readonly<Record<string, Aenderungsbereich>> = {
   ruecklage: "ruecklagen",
   ruecklage_ausbuchung: "ruecklagen",
   ruecklage_rate: "ruecklagen",
+  ruecklage_zielaenderung: "ruecklagen",
   budget: "budgets",
   budget_betrag: "budgets",
   budget_artwechsel: "budgets",

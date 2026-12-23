@@ -43,6 +43,7 @@ import {
   istAltbestand,
   minorZuMajor,
   monatsRuecklage,
+  zielfelder,
   wertverlustVorschau,
   waehlbareKonten,
   type Kategorie,
@@ -110,8 +111,13 @@ export function RuecklageDialog({
   const laufend = heute.slice(0, 7);
   const [form, setForm] = useState<Form>(r ? (hatZiel(r) ? "ziel" : "rate") : "ziel");
   const [bezeichnung, setBezeichnung] = useState(r?.bezeichnung ?? "");
-  const [ziel, setZiel] = useState(r?.ziel == null ? "" : String(minorZuMajor(r.ziel, geld.waehrung)));
-  const [fristMonate, setFristMonate] = useState(r?.fristMonate == null ? "" : String(r.fristMonate));
+  // Das Ziel, das heute gilt; hat es sich geändert, steht an der Rücklage noch das vom Beginn.
+  const gilt = r ? zielfelder(r, laufend) : {};
+  const zielAnfangs = gilt.ziel == null ? "" : String(minorZuMajor(gilt.ziel, geld.waehrung));
+  const fristAnfangs = gilt.fristMonate == null ? "" : String(gilt.fristMonate);
+  const [ziel, setZiel] = useState(zielAnfangs);
+  const [fristMonate, setFristMonate] = useState(fristAnfangs);
+  const zielUnveraendert = !!r && hatZiel(r) && ziel === zielAnfangs && fristMonate === fristAnfangs;
   // Die freie Rate steht seit Migration 80 in der Reihe; `monatsRuecklage` nimmt die, die zuletzt gilt.
   const [rate, setRate] = useState(
     r && !hatZiel(r) ? String(minorZuMajor(monatsRuecklage(r), geld.waehrung)) : "",
@@ -218,8 +224,11 @@ export function RuecklageDialog({
       bezeichnung,
       // Ein Wertverlust schickt weder Ziel noch Rate: beides rechnet die Anwendung aus
       // Wert, Stichtag und Haltbarkeit.
-      ziel: !istWertverlust && form === "ziel" ? (geld.parse(ziel) ?? 0) : undefined,
-      fristMonate: !istWertverlust && form === "ziel" ? Number(fristMonate) || 0 : undefined,
+      // Wer das Ziel nicht anfasst, schickt zurück, was an der Rücklage steht: so bleibt auch
+      // stehen, was sich daran ab einem Monat geändert hat.
+      ziel: !istWertverlust && form === "ziel" ? (zielUnveraendert ? r.ziel : (geld.parse(ziel) ?? 0)) : undefined,
+      fristMonate: !istWertverlust && form === "ziel" ? (zielUnveraendert ? r.fristMonate : Number(fristMonate) || 0) : undefined,
+      zielAb: !istWertverlust && form === "ziel" && r && !zielUnveraendert ? laufend : undefined,
       rate: !istWertverlust && form === "rate" ? (geld.parse(rate) ?? 0) : undefined,
       rateAb: !istWertverlust && r && form === "rate" ? rateAb : undefined,
       beginn,
@@ -415,6 +424,9 @@ export function RuecklageDialog({
             <FormField label={t("ruecklagen.feldFrist")} required hint={t("ruecklagen.feldFristHinweis")}>
               <input className="field" inputMode="numeric" value={fristMonate} onChange={(e) => setFristMonate(e.target.value)} placeholder="96" />
             </FormField>
+            {r && hatZiel(r) && r.gruppe !== "wertverlust" && !istAltbestand(r) && (
+              <div className="hinweis" style={{ gridColumn: "1 / -1" }}>{t("ruecklagen.zielGiltAbHinweis", { monat: laufend })}</div>
+            )}
           </>
         ) : (
           <FormField

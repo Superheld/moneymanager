@@ -60,6 +60,7 @@ describe("Version der Leitung", () => {
   it("ist eine ganze Zahl ab 1, und der Server versteht seine eigene und die vorige", () => {
     expect(Number.isInteger(LEITUNG_VERSION) && LEITUNG_VERSION >= 1).toBe(true);
     expect(angenommeneVersionen(12)).toEqual([12, 11]);
+    expect(angenommeneVersionen(13)).toEqual([13, 12]);
     // Die erste Version hat keine vorige.
     expect(angenommeneVersionen(1)).toEqual([1]);
   });

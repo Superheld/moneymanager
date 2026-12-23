@@ -101,7 +101,9 @@ const ERWARTETE_TABELLEN = [
   // v65 — aus dem Inventar wurden Rücklagen: Ziel und Frist optional, freie Rate
   "ruecklage", "ruecklage_ausbuchung",
   // v79 — eine Rücklage: die Reihe der freien Raten und die ausdrückliche Zuordnung
-  "ruecklage_rate", "ruecklage_zuordnung",
+  "ruecklage_rate",
+  "ruecklage_zielaenderung", // v102 — Ziel und Endmonat ab einem Monat geändert
+  "ruecklage_zuordnung",
   "server_geheimnis", // v94 — was nur der Server haelt (Passwort-Hash, spaeter DK-Nummer und PINs); die App legt die Tabelle an und benutzt sie nicht
   "server_zeitplan", "server_zeitplan_zugang", // v96 — Zeitplan des täglichen Abrufs und sein Zustand je Zugang; die App legt die Tabellen an und benutzt sie nicht
   "trainingslauf", // v75 — jedes Training mit Konfiguration, Kennzahlen, Vorhersagen
@@ -995,6 +997,40 @@ describe("Migration 101 — nach dem Behalten fragt niemand mehr", () => {
     apply(db, 100, 101);
     expect(spalten(db, "vertrag")).toEqual(vorher.filter((s) => s !== "behalten_zum"));
     expect(db.exec("SELECT id, anbieter, ende, turnus_seit FROM vertrag")[0].values).toEqual([["v1", "Ohlert", "2026-12-31", "2026-02-01"]]);
+    db.close();
+  });
+});
+
+describe("Migration 102 — das Ziel einer Rücklage darf sich ab einem Monat ändern", () => {
+  const zeilen = (db: Database, sql: string) => db.exec(sql)[0]?.values ?? [];
+  function vor102(): Database {
+    const db = new SQL.Database();
+    apply(db, 0, 101);
+    db.run("INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, beginn, findet_ab, anfangsbestand) VALUES ('r-ziel','Tellwick',120000,12,'2026-01-01','2026-01-01',5000), ('r-frei','Ombrast',NULL,NULL,'2026-02-01','2026-02-01',NULL)");
+    db.run("INSERT INTO ruecklage_rate (ruecklage_id, ab_monat, betrag) VALUES ('r-frei','2026-02',5000)");
+    return db;
+  }
+
+  it("lässt jede Rücklage, wie sie ist, und beginnt leer", () => {
+    const db = vor102();
+    const stand = () => ["ruecklage", "ruecklage_rate", "ruecklage_ausbuchung"].map((t) => zeilen(db, `SELECT * FROM ${t} ORDER BY 1`));
+    const vorher = stand();
+    apply(db, 101, 102);
+    expect(stand()).toEqual(vorher);
+    expect(zeilen(db, "SELECT COUNT(*) FROM ruecklage_zielaenderung")).toEqual([[0]]);
+    db.close();
+  });
+
+  it("nimmt je Monat ein Ziel über null an, und geht mit der Rücklage", () => {
+    const db = vor102();
+    apply(db, 101, 102);
+    db.run("PRAGMA foreign_keys = ON");
+    db.run("INSERT INTO ruecklage_zielaenderung VALUES ('r-ziel','2026-07',180000,'2027-01')");
+    for (const schlecht of ["('r-ziel','2026-07',1,'2027-01')", "('r-ziel','2026-08',0,'2027-01')", "('r-fehlt','2026-08',1,'2027-01')"]) {
+      expect(() => db.run(`INSERT INTO ruecklage_zielaenderung VALUES ${schlecht}`), schlecht).toThrow();
+    }
+    db.run("DELETE FROM ruecklage WHERE id = 'r-ziel'");
+    expect(zeilen(db, "SELECT COUNT(*) FROM ruecklage_zielaenderung")).toEqual([[0]]);
     db.close();
   });
 });

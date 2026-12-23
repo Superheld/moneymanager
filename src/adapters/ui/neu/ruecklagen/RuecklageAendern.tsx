@@ -1,11 +1,12 @@
-// Eine Rücklage ändern. Bei einem festen Betrag wird er gefragt, er gilt ab dem laufenden Monat,
-// und die Monate davor behalten ihren. Bei einem Ziel werden Ziel und Monat gefragt; der Betrag
-// je Monat folgt daraus und gilt seit dem Beginn. Was das für den Stand von heute heisst, steht
-// da, bevor gespeichert wird.
+// Eine Rücklage ändern. Gefragt wird der feste Betrag oder das Ziel mit seinem Monat; beides gilt
+// ab dem laufenden Monat, und die Monate davor bleiben, wie sie waren. Was ein anderes Ziel heisst,
+// steht da, bevor gespeichert wird: was bleibt, und was ab dann im Monat dazukommt.
+//
+// Nur bei einer Rücklage von früher, die noch ausgebucht wird, gilt ein Ziel seit dem Beginn.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ruecklagenplan, type Ruecklageblatt } from "../../../../application";
+import { ruecklagenplan, zielaenderungsplan, type Ruecklageblatt } from "../../../../application";
 import { abschlussvorschau, ruecklageAbschliessen, ruecklageAendern, ruecklageLoeschen, ruecklageRateLoeschen } from "../../../dienstzugang";
 import { useDatum, useGeld } from "../../bausteine/einstellungenKontext";
 import { useNachladen } from "../../bausteine/useNachladen";
@@ -31,10 +32,13 @@ export function RuecklageAendern({ b, onSchliessen, onEntfernt }: { b: Ruecklage
   // Wie zurückgelegt wird, bestimmt die Felder; bei einem Wertverlust folgt alles aus seinem Wert.
   const mitZiel = b.art !== "wertverlust" && !!b.ziel && !!b.bis;
   const fest = b.art !== "wertverlust" && !b.ziel;
+  const giltAb = fest || b.ziele.length > 0;
+  // Was in dem Monat gilt, der vorbelegt ist; das letzte Ziel kann auch erst später gelten.
+  const jetzt = [...b.ziele].reverse().find((z) => z.abMonat <= b.aenderbarAb) ?? { ziel: b.ziel?.betrag ?? null, bis: b.bis ?? "" };
   const { werte, aendern } = useAnnahmen({
     name: b.name,
-    ziel: (b.ziel?.betrag ?? null) as number | null,
-    bis: b.bis ?? "",
+    ziel: jetzt.ziel as number | null,
+    bis: jetzt.bis,
     cent: b.jeMonat as number | null,
     abMonat: b.aenderbarAb,
     kontoId: b.kontoId ?? "",
@@ -44,15 +48,18 @@ export function RuecklageAendern({ b, onSchliessen, onEntfernt }: { b: Ruecklage
   const konto = b.konten.find((k) => k.id === werte.kontoId)?.name;
   // Wer einen früheren Monat wählt, ändert nur bis zum nächsten Eintrag der Reihe.
   const danach = b.betraege.find((v) => v.abMonat > werte.abMonat);
-  const neuesZiel = mitZiel && !!werte.ziel && (werte.ziel !== b.ziel?.betrag || werte.bis !== b.bis);
-  const plan = mitZiel ? ruecklagenplan({ form: { ziel: werte.ziel ?? 0, bis: werte.bis }, seit: b.beginn, angespart: b.angespart, ausgegeben: b.ausgegeben }, heute()) : null;
+  const neuesZiel = mitZiel && !!werte.ziel && (werte.ziel !== jetzt.ziel || werte.bis !== jetzt.bis || (giltAb && werte.abMonat !== b.aenderbarAb));
+  const plan = neuesZiel && giltAb && werte.ziel ? zielaenderungsplan(b, werte.abMonat, { ziel: werte.ziel, bis: werte.bis }, heute()) : null;
+  const spaeteresZiel = neuesZiel ? b.ziele.find((z) => z.abMonat > werte.abMonat && z.abMonat > b.beginn) : undefined;
+  const seitBeginn = mitZiel && !giltAb ? ruecklagenplan({ form: { ziel: werte.ziel ?? 0, bis: werte.bis }, seit: b.beginn, angespart: b.angespart, ausgegeben: b.ausgegeben }, heute()) : null;
   const vorher = b.stand - b.imMinus;
+  const jeMonat = (plan ?? seitBeginn)?.jeMonat ?? (neuesZiel ? 0 : b.jeMonat);
 
   const speichern = async () => {
     if ((mitZiel && !werte.ziel) || (fest && !werte.cent)) return t("neu.keinBetrag");
     const aenderung = {
       ...(werte.name.trim() !== b.name ? { name: werte.name } : {}),
-      ...(neuesZiel && werte.ziel ? { ziel: { cent: werte.ziel, bis: werte.bis } } : {}),
+      ...(neuesZiel && werte.ziel ? { ziel: { cent: werte.ziel, bis: werte.bis, ...(giltAb ? { abMonat: werte.abMonat } : {}) } } : {}),
       ...(fest && werte.cent && (werte.cent !== b.jeMonat || werte.abMonat !== b.aenderbarAb) ? { jeMonat: { cent: werte.cent, abMonat: werte.abMonat } } : {}),
       ...(werte.kontoId !== (b.kontoId ?? "") ? { kontoId: werte.kontoId || null } : {}),
     };
@@ -65,14 +72,14 @@ export function RuecklageAendern({ b, onSchliessen, onEntfernt }: { b: Ruecklage
     <Blatt titel={t("neu.ruecklagen.aendern", { name: b.name })} onSchliessen={onSchliessen}>
       <Formular
         satz={alsSatz([
-          plan && t("neu.ruecklagen.betragJeMonat", { betrag: geld.formatMitSymbol(plan.jeMonat) }),
-          fest && t("neu.ruecklagen.abMonat", { monat: monat.mitJahr(werte.abMonat) }),
+          mitZiel && jeMonat > 0 && t("neu.ruecklagen.betragJeMonat", { betrag: geld.formatMitSymbol(jeMonat) }),
+          (fest || (neuesZiel && giltAb)) && t("neu.ruecklagen.abMonat", { monat: monat.mitJahr(werte.abMonat) }),
           konto ? t("neu.ruecklagen.aufKonto", { konto }) : t("neu.ruecklagen.aufKeinem"),
         ])}
         onSpeichern={speichern}
         annahmen={
           <>
-            {fest && <Monatsfeld name={t("neu.ruecklagen.giltAb")} wert={werte.abMonat} nichtVor={b.beginn} onAendern={(w) => aendern("abMonat", w)} />}
+            {giltAb && <Monatsfeld name={t("neu.ruecklagen.giltAb")} wert={werte.abMonat} nichtVor={b.beginn} onAendern={(w) => aendern("abMonat", w)} />}
             {fest && danach && <p className="n-leise">{t("neu.ruecklagen.dannWieder", { monat: monat.mitJahr(danach.abMonat), betrag: geld.formatMitSymbol(danach.betrag) })}</p>}
             {b.art !== "wertverlust" && namensfeld}
             <Kontofeld wert={werte.kontoId} konten={b.konten} onAendern={(w) => aendern("kontoId", w)} />
@@ -86,6 +93,20 @@ export function RuecklageAendern({ b, onSchliessen, onEntfernt }: { b: Ruecklage
                       wert={<Betrag cent={v.betrag} />}
                       weiter={t("neu.entfernen")}
                       onKlick={() => setFalsch(v)}
+                    />
+                  ))}
+                </Liste>
+              </Block>
+            )}
+            {b.ziele.length > 1 && (
+              <Block titel={t("neu.ruecklagen.ziele")}>
+                <Liste>
+                  {[...b.ziele].reverse().map((z) => (
+                    <Zeile
+                      key={z.abMonat}
+                      name={t("neu.ruecklagen.abMonat", { monat: monat.mitJahr(z.abMonat) })}
+                      klein={t("neu.ruecklagen.zielBis", { monat: monat.mitJahr(z.bis) })}
+                      wert={<Betrag cent={z.ziel} />}
                     />
                   ))}
                 </Liste>
@@ -117,9 +138,20 @@ export function RuecklageAendern({ b, onSchliessen, onEntfernt }: { b: Ruecklage
           <>
             <Betragsfeld name={t("neu.ruecklagen.ziel")} cent={werte.ziel} onAendern={(c) => aendern("ziel", c)} pflicht />
             <Zielmonatsfeld name={t("neu.ruecklagen.bisWann")} wert={werte.bis} onAendern={(w) => aendern("bis", w)} />
-            {neuesZiel && plan && plan.heute !== vorher && (
+            {plan && (
               <p className="n-leise">
-                {t("neu.ruecklagen.neuGerechnet", { monat: monat.mitJahr(b.beginn), betrag: geld.formatMitSymbol(plan.heute), statt: geld.formatMitSymbol(vorher) })}
+                {t(`neu.ruecklagen.${plan.jeMonat === 0 ? "vorschauFertig" : plan.bleibt === 0 ? "vorschauNichts" : "vorschau"}`, {
+                  bleibt: geld.formatMitSymbol(plan.bleibt),
+                  monat: monat.mitJahr(werte.abMonat),
+                  betrag: geld.formatMitSymbol(plan.jeMonat),
+                })}
+                {plan.heute !== b.zurueckgelegt && !b.beginnt && ` ${t("neu.ruecklagen.vorschauHeute", { betrag: geld.formatMitSymbol(plan.heute), statt: geld.formatMitSymbol(b.zurueckgelegt) })}`}
+              </p>
+            )}
+            {spaeteresZiel && <p className="n-leise">{t("neu.ruecklagen.faelltWeg", { monat: monat.mitJahr(spaeteresZiel.abMonat) })}</p>}
+            {neuesZiel && seitBeginn && seitBeginn.heute !== vorher && (
+              <p className="n-leise">
+                {t("neu.ruecklagen.neuGerechnet", { monat: monat.mitJahr(b.beginn), betrag: geld.formatMitSymbol(seitBeginn.heute), statt: geld.formatMitSymbol(vorher) })}
               </p>
             )}
           </>

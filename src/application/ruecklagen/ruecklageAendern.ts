@@ -5,9 +5,9 @@
 // Wert und Haltbarkeit eines Wertverlusts, die Kategorie und der Wechsel zwischen Ziel und festem
 // Betrag gehen hier nicht: sie bleiben der alten Maske.
 
-import { FachlicherFehler, hatZiel, istAktiv, istCent, monatsRuecklageIm, ruecklagengruppe, zielGesamt, zielmonat, type Cent } from "../../core";
+import { FachlicherFehler, hatZiel, istAktiv, istAltbestand, istCent, laufendeZielaenderungen, monatsRuecklageIm, ruecklagengruppe, zielGesamt, zielmonat, type Cent } from "../../core";
 import type { BudgetRepository, KategorieRepository, RuecklagenRepository, ZahlungskontoRepository } from "../ports";
-import { formBauen, MONAT, type Ruecklagenform } from "./ruecklagenform";
+import { formBauen, mitNeuemZiel, MONAT, type Ruecklagenform } from "./ruecklagenform";
 import { ruecklageAnlegen } from "./ruecklagenPflege";
 
 export interface NeueRuecklage {
@@ -50,10 +50,14 @@ export interface Ruecklagenaenderung {
   /** Bei einem festen Betrag: je Monat, gültig ab einem Monat; davor bleibt jeder, wie er war. */
   readonly jeMonat?: { readonly cent: Cent; readonly abMonat: string };
   /**
-   * Bei einem Ziel: das ganze Ziel und der Monat, in dem es da sein soll. Der Betrag je Monat
-   * folgt daraus und gilt ab dem Beginn, auch für die Monate, die schon vorbei sind.
+   * Bei einem Ziel: das ganze Ziel und der Monat, in dem es da sein soll, gültig ab einem Monat.
+   * Was bis dahin zurückgelegt ist, bleibt, und der Rest verteilt sich auf die Monate danach.
+   *
+   * Ohne `abMonat` gilt es seit dem Beginn, auch für die Monate, die schon vorbei sind: so
+   * schickt es ein Gerät der Leitung 12, und so bleibt es für eine Rücklage, die noch ausgebucht
+   * wird. Hat sich das Ziel schon einmal ab einem Monat geändert, geht das nicht mehr.
    */
-  readonly ziel?: { readonly cent: Cent; readonly bis: string };
+  readonly ziel?: { readonly cent: Cent; readonly bis: string; readonly abMonat?: string };
   /** `null`: auf keinem Konto. */
   readonly kontoId?: string | null;
 }
@@ -82,7 +86,11 @@ export async function ruecklageAendern(
   if (ziel !== undefined) {
     // Kommt im Server-Betrieb von aussen: die Oberfläche fragt nur, was zur Rücklage passt.
     if (!sparrate || !hatZiel(r)) throw new Error("Diese Rücklage hat kein Ziel, das sich so ändern lässt");
-    if (ziel.cent !== zielGesamt(r) || ziel.bis !== zielmonat(r)) {
+    if (ziel.abMonat !== undefined) {
+      if (istAltbestand(r)) throw new Error("Das Ziel dieser Rücklage gilt seit ihrem Beginn");
+      neu = mitNeuemZiel(neu, ziel.abMonat, { ziel: ziel.cent, bis: ziel.bis });
+    } else if (ziel.cent !== zielGesamt(r) || ziel.bis !== zielmonat(r)) {
+      if (laufendeZielaenderungen(r).length > 0) throw new FachlicherFehler("ruecklage.zielGeaendert");
       neu = { ...neu, ...formBauen({ ziel: ziel.cent, bis: ziel.bis }, beginn, r.anfangsbestand) };
     }
   }
