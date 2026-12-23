@@ -32,6 +32,7 @@
 
 import type { Cent } from "./basis/geld";
 import { addMonate, parseIso, toIso } from "./basis/datum";
+import { ersterVollerMonat } from "./buchung/historie";
 import type { IstBuchung } from "./buchung/istbuchung";
 import { ergebnisKennzahlen, zeilenIst, type KostenZeileId, type MonatsErgebnis } from "./ergebnis";
 
@@ -73,14 +74,9 @@ export function reichweitenMonate(
   buchungen: readonly Pick<IstBuchung, "datum">[],
   anzahl = REICHWEITE_MONATE,
 ): string[] {
-  // Der TAG der frühesten Buchung, nicht ihr Monat (`fruehesterMonat`): ob der erste
-  // Monat voll ist, hängt genau daran.
-  let ersteBuchung: string | undefined;
-  for (const b of buchungen) if (ersteBuchung === undefined || b.datum < ersteBuchung) ersteBuchung = b.datum;
-  if (!ersteBuchung) return [];
+  const ersterVoller = ersterVollerMonat(buchungen);
+  if (!ersterVoller) return [];
   const dieser = { ...parseIso(heute), d: 1 };
-  const erste = parseIso(ersteBuchung);
-  const ersterVoller = toIso(erste.d === 1 ? erste : { ...addMonate({ ...erste, d: 1 }, 1), d: 1 });
   const raus: string[] = [];
   for (let i = anzahl; i >= 1; i--) {
     const monat = toIso({ ...addMonate(dieser, -i), d: 1 });

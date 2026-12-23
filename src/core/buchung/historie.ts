@@ -2,7 +2,7 @@
 // Projektion). Rein, ohne IO. Bündelt verbuchte Beträge je Monat nach Charakter und führt
 // den realen Saldo (Σ Anfangsbestände + kumulierte Ist) über die Zeit mit.
 
-import { addMonate, parseIso } from "../basis/datum";
+import { addMonate, parseIso, toIso } from "../basis/datum";
 import type { Cent } from "../basis/geld";
 import type { Charakter } from "../basis/zahlungsregel";
 import { kategorieAnteile, type IstBuchung } from "./istbuchung";
@@ -301,6 +301,19 @@ export function fruehesterMonat(buchungen: readonly IstBuchung[]): string | unde
   let min = buchungen[0].datum;
   for (const b of buchungen) if (b.datum < min) min = b.datum;
   return monatVon(min) + "-01";
+}
+
+/**
+ * Der erste VOLLE Monat mit Buchungen als „YYYY-MM-01". Liegt die erste Buchung nicht am
+ * Ersten, ist ihr Monat vermutlich nur zum Teil erfasst und taugt für keinen Schnitt.
+ */
+export function ersterVollerMonat(buchungen: readonly Pick<IstBuchung, "datum">[]): string | undefined {
+  // Der TAG der frühesten Buchung, nicht ihr Monat: genau daran hängt es.
+  let erste: string | undefined;
+  for (const b of buchungen) if (erste === undefined || b.datum < erste) erste = b.datum;
+  if (!erste) return undefined;
+  const tag = parseIso(erste);
+  return toIso(tag.d === 1 ? tag : { ...addMonate({ ...tag, d: 1 }, 1), d: 1 });
 }
 
 /** Eine Kategorie über die Monate eines Fensters — die Zeile der Kategorienauswertung. */

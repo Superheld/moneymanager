@@ -177,6 +177,25 @@ describe("Bedienteile", () => {
     expect(wahl).toHaveBeenCalledWith("b");
   });
 
+  it("bis sechs Säulen tragen ihren Betrag, auch wenn sie antippbar sind; mehr nennen ihn im Namen", async () => {
+    const u = userEvent.setup();
+    const waehlen = vi.fn();
+    const reihe = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `m${i}`, kurz: "M", name: `Monat ${i}`, cent: (i + 1) * 10000 }));
+    const { container, rerender } = render(<Saeulen name="Probe" saeulen={reihe(6)} gewaehlt="m5" onWahl={waehlen} />);
+    expect([...container.querySelectorAll(".n-saeule-zahl")].map((x) => x.textContent)).toEqual(["100", "200", "300", "400", "500", "600"]);
+    rerender(<Saeulen name="Probe" saeulen={reihe(12)} gewaehlt="m5" onWahl={waehlen} />);
+    expect(container.querySelector(".n-saeule-zahl")).toBeNull();
+    await u.click(screen.getByRole("button", { name: /^Monat 0: 100,00/ }));
+    expect(waehlen).toHaveBeenCalledWith("m0");
+  });
+
+  it("der Strich im Balken bleibt darin, und ohne Vergleich gibt es keinen", () => {
+    const { container, rerender } = render(<Balken anteil={0.4} marke={1.5} />);
+    expect(container.querySelector<HTMLElement>(".n-balken > b")!.style.left).toBe("calc(100% - 3px)");
+    rerender(<Balken anteil={0.4} marke={0} />);
+    expect(container.querySelector(".n-balken > b")).toBeNull();
+  });
+
   it("Blättern sperrt den Pfeil, hinter dem nichts kommt, und lässt ihn stehen", async () => {
     const u = userEvent.setup();
     const zurueck = vi.fn();

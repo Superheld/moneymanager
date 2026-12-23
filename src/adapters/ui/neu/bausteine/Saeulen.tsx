@@ -1,6 +1,6 @@
-// Säulen je Monat, in zwei Formen: mit dem Betrag über jeder Säule (sechs Monate, reine
-// Anzeige) oder antippbar (`onWahl`, ein ganzes Jahr), dann ohne Zahlen, weil zwölf nicht
-// nebeneinander passen; den Betrag nennt der Name der Säule, die Seite zeigt ihn darunter.
+// Säulen je Monat, als reine Anzeige oder antippbar (`onWahl`). Bis sechs steht der Betrag über
+// jeder Säule, mehr Zahlen passen nicht nebeneinander. Mehr als sechs sind deshalb immer
+// antippbar: den Betrag nennt der Name der Säule, die Seite zeigt ihn darunter.
 //
 // Über den Säulen stehen ganze Einheiten (`useGeld().ganz`). Die genaue Zahl steht in den
 // Listen; hier geht es um den Vergleich, und mit Cent überdeckten sich die Beschriftungen.
@@ -9,6 +9,9 @@ import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import type { Cent } from "../../../../application";
 import { useGeld } from "../../bausteine/einstellungenKontext";
+
+/** So viele Säulen haben am Handy Platz für ihren Betrag. */
+const MIT_ZAHL = 6;
 
 export interface Saeule {
   readonly id: string;
@@ -88,7 +91,7 @@ export function Saeulen({
     >
       {saeulen.map((s) => (
         <Toggle key={s.id} value={s.id} aria-label={`${s.name}: ${geld.formatMitSymbol(s.cent)}`}>
-          {bild(s, false)}
+          {bild(s, saeulen.length <= MIT_ZAHL)}
         </Toggle>
       ))}
     </ToggleGroup>

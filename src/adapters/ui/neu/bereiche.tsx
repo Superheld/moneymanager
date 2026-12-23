@@ -7,6 +7,9 @@
 
 import type { ComponentType, ReactNode } from "react";
 import type { ScreenId } from "../bausteine/AppShell";
+import { Ausblick } from "./analyse/Ausblick";
+import { Ausgaben } from "./analyse/Ausgaben";
+import { Verlauf } from "./analyse/Verlauf";
 import type { BereichId } from "./bausteine/rahmenKontext";
 import { BudgetsDetails } from "./budgets/BudgetsDetails";
 import { BudgetsStand } from "./budgets/BudgetsStand";
@@ -126,9 +129,9 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     platz: "mehr",
     alt: "analyse",
     seiten: [
-      { id: "ausgaben", name: "neu.seite.ausgaben" },
-      { id: "verlauf", name: "neu.seite.verlauf" },
-      { id: "ausblick", name: "neu.seite.ausblick" },
+      { id: "ausgaben", name: "neu.seite.ausgaben", Seite: Ausgaben },
+      { id: "verlauf", name: "neu.seite.verlauf", Seite: Verlauf },
+      { id: "ausblick", name: "neu.seite.ausblick", Seite: Ausblick },
     ],
   },
   {

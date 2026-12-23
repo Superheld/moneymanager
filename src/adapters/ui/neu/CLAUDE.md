@@ -68,7 +68,7 @@ steht es nie da. Eine Liste, die mit dem Bestand wächst, nimmt `useSeitenweise`
 
 `Marke` am Bereich zeichnet, was neben seinem Namen steht (wie viel zu erledigen ist).
 
-Gebaut sind die Übersicht, die Verträge, die Budgets, die Rücklagen, die Vorsorge, die Konten und „Zu erledigen"; sie sind die Vorlage
+Gebaut sind die Übersicht, die Verträge, die Budgets, die Rücklagen, die Vorsorge, die Analyse, die Konten und „Zu erledigen"; sie sind die Vorlage
 für die nächsten. Was man ihnen nicht ansieht:
 
 - **Eine Kategorie setzt nur `kategorieSetzen`** (Kennung und Kategorie, hakt mit ab). Keine
@@ -117,6 +117,15 @@ für die nächsten. Was man ihnen nicht ansieht:
   am …" kommen aus einer Antwort (`monatsplan`): Verträge mit dem Betrag, der wirklich abging,
   und eine Buchung mit einem Tag nach heute erst unter „noch". Die Säulen der Monate davor
   (`analysekosten`) verteilen Verträge weiter auf Monate, wie die Analyse.
+- **Analyse: zwei Rechnungen, zwei Wörter.** „Ausgegeben" (Seite Ausgaben) ist, was gebucht ist,
+  jede Zahlung in ihrem Monat. „Gekostet" (Verlauf) verteilt Verträge auf ihre Monate und zählt
+  Zurückgelegtes mit; daraus folgt „Übrig geblieben", dieselbe Zahl wie in der Übersicht. Der
+  laufende Monat steht nicht im Verlauf, weil die Übersicht ihn anders rechnet; sein
+  voraussichtliches Ende steht im Ausblick mit der Zahl und den Worten der Übersicht.
+- **Analyse: mehr als sonst ist keine Warnung.** Der Strich im Balken (`marke`) zeigt den Schnitt,
+  gefärbt wird nichts. Im laufenden Monat steht kein „weniger": er ist noch nicht zu Ende.
+- **In die alte Oberfläche führt bei der Analyse** eine Zeile unter den Ausgaben: Bericht,
+  Planrechnung, Depot, Befunde, Einnahmen je Kategorie, Ausblick über zwölf Monate, Reichweite.
 
 ## Die vier Formen
 
@@ -190,8 +199,8 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | Abschnitt mit Überschrift | `Block` (`Liste`) |
 | was noch nicht passiert oder nur geschätzt ist | `Liste` mit `geplant`; mehrere Listen im ersten Blick: mit `dicht` |
 | Liste mit Zeilen | `Liste` mit `Zeile` (`Liste`): als Ganzes ein Knopf (`onKlick`) ODER Anzeige mit Knöpfen darunter (`aktionen`), nie beides |
-| Zeile mit Balken | `BalkenZeile`; ein Balken allein: `Balken` mit `name` (`Liste`) |
-| Säulen je Monat | `Saeulen`: mit Zahlen (bis sechs) oder antippbar mit `onWahl` (ein Jahr) |
+| Zeile mit Balken | `BalkenZeile`, mit einem Strich zum Vergleich: `marke`; ein Balken allein: `Balken` mit `name` (`Liste`) |
+| Säulen je Monat | `Saeulen`: bis sechs mit Zahlen; antippbar mit `onWahl`, bei mehr als sechs immer |
 | Einzelposten unter einer Summe; eine Zeile unter einer anderen | `Zeile` mit `posten`; mit `tiefe` |
 | eine Buchung als Zeile, und ihr Blatt | `Buchungszeile`, `BuchungBlatt` (Kennung und Name genügen) |
 | eine Kategorie wählen | `Kategorienblatt`, die naheliegenden: `naheliegende` (`Kategorienwahl`) |
@@ -202,7 +211,7 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | unter einer Liste, die seitenweise kommt | `WeitereZeilen` |
 | heute, ein Monatsname, der Monat davor | `heute`, `useMonat`, `monatVersetzt` (`zeit`) |
 | Knopf | `Knopf`, `Knopfreihe`, `Rundknopf` (`Knopf`) |
-| Konto wählen, filtern | `Wahlknoepfe` (`Bedienung`) |
+| filtern, einen Zeitraum wählen; ein Konto wählen | `Wahlknoepfe`; `Sachwahl`, die ab fünf zur Liste wird (`Bedienung`) |
 | Monat oder Jahr blättern | `Blaettern` (`Bedienung`) |
 | farbige Zeile, die auf etwas zeigt | `Hinweis` (`Bedienung`) |
 | selten Gebrauchtes | `Aufklapper` (`Bedienung`) |

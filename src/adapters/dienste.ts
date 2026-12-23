@@ -277,6 +277,15 @@ import {
 } from "../application/kontensichten";
 import { kommtNochLaden, type KommtNochSeite } from "../application/kommtNoch";
 import { monatsplanLaden } from "../application/monatsplan";
+import {
+  ausgabenblattLaden,
+  ausgabenmonatLaden,
+  verlaufLaden,
+  type Ausgabenblatt,
+  type Ausgabenmonat,
+  type Ausgabenverlauf,
+  type Verlaufsspanne,
+} from "../application/analyseseiten";
 import type { Monatsplanung } from "../application";
 import { uebersichtsstandLaden, type Uebersichtsstand } from "../application/uebersichtsstand";
 import {
@@ -286,7 +295,7 @@ import {
   type Kontostandsicht,
   type Monatsfilter,
 } from "../application/kontoseiten";
-import { kontowochenLaden, type Kontoausblick } from "../application/geldwochensicht";
+import { geldausblickLaden, kontowochenLaden, type Geldausblick, type Kontoausblick } from "../application/geldwochensicht";
 import { aufgabenLaden, type Aufgabensicht } from "../application/aufgabensicht";
 import { buchungsblattLaden, type Buchungsblatt } from "../application/buchungsblatt";
 import { buchungsdetailLaden, type Buchungsdetail, type Buchungsdetailfrage } from "../application/buchungsdetail";
@@ -2004,6 +2013,26 @@ export function kontomonat(
 /** Konto, die nächsten Wochen — erst, wenn jemand sie aufklappt. */
 export function kontowochen(kontoId: string, heute: string): Promise<Kontoausblick | null> {
   return kontowochenLaden(ANALYSE_DEPS, kontoId, heute);
+}
+
+/** Analyse, Ausgaben: ein Monat („YYYY-MM") je oberster Kategorie gegen den Schnitt der Monate davor. */
+export function ausgabenmonat(monat: string, heute: string): Promise<Ausgabenmonat> {
+  return ausgabenmonatLaden(ANALYSE_DEPS, monat, heute);
+}
+
+/** Eine Kategorie samt allem darunter, mit einer Seite ihrer Buchungen des Monats. `null`: ohne Kategorie. */
+export function ausgabenblatt(kategorieId: string | null, monat: string, seite: Seitenwahl, heute: string): Promise<Ausgabenblatt | null> {
+  return ausgabenblattLaden(ANALYSE_DEPS, kategorieId, monat, seite, heute);
+}
+
+/** Analyse, Verlauf: eingenommen, gekostet und übrig je abgeschlossenem Monat oder je Jahr. */
+export function ausgabenverlauf(spanne: Verlaufsspanne, heute: string): Promise<Ausgabenverlauf> {
+  return verlaufLaden({ ...FREI_DEPS, vorsorge: VORSORGE_DEPS }, spanne, heute);
+}
+
+/** Analyse, Ausblick: das Geld je Woche, auf einem Konto oder (`null`) auf allen für den Alltag. */
+export function geldausblick(kontoId: string | null, heute: string): Promise<Geldausblick> {
+  return geldausblickLaden(ANALYSE_DEPS, kontoId, heute);
 }
 
 /** Zu erledigen: Buchungen zum Ansehen (seitenweise) und Doppelte. */

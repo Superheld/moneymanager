@@ -417,6 +417,7 @@ li[data-ueber] .n-balkenzeile-kopf .n-zahl {
   outline-offset: -3px;
 }
 .n-balken {
+  position: relative;
   display: block;
   height: var(--n-balken);
   border-radius: 5px;
@@ -431,6 +432,13 @@ li[data-ueber] .n-balkenzeile-kopf .n-zahl {
 }
 .n-balken[data-ueber] > i {
   background: var(--warn);
+}
+.n-balken > b {
+  position: absolute;
+  top: 0;
+  width: 3px;
+  height: 100%;
+  background: var(--ink);
 }
 
 /* Was unter einer anderen Zeile steht, rückt ein; der Rand links sagt, wozu es gehört. */
@@ -509,7 +517,8 @@ li[data-ueber] .n-balkenzeile-kopf .n-zahl {
   width: 100%;
 }
 /* Platz für die Zahl über der höchsten Säule. */
-li > .n-saeule-flaeche {
+li > .n-saeule-flaeche,
+button > .n-saeule-flaeche:has(> .n-saeule-zahl) {
   margin-top: 22px;
 }
 .n-saeule-flaeche > i {
@@ -526,6 +535,9 @@ li > .n-saeule-flaeche {
 .n-saeule-flaeche > i[data-kommt] {
   background: none;
   border: 2px solid var(--accent);
+}
+.n-saeule-flaeche > i[data-kommt][data-ueber] {
+  border-color: var(--warn);
 }
 .n-saeule-zahl {
   position: absolute;
