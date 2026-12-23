@@ -170,9 +170,12 @@ export const ERLAUBT: readonly string[] = [
   "konten",
   // Seit Leitung 10: Vormerkungen und Depot des gewählten Kontos, vorher in `konten` für jedes.
   "kontodetail",
-  // Die Seiten der neuen Oberfläche, je eine Frage: Übersicht, ein Konto (Stand, ein Monat,
-  // die nächsten Wochen), „Zu erledigen", eine Buchung. Neue Namen heben die Version nicht.
+  // Die Seiten der neuen Oberfläche, je eine Frage: Übersicht (Stand, alles, was noch
+  // kommt, der Monat mit Planung), ein Konto (Stand, ein Monat, die nächsten Wochen),
+  // „Zu erledigen", eine Buchung. Neue Namen heben die Version nicht.
   "uebersichtsstand",
+  "kommtNoch",
+  "monatsplan",
   "kontostand",
   "kontomonat",
   "kontowochen",

@@ -20,19 +20,32 @@ export function Block({ titel, children }: { titel?: ReactNode; children: ReactN
 }
 
 /** Ohne Zeilen steht ein Satz da statt einer leeren Fläche; `leer` ersetzt ihn. */
-export function Liste({ children, leer }: { children?: ReactNode; leer?: ReactNode }) {
+export function Liste({
+  children,
+  leer,
+  dicht = false,
+  geplant = false,
+}: {
+  children?: ReactNode;
+  leer?: ReactNode;
+  /** Weniger Luft in der Zeile, wo am Handy mehrere Listen in den ersten Blick sollen. */
+  dicht?: boolean;
+  /** Es ist noch nicht passiert: gestrichelter Rand, keine Fläche. */
+  geplant?: boolean;
+}) {
   const { t } = useTranslation();
+  const aussehen = { className: "n-liste", "data-dicht": dicht || undefined, "data-geplant": geplant || undefined };
   // `toArray` lässt null und false weg — eine Liste aus lauter `bedingung && <Zeile/>` ist leer.
   if (Children.toArray(children).length === 0) {
     return (
-      <ul className="n-liste">
+      <ul {...aussehen}>
         <li>
           <div className="n-zeile">{leer ?? t("neu.nichtsDabei")}</div>
         </li>
       </ul>
     );
   }
-  return <ul className="n-liste">{children}</ul>;
+  return <ul {...aussehen}>{children}</ul>;
 }
 
 type Bedienung =

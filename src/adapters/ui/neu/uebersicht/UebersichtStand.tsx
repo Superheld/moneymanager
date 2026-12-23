@@ -1,5 +1,5 @@
-// Übersicht, Stand: was ist frei, was ist zu tun, was ist noch offen. Von hier aus geht es in
-// die Konten und zu den Aufgaben. Gerechnet wird nichts, `uebersichtsstand` bringt jede Zahl.
+// Übersicht, Stand: was ist frei, was ist zu tun, was ist zuletzt passiert, was kommt noch.
+// Danach Konten und Budgets. Von hier aus geht es in die Konten und zu den Aufgaben. Gerechnet wird nichts, `uebersichtsstand` bringt jede Zahl.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,14 +7,16 @@ import type { Standbudget, Standkonto } from "../../../../application";
 import { uebersichtsstand } from "../../../dienstzugang";
 import { useDatum } from "../../bausteine/einstellungenKontext";
 import { Hinweis } from "../bausteine/Bedienung";
+import { BuchungBlatt, type Buchungswahl } from "../bausteine/BuchungBlatt";
 import { HAENGT_AN_ALLEM, useFrisch } from "../bausteine/frisch";
 import { Knopf } from "../bausteine/Knopf";
 import { BalkenZeile, Block, Liste, Zeile } from "../bausteine/Liste";
 import { useRahmen } from "../bausteine/rahmenKontext";
-import { Betrag, GrosseZahl, Karte, Karten } from "../bausteine/Zahlen";
+import { Betrag, GrosseZahl } from "../bausteine/Zahlen";
 import { heute } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
 import { BudgetBlatt } from "../budgets/BudgetBlatt";
+import { KommtBlock, Zuletztliste } from "./Geldzeilen";
 
 export function UebersichtStand() {
   const { t } = useTranslation();
@@ -22,6 +24,7 @@ export function UebersichtStand() {
   const { oeffnen, altOeffnen } = useRahmen();
   const { stand, nochmal } = useFrisch(() => uebersichtsstand(heute()), "stand", HAENGT_AN_ALLEM);
   const [budget, setBudget] = useState<Standbudget | null>(null);
+  const [offen, setOffen] = useState<Buchungswahl | null>(null);
   return (
     <Geladenes stand={stand} onNochmal={nochmal}>
       {(s) =>
@@ -37,10 +40,10 @@ export function UebersichtStand() {
               unter={t(s.frei < 0 ? "neu.uebersicht.verplant" : "neu.uebersicht.nichtVerplant")}
             />
             {s.aufgaben > 0 && <Hinweis onKlick={() => oeffnen("aufgaben")}>{t("neu.uebersicht.aufgaben", { count: s.aufgaben })}</Hinweis>}
-            <Karten>
-              <Karte name={t("neu.uebersicht.vertraegeOffen")} wert={<Betrag cent={s.offen.vertraege} />} />
-              <Karte name={t("neu.uebersicht.budgetsOffen")} wert={<Betrag cent={s.offen.budgets} />} />
-            </Karten>
+            <Block titel={t("neu.uebersicht.zuletzt")}>
+              <Zuletztliste zeilen={s.zuletzt} onWahl={setOffen} />
+            </Block>
+            <KommtBlock kommt={s.kommt} onWahl={setOffen} />
             <Block titel={t("neu.bereich.konten")}>
               <Liste>
                 {s.konten.map((k) => (
@@ -56,6 +59,7 @@ export function UebersichtStand() {
               </Liste>
             </Block>
             {budget && <BudgetBlatt budget={budget} onSchliessen={() => setBudget(null)} />}
+            {offen && <BuchungBlatt buchung={offen} onSchliessen={() => setOffen(null)} />}
           </>
         )
       }

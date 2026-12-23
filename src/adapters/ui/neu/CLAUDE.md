@@ -75,13 +75,20 @@ für die nächsten. Was man ihnen nicht ansieht:
   Seite schickt eine ganze Buchung zurück: sie kann seit Minuten offen sein.
 - **Rückt eine Liste nach, gilt einen Augenblick lang kein Tipp** (`useNachruecken`, `bausteine/Abhakliste.tsx`): der
   zweite eines Doppeltipps hakte sonst eine Buchung ab, die niemand gesehen hat.
-- **Übersicht, Details, zeigt nur Gebuchtes** (`analysekosten`). Was im laufenden Monat noch
-  kommt, trägt bisher allein der grosse Aufruf `uebersicht` der alten Oberfläche.
 - **Das Blatt eines Budgets reicht der Rahmen herein** (`useRahmen().BudgetBlatt`): das Blatt
   einer Buchung öffnet es, ist aber ein Baustein, den auch die Rücklagen zeigen, und die kennen
   keine Budgets. Ein Bereich über den Budgets (die Übersicht) importiert es direkt.
 - **Budgets, Details:** die sechs Säulen enden mit dem gezeigten Monat, nicht mit dem laufenden.
   Die letzte ist so immer die Summe der Liste darüber.
+- **Die Übersicht zeigt zuerst, was passiert ist und was noch kommt**, dann Konten und Budgets:
+  das ist der erste Blick des Eigentümers. Was noch kommt, steht in `Liste` mit `geplant`
+  (gestrichelt, ohne Fläche); eine Umbuchung zwischen eigenen Konten ist EINE Zeile ohne
+  Vorzeichen und zählt in keine Summe. Die Summen „offen" stehen nicht mehr als Karten da: die
+  Verträge stecken in den Abgängen, die Budgets stehen Zeile für Zeile darunter.
+- **In den Details stehen zwei Rechnungen untereinander.** „Bis heute" (`analysekosten`) fragt
+  nach Kosten und verteilt Verträge auf Monate, „Voraussichtlich am …" (`monatsplan`) nach
+  Fälligkeit. Dieselbe Zeile „Verträge" kann deshalb verschieden viel Gebuchtes tragen; die
+  Sätze darunter sagen es.
 
 ## Was der Rahmen tut (`NeueOberflaeche.tsx`)
 
@@ -113,6 +120,7 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | die eine grosse Zahl oben | `GrosseZahl` (`Zahlen`) |
 | kleine Karten | `Karten` mit `Karte` (`Zahlen`) |
 | Abschnitt mit Überschrift | `Block` (`Liste`) |
+| was noch nicht passiert oder nur geschätzt ist | `Liste` mit `geplant`; mehrere Listen im ersten Blick: mit `dicht` |
 | Liste mit Zeilen | `Liste` mit `Zeile` (`Liste`): als Ganzes ein Knopf (`onKlick`) ODER Anzeige mit Knöpfen darunter (`aktionen`), nie beides |
 | Zeile mit Balken | `BalkenZeile`; ein Balken allein: `Balken` mit `name` (`Liste`) |
 | Säulen je Monat | `Saeulen`: mit Zahlen (bis sechs) oder antippbar mit `onWahl` (ein Jahr) |

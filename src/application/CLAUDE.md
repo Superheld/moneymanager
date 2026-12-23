@@ -84,7 +84,9 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 
 | Aufruf | Use-Case | zeigt |
 |---|---|---|
-| `uebersichtsstand` | `uebersichtsstand.ts` | frei, offen, Zahl der Aufgaben, Konten, monatliche Budgets |
+| `uebersichtsstand` | `uebersichtsstand.ts` | frei, Zahl der Aufgaben, zuletzt gebucht, was noch kommt (je fünf Zeilen, die Summen über alle), Konten, monatliche Budgets |
+| `kommtNoch` | `kommtNoch.ts` | alles, was bis zum Ende des nächsten Monats noch kommt, seitenweise, erst auf Nachfrage |
+| `monatsplan` | `monatsplan.ts` | der laufende Monat je Zeile: gebucht, noch erwartet, am Ende |
 | `kontostand` | `kontoseiten.ts` | ein Konto mit jedem Abzug, dazu die Auswahl aller Konten |
 | `kontomonat` | `kontoseiten.ts` | die Buchungen eines Monats, mit Stand am Anfang und am Ende |
 | `kontowochen` | `geldwochensicht.ts` | die nächsten fünf Wochen, erst auf Nachfrage |
@@ -98,7 +100,8 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 Drei Regeln, die für jede weitere Seite gelten:
 
 - **Was dasselbe meint, kommt aus derselben Funktion**, nicht aus einer zweiten Rechnung: frei
-  aus `freiJeKontoAus`, der Budgetrest aus `budgetstaende`, die Aufgaben aus `aufgabenAus`.
+  aus `freiJeKontoAus`, der Budgetrest aus `budgetstaende`, was aus Verträgen noch kommt aus
+  `vorschauAlleKonten`, die Aufgaben aus `aufgabenAus`.
   Die Seiten stehen nebeneinander, und ein Unterschied sähe aus wie ein Fehler im Geld.
 - **Ein Aufruf liest eine grosse Tabelle höchstens einmal ganz.** Deshalb gibt es
   `freibestandLaden` neben `freiJeKontoLaden`: wer mehr als `frei` zeigt, rechnet aus demselben

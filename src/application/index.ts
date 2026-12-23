@@ -480,6 +480,8 @@ export type { Anspruchsart, Belegungshinweis, Belegungssicht } from "./kontobele
 export { freiJeKontoLaden, type FreiJeKontoDeps } from "./freiJeKonto";
 // Die Seiten der neuen Oberfläche: Übersicht, Konto, „Zu erledigen", eine Buchung.
 export type { Standbudget, Standkonto, Uebersichtsstand } from "./uebersichtsstand";
+export { KOMMT_SEITE_HOECHSTENS, type Geldzeile, type Kommtmonat, type KommtNochSeite, type Kommtzeile } from "./kommtNoch";
+export type { Monatsplanung, Planungszeile } from "../core";
 export {
   MONATSSEITE_HOECHSTENS,
   type Depotwertangabe,

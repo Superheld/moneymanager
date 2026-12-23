@@ -539,6 +539,15 @@ export interface ErgebnisOptionen {
   readonly nachFaelligkeit?: boolean;
 }
 
+/** Eine geplante Umbuchung, die in der Zeile Vorsorge steht, solange kein Ziel sie ersetzt. */
+export function istVorsorgeregel(basis: Ergebnisbasis, r: Zahlungsregel): boolean {
+  return (
+    r.charakter === "Umschichtung" &&
+    (!r.gegenkontoId ||
+      (basis.vorsorgeKonten.has(r.gegenkontoId) && !(r.kontoId && basis.vorsorgeKonten.has(r.kontoId))))
+  );
+}
+
 /** Die Ergebnisrechnung eines Monats. `monatAb` ist sein erster Tag („YYYY-MM-01"). */
 export function monatsErgebnis(basis: Ergebnisbasis, monatAb: string, optionen: ErgebnisOptionen = {}): MonatsErgebnis {
   const e = basis.eingabe;
@@ -551,11 +560,6 @@ export function monatsErgebnis(basis: Ergebnisbasis, monatAb: string, optionen: 
 
   const imMonat = zukunft ? [] : basis.einordnungen.filter((x) => x.buchung.datum >= von && x.buchung.datum < bis);
   const derArt = (art: Einordnung["art"]) => imMonat.filter((x) => x.art === art);
-
-  const istVorsorgeregel = (r: Zahlungsregel) =>
-    r.charakter === "Umschichtung" &&
-    (!r.gegenkontoId ||
-      (basis.vorsorgeKonten.has(r.gegenkontoId) && !(r.kontoId && basis.vorsorgeKonten.has(r.kontoId))));
 
   const einnahmen = regelZeile(
     "einnahmen",
@@ -579,7 +583,7 @@ export function monatsErgebnis(basis: Ergebnisbasis, monatAb: string, optionen: 
     vorsorgerate === undefined || !e.vorsorge
       ? regelZeile(
           "vorsorge",
-          e.regeln.filter(istVorsorgeregel),
+          e.regeln.filter((r) => istVorsorgeregel(basis, r)),
           basis.einordnungen.filter((x) => x.art === "vorsorge"),
           { von, zukunft, periodisiert: false },
         )

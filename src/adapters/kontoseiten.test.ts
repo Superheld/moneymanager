@@ -111,7 +111,8 @@ describe("Was dasselbe meint, ist dieselbe Zahl", () => {
     expect(stand.budgets.map((b) => [b.id, b.verbraucht, b.betrag, b.offen])).toEqual(
       bereich.staende.map((s) => [s.budget.id, s.verbraucht, s.rahmen, Math.max(0, s.rest)]),
     );
-    expect(stand.offen.budgets).toBe(summe(stand.budgets, (b) => b.offen));
+    const planung = await dienste.monatsplan(HEUTE);
+    expect(planung.zeilen.find((z) => z.art === "budgets")!.erwartet).toBe(-summe(stand.budgets, (b) => b.offen));
 
     const abzuege = new Map<string, number>();
     for (const k of stand.konten) {
@@ -136,16 +137,68 @@ describe("Was dasselbe meint, ist dieselbe Zahl", () => {
     expect(gesehen).toBeGreaterThan(1);
   });
 
-  it("offene Verträge: Übersicht, Bereich Verträge und die Abzüge an den Konten", async () => {
+  it("offene Verträge: Planung des Monats, was noch kommt, Bereich Verträge und die Abzüge an den Konten", async () => {
     const stand = await dienste.uebersichtsstand(HEUTE);
-    expect(stand.offen.vertraege).toBeGreaterThan(0);
-    expect(stand.offen.vertraege).toBe(-(await dienste.vertraege(HEUTE)).kennzahlen.nochBisMonatsende);
+    const offen = (await dienste.monatsplan(HEUTE)).zeilen.find((z) => z.art === "vertraege")!.erwartet;
+    expect(offen).toBeLessThan(0);
+    expect(offen).toBe((await dienste.vertraege(HEUTE)).kennzahlen.nochBisMonatsende);
+    const alle = await dienste.kommtNoch({ ab: 0, anzahl: 25 }, HEUTE);
+    const dieserMonat = alle.zeilen.slice(0, alle.monate[0].anzahl);
+    expect(summe(dieserMonat.filter((z) => !z.buchungId && !z.nach && z.betrag < 0), (z) => z.betrag)).toBe(offen);
     let anKonten = 0;
     for (const k of stand.konten) {
       const { konto } = await dienste.kontostand(k.id, HEUTE);
       anKonten += konto!.gruppen.find((g) => g.art === "vertraege")?.summe ?? 0;
     }
-    expect(anKonten).toBe(stand.offen.vertraege);
+    expect(anKonten).toBe(-offen);
+  });
+
+  it("was noch kommt: der erste Blick ist der Anfang der ganzen Liste, mit denselben Summen", async () => {
+    db.run("INSERT INTO vormerkung (id, zahlungskonto_id, datum, betrag, waehrung, gegenpartei, erfasst_am) VALUES ('vm', 'konto-giro', '2026-06-16', -1234, 'EUR', 'Brokdorf', '2026-06-15')");
+    const { kommt, bis } = await dienste.uebersichtsstand(HEUTE);
+    const erste = await dienste.kommtNoch({ ab: 0, anzahl: 3 }, HEUTE);
+    const rest = await dienste.kommtNoch({ ab: 3, anzahl: 25 }, HEUTE);
+    const alle = [...erste.zeilen, ...rest.zeilen];
+    expect(alle).toHaveLength(erste.treffer);
+    expect(rest.monate).toEqual(erste.monate);
+    const { zeilen, danach, ...summen } = kommt;
+    expect(summen).toEqual(erste.monate[0]);
+    expect(danach).toBe(erste.monate[1].anzahl);
+    expect(zeilen).toEqual(alle.slice(0, 5));
+    expect(kommt.bis).toBe(bis);
+    const imMonat = alle.slice(0, kommt.anzahl);
+    expect(imMonat.every((z) => z.datum <= bis)).toBe(true);
+    expect(alle.slice(kommt.anzahl).every((z) => z.datum > bis)).toBe(true);
+    // Der Spielstand trägt jede Art; sonst prüfte das hier weniger, als es sagt.
+    expect(imMonat.some((z) => z.ueberfaelligSeit) && imMonat.some((z) => z.buchungId) && imMonat.some((z) => z.vorgemerkt) && imMonat.some((z) => z.nach)).toBe(true);
+    const echt = imMonat.filter((z) => !z.nach);
+    expect(kommt.abgaenge + kommt.eingaenge).toBe(summe(echt, (z) => z.betrag));
+    await expect(dienste.kommtNoch({ ab: 0, anzahl: 26 }, HEUTE)).rejects.toThrow();
+  });
+
+  it("zuletzt gebucht: die jüngsten bis heute, wie sie auch in den Konten stehen", async () => {
+    const { zuletzt, konten } = await dienste.uebersichtsstand(HEUTE);
+    expect(zuletzt).toHaveLength(5);
+    const jeKonto = await Promise.all(konten.map((k) => ganzerMonat(k.id, MONAT)));
+    const bisHeute = jeKonto.flatMap((m) => m.zeilen).filter((z) => z.datum <= HEUTE);
+    const jeId = new Map(bisHeute.map((z) => [z.id, z]));
+    for (const z of zuletzt) expect(jeId.get(z.id)).toMatchObject({ datum: z.datum, name: z.name, betrag: z.nach ? expect.any(Number) : z.betrag });
+    const juenger = bisHeute.filter((z) => z.datum > zuletzt[4].datum && !z.umbuchung).map((z) => z.id);
+    expect(zuletzt.map((z) => z.id)).toEqual(expect.arrayContaining(juenger));
+  });
+
+  it("die Planung des Monats: Gebuchtes wie in den Monatskarten, am Ende gebucht plus erwartet", async () => {
+    const planung = await dienste.monatsplan(HEUTE);
+    const [jetzt] = (await dienste.uebersicht(HEUTE)).ergebnisse;
+    expect(planung.bis).toBe("2026-06-30");
+    expect(planung.uebrig.gebucht).toBe(jetzt.ergebnis.ist);
+    expect(planung.uebrig.ende).toBe(summe(planung.zeilen, (z) => z.gebucht + z.erwartet));
+    // „Bis heute" darüber zeigt dieselben Beträge, wo nichts auf Monate verteilt wird.
+    const bisHeute = (await dienste.analysekosten("12", HEUTE)).monate.find((m) => m.laufend)!;
+    const gebucht = (art: string) => planung.zeilen.find((z) => z.art === art)!.gebucht;
+    expect([gebucht("einnahmen"), -gebucht("budgets"), -gebucht("ruecklagen"), -gebucht("vorsorge"), -gebucht("ungeplant")]).toEqual([
+      bisHeute.einnahmen, bisHeute.kosten.laufend, bisHeute.kosten.abschreibungen, bisHeute.kosten.vorsorge, bisHeute.kosten.ungeplant,
+    ]);
   });
 
   it("die Zahl der Aufgaben: Übersicht und Liste", async () => {
@@ -419,6 +472,8 @@ describe("Jeder Aufruf liest jede grosse Tabelle höchstens einmal ganz", () => 
 
   it.each<[string, () => Promise<unknown>, number, number]>([
     ["uebersichtsstand", () => dienste.uebersichtsstand(HEUTE), 1, 1],
+    ["kommtNoch", () => dienste.kommtNoch(SEITE, HEUTE), 1, 0],
+    ["monatsplan", () => dienste.monatsplan(HEUTE), 1, 0],
     ["kontostand", () => dienste.kontostand("konto-giro", HEUTE), 1, 0],
     ["kontomonat", () => dienste.kontomonat("konto-giro", MONAT, ALLES, SEITE, HEUTE), 0, 0],
     ["kontowochen", () => dienste.kontowochen("konto-giro", HEUTE), 1, 0],

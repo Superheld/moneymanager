@@ -297,6 +297,14 @@
 .n-liste > li + li {
   border-top: 1px solid var(--line);
 }
+/* Was noch kommt oder nur geschätzt ist: gestrichelt, wie eine geplante Pille in der App. */
+.n-liste[data-geplant] {
+  border: 1.5px dashed var(--ink-3);
+  background: none;
+}
+.n-liste[data-geplant] > li + li {
+  border-top-style: dashed;
+}
 .n-zeile {
   width: 100%;
   min-height: 56px;
@@ -309,11 +317,20 @@
   background: none;
   text-align: left;
 }
+.n-liste[data-dicht] .n-zeile {
+  min-height: 48px;
+  padding-block: 5px;
+}
 .n-zeile-name {
   min-width: 0;
   display: flex;
   flex-direction: column;
   overflow-wrap: anywhere;
+}
+.n-einzeilig {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .n-zeile-wert {
   margin-left: auto;
