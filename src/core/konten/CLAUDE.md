@@ -93,6 +93,28 @@ Reicht der Stand nicht, wird **anteilig** verteilt, über alle Ansprüche gleich
 Reihenfolge. `budget.kontoId` heisst nur eines: hier liegt das Geld des Budgets, bis es
 ausgegeben ist.
 
+## Was wirklich frei ist
+
+`core/freiJeKonto.ts` (geladen über `application/freiJeKonto.ts`) sagt je geführtem Konto,
+was bis zum Monatsende keinem gehört (entschieden 2026-12-23):
+
+    frei = Stand − Zurückgelegtes − offene Verträge − offene monatliche Budgets
+
+Das ist eine andere Frage als das `frei` der Belegung oben, das nur das Zurückgelegte
+abzieht; Stand und Zurückgelegtes liest die Rechnung von dort. **Die Probe auf jede
+Änderung: eine erwartete Zahlung zu buchen ändert `frei` nicht.** Dazu gilt:
+
+- **Eingänge zählen nicht**, auch keine vorgemerkten; sie stehen daneben (`erwartet`).
+- **Eine geplante Umbuchung ist beim abgebenden Konto ein Abzug.** Beim Zielkonto wird sie
+  nur auf den Monatsbetrag eines Budgets mit Übertrag angerechnet (`unterwegs`): das
+  beansprucht ihn ab dem Ersten, und ohne die Anrechnung ginge er auf beiden Konten ab. In
+  der Summe der liquiden Konten hebt sich eine Umbuchung zwischen zweien von ihnen auf.
+- **Vormerkungen gehen ab**, einmal: erkennt ein Vertrag sie, ist seine Rate erledigt.
+- **Was kein geführtes Konto hat, steht unter `ohneKonto`** und in keinem `frei`.
+
+Wo die Rechnung von der Liquiditätsvorschau (unten) abweicht und warum, steht im Kopf der
+Datei im Kern.
+
 ## Ein Konto stilllegen — und der einzige Weg, einen Beleg loszuwerden
 
 Seit 2026-09-13 trägt `zahlungskonto` die Spalte `aktiv` (Vorgabe 1, im Typ optional mit

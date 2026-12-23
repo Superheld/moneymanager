@@ -39,6 +39,7 @@ export * from "./buchung/istbuchung";
 export * from "./buchung/exakteUmbuchung";
 export * from "./buchung/kontoregister";
 export * from "./liquiditaet";
+export * from "./freiJeKonto";
 export * from "./konten/vormerkung";
 export * from "./buchung/kontostand";
 export * from "./konten/kontobelegung";

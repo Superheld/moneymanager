@@ -69,7 +69,8 @@ ein Bereich seine höheren, gegen die Rangfolge. Ebenso die Sichten des Kontoaus
 `kontensichten.ts` (Konto, Belege, Bankverbindung, Dubletten, Buchungen, Depot, Verträge,
 Rücklagen), `herkunftsicht.ts` (Konto, Belege und ob ihre Buchung noch steht — auch die
 Bankzugänge zeigen sie, die unter der Buchung liegen) und `kontobelegung.ts` (Kontostand
-gegen die Ansprüche der Rücklagen, mit Budgets und Verträgen). Im Bereich `konten/`
+gegen die Ansprüche der Rücklagen, mit Budgets und Verträgen), dazu `freiJeKonto.ts`
+(was je Konto bis zum Monatsende frei bleibt, mit jedem Abzug). Im Bereich `konten/`
 kannte das Konto, was über ihm liegt. Ebenso `inboxsicht.ts`, die Review-Inbox: sie zieht
 Belege und Läufe (`import`), den Dublettenverdacht (`dubletten`) und die
 Kategorisierungskette (`klassifikator`) zusammen. Der Abgleich und der Kontostands-Anker
