@@ -25,7 +25,7 @@
 
 import type { Cent } from "./basis/geld";
 import { kategorieAnteile, type IstBuchung } from "./buchung/istbuchung";
-import type { Budget } from "./budgets/budget";
+import { artIm, type Budget } from "./budgets/budget";
 import { traegtAm, type Budgetentnahme } from "./budgets/uebertrag";
 import type { Kategorie } from "./kategorien/kategorie";
 import { ruecklagengruppe, type Ruecklage, type Ruecklagenzyklus } from "./ruecklagen/ruecklage";
@@ -164,8 +164,10 @@ export function zustaendigkeit(
     // Der Zähler schützt gegen einen Zyklus im Baum, wie in `elternBudget`.
     for (let i = 0; knoten && i < 100; i++) {
       const budget = budgetAn.get(knoten);
-      if (budget?.art === "monatlich") return { art: "laufend", budgetId: budget.id };
-      if (budget && traegtAm(budget, anteil.datum)) return { art: "uebertrag", budgetId: budget.id };
+      if (budget && traegtAm(budget, anteil.datum)) {
+        // Die Art des MONATS: nach einem Wechsel tragen die Monate davor weiter wie zuvor.
+        return { art: artIm(budget, anteil.datum.slice(0, 7)) === "monatlich" ? "laufend" : "uebertrag", budgetId: budget.id };
+      }
       const kandidaten = ohneRuecklagen
         ? []
         : (ruecklagenAn.get(knoten) ?? []).filter((r) => findetAm(r, anteil.datum)).map((r) => r.id);
@@ -209,7 +211,7 @@ export function herausgerechnet(
   const eltern = new Map(kategorien.map((k) => [k.id, k.elternId]));
   const budgetAn = new Map<string, Budget>();
   // Ein Budget mit Übertrag, das an diesem Tag noch nicht trägt, nimmt niemandem etwas ab.
-  for (const b of budgets) if (b.art === "monatlich" || traegtAm(b, am)) budgetAn.set(b.kategorieId, b);
+  for (const b of budgets) if (traegtAm(b, am)) budgetAn.set(b.kategorieId, b);
   const ruecklagenAn = new Map<string, Ruecklage[]>();
   for (const r of ruecklagen) {
     if (!r.kategorieId || !findetAm(r, am)) continue;

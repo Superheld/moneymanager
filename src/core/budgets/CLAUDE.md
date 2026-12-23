@@ -17,7 +17,8 @@ Rücklage braucht, legt es dorthin — nicht hierher, sonst holt die Rücklage e
 ## Zwei Arten: monatlich und mit Übertrag
 
 Ein Budget ist ein Betrag je Monat für eine Kategorie (`Budgetart` in
-`core/budgets/budget.ts`):
+`core/budgets/budget.ts`). Welche Art gilt, ist eine Frage an einen MONAT, denn sie darf
+wechseln (unten, „Die Art wechselt ab einem Monat"):
 
 | Art | was mit dem Rest geschieht | wofür | Rechnung |
 |---|---|---|---|
@@ -45,7 +46,7 @@ sie mitnimmt. Deshalb die Trennung: der Bereich Rücklagen kennt nur, was abgesc
 
 Die Rechnung (`uebertrag.ts`), klein, weil es keine Zyklen gibt:
 
-    zugeführt bis M = Σ Beträge vom ersten Monat bis M
+    zugeführt bis M = schon Angespartes + Σ Beträge vom ersten Monat bis M
     Stand          = zugeführt bis zum laufenden Monat − Ausgaben bis zu dessen Ende
     Kosten bis M   = max(zugeführt bis M, Ausgaben bis Ende M)
 
@@ -67,8 +68,6 @@ Was daran Entscheidung ist:
   Kategorie lag, zählt es nicht in seinen Stand; trüge es die Ausgabe trotzdem, hätte sie
   nie etwas gekostet. Die früheren aufbauenden haben kein `traegtAb` und tragen zu jedem
   Datum — der bekannte Befund aus ADR-0006 wird für sie nachgebildet, nicht behoben.
-- **Die Art steht mit dem Anlegen fest** (`budgetAnlegen`). Ein Wechsel änderte vergangene
-  Monate: ein monatliches kostet, was ausgegeben wurde, eines mit Übertrag seinen Betrag.
 - **Ein Konto darf fehlen**, anders als beim monatlichen: dann ist sein Stand reine
   Rechnung. Mit Konto beansprucht es dort, was sich angesammelt hat
   (`uebertragAnsprueche`), und teilt sich den Kontostand mit den Rücklagen
@@ -100,9 +99,46 @@ Was daran Entscheidung ist:
 | Stand je Budget (`Uebertragstand`: Übertrag + Betrag − Ausgaben = Rest) | `uebertragstaende` in `application/budgets/budgetsichten.ts` |
 | Träger in der Liste (`Zeilentraeger`, Art `uebertrag`) | `kategoriezeilen`, ebenda |
 | Anlegen, Ändern, Löschen | `budgetAnlegen` mit `art`, `budgetBetragLoeschen`, `budgetLoeschen` — dieselben Use-Cases wie beim monatlichen |
-| Anlegen und Ändern in der neuen Oberfläche: Kennung und Änderung, eine neue Kategorie in derselben Transaktion | `budgetErstellen`, `budgetAendern` in `application/budgets/budgetPflege.ts` |
+| Anlegen und Ändern in der neuen Oberfläche: Kennung und Änderung, auch die Art ab einem Monat; eine neue Kategorie in derselben Transaktion | `budgetErstellen`, `budgetAendern` in `application/budgets/budgetPflege.ts` |
 | Zeile, Dialog, Verlauf | `ui/budgets/` (`Listenbudget` fasst beide Arten) |
 | Wo sein Geld liegt (`Budgetbelegung`) | `budgetbelegung` in `application/budgets/budgetbelegung.ts`, am `Budgetbereich` als `belegung` |
+
+### Die Art wechselt ab einem Monat (seit 2026-12-23, Migration 98)
+
+Bis dahin stand sie mit dem Anlegen fest, weil ein Wechsel vergangene Monate umgerechnet
+hätte. Das tut er nicht mehr: er gilt ab einem Monat, auch einem vergangenen, und davor
+bleibt jeder Monat, wie er war. `Budget.art` sagt nur noch, womit das Budget BEGONNEN hat, die
+Wechsel stehen als Reihe daneben (`artwechsel`, Tabelle `budget_artwechsel`). **Was in einem
+Monat gilt, beantwortet nur `artIm`** — ein Blick auf `b.art` stimmt für jedes Budget, das nie
+gewechselt hat, und wird erst am ersten anderen falsch; deshalb weist ihn
+`src/architektur.test.ts` ab („Die Art eines Budgets"). Die Reihe trägt nur die Wechsel und
+nicht auch den Anfang: der stünde sonst zweimal da.
+
+| Wechsel ab M, 50 im Monat | bis M−1 | ab M |
+|---|---|---|
+| Jeden Monat neu → Sammelt sich an | kostet, was ausgegeben wurde | sammelt ab null: jeder Monat kostet 50 und das Ungedeckte |
+| Sammelt sich an → Jeden Monat neu | kostet 50 und das Ungedeckte | kostet, was ausgegeben wird |
+
+- **Der Weg vom Sammeln weg ist, was bei der Rücklage das Abschliessen ist**
+  (`../ruecklagen/CLAUDE.md`): was angespart war, ist frei — nur auf dem Konto, ohne Posten in
+  der Ergebnisrechnung. Die 50 je Monat bleiben Kosten ihrer Monate, und eine Ausgabe ab M
+  kostet ihren Monat, denn sie wird nicht mehr daraus bezahlt. Ein Minus hat seinen Monat
+  schon gekostet.
+- **Wer wieder sammelt, fängt bei null an.** Das Freigewordene kommt nicht zurück.
+- **Ein Wechsel ab M nimmt spätere Wechsel weg** (`mitArtAb`): „ab" heisst von da an. Bei den
+  Beträgen gilt dagegen der nächste Eintrag weiter, und die Maske sagt es: eine Reihe von
+  Beträgen ist Planung, ein zweiter Wechsel der Art die Ausnahme.
+- **Nicht vor dem Beginn eines Budgets, das mit Übertrag begonnen hat** (`budget.vorBeginn`,
+  auch für den Betrag): dort sammelt es nicht, und die Änderung bliebe ohne Wirkung.
+
+### Schon Angespartes (`anfangsbestand`, seit Migration 98)
+
+Wer ein Budget überträgt, das ausserhalb der App längst läuft, sagt, seit wann und was beim
+Start schon dalag. Beispiel: 50 im Monat seit März, 300 lagen schon da — im Juni sind es 500.
+Es kostet keinen Monat und zählt im Stand ab dem Start, wie der `anfangsbestand` einer
+Rücklage: er steht auf beiden Seiten der max-Regel, und eine Ausgabe kostet erst, was über ihn
+und die Beträge hinausgeht. Er gehört zum ersten Sammeln; wird das Budget schon in seinem
+ersten Monat monatlich, ruht er. Eingetragen wird er nur beim Anlegen.
 
 ### Wo das Geld der Budgets liegt (seit 2026-12-01)
 
@@ -303,8 +339,9 @@ Das widerspricht der 0 oben nicht, sondern schärft sie: **eine Angabe ist keine
 Rückwirkend von selbst zu füllen — etwa ab der ersten Buchung — bliebe verboten; der Monat
 kommt von jemandem, der ihn hinschreibt.
 
-Beim BEARBEITEN steht das Feld nicht da: ab wann ein GEÄNDERTER Betrag gilt, sagt die
-Betragsreihe darüber. Dieselbe Form hat seit Paket 4 die Ratenreihe einer Rücklage im
+Beim BEARBEITEN steht das Feld in der alten Oberfläche nicht da: ab wann ein GEÄNDERTER
+Betrag gilt, sagt die Betragsreihe darüber. Die neue hat EIN „Gilt ab" für Betrag und Art.
+Dieselbe Form hat seit Paket 4 die Ratenreihe einer Rücklage im
 Dialog der Rücklage.
 
 ## Ein Dach gilt für alles ausser seinen Unterbudgets

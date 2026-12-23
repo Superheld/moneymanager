@@ -3,11 +3,15 @@
 //
 // Ein Budget hängt an einer Kategorie und heisst wie sie. Wer etwas schreibt, das es noch nicht
 // gibt, legt die Kategorie mit an; auch das steht im Satz, bevor gespeichert wird.
+//
+// Es darf in der Vergangenheit beginnen und schon Angespartes mitbringen: so zieht ein Budget
+// um, das es ausserhalb der App längst gibt.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Budgetidee, Budgetkategorie, Budgetwahl } from "../../../../application";
 import { budgetannahme, budgetErstellen, budgetwahl } from "../../../dienstzugang";
+import { useGeld } from "../../bausteine/einstellungenKontext";
 import { useNachladen } from "../../bausteine/useNachladen";
 import { Blatt } from "../bausteine/Blatt";
 import { Betragsfeld, Formular, Textfeld, useAnnahmen, Wahlfeld } from "../bausteine/Formular";
@@ -16,9 +20,12 @@ import { Knopf } from "../bausteine/Knopf";
 import { useRahmen } from "../bausteine/rahmenKontext";
 import { heute, useMonat } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
-import { Monatsfeld } from "./BudgetAendern";
+import { Artfeld, Monatsfeld } from "./BudgetAendern";
 
 type Art = Budgetidee["art"];
+
+/** Ein Budget, das schon läuft, kann vor Jahren begonnen haben. */
+const SEIT_WANN_ZURUECK = 36;
 
 const schluessel = (name: string) => name.trim().toLocaleLowerCase("de");
 
@@ -46,6 +53,7 @@ export function BudgetNeu({ idee, onSchliessen }: { /** Ein angenommener Vorschl
 function Eingabe({ wahl, idee, onFertig }: { wahl: Budgetwahl; idee?: Budgetidee; onFertig: () => void }) {
   const { t } = useTranslation();
   const monat = useMonat();
+  const geld = useGeld();
   const dieser = heute().slice(0, 7);
   const [name, setName] = useState(() => wahl.kategorien.find((k) => k.id === idee?.kategorieId)?.name ?? "");
   const kategorie = name.trim() ? wahl.kategorien.find((k) => schluessel(k.name) === schluessel(name)) : undefined;
@@ -58,22 +66,24 @@ function Eingabe({ wahl, idee, onFertig }: { wahl: Budgetwahl; idee?: Budgetidee
     art: (schnitt?.art ?? "monatlich") as Art,
     kontoId: gilt?.kontoId ?? wahl.kontoId ?? wahl.konten[0].id,
     abMonat: dieser,
+    angespart: null as number | null,
   });
   const hindernis = useHindernis(kategorie);
   const konto = wahl.konten.find((k) => k.id === werte.kontoId)?.name;
   const neu = name.trim() !== "" && !kategorie;
+  const angespart = werte.art === "uebertrag" ? werte.angespart : null;
 
   const speichern = async () => {
     if (hindernis) return hindernis;
     if (!werte.cent) return t("neu.keinBetrag");
     // Sonst gälte eine Annahme, die niemand gelesen hat.
     if (fragt && annahme.laedt) return t("neu.budgets.gleich");
-    await budgetErstellen({ wofuer: kategorie ? { kategorieId: kategorie.id } : { neu: name.trim() }, art: werte.art, betrag: werte.cent, kontoId: werte.kontoId, abMonat: werte.abMonat });
+    await budgetErstellen({ wofuer: kategorie ? { kategorieId: kategorie.id } : { neu: name.trim() }, art: werte.art, betrag: werte.cent, kontoId: werte.kontoId, abMonat: werte.abMonat, ...(angespart ? { angespart } : {}) });
     onFertig();
   };
 
   const saetze = [
-    [t(`neu.budgets.art.${werte.art}`), t("neu.budgets.vomKonto", { konto }), werte.abMonat !== dieser && t("neu.budgets.abMonat", { monat: monat.mitJahr(werte.abMonat) })].filter(Boolean).join(", "),
+    [t(`neu.budgets.art.${werte.art}`), t("neu.budgets.vomKonto", { konto }), werte.abMonat !== dieser && t("neu.budgets.abMonat", { monat: monat.mitJahr(werte.abMonat) }), angespart && t("neu.budgets.mitAngespartem", { betrag: geld.formatMitSymbol(angespart) })].filter(Boolean).join(", "),
     neu && t("neu.budgets.neueKategorie", { name: name.trim() }),
     gilt?.dach && t("neu.budgets.nichtMehrIm", { name: gilt.dach }),
   ].filter(Boolean);
@@ -83,14 +93,10 @@ function Eingabe({ wahl, idee, onFertig }: { wahl: Budgetwahl; idee?: Budgetidee
       onSpeichern={speichern}
       annahmen={
         <>
-          <Wahlfeld
-            name={t("neu.budgets.rest")}
-            wert={werte.art}
-            onAendern={(w) => aendern("art", w as Art)}
-            optionen={(["monatlich", "uebertrag"] as const).map((a) => ({ wert: a, text: t(`neu.budgets.art.${a}`) }))}
-          />
+          <Artfeld wert={werte.art} onAendern={(w) => aendern("art", w)} />
+          <Monatsfeld name={t("neu.budgets.seitWann")} wert={werte.abMonat} zurueck={SEIT_WANN_ZURUECK} onAendern={(w) => aendern("abMonat", w)} />
+          {werte.art === "uebertrag" && <Betragsfeld name={t("neu.budgets.schonAngespart")} cent={werte.angespart} onAendern={(c) => aendern("angespart", c)} />}
           <Wahlfeld name={t("neu.budgets.konto")} wert={werte.kontoId} onAendern={(w) => aendern("kontoId", w)} optionen={wahl.konten.map((k) => ({ wert: k.id, text: k.name }))} />
-          <Monatsfeld wert={werte.abMonat} onAendern={(w) => aendern("abMonat", w)} />
         </>
       }
     >

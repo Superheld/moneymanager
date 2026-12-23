@@ -113,6 +113,13 @@
 // Vertragsnummer und Notizen, die keine Maske kennt; ein unbekannter Vertrag wurde neu
 // angelegt und ist jetzt ein Fehler. Ein Gerät der Version 11 wird weiter verstanden: es
 // schickt ein geleertes Feld als `undefined` mit Schlüssel, und das leert wie bisher.
+//
+// Ebenfalls in Version 12, ohne sie zu heben: `budgetErstellen` nimmt `angespart` an und
+// `budgetAendern` `art`, `budgetblatt` nennt dazu `arten` und `nichtVor`. Alles kommt nur
+// dazu; wer es nicht schickt, bekommt dasselbe wie vorher. Eine 13 sperrte Geräte der Version
+// 11 aus, ohne dass sich für sie etwas geändert hat. Ein Server, der die Angaben noch nicht
+// kennt, überginge sie still — den gibt es nur auf Entwicklungsständen, denn Version 12 stand
+// bis hierher in keiner ausgelieferten Fassung.
 
 export const LEITUNG_VERSION = 12;
 

@@ -46,7 +46,7 @@ import { parseIso, tageImMonat, toIso } from "./basis/datum";
 import type { Cent } from "./basis/geld";
 import type { Zahlungsregel } from "./basis/zahlungsregel";
 import type { IstBuchung } from "./buchung/istbuchung";
-import { budgetStand } from "./budgets/budget";
+import { artIm, budgetStand } from "./budgets/budget";
 import { uebertragStand, uebertragZufuehrungIm } from "./budgets/uebertrag";
 import type { Kontobelegung } from "./konten/kontobelegung";
 import { istAktiv, istLiquide, type Zahlungskonto } from "./konten/konto";
@@ -197,7 +197,7 @@ function zurueckgelegt(e: FreiJeKontoEingabe): Abzug[] {
     ...mitKonto,
     ...e.ruecklagen.filter((r) => !r.kontoId).map((r) => posten(r.id, anspruchAm(r, e.heute, bestand))),
     ...e.sicht.budgets
-      .filter((b) => b.art === "uebertrag" && !b.kontoId)
+      .filter((b) => artIm(b, e.heute.slice(0, 7)) === "uebertrag" && !b.kontoId)
       .map((b) => posten(b.id, uebertragStand(b, entnahmen.get(b.id) ?? [], e.heute))),
   ];
 }
@@ -205,7 +205,7 @@ function zurueckgelegt(e: FreiJeKontoEingabe): Abzug[] {
 /** Der offene Rest der monatlichen Budgets; ein überzogenes hat keinen. */
 function offeneBudgets(e: FreiJeKontoEingabe): Abzug[] {
   return e.sicht.budgets
-    .filter((b) => b.art === "monatlich")
+    .filter((b) => artIm(b, e.heute.slice(0, 7)) === "monatlich")
     .map((b): Abzug => ({
       art: "budgets",
       quelle: "budget",
@@ -301,7 +301,7 @@ function vorgemerktes(e: FreiJeKontoEingabe): { ab: Abzug[]; zu: Eingang[] } {
  */
 function unterwegsAnrechnen(e: FreiJeKontoEingabe, abzuege: readonly Abzug[], eingaenge: readonly Eingang[]): ErwarteterEingang[] {
   const monat = e.heute.slice(0, 7);
-  const zufuehrung = new Map(e.sicht.budgets.filter((b) => b.art === "uebertrag").map((b) => [b.id, uebertragZufuehrungIm(b, monat)]));
+  const zufuehrung = new Map(e.sicht.budgets.map((b) => [b.id, uebertragZufuehrungIm(b, monat)]));
   let offen = abzuege
     .filter((a) => a.art === "zurueckgelegt" && a.quelle === "budget")
     .reduce((s, a) => s + Math.min(a.betrag, zufuehrung.get(a.id) ?? 0), 0);

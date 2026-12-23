@@ -4,7 +4,8 @@
 //
 // **Es gibt zwei Arten** (`Budgetart`): das monatliche, von dem diese Datei handelt, und
 // das Budget mit Übertrag (`uebertrag.ts`), dessen Rest in den nächsten Monat mitgeht — für
-// alles, was unregelmässig anfällt. Bis Migration 81 hiess das zweite `aufbauend`, von 81
+// alles, was unregelmässig anfällt. Welche gilt, ist eine Frage an einen MONAT (`artIm`),
+// denn sie darf wechseln. Bis Migration 81 hiess das zweite `aufbauend`, von 81
 // bis 90 war es eine Rücklage, die weiterläuft; seit Migration 90 ist es wieder ein
 // Budget mit eigener Rechnung, und die Rücklage kennt nur noch, was abgeschlossen wird.
 // Was hier über Rahmen und Verbrauch steht, gilt dem monatlichen.
@@ -81,6 +82,12 @@ export interface Budgetbetrag {
   readonly betrag: Cent;
 }
 
+/** Ab `abMonat` (`YYYY-MM`) gilt diese Art — bis zum nächsten Wechsel. */
+export interface Artwechsel {
+  readonly abMonat: string;
+  readonly art: Budgetart;
+}
+
 export interface Budget {
   readonly id: string;
   readonly kategorieId: string;
@@ -125,7 +132,22 @@ export interface Budget {
    * verbleibende Version nicht löschen.
    */
   readonly betraege: readonly Budgetbetrag[];
+  /**
+   * Die Art, mit der es BEGONNEN hat — nicht die, die gerade gilt: ein Budget darf sie ab
+   * einem Monat wechseln (`artwechsel`). Wer wissen will, was in einem Monat gilt, fragt
+   * `artIm`, nie dieses Feld (geprüft in `src/architektur.test.ts`, „Die Art eines Budgets").
+   */
   readonly art: Budgetart;
+  /**
+   * Die Wechsel der Art, aufsteigend nach Monat; fehlt, wenn es nie einen gab. Eine Reihe aus
+   * demselben Grund wie `betraege`: ein Wechsel darf die Monate davor nicht umrechnen.
+   */
+  readonly artwechsel?: readonly Artwechsel[];
+  /**
+   * Was beim Beginn schon angespart war — nur an einem Budget, das mit Übertrag beginnt. Es
+   * steht im Stand ab dem Start und hat keinen Monat gekostet (wie `Ruecklage.anfangsbestand`).
+   */
+  readonly anfangsbestand?: Cent;
   /**
    * Der Tag des Anlegens (ISO). Ohne Wirkung auf die Rechnung — er war der Sammelanker
    * des aufbauenden Budgets; das Feld bleibt gesetzt (ein Feld, das mal da ist und mal
@@ -149,6 +171,47 @@ export function betragImMonat(budget: Budget, monat: string): Cent {
     treffer = v.betrag;
   }
   return treffer;
+}
+
+/**
+ * Welche Art im Monat `monat` (`YYYY-MM`) gilt — die EINE Antwort darauf, für jede Rechnung.
+ * Vor dem ersten Wechsel die, mit der es begonnen hat.
+ *
+ * Beispiel: monatlich angelegt, ab Juli mit Übertrag → im Juni `monatlich`, im Juli `uebertrag`.
+ */
+export function artIm(budget: Budget, monat: string): Budgetart {
+  let treffer = budget.art;
+  for (const w of budget.artwechsel ?? []) {
+    if (w.abMonat > monat) break;
+    treffer = w.art;
+  }
+  return treffer;
+}
+
+/** Ist es in wenigstens einem Monat von `vonMonat` bis `bisMonat` monatlich? */
+export function monatlichZwischen(budget: Budget, vonMonat: string, bisMonat: string): boolean {
+  return (
+    artIm(budget, vonMonat) === "monatlich" ||
+    (budget.artwechsel ?? []).some((w) => w.art === "monatlich" && w.abMonat > vonMonat && w.abMonat <= bisMonat)
+  );
+}
+
+/** Hat es mit Übertrag begonnen? Dann hat es einen festen Start, ab dem es sammelt. */
+export function beginntMitUebertrag(budget: Budget): boolean {
+  return budget.art === "uebertrag";
+}
+
+/**
+ * Dasselbe Budget, mit dieser Art ab `abMonat`. Die Monate davor bleiben, wie sie sind; ein
+ * späterer Wechsel fällt weg, denn „ab" heisst von da an.
+ */
+export function mitArtAb(budget: Budget, abMonat: string, art: Budgetart): Budget {
+  const { artwechsel = [], ...ohne } = budget;
+  const davor = artwechsel.filter((w) => w.abMonat < abMonat);
+  const gilt = artIm({ ...ohne, artwechsel: davor }, abMonat) === art;
+  if (gilt && davor.length === artwechsel.length) return budget;
+  const neu = gilt ? davor : [...davor, { abMonat, art }];
+  return neu.length > 0 ? { ...ohne, artwechsel: neu } : ohne;
 }
 
 /**

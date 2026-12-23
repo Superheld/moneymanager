@@ -216,11 +216,13 @@ describe("Neues Budget", () => {
     await u.type(feld(b, "neu.budgets.jeMonat"), "33");
     await aufklappen(u, b);
     await auswahlWaehlen(u, t("neu.budgets.rest"), t("neu.budgets.art.uebertrag"));
-    await auswahlWaehlen(u, t("neu.budgets.giltAb"), "April 2026");
+    await auswahlWaehlen(u, t("neu.budgets.seitWann"), "April 2026");
+    await u.type(feld(b, "neu.budgets.schonAngespart"), "300");
+    expect(glatt(screen.getByRole("dialog").textContent)).toContain(t("neu.budgets.mitAngespartem", { betrag: euro(30000) }));
     await u.click(b.getByRole("button", { name: t("neu.speichern") }));
     await waitFor(() => expect(blaetter()).toHaveLength(0));
-    const [[id, art]] = reihen("SELECT id, art FROM budget WHERE kategorie_id = 'kat-schule-lernen'");
-    expect(art).toBe("uebertrag");
+    const [[id, art, anfang]] = reihen("SELECT id, art, anfangsbestand FROM budget WHERE kategorie_id = 'kat-schule-lernen'");
+    expect([art, anfang]).toEqual(["uebertrag", 30000]);
     expect(betraege(String(id))).toEqual([["2026-04", 3300]]);
   });
 
@@ -379,13 +381,51 @@ describe("Ändern", () => {
     expect(gezaehlt(dienste.budgetAendern)).toBe(1);
   });
 
-  it("die Art steht nur da; einen falschen Betrag nimmt es nach einer Rückfrage weg", async () => {
+  it("fragt nach Angespartem nur, was sich ansammelt, und schickt es sonst nicht mit", async () => {
+    spielstand();
+    const u = oeffnen();
+    await u.click(await knopf(t("neu.budgets.neu")));
+    const b = await blatt(t("neu.budgets.neu"));
+    await u.type(await b.findByRole("combobox", { name: t("neu.budgets.wofuer") }), "Ohlert");
+    await u.type(feld(b, "neu.budgets.jeMonat"), "50");
+    await aufklappen(u, b);
+    expect(b.queryByRole("textbox", { name: new RegExp(t("neu.budgets.schonAngespart")) })).toBeNull();
+    await auswahlWaehlen(u, t("neu.budgets.rest"), t("neu.budgets.art.uebertrag"));
+    await u.type(feld(b, "neu.budgets.schonAngespart"), "300");
+    await auswahlWaehlen(u, t("neu.budgets.rest"), t("neu.budgets.art.monatlich"));
+    await u.click(b.getByRole("button", { name: t("neu.speichern") }));
+    await waitFor(() => expect(blaetter()).toHaveLength(0));
+    expect(spion(dienste.budgetErstellen).mock.calls[0]![0]).not.toHaveProperty("angespart");
+  });
+
+  it("Betrag und Art ab EINEM Monat; davor bleibt, was war, und das Feld zeigt es wieder", async () => {
+    spielstand();
+    const { u, b } = await aendern("Lebensmittel");
+    await aufklappen(u, b);
+    await auswahlWaehlen(u, t("neu.budgets.rest"), t("neu.budgets.art.uebertrag"));
+    await auswahlWaehlen(u, t("neu.budgets.giltAb"), "Mai 2026");
+    await u.clear(feld(b, "neu.budgets.jeMonatDazu"));
+    await u.type(feld(b, "neu.budgets.jeMonatDazu"), "600");
+    await u.click(b.getByRole("button", { name: t("neu.speichern") }));
+    await waitFor(() => expect(blaetter()).toHaveLength(1));
+    expect(spion(dienste.budgetAendern).mock.calls).toEqual([["budget-lebensmittel", { betrag: { cent: 60000, abMonat: "2026-05" }, art: { art: "uebertrag", abMonat: "2026-05" } }]]);
+    const danach = await blatt("Lebensmittel");
+    // „So kam es zustande" nennt nur die Monate, in denen es sammelt.
+    const liste = (await danach.findByRole("heading", { name: t("neu.budgets.blatt.zustande") })).closest("section")!;
+    expect(within(liste).getAllByRole("listitem")).toHaveLength(2);
+    await u.click(danach.getByRole("button", { name: t("neu.bearbeiten", { name: "Lebensmittel" }) }));
+    const nochmal = await blatt(t("neu.budgets.aendern", { name: "Lebensmittel" }));
+    await aufklappen(u, nochmal);
+    await auswahlWaehlen(u, t("neu.budgets.giltAb"), "April 2026");
+    expect(nochmal.getByRole("combobox", { name: t("neu.budgets.rest") })).toHaveTextContent(t("neu.budgets.art.monatlich"));
+    expect(nochmal.getByText(t("neu.budgets.dannArt", { monat: "Mai 2026", art: t("neu.budgets.art.uebertrag") }))).toBeInTheDocument();
+  });
+
+  it("einen falschen Betrag nimmt es nach einer Rückfrage weg", async () => {
     spielstand();
     const [alt, neu] = betraege("budget-lebensmittel");
     const { u, b } = await aendern("Lebensmittel");
     await aufklappen(u, b);
-    expect(b.getByText(t("neu.budgets.artFest.monatlich"))).toBeInTheDocument();
-    expect(b.queryByRole("combobox", { name: t("neu.budgets.rest") })).toBeNull();
     await u.click(b.getByRole("button", { name: new RegExp(`April 2026.*${t("neu.entfernen")}$`) }));
     const frage = await blatt(t("neu.budgets.betragEntfernen"));
     expect(glatt(screen.getByRole("dialog", { name: t("neu.budgets.betragEntfernen") }).textContent)).toContain(

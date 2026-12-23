@@ -2940,4 +2940,24 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS ix_ist_buchung_transfer ON ist_buchung (transfer_id) WHERE transfer_id IS NOT NULL`,
     ],
   },
+  {
+    version: 98, // Budgets: die Art darf ab einem Monat wechseln, und ein Budget mit Uebertrag bringt Angespartes mit
+    sql: [
+      // Beim Anlegen schon angespart (`Budget.anfangsbestand`), wie `ruecklage.anfangsbestand`
+      // (v88). Leer an jedem bestehenden Budget: keines hat etwas mitgebracht, also rechnet
+      // jedes wie vorher.
+      `ALTER TABLE budget ADD COLUMN anfangsbestand INTEGER`,
+      // Die WECHSEL der Art, je mit dem Monat, ab dem sie gelten - eine Reihe wie
+      // `budget_betrag`. `budget.art` bleibt und sagt, womit das Budget begonnen hat; eine
+      // Reihe, die auch den Anfang truege, stuende daneben und koennte widersprechen. Deshalb
+      // gibt es hier nichts zu ueberfuehren: kein Budget hat bisher gewechselt, die leere
+      // Tabelle IST der Bestand.
+      `CREATE TABLE IF NOT EXISTS budget_artwechsel (
+         budget_id TEXT NOT NULL REFERENCES budget(id) ON DELETE CASCADE,
+         ab_monat TEXT NOT NULL,
+         art TEXT NOT NULL CHECK (art IN ('monatlich', 'uebertrag')),
+         PRIMARY KEY (budget_id, ab_monat)
+       )`,
+    ],
+  },
 ];

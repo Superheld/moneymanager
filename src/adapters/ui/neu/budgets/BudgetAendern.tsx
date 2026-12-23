@@ -1,9 +1,9 @@
 // Ein Budget ändern: gefragt wird der Betrag, er gilt ab dem laufenden Monat, und die Monate
 // davor behalten ihren. Alles andere steht hinter „Ändern", auch das Entfernen.
 //
-// **Die Art lässt sich nicht wechseln.** Ein monatliches Budget kostet in jedem Monat, was
-// ausgegeben wurde, eines mit Übertrag seinen Betrag: ein Wechsel rechnete die Vergangenheit um,
-// und eine Regel, die das verhindert, gibt es nicht (`core/budgets/CLAUDE.md`).
+// Betrag und Art teilen sich EIN „Gilt ab". Die Art zeigt, was in dem gewählten Monat galt, bis
+// jemand sie anfasst: so ändert sie nur, wer sie ändern will, und nicht, wer für einen früheren
+// Monat bloss den Betrag berichtigt.
 
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,20 +18,32 @@ import { Klage, useSchreiben } from "../bausteine/Schreiben";
 import { Betrag } from "../bausteine/Zahlen";
 import { heute, monatVersetzt, useMonat } from "../bausteine/zeit";
 
-/** So weit zurück und so weit voraus lässt sich ein Monat wählen. */
+/** So weit zurück und so weit voraus lässt sich ein Monat wählen, wenn niemand mehr verlangt. */
 const ZURUECK = 12;
 const VORAUS = 3;
 
-/** Das Feld „gilt ab": ein Monat, der jüngste zuerst; nie vor `nichtVor`. */
-export function Monatsfeld({ wert, nichtVor, onAendern }: { wert: string; nichtVor?: string; onAendern: (monat: string) => void }) {
-  const { t } = useTranslation();
+/** Ein Monat zur Wahl, der jüngste zuerst; nie vor `nichtVor`. */
+export function Monatsfeld({ name, wert, nichtVor, zurueck = ZURUECK, onAendern }: { name: string; wert: string; nichtVor?: string; zurueck?: number; onAendern: (monat: string) => void }) {
   const monat = useMonat();
   let m = heute().slice(0, 7);
   for (let i = 0; i < VORAUS; i++) m = monatVersetzt(m, 1);
   const monate: string[] = [];
-  for (let i = 0; i <= ZURUECK + VORAUS; i++, m = monatVersetzt(m, -1)) if (!nichtVor || m >= nichtVor) monate.push(m);
+  for (let i = 0; i <= zurueck + VORAUS; i++, m = monatVersetzt(m, -1)) if (!nichtVor || m >= nichtVor) monate.push(m);
   if (!monate.includes(wert)) monate.push(wert);
-  return <Wahlfeld name={t("neu.budgets.giltAb")} wert={wert} onAendern={onAendern} optionen={monate.map((x) => ({ wert: x, text: monat.mitJahr(x) }))} />;
+  return <Wahlfeld name={name} wert={wert} onAendern={onAendern} optionen={monate.map((x) => ({ wert: x, text: monat.mitJahr(x) }))} />;
+}
+
+/** Was am Monatsende mit dem Rest geschieht. */
+export function Artfeld({ wert, onAendern }: { wert: Budgetblatt["art"]; onAendern: (art: Budgetblatt["art"]) => void }) {
+  const { t } = useTranslation();
+  return (
+    <Wahlfeld
+      name={t("neu.budgets.rest")}
+      wert={wert}
+      onAendern={(w) => onAendern(w as Budgetblatt["art"])}
+      optionen={(["monatlich", "uebertrag"] as const).map((a) => ({ wert: a, text: t(`neu.budgets.art.${a}`) }))}
+    />
+  );
 }
 
 /** Steht für „auf keinem Konto"; die Auswahl kennt nur Text. */
@@ -42,37 +54,43 @@ export function BudgetAendern({ b, onSchliessen, onEntfernt }: { b: Budgetblatt;
   const geld = useGeld();
   const monat = useMonat();
   const { werte, aendern } = useAnnahmen({ cent: b.betrag as number | null, abMonat: b.aenderbarAb, kontoId: b.kontoId ?? KEINS });
+  const [neueArt, setNeueArt] = useState<Budgetblatt["art"] | null>(null);
   const [falsch, setFalsch] = useState<Budgetbetrag | null>(null);
   const [entfernen, setEntfernen] = useState(false);
-  const sammelt = b.art === "uebertrag";
+  const galt = ([...b.arten].reverse().find((a) => a.abMonat <= werte.abMonat) ?? b.arten[0]).art;
+  const art = neueArt ?? galt;
+  const sammelt = art === "uebertrag";
   const konto = b.konten.find((k) => k.id === werte.kontoId)?.name;
   // Wer einen früheren Monat wählt, ändert nur bis zum nächsten Eintrag der Reihe.
   const danach = b.betraege.find((v) => v.abMonat > werte.abMonat);
+  const andereArt = art === galt ? b.arten.find((a) => a.abMonat > werte.abMonat && a.art !== art) : undefined;
 
   const speichern = async () => {
     if (!werte.cent) return t("neu.keinBetrag");
     const betrag = werte.cent !== b.betrag || werte.abMonat !== b.aenderbarAb ? { cent: werte.cent, abMonat: werte.abMonat } : undefined;
     const kontoId = werte.kontoId !== (b.kontoId ?? KEINS) ? werte.kontoId || null : undefined;
-    if (betrag || kontoId !== undefined) await budgetAendern(b.id, { ...(betrag ? { betrag } : {}), ...(kontoId !== undefined ? { kontoId } : {}) });
+    const wechsel = art !== galt ? { art, abMonat: werte.abMonat } : undefined;
+    if (betrag || wechsel || kontoId !== undefined) await budgetAendern(b.id, { ...(betrag ? { betrag } : {}), ...(wechsel ? { art: wechsel } : {}), ...(kontoId !== undefined ? { kontoId } : {}) });
     onSchliessen();
   };
 
   return (
     <Blatt titel={t("neu.budgets.aendern", { name: b.name })} onSchliessen={onSchliessen}>
       <Formular
-        satz={[t(`neu.budgets.art.${b.art}`), konto && t("neu.budgets.vomKonto", { konto }), t("neu.budgets.abMonat", { monat: monat.mitJahr(werte.abMonat) })].filter(Boolean).join(", ")}
+        satz={[t(`neu.budgets.art.${art}`), konto && t("neu.budgets.vomKonto", { konto }), t("neu.budgets.abMonat", { monat: monat.mitJahr(werte.abMonat) })].filter(Boolean).join(", ")}
         onSpeichern={speichern}
         annahmen={
           <>
+            <Artfeld wert={art} onAendern={setNeueArt} />
+            <Monatsfeld name={t("neu.budgets.giltAb")} wert={werte.abMonat} nichtVor={b.nichtVor} onAendern={(w) => aendern("abMonat", w)} />
+            {danach && <p className="n-leise">{t("neu.budgets.dannWieder", { monat: monat.mitJahr(danach.abMonat), betrag: geld.formatMitSymbol(danach.betrag) })}</p>}
+            {andereArt && <p className="n-leise">{t("neu.budgets.dannArt", { monat: monat.mitJahr(andereArt.abMonat), art: t(`neu.budgets.art.${andereArt.art}`) })}</p>}
             <Wahlfeld
               name={t("neu.budgets.konto")}
               wert={werte.kontoId}
               onAendern={(w) => aendern("kontoId", w)}
               optionen={[...b.konten.map((k) => ({ wert: k.id, text: k.name })), ...(sammelt || !b.kontoId ? [{ wert: KEINS, text: t("neu.budgets.keinKonto") }] : [])]}
             />
-            <Monatsfeld wert={werte.abMonat} nichtVor={sammelt ? b.beginn : undefined} onAendern={(w) => aendern("abMonat", w)} />
-            {danach && <p className="n-leise">{t("neu.budgets.dannWieder", { monat: monat.mitJahr(danach.abMonat), betrag: geld.formatMitSymbol(danach.betrag) })}</p>}
-            <p className="n-leise">{t(`neu.budgets.artFest.${b.art}`)}</p>
             {b.betraege.length > 1 && (
               <Block titel={t("neu.budgets.betraege")}>
                 <Liste>
@@ -104,7 +122,7 @@ export function BudgetAendern({ b, onSchliessen, onEntfernt }: { b: Budgetblatt;
       {entfernen && (
         <Rueckfrage titel={t("neu.budgets.wirklich", { name: b.name })} knopf={t("neu.budgets.entfernen")} onTun={() => budgetLoeschen(b.id)} onFertig={onEntfernt} onSchliessen={() => setEntfernen(false)}>
           <p>{t("neu.budgets.folge.betraege")}</p>
-          {sammelt && b.offen > 0 && <p>{t("neu.budgets.folge.angespart", { betrag: geld.formatMitSymbol(b.offen) })}</p>}
+          {b.art === "uebertrag" && b.offen > 0 && <p>{t("neu.budgets.folge.angespart", { betrag: geld.formatMitSymbol(b.offen) })}</p>}
           <p>{b.dach ? t("neu.budgets.folge.dach", { name: b.dach }) : t("neu.budgets.folge.buchungen")}</p>
         </Rueckfrage>
       )}
