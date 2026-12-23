@@ -355,7 +355,7 @@ describe("Das Blatt", () => {
     expect(ende.getByRole("textbox", { name: t("neu.vertraege.letzterTag") })).toHaveValue("01.10.2026");
     await u.dblClick(speichern(ende));
     await blatt("Halvern");
-    expect(spion(dienste.vertragAendern).mock.calls).toEqual([["vertrag-internet", { ende: "2026-10-01" }]]);
+    expect(spion(dienste.vertragAendern).mock.calls).toEqual([["vertrag-internet", { ende: "2026-10-01" }, HEUTE]]);
     expect(await b.findByText(t("neu.vertraege.laeuftBis"))).toBeInTheDocument();
     expect(b.queryByText(t("neu.vertraege.frage"))).toBeNull();
     await u.click(b.getByRole("button", { name: t("neu.bearbeiten", { name: "Halvern" }) }));
@@ -413,7 +413,7 @@ describe("Ändern", () => {
     await u.type(betragsfeld(noch), "49");
     await u.dblClick(speichern(noch));
     await blatt("Halvern");
-    expect(spion(dienste.vertragAendern).mock.calls).toEqual([["vertrag-internet", { betrag: 4900 }]]);
+    expect(spion(dienste.vertragAendern).mock.calls).toEqual([["vertrag-internet", { betrag: 4900 }, HEUTE]]);
   });
 
   it("Turnus und Kündigung stehen dahinter; ein neuer Turnus zählt vom gezeigten Tag", async () => {
@@ -428,7 +428,7 @@ describe("Ändern", () => {
     await u.type(frist, "1");
     await u.click(speichern(form));
     await blatt("Halvern");
-    expect(spion(dienste.vertragAendern).mock.calls).toEqual([["vertrag-internet", { rhythmus: "quartalsweise", naechste: "2026-07-05", kuendigung: { fristMonate: 1 } }]]);
+    expect(spion(dienste.vertragAendern).mock.calls).toEqual([["vertrag-internet", { rhythmus: "quartalsweise", naechste: "2026-07-05", kuendigung: { fristMonate: 1 } }, HEUTE]]);
   });
 
   it("Löschen fragt nach, nimmt den Vertrag und lässt die Buchungen", async () => {

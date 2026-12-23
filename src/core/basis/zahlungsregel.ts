@@ -35,6 +35,8 @@ export interface Zahlungsregel {
   readonly rhythmus: Rhythmus;
   /** Erste Fälligkeit, ISO-Datum „YYYY-MM-DD". */
   readonly startdatum: string;
+  /** Der Tag, an dem der Turnus zuletzt gewechselt hat (`Vertragszahlung.turnusSeit`). */
+  readonly turnusSeit?: string;
   /**
    * Das `ende` des Vertrags, aus dem diese Regel gebaut ist. Nach diesem Tag plant sie
    * nichts mehr (der Tag selbst zählt noch). Fehlend: läuft.

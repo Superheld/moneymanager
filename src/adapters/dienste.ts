@@ -1379,8 +1379,8 @@ export function vertragAnlegen(eingabe: VertragEingabe) {
   return danachPflegen((m) => vertragAnlegenUseCase(sqliteVertragRepository, eingabe, vertragZuordnung(m)));
 }
 
-export function vertragAktualisieren(id: string, eingabe: VertragEingabe) {
-  return danachPflegen((m) => vertragAktualisierenUseCase(sqliteVertragRepository, id, eingabe, vertragZuordnung(m)));
+export function vertragAktualisieren(id: string, eingabe: VertragEingabe, heute: string) {
+  return danachPflegen((m) => vertragAktualisierenUseCase(sqliteVertragRepository, id, eingabe, vertragZuordnung(m), heute));
 }
 
 export function vertragLoeschen(id: string) {
@@ -1430,8 +1430,8 @@ export function vertragErstellen(neu: NeuerVertrag, heute: string): Promise<stri
 }
 
 /** Einen Vertrag ändern oder beenden; was nicht genannt ist, bleibt. */
-export function vertragAendern(vertragId: string, aenderung: Vertragsaenderung): Promise<void> {
-  return danachPflegen(() => vertragAendernUseCase(VERTRAG_DEPS, vertragId, aenderung));
+export function vertragAendern(vertragId: string, aenderung: Vertragsaenderung, heute: string): Promise<void> {
+  return danachPflegen(() => vertragAendernUseCase(VERTRAG_DEPS, vertragId, aenderung, heute));
 }
 
 /** Bis zum nächsten Kündigungstermin nicht mehr erinnern. */

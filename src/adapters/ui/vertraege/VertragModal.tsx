@@ -51,6 +51,12 @@ import { useNachladen } from "../bausteine/useNachladen";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { type VertragFormular } from "./vertragFormular";
 
+/** Gelesen beim Speichern: der Dialog kann über Mitternacht offen stehen. */
+function heuteIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 const RHYTHMEN: Rhythmus[] = ["monatlich", "quartalsweise", "halbjaehrlich", "jaehrlich"];
 
 const CHARAKTERE: Charakter[] = ["Aufwand", "Ertrag", "Umschichtung"];
@@ -316,7 +322,7 @@ export function VertragModal({ editId, start, onClose, onSaved, hinweis }: {
     };
     try {
       const vertragId = editId
-        ? (await vertragAktualisieren(editId, eingabe), editId)
+        ? (await vertragAktualisieren(editId, eingabe, heuteIso()), editId)
         : (await vertragAnlegen(eingabe)).vertrag.id;
       // Die Erkennung NACH dem Vertrag: `vertragAnlegen` legt fuer einen Vertrag ohne
       // Regel die Standardregel an, und die soll nicht die gerade bearbeitete

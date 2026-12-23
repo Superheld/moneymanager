@@ -77,6 +77,15 @@ export interface Vertragszahlung {
   readonly rhythmus: Rhythmus;
   /** Erste Fälligkeit, ISO „YYYY-MM-DD" — nicht notwendig der Vertragsbeginn. */
   readonly ersteZahlung: string;
+  /**
+   * Der Tag, an dem der Turnus zuletzt gewechselt hat: Zahlungen bis zu ihm (er zählt mit)
+   * begleichen keine Fälligkeit nach ihm (`gebuchteFaelligkeiten`). Sonst gälte die letzte Rate
+   * des alten Turnus als die erste des neuen.
+   *
+   * Leer heisst „kein Wechsel bekannt", auch an jedem Vertrag von vor Migration 100. Gesetzt
+   * wird es nur beim Speichern eines anderen Turnus (`turnusSeitFuer`), nie von einer Maske.
+   */
+  readonly turnusSeit?: string;
   readonly charakter: Charakter;
   /** Das Konto, von dem gezahlt wird (bzw. auf dem die Einnahme eingeht). */
   readonly kontoId?: string;
@@ -157,6 +166,7 @@ export function regelAusVertrag(v: Vertrag): Zahlungsregel | undefined {
     betrag: z.betrag,
     rhythmus: z.rhythmus,
     startdatum: z.ersteZahlung,
+    turnusSeit: z.turnusSeit,
     vertragsende: v.ende,
     charakter: z.charakter,
     kontoId: z.kontoId,

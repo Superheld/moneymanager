@@ -975,6 +975,17 @@ describe("Migration 99 — einen Vertrag behalten", () => {
   });
 });
 
+describe("Migration 100 — der Tag, an dem der Turnus gewechselt hat", () => {
+  it("legt eine leere Spalte an: an keinem bestehenden Vertrag ist ein Wechsel bekannt", () => {
+    const db = new SQL.Database();
+    apply(db, 0, 99);
+    db.run("INSERT INTO vertrag (id, anbieter, beginn, verlaengerung) VALUES ('v1', 'Ohlert', '2025-01-01', 'automatisch')");
+    apply(db, 99, 100);
+    expect(db.exec("SELECT id, anbieter, turnus_seit FROM vertrag")[0].values).toEqual([["v1", "Ohlert", null]]);
+    db.close();
+  });
+});
+
 describe("Migration 97 — Index auf die Beine einer Umbuchung", () => {
   it("legt den Teilindex an, und die Frage nach einer transfer_id nimmt ihn", () => {
     const db = new SQL.Database();

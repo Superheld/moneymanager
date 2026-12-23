@@ -2971,4 +2971,14 @@ export const MIGRATIONS: Migration[] = [
       `ALTER TABLE vertrag ADD COLUMN behalten_zum TEXT`,
     ],
   },
+  {
+    version: 100, // Vertrag: der Tag, an dem der Turnus zuletzt gewechselt hat - nur das Schema
+    sql: [
+      // Welche Faelligkeit eine Zahlung begleicht, wird am Datum gemessen. Nach einem Wechsel
+      // von monatlich auf jaehrlich sieht die letzte Monatsrate dort aus wie eine frueh bezahlte
+      // Jahresrate; erst dieser Tag trennt beide (`gebuchteFaelligkeiten`). Leer heisst „kein
+      // Wechsel bekannt" - jeder bestehende Vertrag, zu ueberfuehren gibt es nichts.
+      `ALTER TABLE vertrag ADD COLUMN turnus_seit TEXT`,
+    ],
+  },
 ];
