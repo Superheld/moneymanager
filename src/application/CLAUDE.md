@@ -86,7 +86,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 |---|---|---|
 | `uebersichtsstand` | `uebersichtsstand.ts` | frei, Zahl der Aufgaben, zuletzt gebucht, was noch kommt (je fünf Zeilen, die Summen über alle), Konten, monatliche Budgets |
 | `kommtNoch` | `kommtNoch.ts` | alles, was bis zum Ende des nächsten Monats noch kommt, seitenweise, erst auf Nachfrage |
-| `monatsplan` | `monatsplan.ts` | der laufende Monat je Zeile: gebucht, noch erwartet, am Ende |
+| `monatsplan` | `monatsplan.ts` | der laufende Monat je Zeile: bis heute gebucht, noch erwartet, am Ende |
 | `kontostand` | `kontoseiten.ts` | ein Konto mit jedem Abzug, dazu die Auswahl aller Konten |
 | `kontomonat` | `kontoseiten.ts` | die Buchungen eines Monats, mit Stand am Anfang und am Ende |
 | `kontowochen` | `geldwochensicht.ts` | die nächsten fünf Wochen, erst auf Nachfrage |

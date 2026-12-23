@@ -112,7 +112,13 @@ describe("Was dasselbe meint, ist dieselbe Zahl", () => {
       bereich.staende.map((s) => [s.budget.id, s.verbraucht, s.rahmen, Math.max(0, s.rest)]),
     );
     const planung = await dienste.monatsplan(HEUTE);
-    expect(planung.zeilen.find((z) => z.art === "budgets")!.erwartet).toBe(-summe(stand.budgets, (b) => b.offen));
+    // Vorausdatiertes gilt am Budget schon als verbraucht, im Monat kommt es noch.
+    const spaeter = async (id: string) => summe(await dienste.budgetzeilen(id, "2026-06-16", "2026-07-01"), (z) => z.betrag);
+    const monatlich = summe(await Promise.all(stand.budgets.map((b) => spaeter(b.id))), (x) => x);
+    expect(monatlich).toBeLessThan(0);
+    // Mit Übertrag kostet nur, was über den Stand hinausgeht.
+    const ungedeckt = await Promise.all(bereich.uebertrag.map(async (u) => Math.max(await spaeter(u.budget.id), Math.min(0, u.rest))));
+    expect(planung.zeilen.find((z) => z.art === "budgets")!.erwartet).toBe(-summe(stand.budgets, (b) => b.offen) + monatlich + summe(ungedeckt, (x) => x));
 
     const abzuege = new Map<string, number>();
     for (const k of stand.konten) {
@@ -189,11 +195,12 @@ describe("Was dasselbe meint, ist dieselbe Zahl", () => {
 
   it("die Planung des Monats: Gebuchtes wie in den Monatskarten, am Ende gebucht plus erwartet", async () => {
     const planung = await dienste.monatsplan(HEUTE);
-    const [jetzt] = (await dienste.uebersicht(HEUTE)).ergebnisse;
     expect(planung.bis).toBe("2026-06-30");
-    expect(planung.uebrig.gebucht).toBe(jetzt.ergebnis.ist);
     expect(planung.uebrig.ende).toBe(summe(planung.zeilen, (z) => z.gebucht + z.erwartet));
-    // „Bis heute" darüber zeigt dieselben Beträge, wo nichts auf Monate verteilt wird.
+    // Die Monatskarten und die Analyse zählen Vorausdatiertes mit. Ohne es sind es dieselben Zahlen.
+    expect(planung.uebrig.gebucht).not.toBe((await dienste.uebersicht(HEUTE)).ergebnisse[0].ergebnis.ist);
+    db.run("DELETE FROM ist_buchung WHERE datum > ?", [HEUTE]);
+    expect(planung.uebrig.gebucht).toBe((await dienste.uebersicht(HEUTE)).ergebnisse[0].ergebnis.ist);
     const bisHeute = (await dienste.analysekosten("12", HEUTE)).monate.find((m) => m.laufend)!;
     const gebucht = (art: string) => planung.zeilen.find((z) => z.art === art)!.gebucht;
     expect([gebucht("einnahmen"), -gebucht("budgets"), -gebucht("ruecklagen"), -gebucht("vorsorge"), -gebucht("ungeplant")]).toEqual([

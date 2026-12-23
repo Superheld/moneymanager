@@ -38,11 +38,14 @@ function plane(over: Partial<ErgebnisEingabe>, zuordnung: Record<string, string>
   for (const z of p.zeilen) expect(z.ende).toBe(z.gebucht + z.erwartet);
   expect(p.zeilen.map((z) => z.art)).toEqual(PLANUNGSZEILEN);
   expect(p.uebrig.ende).toBe(p.zeilen.reduce((s, z) => s + z.ende, 0));
-  expect(p.uebrig.gebucht).toBe(monatsErgebnis(basis, `${heute.slice(0, 7)}-01`, { nachFaelligkeit: true }).ergebnis.ist);
-  // „Verträge offen" am Konto und in der Vertragsliste meint dieselben Raten.
+  const bisHeute = ergebnisbasis({ ...e, ist: e.ist.filter((b) => b.datum <= heute) });
+  expect(p.uebrig.gebucht).toBe(monatsErgebnis(bisHeute, `${heute.slice(0, 7)}-01`, { nachFaelligkeit: true }).ergebnis.ist);
+  // „Verträge offen" am Konto und in der Vertragsliste meint dieselben Raten; eine vorausdatiert
+  // gebuchte gilt dort als bezahlt.
   const offen = offeneZahlungen({ konten: e.konten, regeln: e.regeln, buchungen: e.ist, vertragJeBuchung: e.vertragJeBuchung, vormerkungen, erkennungen: [], heute }).bisMonatsende;
   const zeile = (art: Planungsart) => p.zeilen.find((z) => z.art === art)!;
-  expect(zeile("vertraege").erwartet).toBe(offen);
+  const vorausdatiert = e.ist.filter((b) => b.datum > heute && b.datum <= p.bis && zuordnung[b.id] && b.charakter === "Aufwand");
+  expect(zeile("vertraege").erwartet).toBe(offen + vorausdatiert.reduce((s, b) => s + b.betrag, 0));
   return { ...p, zeile };
 }
 
@@ -103,5 +106,49 @@ describe("Der laufende Monat bis zu seinem Ende", () => {
   it("am Monatsletzten zählt, was heute noch fällig ist, und nichts vom nächsten Monat", () => {
     const p = plane({ regeln: [regel({ startdatum: "2026-01-30" }), regel({ id: "v2", vertragId: "v2", startdatum: "2026-02-01" })], ist: [buchung("b", "2026-09-01", -70000)] }, { b: "v2" }, [], "2026-09-30");
     expect(p.zeile("vertraege")).toMatchObject({ gebucht: -70000, erwartet: -70000 });
+  });
+
+  it("eine Quartalszahlung steht im Monat ihrer Buchung ganz da, in den beiden anderen nicht", () => {
+    const vertraege = (heute: string) =>
+      plane({ regeln: [regel({ betrag: -9000, rhythmus: "quartalsweise", startdatum: "2026-07-05" })], ist: [buchung("q", "2026-07-05", -9000)] }, { q: "v1" }, [], heute).zeile("vertraege");
+    expect(vertraege("2026-07-10")).toMatchObject({ gebucht: -9000, erwartet: 0 });
+    expect(vertraege("2026-08-10")).toMatchObject({ gebucht: 0, erwartet: 0 });
+    expect(vertraege("2026-09-10")).toMatchObject({ gebucht: 0, erwartet: 0 });
+  });
+
+  it("eine vorausdatierte Buchung wird erwartet, bis ihr Tag da ist, und das Ende bleibt gleich", () => {
+    const am = (heute: string) =>
+      plane(
+        {
+          regeln: [regel({ startdatum: "2026-01-02" }), regel({ id: "g", vertragId: "g", betrag: 300000, charakter: "Ertrag", startdatum: "2026-01-02" })],
+          ist: [buchung("r", "2026-09-02", -70000), buchung("g1", "2026-09-02", 300000), buchung("u", "2026-09-02", -500), buchung("ok", "2026-10-02", -70000)],
+        },
+        { r: "v1", g1: "g", ok: "v1" }, [], heute,
+      );
+    const erster = am("2026-09-01");
+    expect(erster.zeile("vertraege")).toMatchObject({ gebucht: 0, erwartet: -70000 });
+    expect(erster.zeile("einnahmen")).toMatchObject({ gebucht: 0, erwartet: 300000 });
+    expect(erster.zeile("ungeplant")).toMatchObject({ gebucht: 0, erwartet: -500 });
+    expect(erster.uebrig).toEqual({ gebucht: 0, erwartet: 229500, ende: 229500 });
+    expect(am("2026-09-02").uebrig).toEqual({ gebucht: 229500, erwartet: 0, ende: 229500 });
+  });
+
+  it("am Monatsersten zählt, was heute gebucht ist", () => {
+    const p = plane({ regeln: [regel({ startdatum: "2026-01-01" })], ist: [buchung("r", "2026-09-01", -70000)] }, { r: "v1" }, [], "2026-09-01");
+    expect(p.zeile("vertraege")).toMatchObject({ gebucht: -70000, erwartet: 0 });
+  });
+
+  it("vorausdatiert auf ein Budget: im Rest enthalten, solange er reicht, darüber hinaus dazu", () => {
+    const mit = (spaeter: number) => plane({ budgets: [budget], ist: [buchung("x", "2026-09-04", -10000, { kategorieId: "a" }), buchung("y", "2026-09-20", spaeter, { kategorieId: "a" })] }).zeile("budgets");
+    expect(mit(-5000)).toMatchObject({ gebucht: -10000, erwartet: -20000, ende: -30000 });
+    expect(mit(-25000)).toMatchObject({ gebucht: -10000, erwartet: -25000, ende: -35000 });
+  });
+
+  it("vorausdatiert auf ein Vorsorgekonto: erwartet und nicht doppelt", () => {
+    const p = plane(
+      { regeln: [regel({ charakter: "Umschichtung", gegenkontoId: "depot" })], ist: [buchung("d", "2026-09-20", -70000, { charakter: "Umschichtung", gegenkontoId: "depot" })] },
+      { d: "v1" },
+    );
+    expect(p.zeile("vorsorge")).toMatchObject({ gebucht: 0, erwartet: -70000 });
   });
 });
