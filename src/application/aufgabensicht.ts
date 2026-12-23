@@ -1,8 +1,9 @@
 // „Zu erledigen": was auf eine Antwort wartet, über alle Konten.
 //
-// Zwei Dinge: Buchungen mit dem Marker „ansehen" und Zahlungen, die womöglich doppelt gebucht
-// sind. Beide Regeln gibt es schon (`zuPruefen`, `ledgerVerdacht`); hier werden sie nur
-// zusammengetragen. **Verträge stehen nicht hier** (entschieden am 2026-12-23): ein Vertrag gilt
+// Drei Dinge: Buchungen mit dem Marker „ansehen", Zahlungen, die womöglich doppelt gebucht
+// sind, und Zeilen aus einer Datei, die noch niemand verbucht hat. Die Regeln gibt es schon
+// (`zuPruefen`, `ledgerVerdacht`, `inboxzeilen`); hier werden sie nur zusammengetragen, die
+// Zeilen aus einer Datei nur gezählt (`entwuerfe.ts` liefert sie). **Verträge stehen nicht hier** (entschieden am 2026-12-23): ein Vertrag gilt
 // als behalten, bis ihn jemand beendet, und danach fragt niemand.
 //
 // **Eine nicht angesehene Buchung zählt trotzdem schon** in der Kategorie, die ihr zugeordnet
@@ -22,9 +23,11 @@ import {
   type Dublettenfreigabe,
   type Dublettenverdacht,
 } from "./dubletten/dublettensicht";
+import { inboxzeilen } from "./inboxsicht";
 import type { Umsatz } from "./import";
 import type {
   DublettenfreigabeRepository,
+  ImportLaufRepository,
   KategorieRepository,
   LedgerPort,
   UmsatzRepository,
@@ -61,12 +64,16 @@ export interface Aufgabensicht {
   readonly buchungen: { readonly treffer: number; readonly ab: number; readonly zeilen: readonly Aufgabenzeile[] };
   /** Höchstens `DOPPELTE_HOECHSTENS` Paare; `treffer` zählt alle. */
   readonly doppelte: { readonly treffer: number; readonly paare: readonly DoppelteAufgabe[] };
+  /** Zeilen aus einer Datei, die noch nicht verbucht sind. */
+  readonly entwuerfe: number;
 }
 
 export interface Aufgabenbestand {
   readonly buchungen: readonly IstBuchung[];
   readonly umsaetze: readonly Umsatz[];
   readonly freigaben: readonly Dublettenfreigabe[];
+  /** Wie viele Zeilen aus einer Datei noch auf das Verbuchen warten. */
+  readonly entwuerfe: number;
 }
 
 interface Verdachtspaar {
@@ -85,11 +92,11 @@ export interface Aufgaben {
 export function aufgabenAus(e: Aufgabenbestand): Aufgaben {
   const ansehen = e.buchungen.filter((b) => b.zuPruefen).reverse().sort((a, b) => b.datum.localeCompare(a.datum));
   const doppelte = verdachtspaare(e);
-  return { ansehen, doppelte, anzahl: ansehen.length + doppelte.length };
+  return { ansehen, doppelte, anzahl: ansehen.length + doppelte.length + e.entwuerfe };
 }
 
 /** Der Verdacht steht an beiden Seiten; zu erledigen ist er einmal. */
-function verdachtspaare(e: Aufgabenbestand): Verdachtspaar[] {
+function verdachtspaare(e: Omit<Aufgabenbestand, "entwuerfe">): Verdachtspaar[] {
   const jeId = new Map(e.buchungen.map((b) => [b.id, b]));
   const verdacht = ledgerVerdacht(e.umsaetze, new Set(jeId.keys()), freigegebenePaare(e.freigaben));
   const paare = new Map<string, Verdachtspaar>();
@@ -107,6 +114,7 @@ function verdachtspaare(e: Aufgabenbestand): Verdachtspaar[] {
 export interface AufgabenDeps {
   readonly ledger: LedgerPort;
   readonly umsatzRepo: UmsatzRepository;
+  readonly laufRepo: ImportLaufRepository;
   readonly freigabeRepo: DublettenfreigabeRepository;
   readonly kontoRepo: ZahlungskontoRepository;
   readonly kategorieRepo: KategorieRepository;
@@ -115,14 +123,15 @@ export interface AufgabenDeps {
 /** Alles, was zu erledigen ist; `seite` blättert nur in den Buchungen. */
 export async function aufgabenLaden(deps: AufgabenDeps, seite: Seitenwahl): Promise<Aufgabensicht> {
   seitePruefen(seite, AUFGABENSEITE_HOECHSTENS);
-  const [buchungen, umsaetze, freigaben, konten, kategorien] = await Promise.all([
+  const [buchungen, umsaetze, freigaben, entwuerfe, konten, kategorien] = await Promise.all([
     deps.ledger.alle(),
     deps.umsatzRepo.alle(),
     deps.freigabeRepo.alle(),
+    inboxzeilen(deps).then((z) => z.length),
     deps.kontoRepo.alle(),
     deps.kategorieRepo.alle(),
   ]);
-  const aufgaben = aufgabenAus({ buchungen, umsaetze, freigaben });
+  const aufgaben = aufgabenAus({ buchungen, umsaetze, freigaben, entwuerfe });
   const belege = belegZuBuchung(umsaetze);
   const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
   const kontoNamen = new Map(konten.map((k) => [k.id, k.bezeichnung]));
@@ -135,6 +144,7 @@ export async function aufgabenLaden(deps: AufgabenDeps, seite: Seitenwahl): Prom
   const doppelteZeile = (b: IstBuchung): DoppelteZeile => ({ ...zeile(b), umsatzId: belege.get(b.id)!.id });
   return {
     anzahl: aufgaben.anzahl,
+    entwuerfe,
     buchungen: {
       treffer: aufgaben.ansehen.length,
       ab: seite.ab,

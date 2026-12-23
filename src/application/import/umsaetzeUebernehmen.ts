@@ -5,7 +5,7 @@
 // gespeichert, nur gezählt. Seiteneffekte laufen über injizierte Repos + id().
 
 import { klasseVorschlag, normalisiereIban } from "../../core";
-import type { Kategorie, Zahlungskonto } from "../../core";
+import type { Kategorie, Kontoklasse, Zahlungskonto } from "../../core";
 import type {
   ImportLaufRepository,
   KategorieRepository,
@@ -23,7 +23,13 @@ import type { Kategorisierungsvorschlag, Umsatz } from "./umsatz";
 export interface UebernahmeKonto {
   readonly quelleKey: string;
   readonly kontoId?: string;
-  readonly neu?: { readonly bezeichnung: string; readonly typ: Zahlungskonto["typ"]; readonly iban?: string };
+  readonly neu?: {
+    readonly bezeichnung: string;
+    readonly typ: Zahlungskonto["typ"];
+    readonly iban?: string;
+    /** Wofür es da ist. Fehlt die Angabe (die alte Maske fragt nicht), wird sie aus dem Typ geraten. */
+    readonly klasse?: Kontoklasse;
+  };
 }
 
 export interface UebernahmeEingabe {
@@ -160,9 +166,7 @@ async function uebernahmeIntern(
         id: id(),
         bezeichnung: k.neu.bezeichnung,
         typ: k.neu.typ,
-        // Beim Anlegen aus einer Quelle gibt es niemanden zu fragen — der Vorschlag aus
-        // dem Typ ist das Beste, was hier zu haben ist, und in der Verwaltung änderbar.
-        klasse: klasseVorschlag(k.neu.typ),
+        klasse: k.neu.klasse ?? klasseVorschlag(k.neu.typ),
         iban: k.neu.iban,
         inhaberIds: [],
         saldo: 0,

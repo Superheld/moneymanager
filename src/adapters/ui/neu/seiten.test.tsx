@@ -280,10 +280,11 @@ describe("Übersicht", () => {
     expect(zeileDepot).not.toContain(t("neu.uebersicht.davonFrei"));
   });
 
-  it("sagt ohne Konto, was fehlt, und führt dorthin; ohne Aufgaben fehlt der Hinweis", async () => {
+  it("sagt ohne Konto, was fehlt, und führt gleich zum Anlegen; ohne Aufgaben fehlt der Hinweis", async () => {
     const u = oeffnen("uebersicht");
-    await u.click(await screen.findByRole("button", { name: t("neu.uebersicht.leerKnopf") }));
-    expect(alterScreen).toHaveBeenCalledWith("kontenverwaltung");
+    await u.click(await screen.findByRole("button", { name: t("neu.konten.leerKnopf") }));
+    expect(await screen.findByRole("dialog", { name: t("neu.konto.neu") })).toBeInTheDocument();
+    expect(alterScreen).not.toHaveBeenCalled();
   });
 
   it("Details: der laufende Monat bis heute und die Monate davor", async () => {

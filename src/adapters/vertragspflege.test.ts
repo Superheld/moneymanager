@@ -341,6 +341,26 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
     expect(await dienste.inboxRestVerwerfen({ kontoId: "alle", status: "alle", suche: "" })).toBe(1);
     expect((await beleg("u-rest")).status).toBe("verworfen");
   },
+  async entwuerfeVerbuchen() {
+    await sqliteUmsatzRepository.anlegen({ ...ENTWURF, id: "u-e1", rohHash: "h-e1", vorschlag: { charakter: "Aufwand", quelle: "manuell" } });
+    await dienste.entwuerfeVerbuchen(["u-e1"]);
+    expect((await zuordnung((await beleg("u-e1")).istbuchungId!))?.vertragId).toBe(ids.quellmann);
+  },
+  async entwuerfeZuordnen() {
+    await sqliteUmsatzRepository.anlegen({ ...ENTWURF, id: "u-e2", rohHash: "h-e2" });
+    const kategorie = await dienste.kategorieAnlegen({ name: "Probe Entwurf", defaultCharakter: "Aufwand" });
+    await dienste.entwuerfeZuordnen({ ids: ["u-e2"] }, kategorie.id, { verbuchen: true });
+    expect((await zuordnung((await beleg("u-e2")).istbuchungId!))?.vertragId).toBe(ids.quellmann);
+  },
+  async entwuerfeWeglegen() {
+    await sqliteUmsatzRepository.anlegen({ ...ENTWURF, id: "u-e3", rohHash: "h-e3" });
+    expect(await dienste.entwuerfeWeglegen({ ids: ["u-e3"] })).toBe(1);
+  },
+  async entwurfZurueckholen() {
+    await sqliteUmsatzRepository.anlegen({ ...ENTWURF, id: "u-e4", rohHash: "h-e4", status: "verworfen" });
+    await dienste.entwurfZurueckholen("u-e4");
+    expect((await beleg("u-e4")).status).toBe("neu");
+  },
   async importUebernehmen() {
     const ergebnis = await dienste.importUebernehmen({
       quelle: "csv", zeitpunkt: `${HEUTE}T10:00:00`, konten: [{ quelleKey: "giro", kontoId: "k-giro" }],
@@ -364,6 +384,12 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
  * Weg einträgt, der doch pflegen müsste, wird nur dann rot, wenn er unten einen Fall hat;
  * im Zweifel gehört er nach `PFLEGT`.
  */
+/** Eine offene Zeile aus einer Datei, die ein Vertrag des Grundbestands erkennt. */
+const ENTWURF = {
+  laufId: "l-2", zahlungskontoId: "k-giro", buchungstag: "2025-12-07", betrag: -2390, waehrung: "EUR",
+  gegenpartei: "Quellmann", verwendungszweck: "", status: "neu",
+} as const;
+
 const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   vertragZuordnenVonHand: "Eine Handzuordnung überspringt der Abgleich; nachgezogen wird nur für Verträge ohne Regel, und die gibt es nach einer Pflege nur als Umbuchungsvertrag, der keine bekommt.",
   vertragskategorieUebertragen: "Schreibt Kategorien; die Erkennung fragt nach Empfänger, Zweck, Gläubiger-ID, Betrag, Datum und Weg.",
@@ -388,7 +414,7 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   ...Object.fromEntries([
     "budgetLoeschen", "budgetBetragLoeschen", "budgetAnlegen", "budgetErstellen", "budgetAendern", "budgetvorschlagVerwerfen", "regionSetzen",
     "experimentSetzen", "personAnlegen", "bereichskontenSetzen", "kategorieAnlegen", "standardkategorienAnlegen",
-    "kategorieAendern", "bankzugangAendern", "bankzugangSpeichern", "bankzugangLoeschen", "kontozuordnungSpeichern", "kontozuordnungLoeschen", "personLoeschen",
+    "kategorieAendern", "bankzugangAendern", "bankzugangSpeichern", "bankzugangLoeschen", "kontoAendern", "bankkontenUebernehmen", "umsatzformatSetzen", "kontozuordnungSpeichern", "kontozuordnungLoeschen", "personLoeschen",
     "kategorieLoeschen", "vorsorgezielFestlegen", "vorsorgezielLoeschen", "vorsorgeAendern", "vorsorgeAnnahmeLoeschen", "depotAendern", "vermoegenswertAnlegen",
     "vermoegenswertErstellen", "vermoegenswertAngabenAendern", "schuldErstellen", "schuldAngabenAendern", "depotAngabenAendern", "vorsorgeZaehlt",
     "vermoegenswertAendern", "vermoegenswertFuehren", "vermoegenswertLoeschen", "wertEintragen", "wertEntfernen",

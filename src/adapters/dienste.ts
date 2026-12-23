@@ -118,6 +118,26 @@ import {
   type Weggelegtseite,
 } from "../application/inboxsicht";
 import {
+  entwuerfeAuswaehlen,
+  entwuerfeLaden,
+  entwuerfeWeglegen as entwuerfeWeglegenUseCase,
+  entwuerfeZuordnen as entwuerfeZuordnenUseCase,
+  entwurfZurueckholen as entwurfZurueckholenUseCase,
+  type Entwurfsauswahl,
+  type Entwurfsseite,
+} from "../application/entwuerfe";
+import { kontoabgleichLaden, type Kontoabgleich } from "../application/buchung/abgleichsicht";
+import { kontoAendern as kontoAendernUseCase, kontoangabenLaden, type Kontoaenderung, type Kontoangaben } from "../application/konten/kontoAendern";
+import {
+  bankkontenUebernehmen as bankkontenUebernehmenUseCase,
+  bankkontenwahlLaden,
+  umsatzformatSetzen as umsatzformatSetzenUseCase,
+  type Bankkontenwahl,
+  type Bankkontouebernahme,
+  type GemeldetesKonto,
+} from "../application/fints/bankkontenUebernehmen";
+import type { Formatwahl } from "../application/fints/bankzugangPort";
+import {
   sqliteDublettenfreigabeRepository,
   sqliteImportLaufRepository,
 } from "./persistence/sqliteImportRepositories";
@@ -760,6 +780,16 @@ export function kontoAnlegen(eingabe: KontoEingabe, id?: string) {
   return kontoAnlegenUseCase(sqliteZahlungskontoRepository, eingabe, id);
 }
 
+/** Ändert ein Konto mit Kennung und Änderung; was nicht genannt ist, bleibt. */
+export function kontoAendern(id: string, aenderung: Kontoaenderung): Promise<void> {
+  return kontoAendernUseCase(sqliteZahlungskontoRepository, id, aenderung);
+}
+
+/** Die Angaben eines Kontos für die Maske, die es ändert; `null`, wenn es weg ist. */
+export function kontoangaben(id: string): Promise<Kontoangaben | null> {
+  return kontoangabenLaden({ kontoRepo: sqliteZahlungskontoRepository, personRepo: sqlitePersonRepository }, id);
+}
+
 /** Die geführten Konten und ob ein Bereich sie benutzt (`application/konten/kontenbereich.ts`). */
 export function bereichskontenLaden(bereich: Kontenbereich): Promise<Bereichskonto[]> {
   return bereichskontenLadenUseCase(sqliteZahlungskontoRepository, bereich);
@@ -824,6 +854,21 @@ export function bankzugangsseite(heute: string): Promise<Bankzugangszeile[]> {
 /** Wie frisch der letzte Abruf je Zugang ist — für den Hinweis in der Übersicht. */
 export function abrufstand(heute: string): Promise<Abrufstand> {
   return abrufstandLaden(heute, ABRUFSTAND_DEPS);
+}
+
+/** Womit sich die Konten verbinden lassen, die die Bank gerade gemeldet hat. */
+export function bankkontenwahl(zugangId: string, gemeldet: readonly GemeldetesKonto[]): Promise<Bankkontenwahl> {
+  return bankkontenwahlLaden(ABRUFSTAND_DEPS, zugangId, gemeldet);
+}
+
+/** Konten der Bank übernehmen: neu anlegen oder mit einem vorhandenen verbinden. Liefert unsere Kennungen. */
+export function bankkontenUebernehmen(zugangId: string, uebernahmen: readonly Bankkontouebernahme[]): Promise<string[]> {
+  return bankkontenUebernehmenUseCase({ ...ABRUFSTAND_DEPS, umsatzRepo: sqliteUmsatzRepository }, zugangId, uebernahmen);
+}
+
+/** Das Umsatzformat eines Bankkontos festlegen, zur Fehlersuche. */
+export function umsatzformatSetzen(zugangId: string, schluessel: string, formatwahl: Formatwahl): Promise<void> {
+  return umsatzformatSetzenUseCase(sqliteKontozuordnungRepository, zugangId, schluessel, formatwahl);
 }
 
 /** Die Tagessicherungen des Bestands, mit dem gerade gearbeitet wird: wie viele, von wann bis wann. */
@@ -1742,6 +1787,37 @@ export function inboxRestVerwerfen(filter: Inboxfilter): Promise<number> {
   return danachGezieltPflegen((m) => inboxRestVerwerfenUseCase({ ...INBOX_DEPS, umsatzRepo: m.umsatzRepo }, filter));
 }
 
+const ENTWURF_DEPS = { ...INBOX_DEPS, kontoRepo: sqliteZahlungskontoRepository, kategorieRepo: sqliteKategorieRepository };
+
+/** Eine Seite dessen, was eine Datei brachte und noch nicht verbucht ist, in der neuen Oberfläche. */
+export function entwuerfe(filter: Inboxfilter, seite: Seitenwahl): Promise<Entwurfsseite> {
+  return entwuerfeLaden(ENTWURF_DEPS, filter, seite);
+}
+
+/** Bucht die genannten Zeilen, soweit sie noch offen sind und eine Kategorie tragen. */
+export function entwuerfeVerbuchen(ids: readonly string[]) {
+  return danachGezieltPflegen(async (m) => umsaetzeBuchenMit(m, await entwuerfeAuswaehlen(INBOX_DEPS, { ids }), {}));
+}
+
+/** Setzt die Kategorie der gemeinten Zeilen (`null`: keine), mit `verbuchen` im selben Zug gebucht. */
+export function entwuerfeZuordnen(auswahl: Entwurfsauswahl, kategorieId: string | null, optionen: { readonly verbuchen?: boolean } = {}): Promise<number> {
+  return danachGezieltPflegen(async (m) => {
+    const zeilen = await entwuerfeZuordnenUseCase({ ...ENTWURF_DEPS, umsatzRepo: m.umsatzRepo }, auswahl, kategorieId);
+    if (optionen.verbuchen) await umsaetzeBuchenMit(m, zeilen, {});
+    return zeilen.length;
+  });
+}
+
+/** Legt die gemeinten Zeilen weg; weggelegt ist nicht gelöscht. */
+export function entwuerfeWeglegen(auswahl: Entwurfsauswahl): Promise<number> {
+  return danachGezieltPflegen((m) => entwuerfeWeglegenUseCase({ ...INBOX_DEPS, umsatzRepo: m.umsatzRepo }, auswahl));
+}
+
+/** Holt eine weggelegte Zeile zurück. */
+export function entwurfZurueckholen(id: string): Promise<void> {
+  return danachGezieltPflegen((m) => entwurfZurueckholenUseCase({ ...INBOX_DEPS, umsatzRepo: m.umsatzRepo }, id));
+}
+
 export function umsatzSpeichern(u: Umsatz): Promise<void> {
   // Ein Beleg, der zurückgeholt oder verworfen wird, kann den Empfänger seiner Buchung
   // mitnehmen — dann trifft eine Regel nicht mehr, oder eine andere.
@@ -2089,6 +2165,7 @@ const FREI_DEPS = {
 const AUFGABEN_DEPS = {
   ledger: sqliteLedgerRepository,
   umsatzRepo: sqliteUmsatzRepository,
+  laufRepo: sqliteImportLaufRepository,
   freigabeRepo: sqliteDublettenfreigabeRepository,
   kontoRepo: sqliteZahlungskontoRepository,
   kategorieRepo: sqliteKategorieRepository,
@@ -2274,6 +2351,11 @@ export function abgleich() {
     ankerRepo: sqliteKontostandsankerRepository,
     kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
   });
+}
+
+/** Der Abgleich eines Kontos mit seinen jüngsten Stichtagen; `null`, wenn es weg ist. */
+export function kontoabgleich(kontoId: string): Promise<Kontoabgleich | null> {
+  return kontoabgleichLaden({ ...ANKER_DEPS, kontozuordnungen: () => sqliteKontozuordnungRepository.alle() }, kontoId);
 }
 
 const HERKUNFT_DEPS = {

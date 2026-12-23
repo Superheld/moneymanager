@@ -10,7 +10,8 @@
 import { FachlicherFehler } from "../../core";
 import type { Bankprofil, Bankzugang } from "./abrufPort";
 import { abrufstandLaden, type AbrufstandDeps } from "./abrufstand";
-import type { BankzugangRepository } from "./bankzugangPort";
+import { kannVorfall, speicherzeitraumTage } from "./bankprofil";
+import type { BankzugangRepository, Formatwahl } from "./bankzugangPort";
 
 export interface Tanwahl {
   readonly id: number;
@@ -32,6 +33,22 @@ export interface Bankzugangszeile {
   /** Was die Bank anbietet; leer, solange noch niemand angemeldet war. */
   readonly tanVerfahren: readonly Tanwahl[];
   readonly tanGewaehlt?: number;
+  /** Was an ihm hängt, je Konto der Bank. */
+  readonly verbindungen: readonly Bankverbindung[];
+  /** Wie viele Tage zurück die Bank Buchungen hergibt; fehlt, wenn sie es nicht sagt. */
+  readonly vorhaltTage?: number;
+  /** Welche Umsatzformate die Bank kann. Ohne Profil gilt beides: nicht gesagt heisst nicht „nein". */
+  readonly kannCamt: boolean;
+  readonly kannMt940: boolean;
+}
+
+export interface Bankverbindung {
+  /** `kontonummer|unterkontomerkmal`, wie die Bank es führt. */
+  readonly schluessel: string;
+  readonly kontoId: string;
+  readonly name: string;
+  readonly abgerufenBis?: string;
+  readonly formatwahl: Formatwahl;
 }
 
 export interface Bankzugangsaenderung {
@@ -44,7 +61,7 @@ function profilVon(z: Bankzugang): Bankprofil | null {
   if (!z.profil) return null;
   try {
     const p = JSON.parse(z.profil) as Bankprofil;
-    return Array.isArray(p?.tanVerfahren) ? p : null;
+    return Array.isArray(p?.tanVerfahren) ? { ...p, vorfaelle: Array.isArray(p.vorfaelle) ? p.vorfaelle : [] } : null;
   } catch {
     return null;
   }
@@ -60,15 +77,26 @@ export async function bankzugangsseiteLaden(heute: string, deps: AbrufstandDeps)
   const namen = new Map(konten.map((k) => [k.id, k.bezeichnung]));
   return zugaenge.map((z) => {
     const s = stand.zugaenge.find((x) => x.zugangId === z.id);
+    const profil = profilVon(z);
+    const vorhaltTage = profil ? speicherzeitraumTage(profil) : undefined;
+    const verbindungen = zuordnungen.flatMap((x): Bankverbindung[] => {
+      const name = namen.get(x.zahlungskontoId);
+      if (x.zugangId !== z.id || name === undefined) return [];
+      return [{ schluessel: x.schluessel, kontoId: x.zahlungskontoId, name, ...(x.letzterAbrufBis ? { abgerufenBis: x.letzterAbrufBis } : {}), formatwahl: x.formatwahl ?? "automatisch" }];
+    });
     return {
       id: z.id,
       name: z.bezeichnung,
-      konten: zuordnungen.filter((x) => x.zugangId === z.id).flatMap((x) => namen.get(x.zahlungskontoId) ?? []),
+      konten: verbindungen.map((v) => v.name),
+      verbindungen,
+      ...(vorhaltTage !== undefined ? { vorhaltTage } : {}),
+      kannCamt: !profil?.vorfaelle.length || kannVorfall(profil, "HKCAZ"),
+      kannMt940: !profil?.vorfaelle.length || kannVorfall(profil, "HKKAZ"),
       ...(s?.letzterAbrufBis ? { abgerufenBis: s.letzterAbrufBis } : {}),
       ...(s?.freigabeNoetigSeit ? { freigabeNoetigSeit: s.freigabeNoetigSeit } : {}),
       kannTaeglich: z.art === "fints",
       taeglich: z.taeglicherAbruf === true,
-      tanVerfahren: (profilVon(z)?.tanVerfahren ?? []).map((v) => ({ id: v.id, name: v.name })),
+      tanVerfahren: (profil?.tanVerfahren ?? []).map((v) => ({ id: v.id, name: v.name })),
       ...(z.tanVerfahrenId !== undefined ? { tanGewaehlt: z.tanVerfahrenId } : {}),
     };
   });

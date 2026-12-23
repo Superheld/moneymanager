@@ -71,6 +71,8 @@ export interface Kontoseite {
   /** Der gebuchte Stand; bei einem Depot zählt stattdessen `depot`. */
   readonly stand: Cent;
   readonly depot?: Depotwertangabe;
+  /** Der Bankzugang, an dem es hängt; fehlt bei einem Konto ohne Bank. */
+  readonly zugangId?: string;
   /** Die Abzüge mit ihren Einzelposten; nur Gruppen, in denen etwas steht. */
   readonly gruppen: readonly Abzugsgruppe[];
   /** Eigenes Geld, das noch hierher umgebucht wird und schon verplant ist; meist 0. */
@@ -94,7 +96,7 @@ export interface KontostandDeps extends FreiJeKontoDeps, DepotstandDeps {}
 
 /** Der Stand eines Kontos. `kontoId` null: das erste der Auswahl, für den ersten Besuch. */
 export async function kontostandLaden(deps: KontostandDeps, kontoId: string | null, heute: string): Promise<Kontostandsicht> {
-  const [bestand, depotwerte] = await Promise.all([freibestandLaden(deps), depotwertJeKontoLaden(deps)]);
+  const [bestand, depotwerte, zuordnungen] = await Promise.all([freibestandLaden(deps), depotwertJeKontoLaden(deps), deps.kontozuordnungen()]);
   const frei = freiJeKontoAus(bestand, heute);
   const geordnet = [...bestand.konten.filter(istAktiv), ...bestand.konten.filter((k) => !istAktiv(k))];
   const konto = kontoId === null ? geordnet[0] : geordnet.find((k) => k.id === kontoId);
@@ -108,12 +110,14 @@ export async function kontostandLaden(deps: KontostandDeps, kontoId: string | nu
     const k = konto!;
     const f = frei.konten.find((x) => x.kontoId === k.id);
     const depot = depotwerte.get(k.id);
+    const zugangId = zuordnungen.find((z) => z.zahlungskontoId === k.id)?.zugangId;
     return {
       id: k.id,
       name: k.bezeichnung,
       liquide: f?.liquide ?? false,
       stand: f?.stand ?? realerKontostand(k, bestand.buchungen),
       ...(depot ? { depot } : {}),
+      ...(zugangId ? { zugangId } : {}),
       gruppen: f?.gruppen ?? [],
       unterwegs: f?.unterwegs ?? 0,
       frei: f?.frei ?? null,

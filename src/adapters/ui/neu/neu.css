@@ -789,6 +789,25 @@ button > .n-saeule-flaeche:has(> .n-saeule-zahl) {
   font-size: var(--n-wahl-schrift);
 }
 
+/* Die Grafik der Bank für eine TAN: ohne Glättung, sonst liest das Lesegerät sie nicht. */
+.n-tanbild {
+  align-self: center;
+  max-width: 100%;
+  background: white;
+  image-rendering: pixelated;
+}
+.n-treffer {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--trefferflaeche);
+  font-size: var(--n-wahl-schrift);
+}
+.n-treffer small {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
 /* --- Blatt --- */
 .n-blatt-grund {
   position: fixed;

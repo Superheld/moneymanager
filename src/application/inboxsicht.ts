@@ -110,9 +110,9 @@ export interface InboxDeps {
   readonly laufRepo: ImportLaufRepository;
 }
 
-/** Was die Begründung eines Vorschlags zusätzlich braucht: die Quellen der Kette. */
+/** Was die Begründung eines Vorschlags zusätzlich braucht: die Quellen der Kette. Ohne sie fehlt sie. */
 export interface InboxsichtDeps extends InboxDeps {
-  readonly kette: QuellenDeps;
+  readonly kette?: QuellenDeps;
 }
 
 /** Die Läufe aus einem Bankabruf — deren Zeilen gehören nicht in die Inbox. */
@@ -149,6 +149,12 @@ function passt(u: Umsatz, f: Inboxfilter): boolean {
   return true;
 }
 
+/** Die ganze Inbox unter einem Filter, nicht nur eine Seite davon. */
+export async function inboxauswahl(deps: InboxDeps, filter: Inboxfilter): Promise<Umsatz[]> {
+  filterPruefen(filter);
+  return (await inboxzeilen(deps)).filter((u) => passt(u, filter));
+}
+
 function istWeggelegt(u: Umsatz): boolean {
   return u.status === "verworfen" || u.status === "duplikat";
 }
@@ -180,7 +186,7 @@ export async function inboxLaden(
 
   // Die Quellen der Kette nur, wenn auf der Seite überhaupt ein Vorschlag des Modells steht:
   // sie tragen das ganze Modell, und die meisten Seiten brauchen es nicht.
-  const kontext = ausschnitt.some((u) => u.vorschlag?.quelle === "ki")
+  const kontext = deps.kette && ausschnitt.some((u) => u.vorschlag?.quelle === "ki")
     ? await kategorisierungsquellen(deps.kette)
     : null;
 
@@ -240,7 +246,6 @@ export async function weggelegteLaden(deps: InboxDeps, seite: Seitenwahl): Promi
  * `verworfen`), die Zeilen zählen bei der Dublettenprüfung weiter mit.
  */
 export async function inboxRestVerwerfen(deps: InboxDeps, filter: Inboxfilter): Promise<number> {
-  filterPruefen(filter);
-  const rest = (await inboxzeilen(deps)).filter((u) => passt(u, filter) && !u.vorschlag);
+  const rest = (await inboxauswahl(deps, filter)).filter((u) => !u.vorschlag);
   return umsaetzeVerwerfen(deps.umsatzRepo, rest);
 }

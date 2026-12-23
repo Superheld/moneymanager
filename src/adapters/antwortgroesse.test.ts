@@ -36,7 +36,7 @@ import { kodieren } from "./leitung/kodierung";
 import { ERLAUBT } from "./leitung/aufrufe";
 import { GROESSE_ALTLAST, GROESSE_AUSNAHMEN } from "../architektur.altlast";
 import { SCHREIBEND } from "../testwerkzeug/schreibwege";
-import { AUFGABENSEITE_HOECHSTENS, AUSGABENSEITE_HOECHSTENS, BUDGETSEITE_HOECHSTENS, RUECKLAGENSEITE_HOECHSTENS, KOMMT_SEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
+import { ENTWURFSSEITE_HOECHSTENS, AUFGABENSEITE_HOECHSTENS, AUSGABENSEITE_HOECHSTENS, BUDGETSEITE_HOECHSTENS, RUECKLAGENSEITE_HOECHSTENS, KOMMT_SEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
 import type { Umsatz } from "../application/import";
 
 const halter = vi.hoisted(() => {
@@ -119,10 +119,12 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   experimente: () => [],
   konfigurationPlan: () => [JSON.stringify({ fassung: 1, kategorien: [] })],
   stammdaten: () => [],
+  kontoangaben: () => ["konto-giro"],
   bereichskontenLaden: () => ["ruecklage"],
   abrufstand: () => [HEUTE],
   bankzugaenge: () => [],
   bankzugangsseite: () => [HEUTE],
+  bankkontenwahl: () => ["zugang-giro", [{ schluessel: "probe" }]],
   sicherungsstand: () => [],
   kontozuordnungen: () => [],
   kontozuordnungenNachZugang: () => ["zugang-1"],
@@ -174,6 +176,7 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   // Länge des Bestands; der Verdacht darin rechnet trotzdem über den ganzen Bestand.
   inbox: () => [INBOX_FILTER, SEITE],
   weggelegte: () => [SEITE],
+  entwuerfe: () => [INBOX_FILTER, { ab: 0, anzahl: ENTWURFSSEITE_HOECHSTENS }],
   merkmalskonfiguration: () => [],
   // Die Werkbank des Trainings (seit Leitung 8): Zahlen über das Material, eine Seite der
   // Wörter, das Modell ohne Gewichte, die Läufe ohne Vorhersagen. Gemessen NACH zwei
@@ -242,6 +245,7 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   // `application/kontensichten.test.ts`.
   dublettenvergleich: (k) => [k.buchung.id],
   abgleich: () => [],
+  kontoabgleich: () => ["konto-giro"],
   herkunftszeilen: () => ["konto-giro", { status: "alle" }, SEITE],
   herkunftslaeufe: () => ["konto-giro", undefined, SEITE],
   // Der Dialog fragt für EINE Zeile; hier für eine Buchung und einen Entwurf zugleich, so

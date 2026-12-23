@@ -1373,7 +1373,7 @@ ausgeschaltet wird.
 **Wer es sieht:** `POST /api/abruf/freigaben` liefert `{freigaben: [{zugangId, seit}]}` für jedes entsperrte
 Gerät (Agent und gesperrtes Fenster bekommen dieselbe 401 wie überall); die Oberfläche liest es über den
 Abrufstand (`Zugangsstand.freigabeNoetigSeit`) und zeigt „Freigabe nötig“ mit dem Bankzugang und „Jetzt
-abrufen“ in der Übersicht (`bausteine/FreigabeHinweis`). Einstellung, Schalter und letzter Lauf je Zugang
+abrufen“ in der Übersicht (`bausteine/FreigabeHinweis`, neu `neu/fints/Freigabehinweis`, dort auch am Konto). Einstellung, Schalter und letzter Lauf je Zugang
 sehen nur Verwalter (`zeitplan`). `/health` bleibt, wie er ist. Im Log stehen Zählungen und Schlüssel, weder
 PIN noch TAN.
 

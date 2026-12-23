@@ -10,30 +10,28 @@ import { useNachladen } from "../../bausteine/useNachladen";
 import { Blatt } from "../bausteine/Blatt";
 import { Betragsfeld, Datumfeld, Formular, Textfeld, useAnnahmen, Wahlfeld } from "../bausteine/Formular";
 import { HAENGT_AM_GELD, useFrisch } from "../bausteine/frisch";
-import { Knopf } from "../bausteine/Knopf";
-import { useRahmen } from "../bausteine/rahmenKontext";
+import { useKontoDazu } from "../fints/KontoDazu";
 import { heute } from "../bausteine/zeit";
-import { Geladenes, Leer } from "../bausteine/Zustaende";
+import { Geladenes } from "../bausteine/Zustaende";
 import { Kategoriefeld, KEINE, kuendigungGeaendert, Kuendigungsfelder, Turnusfeld, wahlHolen, type Kuendigungswerte, type Wahl } from "./felder";
 import { useKontosatz, type Turnus } from "./teile";
 
 export function VertragNeu({ idee, onSchliessen }: { /** Ein angenommener Vorschlag: sein Name und sein Betrag stehen schon da. */ idee?: Vertragsidee; onSchliessen: () => void }) {
   const { t } = useTranslation();
-  const { altOeffnen } = useRahmen();
+  const dazu = useKontoDazu({ text: "neu.vertraege.erstKonto", bleiben: true });
   const { stand, nochmal } = useFrisch(wahlHolen, "wahl", HAENGT_AM_GELD);
   return (
     <Blatt titel={t("neu.vertraege.neu")} onSchliessen={onSchliessen}>
       <Geladenes stand={stand} onNochmal={nochmal}>
         {(wahl) =>
           wahl.konten.length === 0 ? (
-            <Leer titel={t("neu.konten.leer")} aktion={<Knopf onKlick={() => altOeffnen("konten", "kontenverwaltung")}>{t("neu.konten.leerKnopf")}</Knopf>}>
-              {t("neu.vertraege.erstKonto")}
-            </Leer>
+            dazu.leer
           ) : (
             <Eingabe wahl={wahl} idee={idee} onFertig={onSchliessen} />
           )
         }
       </Geladenes>
+      {dazu.blatt}
     </Blatt>
   );
 }

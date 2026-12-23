@@ -11,10 +11,12 @@ import { useDatum } from "../../bausteine/einstellungenKontext";
 import { useFrisch } from "../bausteine/frisch";
 import { Block, Liste, Schalterzeile, Zeile } from "../bausteine/Liste";
 import { Klage, useSchreiben } from "../bausteine/Schreiben";
+import { BankzugangBlatt } from "../fints/BankzugangBlatt";
+import { BankzugangNeu } from "../fints/BankzugangNeu";
+import { DateiEinlesen } from "../import/DateiEinlesen";
 import { heute } from "../bausteine/zeit";
 import { Geladenes } from "../bausteine/Zustaende";
 import { Ausfuhr } from "./Ausfuhr";
-import { BankzugangBlatt } from "./BankzugangBlatt";
 import { Kategorienbaum } from "./Kategorienbaum";
 import { AltZeile, betriebsart, darfVerwalten, Wahlblatt } from "./teile";
 
@@ -60,6 +62,7 @@ function Bankzugaenge({ laeufe }: { laeufe: VerwaltungZeitplan["zugaenge"] }) {
   const datum = useDatum();
   const { stand, nochmal } = useFrisch(() => bankzugangsseite(heute()), "bankzugaenge", { bereiche: ["fints", "konten"] });
   const [offen, setOffen] = useState<string | null>(null);
+  const [dazu, setDazu] = useState<"bank" | "datei" | null>(null);
   const klein = (z: Bankzugangszeile) =>
     z.freigabeNoetigSeit
       ? t("neu.einstellungen.freigabeNoetig", { datum: datum.mitJahr(z.freigabeNoetigSeit) })
@@ -77,13 +80,16 @@ function Bankzugaenge({ laeufe }: { laeufe: VerwaltungZeitplan["zugaenge"] }) {
                 {zugaenge.map((x) => (
                   <Zeile key={x.id} name={x.name} klein={klein(x)} weiter={t("neu.ansehen")} onKlick={() => setOffen(x.id)} />
                 ))}
-                <AltZeile name={t("neu.einstellungen.zugangNeu")} klein={t("neu.einstellungen.zugangNeuText")} screen="kontenverwaltung" />
+                <Zeile name={t("neu.bank.anlegen")} weiter={t("neu.oeffnen")} onKlick={() => setDazu("bank")} />
+                <Zeile name={t("neu.einlesen.titel")} weiter={t("neu.oeffnen")} onKlick={() => setDazu("datei")} />
               </Liste>
               {z && <BankzugangBlatt z={z} lauf={laeufe.find((l) => l.zugangId === z.id)} onSchliessen={() => setOffen(null)} />}
             </>
           );
         }}
       </Geladenes>
+      {dazu === "bank" && <BankzugangNeu onSchliessen={() => setDazu(null)} />}
+      {dazu === "datei" && <DateiEinlesen onSchliessen={() => setDazu(null)} />}
     </Block>
   );
 }

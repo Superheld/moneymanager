@@ -282,6 +282,10 @@ async function belegVon(buchungId: string): Promise<Umsatz> {
 async function offen(): Promise<Umsatz[]> {
   return (await sqliteUmsatzRepository.alle()).filter((u) => u.status === "neu");
 }
+/** Was in der Inbox wartet: `offen` nennt auch Zeilen eines Bankabrufs, die nicht dorthin gehören. */
+async function entwuerfe() {
+  return (await dienste.entwuerfe(INBOX_FILTER, { ab: 0, anzahl: 20 })).zeilen;
+}
 function vertragsbeleg(): string {
   return String(zeilen("SELECT id FROM ist_buchung WHERE vertrag_id = 'vertrag-miete' ORDER BY datum DESC LIMIT 1")[0].id);
 }
@@ -323,12 +327,15 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   }))),
   personAnlegen: direkt(() => dienste.personAnlegen({ name: "Vibora" })),
   kontoAnlegen: direkt(() => dienste.kontoAnlegen({ bezeichnung: "Kasse", typ: "Bargeld" })),
+  kontoAendern: direkt(() => dienste.kontoAendern("konto-giro", { name: "Umbenannt" })),
   bereichskontenSetzen: direkt(() => dienste.bereichskontenSetzen("ruecklage", ["konto-tagesgeld", "konto-sparen"])),
   kategorieAnlegen: direkt(() => dienste.kategorieAnlegen({ name: "Probe", defaultCharakter: "Aufwand" })),
   kategorieAendern: direkt(() => dienste.kategorieAendern("kat-sport", { name: "Bewegung", elternId: null })),
   standardkategorienAnlegen: { aufruf: () => dienste.standardkategorienAnlegen(), ohneWirkung: true },
   bankzugangSpeichern: fall(async () => (await dienste.bankzugaenge())[0], (z) => dienste.bankzugangSpeichern({ ...z, bezeichnung: "Umbenannt" })),
   bankzugangAendern: direkt(() => dienste.bankzugangAendern("zugang-giro", { taeglicherAbruf: true })),
+  bankkontenUebernehmen: direkt(() => dienste.bankkontenUebernehmen("zugang-giro", [{ schluessel: "neu|", neu: { name: "Probekonto", klasse: "ruecklage" } }])),
+  umsatzformatSetzen: direkt(() => dienste.umsatzformatSetzen("zugang-giro", "99999901/1002004", "MT940")),
   bankzugangLoeschen: direkt(() => dienste.bankzugangLoeschen("zugang-giro")),
   kontozuordnungSpeichern: fall(async () => (await dienste.kontozuordnungen())[0], (z) => dienste.kontozuordnungSpeichern({ ...z, letzterAbrufBis: "2026-06-01" })),
   kontozuordnungLoeschen: direkt(() => dienste.kontozuordnungLoeschen("zugang-giro", "99999901/1002004")),
@@ -425,6 +432,13 @@ const FAELLE: Readonly<Record<string, Fall>> = {
       gegenpartei: "Halvern", verwendungszweck: "", rohHash: "h-rest", status: "neu",
     }),
     () => dienste.inboxRestVerwerfen(INBOX_FILTER),
+  ),
+  entwuerfeVerbuchen: fall(async () => (await entwuerfe()).find((u) => u.fertig)!, (u) => dienste.entwuerfeVerbuchen([u.id])),
+  entwuerfeZuordnen: fall(async () => (await entwuerfe())[0], (u) => dienste.entwuerfeZuordnen({ ids: [u.id] }, "kat-sport", { verbuchen: true })),
+  entwuerfeWeglegen: fall(async () => (await entwuerfe())[0], (u) => dienste.entwuerfeWeglegen({ ids: [u.id] })),
+  entwurfZurueckholen: fall(
+    async () => { const u = (await entwuerfe())[0]; await dienste.entwuerfeWeglegen({ ids: [u.id] }); return u; },
+    (u) => dienste.entwurfZurueckholen(u.id),
   ),
   modellTrainieren: fall(async () => (await dienste.merkmalskonfiguration()).konfiguration, (k) => dienste.modellTrainieren(k)),
   herkunftUmschalten: direkt(() => dienste.herkunftUmschalten("betrag", false)),

@@ -9,6 +9,7 @@
 
 import type { Cent } from "../core";
 import { aufgabenAus, type AufgabenDeps } from "./aufgabensicht";
+import { inboxzeilen } from "./inboxsicht";
 import { belegZuBuchung } from "./buchung/belegZuBuchung";
 import { budgetstaende } from "./budgets/budgetsichten";
 import { freibestandLaden, freiJeKontoAus, type FreiJeKontoDeps } from "./freiJeKonto";
@@ -62,13 +63,14 @@ export interface Uebersichtsstand {
 }
 
 export interface UebersichtsstandDeps
-  extends FreiJeKontoDeps, DepotstandDeps, Pick<AufgabenDeps, "umsatzRepo" | "freigabeRepo"> {}
+  extends FreiJeKontoDeps, DepotstandDeps, Pick<AufgabenDeps, "umsatzRepo" | "freigabeRepo" | "laufRepo"> {}
 
 export async function uebersichtsstandLaden(deps: UebersichtsstandDeps, heute: string): Promise<Uebersichtsstand> {
-  const [bestand, umsaetze, freigaben, depotwerte] = await Promise.all([
+  const [bestand, umsaetze, freigaben, entwuerfe, depotwerte] = await Promise.all([
     freibestandLaden(deps),
     deps.umsatzRepo.alle(),
     deps.freigabeRepo.alle(),
+    inboxzeilen(deps).then((z) => z.length),
     depotwertJeKontoLaden(deps),
   ]);
   const frei = freiJeKontoAus(bestand, heute);
@@ -86,7 +88,7 @@ export async function uebersichtsstandLaden(deps: UebersichtsstandDeps, heute: s
   return {
     bis: frei.bis,
     frei: frei.summe.frei,
-    aufgaben: aufgabenAus({ buchungen: bestand.buchungen, umsaetze, freigaben }).anzahl,
+    aufgaben: aufgabenAus({ buchungen: bestand.buchungen, umsaetze, freigaben, entwuerfe }).anzahl,
     zuletzt: zuletztGebucht(bestand, belege, heute),
     kommt: { ...monate[0], zeilen: zeilen.slice(0, Math.min(ERSTER_BLICK, monate[0].anzahl)), danach: monate[1].anzahl },
     konten: frei.konten.map((k): Standkonto => {
