@@ -228,6 +228,23 @@ export function standardErkennung(
 }
 
 /**
+ * Die normalisierte Form des Empfängers EINER Zahlung, erst beim ersten Bedarf gerechnet
+ * und danach für jede weitere Regel dieselbe.
+ *
+ * Der Abgleich prüft jede Zahlung des Bestands gegen jede Regel, und die meisten Regeln
+ * treffen eine Zahlung nicht — dann braucht jede von ihnen die normalisierte Form. Je
+ * Regel gerechnet, wüchse der teuerste Schritt des Abgleichs mit der Zahl der Verträge,
+ * obwohl die Antwort nur am Empfänger hängt. Sie lebt nur so lange wie die Prüfung dieser
+ * einen Zahlung und kann deshalb nicht veralten.
+ */
+type Empfaengerform = () => string;
+
+function empfaengerform(s: Zahlungsspur): Empfaengerform {
+  let form: string | undefined;
+  return () => (form ??= anbieterSchluessel(s.gegenpartei.trim()));
+}
+
+/**
  * Trifft ein Merkmal auf diese Zahlung zu?
  *
  * Der Empfänger wird gegen ZWEI Formen geprüft: den Namen, wie er im Auszug steht, und
@@ -236,7 +253,7 @@ export function standardErkennung(
  * Vorschlagsbegründung „vibora". Wer eine der beiden Formen abtippt, soll einen Treffer
  * bekommen und nicht raten müssen, welche gemeint war.
  */
-function merkmalTrifft(m: Erkennungsmerkmal, s: Zahlungsspur): boolean {
+function merkmalTrifft(m: Erkennungsmerkmal, s: Zahlungsspur, normalisiert: Empfaengerform = empfaengerform(s)): boolean {
   const muster = m.muster.trim();
   if (!muster) return false;
   if (m.art === "glaeubigerId") return musterTrifft(muster, s.glaeubigerId?.trim() ?? "");
@@ -244,8 +261,7 @@ function merkmalTrifft(m: Erkennungsmerkmal, s: Zahlungsspur): boolean {
   // mit Vertrags- und Rechnungsnummern, und `anbieterSchluessel` würde genau die Ziffern
   // wegwerfen, wegen derer man ihn überhaupt heranzieht.
   if (m.art === "verwendungszweck") return musterTrifft(muster, s.verwendungszweck?.trim() ?? "");
-  const roh = s.gegenpartei.trim();
-  return musterTrifft(muster, roh) || musterTrifft(muster, anbieterSchluessel(roh));
+  return musterTrifft(muster, s.gegenpartei.trim()) || musterTrifft(muster, normalisiert());
 }
 
 /**
@@ -264,11 +280,11 @@ function merkmalTrifft(m: Erkennungsmerkmal, s: Zahlungsspur): boolean {
  * scheitern** — `[].some(…)` ist `false`, und eine Regel aus lauter Pflichtmerkmalen
  * träfe damit nie etwas. Genau das ist die Regelform, für die das Flag gebaut wurde.
  */
-function merkmaleTreffen(e: Vertragserkennung, s: Zahlungsspur): boolean {
+function merkmaleTreffen(e: Vertragserkennung, s: Zahlungsspur, normalisiert: Empfaengerform = empfaengerform(s)): boolean {
   const pflicht = e.merkmale.filter((m) => m.pflicht);
   const offen = e.merkmale.filter((m) => !m.pflicht);
-  if (!pflicht.every((m) => merkmalTrifft(m, s))) return false;
-  if (offen.length > 0) return offen.some((m) => merkmalTrifft(m, s));
+  if (!pflicht.every((m) => merkmalTrifft(m, s, normalisiert))) return false;
+  if (offen.length > 0) return offen.some((m) => merkmalTrifft(m, s, normalisiert));
   // Keine offenen Merkmale: die Pflichten allein entscheiden — sofern es welche gibt.
   // Eine Regel ganz ohne Merkmale trifft nichts, das war schon immer so.
   return pflicht.length > 0;
@@ -305,10 +321,15 @@ function imFaelligkeitsfenster(e: Vertragserkennung, datum: string): boolean {
 
 /** Trifft die Erkennungsregel auf diese Zahlung zu? */
 export function passtZu(e: Vertragserkennung, s: Zahlungsspur): boolean {
+  return regelTrifft(e, s, empfaengerform(s));
+}
+
+/** `passtZu` für den Aufrufer, der dieselbe Zahlung gegen viele Regeln prüft (`vertragFuer`). */
+function regelTrifft(e: Vertragserkennung, s: Zahlungsspur, normalisiert: Empfaengerform): boolean {
   // Eine Umschichtung ist nie eine Vertragszahlung — sie wechselt nur das eigene Konto.
   if (s.charakter === "Umschichtung") return false;
 
-  if (!merkmaleTreffen(e, s)) return false;
+  if (!merkmaleTreffen(e, s, normalisiert)) return false;
 
   const hoehe = Math.abs(s.betrag);
   if (e.betragVon !== undefined && hoehe < e.betragVon) return false;
@@ -514,9 +535,10 @@ export function vertragFuer(
   erkennungen: readonly Vertragserkennung[],
   s: Zahlungsspur,
 ): string | null {
+  const normalisiert = empfaengerform(s);
   let gewinner: Vertragserkennung | undefined;
   for (const e of erkennungen) {
-    if (!passtZu(e, s)) continue;
+    if (!regelTrifft(e, s, normalisiert)) continue;
     if (!gewinner || besser(e, gewinner, s)) gewinner = e;
   }
   return gewinner?.vertragId ?? null;
