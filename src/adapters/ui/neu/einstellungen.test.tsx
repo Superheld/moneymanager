@@ -20,7 +20,7 @@ vi.mock("../../dienstzugang", async (importOriginal) => {
   const echt = await importOriginal<typeof import("../../dienstzugang")>();
   const gefaelscht = [
     "verwaltungIch", "verwaltungGeraete", "verwaltungWiderrufen", "verwaltungZeitplan", "verwaltungZeitplanSetzen",
-    "serverExportAusgeben", "bestandExport", "sicherungsstand", "fensterAbmelden",
+    "serverExportAusgeben", "bestandExport", "konfigurationExport", "sicherungsstand", "fensterAbmelden",
     "aktualisierungJetztSuchen", "aktualisierungInstallieren", "aktualisierungSuchen",
   ] as const;
   return {
@@ -35,9 +35,11 @@ vi.mock("../../dienstzugang", async (importOriginal) => {
 import i18n from "../../../i18n/i18n";
 import { auswahlWaehlen, frischeDb, pluginApi, rendere, sqlLaden } from "../../../testwerkzeug/harness";
 import { seedEinspielen } from "../../../testwerkzeug/seedDaten";
+import { EXPORT_FASSUNG } from "../../../application";
 import { APP_VERSION } from "../../../version";
 import * as tuer from "../../dienstzugang";
 import { oberflaecheNeuLaden } from "../bausteine/neuladen";
+import { beiSperrfrist } from "../bausteine/sperrfrist";
 import { gehe } from "./bausteine/verlauf";
 import { NeueOberflaeche } from "./NeueOberflaeche";
 
@@ -104,18 +106,59 @@ describe("App", () => {
     for (const k of nicht) expect(s.queryByText(e(k)), k).toBeNull();
   });
 
-  it("die Sperrfrist wird gewählt und gespeichert; die Passphrase führt in die alte Oberfläche", async () => {
+  it("die Sperrfrist wird gewählt, gespeichert und der App sofort gemeldet", async () => {
+    const gemeldet = vi.fn();
+    const abmelden = beiSperrfrist(gemeldet);
     const { u, s } = await oeffnen("allein", "app");
     await s.findByText(e("minuten", { count: 15 }));
     await u.click(s.getByRole("button", zeile(e("sperrtNach"))));
     await u.click((await blatt(e("sperrtNach"))).getByRole("button", { name: e("minuten", { count: 5 }) }));
     expect(await s.findByText(e("minuten", { count: 5 }))).toBeInTheDocument();
     expect(wert("SELECT wert FROM einstellung WHERE schluessel = 'zeitsperreMinuten'")).toBe("5");
+    expect(gemeldet).toHaveBeenCalledExactlyOnceWith(5);
+    abmelden();
     await u.click(s.getByRole("button", { name: e("jetztSperren") }));
     expect(sperren).toHaveBeenCalledOnce();
-    expect(document.querySelector('.n-app input[type="password"]')).toBeNull();
-    await u.click(s.getByRole("button", zeile(e("passphrase"))));
-    expect(alterScreen).toHaveBeenCalledWith("einstellungen");
+  });
+
+  it("Personen: anlegen, ändern, löschen erst nach der Rückfrage", async () => {
+    const { u, s } = await oeffnen("allein", "app");
+    await u.click(await s.findByRole("button", { name: new RegExp(t("selten")) }));
+    await u.click(await s.findByRole("button", zeile(e("personen"))));
+    const b = await blatt(e("personen"));
+    await u.click(b.getByRole("button", { name: e("person.neu") }));
+    let f = await blatt(e("person.neu"));
+    // Ohne Namen geht es nicht, und das Blatt bleibt stehen.
+    await u.click(f.getByRole("button", { name: t("speichern") }));
+    expect(f.getByText(t("fehlt"))).toBeInTheDocument();
+    await u.type(f.getByRole("textbox", { name: e("name") }), "Probe Person");
+    await u.type(f.getByRole("textbox", { name: e("person.rolle") }), "Gast");
+    await u.click(f.getByRole("button", { name: t("speichern") }));
+    await u.click(await b.findByRole("button", zeile("Probe Person")));
+    f = await blatt(e("person.aendern", { name: "Probe Person" }));
+    await u.type(f.getByRole("textbox", { name: e("name") }), " B.");
+    await u.click(f.getByRole("button", { name: t("speichern") }));
+    await u.click(await b.findByRole("button", zeile("Probe Person B.")));
+    expect(db.exec("SELECT name, rolle FROM person WHERE name LIKE 'Probe%'")[0].values).toEqual([["Probe Person B.", "Gast"]]);
+    await u.click((await blatt(e("person.aendern", { name: "Probe Person B." }))).getByRole("button", { name: e("person.loeschen") }));
+    expect(wert("SELECT COUNT(*) FROM person WHERE name LIKE 'Probe%'")).toBe(1);
+    await u.click((await blatt(e("loeschenTitel", { name: "Probe Person B." }))).getByRole("button", { name: e("person.loeschen") }));
+    await waitFor(() => expect(b.queryByRole("button", zeile("Probe Person B."))).toBeNull());
+    expect(wert("SELECT COUNT(*) FROM person WHERE name LIKE 'Probe%'")).toBe(0);
+  });
+
+  it("Unfertiges: das Training lässt sich einschalten und erst dann öffnen; der Schalter überlebt", async () => {
+    const { u, s } = await oeffnen("allein", "app");
+    await u.click(await s.findByRole("button", { name: new RegExp(t("selten")) }));
+    await u.click(await s.findByRole("button", zeile(e("unfertiges"))));
+    const b = await blatt(e("unfertiges"));
+    // Zwei, die noch etwas schalten; die Ausgabe von Dateien steht jedem offen.
+    expect(b.getAllByRole("switch")).toHaveLength(2);
+    expect(b.queryByRole("button", zeile(e("trainingOeffnen")))).toBeNull();
+    await u.click(b.getByRole("switch", { name: e("experiment.training") }));
+    await u.click(await b.findByRole("button", zeile(e("trainingOeffnen"))));
+    expect(wert("SELECT wert FROM einstellung WHERE schluessel = 'experiment.training'")).toBe("an");
+    await waitFor(() => expect(window.history.state.moneymanager).toMatchObject({ bereich: "einstellungen", training: true }));
   });
 
   it("die Suche beim Start lässt sich ausschalten; gesucht wird trotzdem auf Druck", async () => {
@@ -267,6 +310,76 @@ describe("Daten", () => {
     await u.click(f.getByRole("button", { name: t("speichern") }));
     expect(await b.findByRole("button", zeile("Probe unten"))).toBeInTheDocument();
     expect(wert("SELECT e.name FROM kategorie k JOIN kategorie e ON e.id = k.eltern_id WHERE k.name = 'Probe unten'")).toBe(ziel);
+  });
+
+  it("Kategorie löschen: erst die Folgen, dann bleibt die Buchung ohne Kategorie stehen", async () => {
+    const [id, name] = db.exec(
+      "SELECT k.id, k.name FROM kategorie k JOIN ist_buchung b ON b.kategorie_id = k.id WHERE k.id NOT IN (SELECT kategorie_id FROM ist_buchung_aufteilung) LIMIT 1",
+    )[0].values[0].map(String);
+    const gebucht = Number(wert("SELECT COUNT(*) FROM ist_buchung"));
+    const { u, s } = await oeffnen("allein", "daten");
+    await u.click(s.getByRole("button", zeile(e("kategorien"))));
+    const b = await blatt(e("kategorien"));
+    await u.click((await b.findAllByRole("button", { name: new RegExp(`^${name}`) }))[0]);
+    await u.click((await blatt(e("kategorieAendern", { name }))).getByRole("button", { name: e("kategorieLoeschen") }));
+    const frage = await blatt(e("loeschenTitel", { name }));
+    expect(frage.getByText(e("kategorieLoeschenText"))).toBeInTheDocument();
+    expect(wert(`SELECT COUNT(*) FROM kategorie WHERE id = '${id}'`)).toBe(1);
+    await u.click(frage.getByRole("button", { name: e("kategorieLoeschen") }));
+    await waitFor(() => expect(wert(`SELECT COUNT(*) FROM kategorie WHERE id = '${id}'`)).toBe(0));
+    expect(wert("SELECT COUNT(*) FROM ist_buchung")).toBe(gebucht);
+  });
+
+  it("Kategorien einlesen: erst ansehen, geschrieben wird mit dem zweiten Tipp, geändert wird nichts", async () => {
+    db.run("DELETE FROM kategorie");
+    db.run("INSERT INTO kategorie (id, name, default_charakter) VALUES ('b1', 'Wohnen', 'Aufwand')");
+    const datei = (inhalt: string) => new File([inhalt], "probe.json", { type: "application/json" });
+    const { u, s } = await oeffnen("vorschau", "daten");
+    await u.click(s.getByRole("button", zeile(e("kategorien"))));
+    const k = await blatt(e("kategorien"));
+    await u.click(await k.findByRole("button", { name: new RegExp(e("kategorienWeitergeben")) }));
+    // Die Vorschau hat keinen Ort für eine Datei.
+    expect(k.queryByRole("button", zeile(e("kategorienDatei")))).toBeNull();
+    await u.click(await k.findByRole("button", zeile(e("einlesen"))));
+    const b = await blatt(e("einlesen"));
+    await u.upload(b.getByLabelText(e("dateiWaehlen")), datei("kein json"));
+    expect(await b.findByRole("alert")).toHaveTextContent(String(i18n.t("fehler.import.keinJson")));
+    await u.upload(
+      b.getByLabelText(e("dateiWaehlen")),
+      datei(
+        JSON.stringify({
+          fassung: EXPORT_FASSUNG,
+          erzeugt: "2026-09-22T08:00:00.000Z",
+          kategorien: [
+            { id: "d1", name: "Wohnen", elternId: null, defaultCharakter: "Ertrag" },
+            { id: "d2", name: "Miete", elternId: "d1", defaultCharakter: "Aufwand" },
+          ],
+        }),
+      ),
+    );
+    const tun = await b.findByRole("button", { name: e("planTun", { count: 1 }) });
+    expect(b.queryByRole("alert")).toBeNull();
+    expect(b.getByText(e("bleibt", { datei: e("art.Ertrag"), hier: e("art.Aufwand") }))).toBeInTheDocument();
+    expect(wert("SELECT COUNT(*) FROM kategorie")).toBe(1);
+    await u.click(tun);
+    expect(await b.findByText(e("planFertig", { count: 1 }))).toBeInTheDocument();
+    // Unter der vorhandenen, und die ist, wie sie war.
+    expect(wert("SELECT eltern_id FROM kategorie WHERE name = 'Miete'")).toBe("b1");
+    expect(wert("SELECT default_charakter FROM kategorie WHERE id = 'b1'")).toBe("Aufwand");
+  });
+
+  it("Kategorien als Datei: eigene Datei, ohne die Warnung der Buchungen", async () => {
+    spion(tuer.konfigurationExport).mockResolvedValue("/tmp/ordnung.json");
+    const { u, s } = await oeffnen("allein", "daten");
+    await u.click(s.getByRole("button", zeile(e("kategorien"))));
+    const k = await blatt(e("kategorien"));
+    await u.click(await k.findByRole("button", { name: new RegExp(e("kategorienWeitergeben")) }));
+    await u.click(await k.findByRole("button", zeile(e("kategorienDatei"))));
+    const b = await blatt(e("kategorienDatei"));
+    expect(b.queryByText(e("ausfuhrWarnung"))).toBeNull();
+    await u.click(await b.findByRole("button", { name: e("ausfuhrKnopf") }));
+    expect(await b.findByText(/ordnung\.json/)).toBeInTheDocument();
+    expect(tuer.bestandExport).not.toHaveBeenCalled();
   });
 
   it("ohne Kategorien stehen die üblichen einen Tipp entfernt", async () => {

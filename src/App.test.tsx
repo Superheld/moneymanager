@@ -5,8 +5,8 @@
 // danach rendern, und den Wechsel zwischen den Screens. Läuft wie die Screen-Tests gegen
 // eine echte In-Memory-Datenbank.
 
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { render } from "@testing-library/react";
 import type { Database } from "sql.js";
@@ -20,18 +20,24 @@ vi.mock("./adapters/persistence/db", () => ({ getDb: async () => halter.lesen() 
 // Das Tor vor der App redet mit Rust. Im Test gibt es kein Rust — hier steht es auf
 // „eingerichtet und offen", damit die Navigationstests das prüfen, worum es ihnen geht.
 // Der Sperrbildschirm selbst hat eigene Tests.
+const frist = vi.hoisted(() => ({ minuten: 0 }));
 vi.mock("./adapters/dienste", async () => {
   const echt = await vi.importActual<typeof import("./adapters/dienste")>("./adapters/dienste");
   return {
     ...echt,
     zugangsstand: async () => ({ eingerichtet: true, offen: true, altbestand: false }),
-    zeitsperre: async () => 0,
+    zeitsperre: async () => frist.minuten,
+    zeitsperreSetzen: async (m: number) => void (frist.minuten = m),
     zugangSperren: async () => {},
   };
 });
 
 import { frischeDb, pluginApi, sqlLaden } from "./testwerkzeug/harness";
 import App from "./App";
+import { oberflaecheWaehlen } from "./adapters/ui/bausteine/oberflaechenwahl";
+import { sperrfristSetzen } from "./adapters/ui/bausteine/sperrfrist";
+import { gehe } from "./adapters/ui/neu/bausteine/verlauf";
+import i18n from "./i18n/i18n";
 import { sqliteKategorieRepository } from "./adapters/persistence/sqliteStammdatenRepositories";
 
 let db: Database;
@@ -99,5 +105,56 @@ describe("App — Experimente", () => {
 
     // In der Seitenleiste, nicht nur im Schaltertext („Training des Erkennungsmodells").
     expect(await screen.findByText(/^Training$/)).toBeInTheDocument();
+  });
+});
+
+describe("App — neue Oberfläche", () => {
+  beforeEach(() => oberflaecheWaehlen("neu"));
+  afterEach(() => {
+    act(() => gehe({ bereich: "uebersicht" }));
+    oberflaecheWaehlen("alt");
+  });
+  const e = (k: string) => String(i18n.t(`neu.einstellungen.${k}`));
+
+  it("führt aus den Einstellungen ins Training und wieder zurück, ohne die alte Oberfläche", async () => {
+    const nutzer = userEvent.setup();
+    render(<App />);
+    await screen.findByRole("navigation");
+    act(() => gehe({ bereich: "einstellungen" }));
+    await nutzer.click(await screen.findByRole("button", { name: new RegExp(String(i18n.t("neu.selten"))) }));
+    await nutzer.click(await screen.findByRole("button", { name: new RegExp(`^${e("unfertiges")}`) }));
+    await nutzer.click(await screen.findByRole("switch", { name: e("experiment.training") }));
+    await nutzer.click(await screen.findByRole("button", { name: new RegExp(`^${e("trainingOeffnen")}`) }));
+
+    const zurueck = await screen.findByRole("button", { name: new RegExp(e("trainingZurueck")) });
+    expect(await screen.findAllByRole("tab")).not.toHaveLength(0);
+    expect(document.querySelector(".side")).toBeNull();
+    await nutzer.click(zurueck);
+    expect(await screen.findByRole("heading", { level: 1, name: String(i18n.t("neu.bereich.einstellungen")) })).toBeInTheDocument();
+  });
+
+  it("ist der Schalter fürs Training aus, führt kein Weg hinein", async () => {
+    render(<App />);
+    await screen.findByRole("navigation");
+    act(() => gehe({ bereich: "einstellungen", training: true }));
+    expect(await screen.findByRole("heading", { level: 1, name: String(i18n.t("neu.bereich.einstellungen")) })).toBeInTheDocument();
+  });
+});
+
+describe("App — Zeitsperre", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    frist.minuten = 0;
+  });
+
+  it("eine geänderte Frist gilt sofort, nicht erst nach dem nächsten Entsperren", async () => {
+    render(<App />);
+    await waitFor(() => expect(document.body.textContent).toMatch(/Moneymanager/));
+    vi.useFakeTimers();
+    await act(() => sperrfristSetzen(1));
+    await act(() => vi.advanceTimersByTimeAsync(59_000));
+    expect(screen.queryByText(String(i18n.t("zugang.entsperrenTitel")))).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(screen.getByText(String(i18n.t("zugang.entsperrenTitel")))).toBeInTheDocument();
   });
 });

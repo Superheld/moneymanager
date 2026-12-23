@@ -1,7 +1,4 @@
-// Einstellungen, Daten: Kategorien, Bankzugänge, täglicher Abruf, Sicherung, Ausfuhr.
-//
-// **PIN und Produktnummer haben hier keine Maske.** Eingetragen werden sie unter „Server und
-// Geräte“ der alten Oberfläche, mit dem Server-Passwort.
+// Einstellungen, Daten: Kategorien, Bankzugänge, täglicher Abruf, Sicherung, Ausfuhr, Server.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,13 +13,14 @@ import { Geladenes } from "../bausteine/Zustaende";
 import { Ausfuhr } from "./Ausfuhr";
 import { BankzugangBlatt } from "./BankzugangBlatt";
 import { Kategorienbaum } from "./Kategorienbaum";
+import { Server } from "./Server";
 import { AltZeile, betriebsart, darfVerwalten, Wahlblatt } from "./teile";
 
 export function EinstellungenDaten() {
   const { t } = useTranslation();
   const art = betriebsart();
   const amServer = art === "amServer" || art === "fenster";
-  const [offen, setOffen] = useState<"kategorien" | "ausfuhr" | null>(null);
+  const [offen, setOffen] = useState<"kategorien" | "ausfuhr" | "server" | null>(null);
   // Hier oben, weil das Blatt eines Zugangs den letzten Lauf daraus zeigt.
   const plan = useFrisch(amServer ? async () => ({ plan: (await darfVerwalten()) ? await verwaltungZeitplan() : null }) : null, "zeitplan", { bereiche: ["fints"] });
   return (
@@ -46,11 +44,12 @@ export function EinstellungenDaten() {
       )}
       {art !== "vorschau" && (
         <Liste>
-          <AltZeile name={t(amServer ? "neu.einstellungen.server" : "neu.einstellungen.serverVerbinden")} klein={amServer ? t("neu.einstellungen.serverText") : undefined} />
+          <Zeile name={t(amServer ? "neu.einstellungen.server" : "neu.einstellungen.serverVerbinden")} klein={amServer ? t("neu.einstellungen.serverText") : undefined} weiter={t("neu.oeffnen")} onKlick={() => setOffen("server")} />
         </Liste>
       )}
       {offen === "kategorien" && <Kategorienbaum onSchliessen={() => setOffen(null)} />}
-      {offen === "ausfuhr" && <Ausfuhr onSchliessen={() => setOffen(null)} />}
+      {offen === "ausfuhr" && <Ausfuhr was="bestand" onSchliessen={() => setOffen(null)} />}
+      {offen === "server" && <Server onSchliessen={() => setOffen(null)} />}
     </>
   );
 }

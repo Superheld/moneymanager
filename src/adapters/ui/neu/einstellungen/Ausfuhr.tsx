@@ -1,5 +1,6 @@
-// Alle Buchungen als Datei ausgeben. Die Warnung steht VOR dem Knopf: sie entscheidet, ob man ihn
-// drücken will.
+// Alle Buchungen als Datei ausgeben, oder nur die Kategorien. Zwei Blätter und zwei Dateien, kein
+// Häkchen: die eine darf man weitergeben, die andere ist der Kontoauszug (Skill `exporte`). Die
+// Warnung steht VOR dem Knopf: sie entscheidet, ob man ihn drücken will.
 //
 // Allein schreibt die App die Datei selbst. Mit dem Server geht es über die Verwaltung: Recht
 // `verwalten` und Server-Passwort, im selben Dialog wie überall (`Passwortdialog`); eine eigene
@@ -7,7 +8,7 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { bestandExport, serverExportAusgeben, type ExportErgebnis } from "../../../dienstzugang";
+import { bestandExport, konfigurationExport, serverExportAusgeben, type ExportErgebnis } from "../../../dienstzugang";
 import { Passwortdialog } from "../../bausteine/Passwortdialog";
 import { Blatt } from "../bausteine/Blatt";
 import { useFrisch } from "../bausteine/frisch";
@@ -16,8 +17,9 @@ import { Klage, useSchreiben } from "../bausteine/Schreiben";
 import { Geladenes } from "../bausteine/Zustaende";
 import { betriebsart, darfVerwalten } from "./teile";
 
-export function Ausfuhr({ onSchliessen }: { onSchliessen: () => void }) {
+export function Ausfuhr({ was, onSchliessen }: { was: "bestand" | "konfiguration"; onSchliessen: () => void }) {
   const { t } = useTranslation();
+  const titel = t(was === "bestand" ? "neu.einstellungen.ausfuhr" : "neu.einstellungen.kategorienDatei");
   const allein = betriebsart() === "allein";
   const { stand, nochmal } = useFrisch(async () => ({ darf: allein || (await darfVerwalten()) }), "recht", {});
   const { laeuft, fehler, schreiben } = useSchreiben();
@@ -27,13 +29,13 @@ export function Ausfuhr({ onSchliessen }: { onSchliessen: () => void }) {
   const ausgeben = () => {
     setErgebnis(null);
     if (!allein) return setPasswort(true);
-    void schreiben(async () => setErgebnis({ art: "pfad", pfad: await bestandExport() }));
+    void schreiben(async () => setErgebnis({ art: "pfad", pfad: await (was === "bestand" ? bestandExport() : konfigurationExport()) }));
   };
 
   return (
-    <Blatt titel={t("neu.einstellungen.ausfuhr")} onSchliessen={onSchliessen}>
-      <p>{t("neu.einstellungen.ausfuhrText")}</p>
-      <p className="n-falsch">{t("neu.einstellungen.ausfuhrWarnung")}</p>
+    <Blatt titel={titel} onSchliessen={onSchliessen}>
+      <p>{t(was === "bestand" ? "neu.einstellungen.ausfuhrText" : "neu.einstellungen.kategorienDateiText")}</p>
+      {was === "bestand" && <p className="n-falsch">{t("neu.einstellungen.ausfuhrWarnung")}</p>}
       <Geladenes stand={stand} onNochmal={nochmal}>
         {({ darf }) =>
           darf ? (
@@ -54,10 +56,10 @@ export function Ausfuhr({ onSchliessen }: { onSchliessen: () => void }) {
       {passwort && (
         <Passwortdialog
           frage={{
-            titel: t("neu.einstellungen.ausfuhr"),
+            titel,
             text: t("neu.einstellungen.ausfuhrPasswort"),
             // Ein Fehler (falsch, gesperrt) bleibt im Dialog stehen; er zeigt ihn selbst.
-            ausfuehren: async (p) => setErgebnis(await serverExportAusgeben("bestand", p)),
+            ausfuehren: async (p) => setErgebnis(await serverExportAusgeben(was, p)),
           }}
           onClose={() => setPasswort(false)}
           onErledigt={async () => setPasswort(false)}

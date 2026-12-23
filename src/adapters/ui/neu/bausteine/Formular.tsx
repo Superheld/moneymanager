@@ -135,6 +135,7 @@ function Schreibfeld({
   tastatur,
   hoechstens,
   vorschlaege,
+  geheim = false,
 }: Feldangaben & {
   text: string;
   onText: (text: string) => void;
@@ -145,6 +146,8 @@ function Schreibfeld({
   tastatur?: "decimal" | "numeric";
   hoechstens?: number;
   vorschlaege?: readonly string[];
+  /** Zu sehen sind nur Punkte. */
+  geheim?: boolean;
 }) {
   const { t } = useTranslation();
   const angefasst = useAngefasst();
@@ -170,6 +173,7 @@ function Schreibfeld({
         maxLength={hoechstens}
         list={vorschlaege ? liste : undefined}
         autoComplete="off"
+        {...(geheim ? { type: "password", autoCapitalize: "off", spellCheck: false } : {})}
       />
       {vorschlaege && (
         <datalist id={liste}>
@@ -209,6 +213,11 @@ export function Textfeld({
       pruefen={nurZiffern ? (w) => (/^\d+$/.test(w.trim()) ? null : t("neu.ganzeZahl")) : undefined}
     />
   );
+}
+
+/** Eine Passphrase. Sie lebt nur im Zustand dessen, der fragt, und geht mit seinem Blatt. */
+export function Geheimfeld({ wert, onAendern, ...rest }: Feldangaben & { wert: string; onAendern: (wert: string) => void }) {
+  return <Schreibfeld {...rest} pflicht geheim text={wert} onText={onAendern} />;
 }
 
 /**
