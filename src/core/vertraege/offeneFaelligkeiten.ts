@@ -273,6 +273,11 @@ export interface Vorschauzeile {
    * genauer als die Rechnung.
    */
   readonly vorgemerkt?: true;
+  /**
+   * Das andere eigene Konto, wenn die Zeile eine Umbuchung ist — aus dem Vertrag oder, bei
+   * einer Vormerkung, aus der IBAN der Gegenseite. Solches Geld verlässt den Haushalt nicht.
+   */
+  readonly gegenkontoId?: string;
 }
 
 export interface VorschauEingabe {
@@ -350,6 +355,7 @@ export function vorschauAlleKonten(e: VorschauEingabe): Vorschauzeile[] {
         kontoId: r.kontoId,
         planRef: { quelleId: r.id, faelligkeit: p.ueberfaelligSeit ?? p.datum },
         ...(p.ueberfaelligSeit ? { ueberfaelligSeit: p.ueberfaelligSeit } : {}),
+        ...(r.charakter === "Umschichtung" && r.gegenkontoId ? { gegenkontoId: r.gegenkontoId } : {}),
       });
     }
   }
@@ -400,11 +406,13 @@ function vormerkungenEinsetzen(
         kontoId: v.zahlungskontoId,
         planRef: rate.planRef,
         vorgemerkt: true,
+        ...(rate.gegenkontoId ? { gegenkontoId: rate.gegenkontoId } : {}),
       };
       if (!(tag <= bis)) zeilen.splice(i, 1);
       continue;
     }
     if (tag > bis) continue;
+    const gegenkontoId = eigenesGegenkonto(v, e.konten);
     zeilen.push({
       datum: tag,
       bezeichnung: v.gegenpartei.trim() || v.verwendungszweck.trim(),
@@ -412,6 +420,7 @@ function vormerkungenEinsetzen(
       charakter: v.betrag < 0 ? "Aufwand" : "Ertrag",
       kontoId: v.zahlungskontoId,
       vorgemerkt: true,
+      ...(gegenkontoId ? { gegenkontoId } : {}),
     });
   }
 }

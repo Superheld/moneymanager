@@ -35,7 +35,7 @@ import { kodieren } from "./leitung/kodierung";
 import { ERLAUBT } from "./leitung/aufrufe";
 import { GROESSE_ALTLAST, GROESSE_AUSNAHMEN } from "../architektur.altlast";
 import { SCHREIBEND } from "../testwerkzeug/schreibwege";
-import { AUFGABENSEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
+import { AUFGABENSEITE_HOECHSTENS, KOMMT_SEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
 import type { Umsatz } from "../application/import";
 
 const halter = vi.hoisted(() => {
@@ -191,6 +191,8 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   kontodetail: () => ["konto-giro"],
   // Die Seiten der neuen Oberfläche, mit der grössten Seite, die sie hergeben.
   uebersichtsstand: () => [HEUTE],
+  kommtNoch: () => [{ ab: 0, anzahl: KOMMT_SEITE_HOECHSTENS }, HEUTE],
+  monatsplan: () => [HEUTE],
   kontostand: () => ["konto-giro", HEUTE],
   kontomonat: () => ["konto-giro", "2026-05", AUSZUG_FILTER, { ab: 0, anzahl: MONATSSEITE_HOECHSTENS }, HEUTE],
   kontowochen: () => ["konto-giro", HEUTE],

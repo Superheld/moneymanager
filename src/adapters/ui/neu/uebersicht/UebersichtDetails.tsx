@@ -1,9 +1,10 @@
-// Übersicht, Details: der laufende Monat bis heute und was in den Monaten davor übrig blieb.
+// Übersicht, Details: der laufende Monat bis heute, womit er voraussichtlich endet, und was in
+// den Monaten davor übrig blieb.
 //
-// Aus `analysekosten`, derselben Rechnung wie „Was hat der Monat gekostet?" der Analyse. Sie
-// kennt nur, was GEBUCHT ist; was im laufenden Monat noch kommt, trägt bisher allein der
-// grosse Aufruf der alten Übersicht. Deshalb steht hier „bis heute" und der laufende Monat
-// nicht neben den abgeschlossenen: halb gebucht sähe er aus wie ein schlechter.
+// „Bis heute" und die Monate davor kommen aus `analysekosten`, derselben Rechnung wie „Was hat
+// der Monat gekostet?" der Analyse. Sie kennt nur, was GEBUCHT ist. Der laufende Monat steht
+// deshalb nicht neben den abgeschlossenen: halb gebucht sähe er aus wie ein schlechter. Was
+// noch kommt, steht dazwischen für sich (`Monatsende.tsx`), nach Fälligkeit statt nach Kosten.
 
 import { useTranslation } from "react-i18next";
 import { KOSTENZEILEN } from "../../../../application";
@@ -15,6 +16,7 @@ import { Saeulen } from "../bausteine/Saeulen";
 import { Betrag } from "../bausteine/Zahlen";
 import { heute, useMonat } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
+import { Monatsende } from "./Monatsende";
 
 const MONATE = 6;
 
@@ -43,6 +45,7 @@ export function UebersichtDetails() {
               </Liste>
               <p className="n-leise">{t("neu.uebersicht.bisHeuteText")}</p>
             </Block>
+            <Monatsende />
             {davor.length > 0 && (
               <Block titel={t("neu.uebersicht.monateDavor", { symbol: geld.symbol })}>
                 <Saeulen name={t("neu.uebersicht.monateDavor", { symbol: geld.symbol })} saeulen={davor.map((m) => ({ id: m.monat, kurz: monat.kurz(m.monat), name: monat.mitJahr(m.monat), cent: m.ergebnis }))} />

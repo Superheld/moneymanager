@@ -49,6 +49,7 @@ export * from "./buchung/journal";
 export * from "./monatsausblick";
 export * from "./einordnung";
 export * from "./ergebnis";
+export * from "./monatsplanung";
 export * from "./reichweite";
 export * from "./bericht";
 export * from "./einrichtung";
