@@ -1,0 +1,118 @@
+# `ui/neu/` — die neue Oberfläche
+
+Eine Oberfläche für Handy und Rechner, vom Handy her gebaut, so einfach wie möglich. Sie
+steht neben der alten, bis alle Bereiche da sind. Was in `../CLAUDE.md` über Grenzen, Laden,
+Base UI, Geld, Datum und Texte steht, gilt hier unverändert; hier steht nur, was dazukommt.
+
+## Warum ein Ordner in `ui/` und nicht daneben
+
+Die Wächter der Oberfläche laufen über alles unter `ui/` (Schichten, Bedienteile,
+Schriftgrössen, Tokens). Ein Ordner neben `ui/` wäre eine Schicht, die keiner von ihnen
+kennt. Die Bereiche liegen darunter mit **denselben Namen** wie überall (`neu/budgets/`,
+`neu/vertraege/`), und `src/architektur.test.ts` liest `neu/` als zweite Ebene: `neu/budgets`
+IST `budgets`, mit seinem Rang und seinen Grenzen.
+
+Drei Namen weichen ab, weil die Rangfolge sie schon vergeben hat: „Zu erledigen" gehört nach
+`neu/review/`, „Konten" nach `neu/kontoauszug/` (beide zeigen, was über dem Konto liegt, und
+stehen auf der Stufe der Sichten), die Vorsorge nach `neu/vorsorge/` (zählt als `vermoegen`).
+
+Dazu gelten vier Grenzen, geprüft unter „Die neue Oberfläche":
+
+- **Die alte kennt die neue nicht**, und **die neue nimmt von der alten nur
+  `ui/bausteine/`**, keinen Bildschirm. Die alte soll sich löschen lassen, ohne dass hier
+  etwas fehlt.
+- **Kein Bereich und kein Baustein kennt den Rahmen** (die Dateien direkt in `neu/`). Der
+  Rahmen kennt über die Registrierung jeden Bereich; wer ihn importierte, erreichte darüber
+  alle anderen, an der Rangfolge vorbei. Was ein Bereich vom Rahmen braucht, holt er mit
+  `useRahmen()` aus `bausteine/rahmenKontext.ts`.
+- **Texte stehen unter `neu.…`**, je Bereich unter seinem Namen (`neu.budgets.…`), nie im
+  Namensraum der alten: der geht mit ihr. Die Grenze Rücklagen/Budgets gilt auch dort.
+
+## Der Schalter
+
+`ui/bausteine/oberflaechenwahl.ts`, je Gerät im `localStorage`, Vorgabe alt. Scheitert das
+Speichern, gilt die Wahl bis zum nächsten Start. Hin geht es in den alten Einstellungen
+(„Über die App"), zurück am Handy unter „Mehr", breit unten in der Navigation. Die Weiche
+steht in `App.tsx` HINTER dem Tor (Passphrase, Passkey, Serverstörung, Zeitsperre): das Tor
+gibt es einmal, und keine der beiden Oberflächen kennt es. Sperren kann ein Bereich über
+`useRahmen().sperren`.
+
+**Ein noch nicht gebauter Bereich sagt das und öffnet denselben in der alten** — nur zu
+Besuch: die Wahl des Geräts bleibt, und darüber steht der Weg zurück (`AlterBesuch.tsx`).
+
+## Einen Bereich eintragen
+
+`bereiche.tsx` ist die ganze Registrierung. Wer eine Seite gebaut hat, trägt sie dort ein:
+
+```tsx
+import { VertraegeStand } from "./vertraege/VertraegeStand";
+// …
+seiten: [{ ...STAND, Seite: VertraegeStand }, DETAILS],
+```
+
+Seitenwahl, Navigation, Zurück und das Laden beim Besuch folgen daraus. Eine Seite ist eine
+Komponente ohne Angaben; sie holt ihre Daten selbst und zeichnet nur Bausteine:
+
+```tsx
+export function VertraegeStand() {
+  const { oeffnen } = useRahmen();
+  const [versuch, setVersuch] = useState(0);
+  const stand = useNachladen(() => vertraegestand(), [versuch]);
+  return <Geladenes stand={stand} onNochmal={() => setVersuch(versuch + 1)}>{(s) => …}</Geladenes>;
+}
+```
+
+`Marke` am Bereich zeichnet, was neben seinem Namen steht (wie viel zu erledigen ist).
+
+## Was der Rahmen tut (`NeueOberflaeche.tsx`)
+
+- **Geladen wird, was zu sehen ist oder war.** Am Handy entsteht eine Seite beim ersten
+  Besuch und bleibt dann stehen, samt ihrer Scrollstelle; breit sind alle zu sehen und
+  entstehen alle. Beim Wechsel des BEREICHS werden sie abgebaut: ein Bereich, der im
+  Hintergrund stehen bliebe, zeigte beim Zurückkommen den Stand von vorhin.
+- **Handy und breit sind ein Baum.** Zwei Renderwege verlören jede offene Eingabe, wenn
+  jemand das Fenster über die Schwelle zieht. Unterschiede im Aussehen stehen in `neu.css`.
+- **Die Schwelle steht einmal**, in `bausteine/form.ts` (`BREIT_ABFRAGE`), und die Anordnung
+  einmal, im Abschnitt „Breit" von `neu.css`. Die breite Form ist noch nicht endgültig.
+  Keine Medienabfrage in CSS dafür: das Ergebnis steht als `data-neu` am Wurzelelement.
+- **Der Zurück-Knopf** führt erst aus dem Blatt, dann zum vorigen Bereich
+  (`bausteine/verlauf.ts`, die einzige Stelle, die in die History schreibt). Der Wechsel
+  zwischen den Seiten eines Bereichs zählt nicht. In der History stehen nur der Bereich und
+  eine Kennung (`angabe`), nie ein Betrag oder ein Name.
+- **Der Pfeil im Kopf** führt zur Übersicht, wie im Entwurf, nicht zum vorigen Bereich.
+
+## Bausteine
+
+Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder über
+`useGeld()` hinein, ein Datum über `useDatum()`; keiner formatiert selbst.
+
+| Bedarf | Baustein |
+|---|---|
+| Betrag in Cent | `Betrag` (`Zahlen`) |
+| die eine grosse Zahl oben | `GrosseZahl` (`Zahlen`) |
+| kleine Karten | `Karten` mit `Karte` (`Zahlen`) |
+| Abschnitt mit Überschrift | `Block` (`Liste`) |
+| Liste mit Zeilen | `Liste` mit `Zeile` (`Liste`): als Ganzes ein Knopf (`onKlick`) ODER Anzeige mit Knöpfen darunter (`aktionen`), nie beides |
+| Zeile mit Balken | `BalkenZeile`; ein Balken allein: `Balken` mit `name` (`Liste`) |
+| Säulen je Monat | `Saeulen`: mit Zahlen (bis sechs) oder antippbar mit `onWahl` (ein Jahr) |
+| etwas ansehen oder ändern | `Blatt`; Ändern aus dem Ansehen: ein `Blatt` IM `Blatt` |
+| Knopf | `Knopf`, `Knopfreihe`, `Rundknopf` (`Knopf`) |
+| Konto wählen, filtern | `Wahlknoepfe` (`Bedienung`) |
+| Monat oder Jahr blättern | `Blaettern` (`Bedienung`) |
+| farbige Zeile, die auf etwas zeigt | `Hinweis` (`Bedienung`) |
+| selten Gebrauchtes | `Aufklapper` (`Bedienung`) |
+| Formular | `Formular` mit `Textfeld`, `Betragsfeld`, `Wahlfeld`, `Datumfeld` (`Formular`) |
+| lädt, nichts da, hat nicht geklappt | `Geladenes` um `useNachladen`; einzeln `Laedt`, `Leer`, `Fehlgeschlagen` (`Zustaende`) |
+
+**Formulare fragen nur, was die App nicht wissen kann.** Alles andere nimmt sie an, sagt es
+in EINEM Satz (`satz`) und legt dieselben Annahmen als Felder hinter „Ändern" (`annahmen`).
+`useAnnahmen` hält sie: geraten wird mit jeder Eingabe neu, ein angefasstes Feld bleibt.
+`onSpeichern` gibt einen Satz zurück, wenn es nicht geht; ein geworfener Fehler steht an
+derselben Stelle.
+
+**`neu.css`** trägt alles Aussehen. Klassen beginnen mit `n-`, Farben kommen aus den Tokens.
+Die Schriftgrade sind dieselben Tokens, unter `data-neu` eine Stufe grösser: so ziehen die
+geteilten Bausteine mit. Mindestmasse: Schrift 14 px, Eingaben 16 px, Trefferflächen 44 px —
+auf jeder Breite, nicht nur schmal. Geprüft in `bausteine/bausteine.test.tsx`. Eine Ausnahme:
+die zwölf Säulen eines Jahres sind hoch, aber schmaler als 44 px; anders passt ein Jahr nicht
+auf ein Handy.

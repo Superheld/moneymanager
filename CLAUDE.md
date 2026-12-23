@@ -623,6 +623,7 @@ Sie stehen dort, wo man sie beim Schreiben liest — diese Datei zeigt nur, was 
 | `src/adapters/persistence/CLAUDE.md` | Migrationen (forward-only, je eine Transaktion) |
 | `src/adapters/ui/CLAUDE.md` | wie hier gebaut wird, was wo liegt, der Bausteinkatalog; `useGeld`, i18n, Screen-Tests, Base UI |
 | `src/adapters/ui/bausteine/CLAUDE.md` | was geteilt wird und was nicht |
+| `src/adapters/ui/neu/CLAUDE.md` | die neue Oberfläche: Rahmen, Schalter, wie ein Bereich eingetragen wird, ihre Bausteine |
 | `src/core/buchung/CLAUDE.md` | Vorzeichen und Charakter, Umbuchungen erkennen |
 | `src/core/konten/CLAUDE.md` | Kontobelegung, Stilllegen und Löschen, Liquiditätsvorschau |
 | `src/core/budgets/CLAUDE.md` | die zwei Arten (monatlich, mit Übertrag), `budgetrelevant`, die Reihe der Budgetbeträge |

@@ -131,6 +131,7 @@ ein Baustein; was einer benutzt, gehört in dessen Ordner** — auch wenn es all
 | `einstellungen/` | Einstellungen, Exporte, Konfigurationsimport |
 | `zugang/` | Sperrbildschirm, Verschlüsselung |
 | `bausteine/` | alles, was zwei oder mehr Bereiche benutzen |
+| `neu/` | die neue Oberfläche, mit denselben Bereichsordnern darunter (Regeln in `neu/CLAUDE.md`) |
 
 Die Navigation steht in `bausteine/AppShell.tsx`, die Zuordnung zur Komponente in
 `App.tsx`, die gebundenen Aufrufe in `../dienste.ts`, erreichbar nur über `../dienstzugang.ts`.

@@ -16,7 +16,7 @@
 // Karte ist kein Betrag — eine Karte, die so gerahmt ist, IST die Warnung.
 
 import { describe, expect, it } from "vitest";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** Die Bereiche, in denen die Regel gilt. */
@@ -58,7 +58,9 @@ function verstoesse(inhalt: string): string[] {
 describe("Farbregel der Auswertung", () => {
   it("färbt Zahlen und Flächen nur über bausteine/geldFarbe", () => {
     const gefunden: string[] = [];
-    for (const bereich of AUSWERTUNG) {
+    // In der neuen Oberfläche (`neu/`) gibt es die drei Ordner erst, wenn sie gebaut sind.
+    const ordner = [...AUSWERTUNG, ...AUSWERTUNG.map((b) => `neu/${b}`).filter((b) => existsSync(join("src/adapters/ui", b)))];
+    for (const bereich of ordner) {
       for (const pfad of dateien(join("src/adapters/ui", bereich))) {
         for (const zeile of verstoesse(readFileSync(pfad, "utf8"))) {
           gefunden.push(`${pfad}:${zeile}`);

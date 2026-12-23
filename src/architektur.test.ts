@@ -283,6 +283,14 @@ const ABBILDUNG: Readonly<Record<string, string>> = { training: "klassifikator",
 /** Ordner, die bewusst KEIN Bereich sind: Primitive quer durch alles, geteilte Bausteine. */
 const KEIN_BEREICH: readonly string[] = ["basis", "bausteine"];
 
+/**
+ * Die neue Oberfläche liegt in `ui/neu/` und hat darunter dieselben Bereichsordner wie die
+ * alte. Für jede Regel hier ist sie deshalb kein eigener Bereich, sondern eine zweite Ebene:
+ * `ui/neu/budgets` IST `budgets`, mit seinem Rang und seinen Grenzen. Was direkt in `neu/`
+ * liegt, ist der Rahmen und zählt wie eine Datei direkt in `ui/`.
+ */
+const NEU = "neu";
+
 /** Die Schichten, die nach Bereichen gegliedert sind. */
 const SCHICHTEN_MIT_BEREICHEN: readonly string[] = ["core", "application", "adapters/ui"];
 
@@ -294,6 +302,7 @@ function bereich(datei: string): string | undefined {
   const s = schicht(datei);
   if (!SCHICHTEN_MIT_BEREICHEN.includes(s)) return undefined;
   const teile = relative(join(SRC, s), datei).split(/[\\/]/);
+  if (s === "adapters/ui" && teile[0] === NEU) teile.shift();
   return teile.length > 1 ? teile[0] : undefined;
 }
 
@@ -450,10 +459,10 @@ function bezuege(datei: string): string[] {
 /** Steht in der Datei ein i18n-Schlüssel aus dem Namensraum `bereich.`? In jeder Form. */
 function schluesselAus(datei: string, namensraum: string): string[] {
   const quelle = readFileSync(datei, "utf8");
-  return [...quelle.matchAll(new RegExp(`["'\`](${namensraum}\\.[\\w.]+)`, "g"))].map((m) => m[1]);
+  return [...quelle.matchAll(new RegExp(`["'\`]((?:${NEU}\\.)?${namensraum}\\.[\\w.]+)`, "g"))].map((m) => m[1]);
 }
 
-const UI_BAUSTEINE = join(SRC, "adapters", "ui", "bausteine");
+const UI_BAUSTEINE = [join(SRC, "adapters", "ui", "bausteine"), join(SRC, "adapters", "ui", NEU, "bausteine")];
 
 /** Die Bereiche der Oberfläche, die eine Datei aus `bausteine/` direkt importieren — gemessen. */
 function nutzerBereiche(baustein: string): Set<string> {
@@ -488,7 +497,7 @@ describe("Modulgrenzen", () => {
       if (!dienstNamen.some((n) => dienstHerkunft(n).some((h) => bereich(h) === g.kenntNicht))) {
         blind.push(`keine Funktion in dienste führt auf ${g.kenntNicht} zurück`);
       }
-      const bausteine = DATEIEN.filter((d) => dirname(d) === UI_BAUSTEINE);
+      const bausteine = DATEIEN.filter((d) => UI_BAUSTEINE.includes(dirname(d)));
       if (!bausteine.some((b) => nutzerBereiche(b).has(g.bereich))) blind.push(`kein Baustein wird von ${g.bereich} benutzt`);
       const ui = DATEIEN.filter((d) => schicht(d) === "adapters/ui" && bereich(d) === g.kenntNicht);
       if (!ui.some((d) => schluesselAus(d, g.kenntNicht).length > 0)) blind.push(`kein Schlüssel ${g.kenntNicht}.… gefunden`);
@@ -514,7 +523,7 @@ describe("Modulgrenzen", () => {
   it("ein Baustein trägt keinen Bereich in einen anderen", () => {
     const verstoesse: string[] = [];
     for (const g of MODULGRENZEN) {
-      for (const b of DATEIEN.filter((d) => dirname(d) === UI_BAUSTEINE)) {
+      for (const b of DATEIEN.filter((d) => UI_BAUSTEINE.includes(dirname(d)))) {
         if (!nutzerBereiche(b).has(g.bereich)) continue;
         for (const k of schluesselAus(b, g.kenntNicht)) verstoesse.push(`${pfadname(b)} → ${k}`);
         for (const z of bezuege(b)) if (bereich(z) === g.kenntNicht) verstoesse.push(`${pfadname(b)} → ${pfadname(z)}`);
@@ -568,12 +577,13 @@ function rangverstoesse(): Bereichsbezug[] {
   return bereichsbezuege().filter((b) => RANG[b.auf] >= RANG[b.von]);
 }
 
-/** Die Ordner direkt unter den Schichten mit Bereichen, als `schicht/ordner`. */
+/** Die Ordner direkt unter den Schichten mit Bereichen, als `schicht/ordner`; `neu` zählt nicht selbst, seine Ordner schon. */
 function bereichsordner(): string[] {
-  return SCHICHTEN_MIT_BEREICHEN.flatMap((s) =>
+  return [...SCHICHTEN_MIT_BEREICHEN, `adapters/ui/${NEU}`].flatMap((s) =>
     readdirSync(join(SRC, s))
       .filter((e) => statSync(join(SRC, s, e)).isDirectory())
-      .map((e) => `${s}/${e}`),
+      .map((e) => `${s}/${e}`)
+      .filter((o) => o !== `adapters/ui/${NEU}`),
   );
 }
 
@@ -643,6 +653,53 @@ describe("Rangfolge der Bereiche", () => {
       }
     }
     expect(falsch).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Die neue Oberfläche — neben der alten, bis diese geht
+// ---------------------------------------------------------------------------
+//
+// Alles oben gilt in `ui/neu/` mit (siehe `NEU`). Dazu kommt, was nur zwischen den beiden
+// gilt: die alte soll sich eines Tages löschen lassen, ohne dass die neue etwas verliert, und
+// solange beide da sind, soll eine Änderung an der einen die andere nicht treffen. Geteilt
+// werden deshalb allein die Bausteine in `ui/bausteine/`.
+
+const UI = join(SRC, "adapters", "ui");
+const NEUE = DATEIEN.filter((d) => d.startsWith(join(UI, NEU) + sep));
+const liegtIn = (ziel: string, ...ordner: string[]) => ziel.startsWith(join(...ordner) + sep);
+
+describe("Die neue Oberfläche", () => {
+  it("sieht überhaupt etwas — Rahmen, Bausteine und ihr Bezug auf die geteilten", () => {
+    expect(NEUE.map(pfadname)).toContain("adapters/ui/neu/bereiche.tsx");
+    expect(NEUE.some((d) => bereich(d) === "bausteine")).toBe(true);
+    expect(NEUE.flatMap((d) => importe(d)).some((i) => liegtIn(i.ziel, UI, "bausteine"))).toBe(true);
+  });
+
+  it("die alte kennt die neue nicht", () => {
+    const verstoesse = DATEIEN.filter((d) => liegtIn(d, UI) && !NEUE.includes(d)).flatMap((d) =>
+      importe(d).filter((i) => liegtIn(i.ziel, UI, NEU)).map((i) => `${pfadname(d)} → ${pfadname(i.ziel)}`),
+    );
+    expect(verstoesse).toEqual([]);
+  });
+
+  it("die neue nimmt von der alten nur Bausteine, keinen Bildschirm", () => {
+    const verstoesse = NEUE.flatMap((d) =>
+      importe(d)
+        .filter((i) => liegtIn(i.ziel, UI) && !liegtIn(i.ziel, UI, NEU) && !liegtIn(i.ziel, UI, "bausteine"))
+        .map((i) => `${pfadname(d)} → ${pfadname(i.ziel)}`),
+    );
+    expect(verstoesse).toEqual([]);
+  });
+
+  // Der Rahmen kennt über die Registrierung jeden Bereich und hat selbst keinen Rang: ein
+  // Bereich, der ihn importierte, erreichte darüber alle anderen, und die Rangfolge sähe es
+  // nicht. Was er vom Rahmen braucht, steht in `neu/bausteine/rahmenKontext.ts`.
+  it("kein Bereich und kein Baustein kennt den Rahmen", () => {
+    const verstoesse = NEUE.filter((d) => bereich(d) !== undefined).flatMap((d) =>
+      importe(d).filter((i) => dirname(i.ziel) === join(UI, NEU)).map((i) => `${pfadname(d)} → ${pfadname(i.ziel)}`),
+    );
+    expect(verstoesse).toEqual([]);
   });
 });
 

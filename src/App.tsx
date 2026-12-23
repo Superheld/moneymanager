@@ -13,6 +13,10 @@ import { ImportBereich } from "./adapters/ui/review/ImportBereich";
 import { TrainingBereich } from "./adapters/ui/training/TrainingBereich";
 import { EinstellungenProvider } from "./adapters/ui/bausteine/EinstellungenProvider";
 import { useExperimente } from "./adapters/ui/bausteine/einstellungenKontext";
+import { useOberflaeche } from "./adapters/ui/bausteine/oberflaechenwahl";
+import { AlterBesuch } from "./adapters/ui/neu/AlterBesuch";
+import { useOrt } from "./adapters/ui/neu/bausteine/verlauf";
+import { NeueOberflaeche } from "./adapters/ui/neu/NeueOberflaeche";
 import { Fehlergrenze } from "./adapters/ui/bausteine/Fehlergrenze";
 import { Sperrbildschirm } from "./adapters/ui/zugang/Sperrbildschirm";
 import { useZeitsperre } from "./adapters/ui/zugang/useZeitsperre";
@@ -273,7 +277,12 @@ function Arbeitsflaeche({
   sperren: () => void;
 }) {
   const experimente = useExperimente();
-  return (
+  // Die Weiche zwischen alter und neuer Oberfläche steht HINTER dem Tor: Passphrase, Passkey,
+  // Serverstörung und Zeitsperre gelten für beide, und keine der beiden kennt sie.
+  const neu = useOberflaeche() === "neu";
+  const ort = useOrt();
+  if (neu && !ort.alt) return <NeueOberflaeche sperren={sperren} onAlterScreen={setScreen} />;
+  const alte = (
     <>
       {/* Das Training ist ein EXPERIMENT (Wunsch 2026-08-31): es ist eine Werkbank,
           kein fertiger Bereich — man greift dort in die Merkmale ein, misst Varianten
@@ -302,4 +311,5 @@ function Arbeitsflaeche({
       </AppShell>
     </>
   );
+  return neu ? <AlterBesuch>{alte}</AlterBesuch> : alte;
 }
