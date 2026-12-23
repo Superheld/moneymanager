@@ -9,7 +9,7 @@
 // gehört Escape nur dem oberen. Der Zurück-Knopf schliesst es ebenso (`verlauf.ts`).
 
 import { Dialog } from "@base-ui/react/dialog";
-import { useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useTouch } from "../../bausteine/useTouch";
 import { Knopf, Rundknopf } from "./Knopf";
@@ -20,18 +20,30 @@ export function Blatt({
   titel,
   onSchliessen,
   onBearbeiten,
+  stelle,
   children,
 }: {
   titel: string;
   onSchliessen: () => void;
   /** Mit der Angabe steht der Stift neben dem Titel. */
   onBearbeiten?: () => void;
+  /** Welche Sache zu sehen ist. Wechselt sie im offenen Blatt, beginnt es wieder oben. */
+  stelle?: string;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const touch = useTouch();
   const kasten = useRef<HTMLDivElement>(null);
   useBlattImVerlauf(onSchliessen);
+
+  // Der Knopf, der die andere Sache geholt hat, ist danach weg, und mit ihm der Fokus.
+  const war = useRef(stelle);
+  useEffect(() => {
+    if (war.current === stelle) return;
+    war.current = stelle;
+    if (kasten.current) kasten.current.scrollTop = 0;
+    kasten.current?.focus();
+  }, [stelle]);
 
   // Mit dem Finger geht der Fokus auf das Blatt selbst: ein Schreibfeld liesse die
   // Bildschirmtastatur aufspringen und verdeckte, was man gerade geöffnet hat. Am Rechner

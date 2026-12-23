@@ -43,6 +43,17 @@ type Bedienung =
     }
   | { readonly onKlick: () => void; readonly aktionen?: undefined };
 
+/** Ein Einzelposten unter einer Summe: Name, was dazu zu sagen ist, Betrag. */
+export interface Posten {
+  readonly id: string;
+  readonly name: ReactNode;
+  readonly zusatz?: ReactNode;
+  readonly wert: ReactNode;
+}
+
+/** So weit steht eine Zeile eingerückt; tiefer als zwei Stufen bliebe am Handy kein Platz. */
+const einzug = (tiefe: number) => (tiefe > 0 ? Math.min(2, tiefe) : undefined);
+
 export function Zeile({
   name,
   klein,
@@ -50,6 +61,8 @@ export function Zeile({
   wertKlein,
   weiter,
   stark = false,
+  tiefe = 0,
+  posten,
   onKlick,
   aktionen,
 }: {
@@ -63,6 +76,10 @@ export function Zeile({
   weiter?: ReactNode;
   /** Die Ergebniszeile einer Rechnung. */
   stark?: boolean;
+  /** Steht unter einer anderen: 1 und mehr rückt ein. */
+  tiefe?: number;
+  /** Woraus der Wert besteht, klein darunter, jeder mit seinem Betrag. */
+  posten?: readonly Posten[];
 } & Bedienung) {
   const innen = (
     <>
@@ -80,13 +97,26 @@ export function Zeile({
     </>
   );
   return (
-    <li className={stark ? "n-stark" : undefined}>
+    <li className={stark ? "n-stark" : undefined} data-tiefe={einzug(tiefe)}>
       {onKlick ? (
         <Button type="button" className="n-zeile" onClick={onKlick}>
           {innen}
         </Button>
       ) : (
         <div className="n-zeile">{innen}</div>
+      )}
+      {posten && (
+        <ul className="n-posten">
+          {posten.map((p) => (
+            <li key={p.id}>
+              <span>
+                {p.name}
+                {p.zusatz && <> {p.zusatz}</>}
+              </span>
+              <span className="n-zahl">{p.wert}</span>
+            </li>
+          ))}
+        </ul>
       )}
       {aktionen && <div className="n-zeile-aktionen">{aktionen}</div>}
     </li>
@@ -122,6 +152,7 @@ export function BalkenZeile({
   anteil,
   ueber = false,
   klein,
+  tiefe = 0,
   onKlick,
 }: {
   name: ReactNode;
@@ -133,6 +164,7 @@ export function BalkenZeile({
   /** Mehr als vorgesehen: Balken und Wert in der Warnfarbe. */
   ueber?: boolean;
   klein?: ReactNode;
+  tiefe?: number;
   onKlick?: () => void;
 }) {
   const innen = (
@@ -148,7 +180,7 @@ export function BalkenZeile({
     </>
   );
   return (
-    <li data-ueber={ueber || undefined}>
+    <li data-ueber={ueber || undefined} data-tiefe={einzug(tiefe)}>
       {onKlick ? (
         <Button type="button" className="n-balkenzeile" onClick={onKlick}>
           {innen}

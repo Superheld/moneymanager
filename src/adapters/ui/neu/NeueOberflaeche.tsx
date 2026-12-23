@@ -23,7 +23,7 @@ import { useBreit, useFormAmWurzelelement } from "./bausteine/form";
 import { Knopf, Rundknopf } from "./bausteine/Knopf";
 import { Liste, Zeile } from "./bausteine/Liste";
 import { RahmenKontext, useRahmen, type BereichId, type Rahmen } from "./bausteine/rahmenKontext";
-import { gehe, useOrt, zurUebersicht } from "./bausteine/verlauf";
+import { angabeErsetzen, gehe, useOrt, zurUebersicht } from "./bausteine/verlauf";
 import { Zeichen } from "./bausteine/Zeichen";
 import "./neu.css";
 
@@ -76,10 +76,11 @@ export function NeueOberflaeche({
         if (seite) setZuletzt((v) => ({ ...v, [id]: seite }));
         gehe({ bereich: id, angabe: ziel.angabe });
       },
-      altOeffnen: (id) => {
+      angabeSetzen: angabeErsetzen,
+      altOeffnen: (id, screen) => {
         const b = bereiche.find((x) => x.id === id);
         if (!b) return;
-        onAlterScreen(b.alt);
+        onAlterScreen(screen ?? b.alt);
         gehe({ bereich: id, alt: true });
       },
       sperren,

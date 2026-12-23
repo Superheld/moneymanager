@@ -8,10 +8,11 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { parseBetrag } from "../../../../application";
 import i18n from "../../../../i18n/i18n";
 import { auswahlWaehlen } from "../../../../testwerkzeug/harness";
 import { Aufklapper, Blaettern, Wahlknoepfe } from "./Bedienung";
-import { Betragsfeld, Formular, Textfeld, useAnnahmen, Wahlfeld } from "./Formular";
+import { betragLesen, Betragsfeld, Formular, Textfeld, useAnnahmen, Wahlfeld } from "./Formular";
 import { Balken, BalkenZeile, Liste, Zeile } from "./Liste";
 import { Saeulen } from "./Saeulen";
 import { Betrag } from "./Zahlen";
@@ -88,7 +89,20 @@ describe("Formular", () => {
     render(<Probe speichern={() => {}} />);
     await u.type(betrag(), "1.200");
     await u.tab();
+    expect(betrag()).toHaveValue("1.200,00");
+    await u.clear(betrag());
+    await u.type(betrag(), "1.2");
+    await u.tab();
     expect(betrag()).toHaveValue("1,20");
+  });
+
+  it.each([
+    ["de-DE", "1.200", 120000], ["de-DE", "12.345", 1234500], ["de-DE", "1.234.567", 123456700], ["de-DE", "-1.200 €", -120000],
+    ["de-DE", "1.200,50", 120050], ["de-DE", "1.20", 120], ["de-DE", "0.500", 50], ["de-DE", "1,200", 120], ["de-DE", "1200", 120000], ["de-DE", "1.23.456", null],
+    ["en-US", "1,200", 120000], ["en-US", "$12,345", 1234500], ["en-US", "1.200", 120], ["en-US", "1,200.50", 120050],
+    ["de-AT", "1.200", 120000], ["de-CH", "1'200", 120000], ["de-CH", "1.200", 120],
+  ])("liest in %s: %s", (locale, text, cent) => {
+    expect(betragLesen(text, { locale, parse: (x) => parseBetrag(x) })).toBe(cent);
   });
 
   it("zeigt Absage und Fehler über dem Knopf, und ein Doppeltipp schreibt einmal", async () => {

@@ -1,0 +1,169 @@
+// Konten, Buchungen: ein Konto, ein Monat, neueste zuerst. Suche und Filter laufen über den
+// ganzen Monat am Ort der Daten; der Stand am Anfang und am Ende gehört dem Monat und nicht
+// dem Filter. Ganz unten, zugeklappt, wie es in den nächsten Wochen weitergeht.
+
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { betrifft, MONATSSEITE_HOECHSTENS, type Kontoausblick, type Kontomonat, type Kurzzeile, type Monatsfilter } from "../../../../application";
+import { kontomonat, kontostand, kontowochen } from "../../../dienstzugang";
+import { useAenderung } from "../../bausteine/aenderungen";
+import { useDatum, useEinstellungen } from "../../bausteine/einstellungenKontext";
+import { useNachladen } from "../../bausteine/useNachladen";
+import { useSeitenweise } from "../../bausteine/useSeitenweise";
+import { Aufklapper, Blaettern, Wahlknoepfe } from "../bausteine/Bedienung";
+import { BuchungBlatt, type Buchungswahl } from "../bausteine/BuchungBlatt";
+import { Buchungszeile } from "../bausteine/Buchungszeile";
+import { Textfeld } from "../bausteine/Formular";
+import { HAENGT_AM_GELD, inSeiten, useFrisch } from "../bausteine/frisch";
+import { BalkenZeile, Liste } from "../bausteine/Liste";
+import { useRahmen } from "../bausteine/rahmenKontext";
+import { WeitereZeilen } from "../bausteine/WeitereZeilen";
+import { Betrag } from "../bausteine/Zahlen";
+import { heute, monatVersetzt, useMonat } from "../bausteine/zeit";
+import { Fehlgeschlagen, Geladenes, Laedt, Leer } from "../bausteine/Zustaende";
+import { Kontowahl, useKontenliste } from "./Kontowahl";
+
+const ARTEN = ["alle", "ausgaben", "einnahmen", "umbuchung"] as const satisfies readonly Monatsfilter["art"][];
+
+/** So lange nach dem letzten Buchstaben wird gesucht: jede Frage geht über die Leitung. */
+const SUCHPAUSE_MS = 300;
+
+export function KontenBuchungen() {
+  const { t } = useTranslation();
+  const { angabe } = useRahmen();
+  const { konten, merken } = useKontenliste();
+  const [versuch, setVersuch] = useState(0);
+  // Nur wenn der Stand die Liste nicht schon gebracht hat (`Kontowahl.tsx`).
+  const eigene = useNachladen(konten ? null : () => kontostand(angabe ?? null, heute()), [konten === null, versuch]);
+  useEffect(() => {
+    if (eigene.wert) merken(eigene.wert.konten);
+  }, [eigene.wert]);
+  if (!konten) return eigene.laedt || eigene.wert ? <Laedt /> : <Fehlgeschlagen onNochmal={() => setVersuch(versuch + 1)} />;
+  const id = konten.find((k) => k.id === angabe)?.id ?? konten[0]?.id;
+  if (!id) return <Leer titel={t("neu.konten.leer")}>{t("neu.konten.leerText")}</Leer>;
+  return (
+    <>
+      <Kontowahl konten={konten} wert={id} immerListe />
+      <Monat kontoId={id} />
+      <Aufklapper text={t("neu.konten.wochen")}>
+        <Wochen kontoId={id} />
+      </Aufklapper>
+    </>
+  );
+}
+
+function Monat({ kontoId }: { kontoId: string }) {
+  const { t } = useTranslation();
+  const { waehrung, locale } = useEinstellungen();
+  const monatsname = useMonat();
+  const dieser = heute().slice(0, 7);
+  const [monat, setMonat] = useState(dieser);
+  const [art, setArt] = useState<Monatsfilter["art"]>("alle");
+  const [eingabe, setEingabe] = useState("");
+  const [suche, setSuche] = useState("");
+  useEffect(() => {
+    const uhr = setTimeout(() => setSuche(eingabe.trim()), SUCHPAUSE_MS);
+    return () => clearTimeout(uhr);
+  }, [eingabe]);
+
+  const schluessel = `${kontoId} ${monat}`;
+  const holen = (seite: { ab: number; anzahl: number }) => kontomonat(kontoId, monat, { suche, art, waehrung, locale }, seite, heute());
+  const liste = useSeitenweise<Kurzzeile, Kontomonat>((seite) => inSeiten(holen, seite, MONATSSEITE_HOECHSTENS), {
+    schluessel,
+    filter: [art, suche],
+    anzahl: MONATSSEITE_HOECHSTENS,
+    zeilenId: (z) => z.id,
+  });
+  useAenderung((m) => {
+    if (betrifft(m, { buchungen: { konten: [kontoId], ab: "zeile" }, bereiche: ["konten", "kategorien"] })) void liste.neuLaden();
+  });
+
+  const [offen, setOffen] = useState<Buchungswahl | null>(null);
+  // Im Bild direkt nach einem Wechsel steht hier noch die Antwort zum vorigen Konto.
+  const s = liste.stand && `${liste.stand.kontoId} ${liste.stand.monat}` === schluessel ? liste.stand : null;
+  const filtert = art !== "alle" || suche !== "";
+  return (
+    <>
+      <Blaettern
+        text={monatsname.mitJahr(monat)}
+        // Solange der Monat lädt, bleibt der Weg weiter zurück offen: wer drei Monate zurück will, wartet nicht dreimal.
+        onZurueck={!s || s.davor ? () => setMonat(monatVersetzt(monat, -1)) : undefined}
+        onWeiter={(s ? s.danach : monat < dieser) ? () => setMonat(monatVersetzt(monat, 1)) : undefined}
+      />
+      {s && (
+        <p className="n-leise n-mitte">
+          <Betrag cent={s.anfang} /> {t("neu.konten.amAnfang")}, <Betrag cent={s.ende} /> {t(s.laufend ? "neu.konten.heute" : "neu.konten.amEnde")}
+        </p>
+      )}
+      <Aufklapper text={filtert ? t("neu.konten.gefiltert", { was: [art !== "alle" && t(`neu.konten.art.${art}`), suche && `„${suche}“`].filter(Boolean).join(", ") }) : t("neu.konten.filtern")}>
+        <Textfeld name={t("neu.suchen")} wert={eingabe} onAendern={setEingabe} />
+        <Wahlknoepfe name={t("neu.konten.filtername")} wert={art} onWahl={setArt} optionen={ARTEN.map((a) => ({ wert: a, text: t(`neu.konten.art.${a}`) }))} />
+      </Aufklapper>
+      {s ? (
+        <>
+          <Liste leer={t(filtert && s.gebucht > 0 ? "neu.konten.nichtsGefunden" : "neu.konten.keineBuchungen")}>
+            {s.zeilen.map((z) => (
+              <Buchungszeile key={z.id} zeile={z} onKlick={() => setOffen({ id: z.id, name: z.name })} />
+            ))}
+          </Liste>
+          <WeitereZeilen geladen={s.zeilen.length} treffer={s.treffer} laedt={liste.laedt} onLaden={liste.weitereLaden} />
+        </>
+      ) : liste.laedt || liste.stand ? (
+        <Laedt />
+      ) : (
+        <Fehlgeschlagen onNochmal={() => void liste.neuLaden()} />
+      )}
+      {offen && <BuchungBlatt buchung={offen} onSchliessen={() => setOffen(null)} />}
+    </>
+  );
+}
+
+/** Erst gezeichnet, wenn jemand aufklappt; vorher wird nichts geholt. */
+function Wochen({ kontoId }: { kontoId: string }) {
+  const { t } = useTranslation();
+  const { stand, nochmal } = useFrisch(async () => ({ ausblick: await kontowochen(kontoId, heute()) }), kontoId, HAENGT_AM_GELD);
+  return (
+    <Geladenes stand={stand} onNochmal={nochmal}>
+      {({ ausblick }) => (ausblick ? <Ausblick a={ausblick} /> : <p className="n-leise">{t("neu.konten.keineWochen")}</p>)}
+    </Geladenes>
+  );
+}
+
+function Ausblick({ a }: { a: Kontoausblick }) {
+  const { t } = useTranslation();
+  const datum = useDatum();
+  const hoechster = Math.max(1, ...a.wochen.map((w) => w.stand.erwartet));
+  return (
+    <>
+      <p className="n-leise">{t("neu.konten.wochenText")}</p>
+      <Liste>
+        {a.wochen.map((w) => {
+          const { tiefstand, tiefstandAm } = w.erwartet;
+          return (
+            <BalkenZeile
+              key={w.von}
+              name={t("neu.konten.vonBis", { von: datum.ohneJahr(w.von), bis: datum.ohneJahr(w.bis) })}
+              wert={<Betrag cent={w.stand.erwartet} />}
+              anteil={w.stand.erwartet / hoechster}
+              ueber={w.stand.erwartet < 0}
+              klein={
+                <>
+                  {tiefstand < 0 && (
+                    <span className="n-falsch n-eigene-zeile">
+                      {t("neu.konten.imMinus", { datum: datum.ohneJahr(tiefstandAm) })} <Betrag cent={tiefstand} />
+                    </span>
+                  )}
+                  {w.posten.map((p, i) => (
+                    <span className="n-eigene-zeile" key={i}>
+                      {p.bezeichnung} <Betrag cent={p.betrag} vorzeichen />
+                    </span>
+                  ))}
+                </>
+              }
+            />
+          );
+        })}
+      </Liste>
+    </>
+  );
+}

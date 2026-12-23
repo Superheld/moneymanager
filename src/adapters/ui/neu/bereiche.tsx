@@ -8,6 +8,11 @@
 import type { ComponentType, ReactNode } from "react";
 import type { ScreenId } from "../bausteine/AppShell";
 import type { BereichId } from "./bausteine/rahmenKontext";
+import { KontenBuchungen } from "./kontoauszug/KontenBuchungen";
+import { KontenStand } from "./kontoauszug/KontenStand";
+import { Aufgaben, AufgabenMarke } from "./review/Aufgaben";
+import { UebersichtDetails } from "./uebersicht/UebersichtDetails";
+import { UebersichtStand } from "./uebersicht/UebersichtStand";
 
 export interface Seiteneintrag {
   readonly id: string;
@@ -41,7 +46,7 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     symbol: <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />,
     platz: "fuss",
     alt: "uebersicht",
-    seiten: [STAND, DETAILS],
+    seiten: [{ ...STAND, Seite: UebersichtStand }, { ...DETAILS, Seite: UebersichtDetails }],
   },
   {
     id: "vertraege",
@@ -87,7 +92,8 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     symbol: <path d="M5 12l4 4L19 6" />,
     platz: "mehr",
     alt: "import",
-    seiten: [STAND],
+    seiten: [{ ...STAND, Seite: Aufgaben }],
+    Marke: AufgabenMarke,
   },
   {
     id: "konten",
@@ -95,7 +101,7 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     symbol: <path d="M3 6h18v12H3zM3 10.5h18" />,
     platz: "mehr",
     alt: "konten",
-    seiten: [STAND, { id: "buchungen", name: "neu.seite.buchungen" }],
+    seiten: [{ ...STAND, Seite: KontenStand }, { id: "buchungen", name: "neu.seite.buchungen", Seite: KontenBuchungen }],
   },
   {
     id: "vermoegen",
