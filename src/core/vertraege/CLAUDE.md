@@ -64,6 +64,15 @@ Kündigung fast immer in der Zukunft wirkt: bis dahin wird weiter gezahlt und ge
   Ende zu: eine Schlusserstattung gehört dazu, und eine Abbuchung nach der Kündigung soll
   auffallen, statt als neuer Vorschlag aufzutauchen. Löschen nähme beides mit.
 - **Ein gekündigter Vertrag hat keinen Kündigungstermin mehr** — das ist erledigt.
+- **Ohne Angabe zur Kündigung gibt es keinen Termin und keine Warnung**
+  (`angabeZurKuendigung` in `vertrag.ts`): „automatisch" ohne Monate, ohne Frist und ohne
+  Mindestlaufzeit heisst „nichts eingetragen", nicht „jederzeit kündbar". Die Maske belegt
+  die Monate deshalb nicht vor. „Keine Verlängerung" zählt als Angabe.
+
+**Speichern löscht nicht, was die Eingabe nicht nennt** (`vertragAktualisieren`): fehlt ein
+Schlüssel, bleibt der Bestand; ein leerer Text leert. Die Maske schickt geleerte Felder als
+`undefined` MIT Schlüssel, und das leert — ausser bei Vertragsnummer und Notizen, die sie
+nicht kennt. Eine Maske mit weniger Feldern lässt den Schlüssel also weg.
 
 ## Ein Vertrag hat zwei Beträge: was abgeht und was er kostet
 

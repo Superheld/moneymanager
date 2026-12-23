@@ -78,6 +78,26 @@ describe("kuendigungsterminNaht", () => {
   });
 });
 
+describe("ohne jede Angabe zur Kündigung", () => {
+  const leer = vertrag({ mindestlaufzeitMonate: undefined, verlaengerungMonate: undefined, kuendigungsfristMonate: undefined });
+
+  it("gibt es weder Termin noch Warnung — am ersten Tag nicht und vor keinem Jahrestag", () => {
+    for (const heute of ["2024-12-01", "2025-01-01", "2025-06-01", "2025-12-20", "2026-01-01"]) {
+      expect(naechsterKuendigungstermin(leer, heute), heute).toBeNull();
+      expect(kuendigungsterminNaht(leer, heute), heute).toBe(false);
+    }
+  });
+
+  it("eine einzige Angabe genügt für einen Termin", () => {
+    const angaben: Partial<Vertrag>[] = [
+      { kuendigungsfristMonate: 0 }, { mindestlaufzeitMonate: 24 }, { verlaengerungMonate: 12 }, { verlaengerung: "keine" },
+    ];
+    for (const angabe of angaben) {
+      expect(naechsterKuendigungstermin({ ...leer, ...angabe }, "2025-06-01"), JSON.stringify(angabe)).not.toBeNull();
+    }
+  });
+});
+
 describe("ruecklageProMonat", () => {
   function regel(over: Partial<Zahlungsregel> = {}): Zahlungsregel {
     return {

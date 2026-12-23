@@ -420,21 +420,22 @@ describe("Ablehnungen", () => {
     for (const version of ["99", "0", "abc", "-1", null]) {
       const a = await senden("/api/aufruf/einstellungen", { token, version, koerper: kodieren([]) });
       expect(a.status, String(version)).toBe(426);
-      expect(await a.json()).toMatchObject({ leitung: LEITUNG_VERSION, angenommen: [LEITUNG_VERSION] });
+      expect(await a.json()).toMatchObject({ leitung: LEITUNG_VERSION, angenommen: [LEITUNG_VERSION, LEITUNG_VERSION - 1] });
     }
     // Und beim Anmelden ebenso.
     const b = await senden("/api/anmelden", { version: "99", koerper: JSON.stringify({ geraetename: "x" }) });
     expect(b.status).toBe(426);
   });
 
-  it("Version 10 wird abgewiesen, und der Client liest daraus: die App ist zu alt (Ausnahme, siehe version.ts)", async () => {
-    expect(LEITUNG_VERSION).toBe(11);
+  it("Version 11 wird noch verstanden, 10 abgewiesen, und der Client liest daraus: die App ist zu alt", async () => {
+    expect(LEITUNG_VERSION).toBe(12);
     const token = await angemeldetesGeraet();
+    expect((await senden("/api/aufruf/konten", { token, version: "11", koerper: kodieren([]) })).status).toBe(200);
     for (const alt of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]) {
       const a = await senden("/api/aufruf/konten", { token, version: alt, koerper: kodieren([]) });
       expect(a.status, alt).toBe(426);
       const koerper = await a.text();
-      expect(JSON.parse(koerper)).toMatchObject({ leitung: 11, angenommen: [11], erhalten: Number(alt) });
+      expect(JSON.parse(koerper)).toMatchObject({ leitung: 12, angenommen: [12, 11], erhalten: Number(alt) });
       expect(versionsfehler(koerper).art).toBe("appZuAlt");
     }
   });
