@@ -175,16 +175,35 @@ export interface Kuendigungstermin {
 }
 
 /**
+ * Steht am Vertrag überhaupt etwas zur Kündigung?
+ *
+ * „Automatisch" ohne Monate, ohne Frist und ohne Mindestlaufzeit ist der Zustand, in dem
+ * eine Maske den Vertrag hinterlässt, wenn niemand die Konditionen ausfüllt. Daraus folgt
+ * kein Termin. Ohne diese Frage gälte ein solcher Vertrag als jederzeit kündbar und stünde
+ * dauernd in der Warnung. „Keine Verlängerung" ist dagegen eine Angabe: sie wird gewählt,
+ * und mit ihr ist ein Abo ohne Mindestlaufzeit wirklich jederzeit kündbar.
+ */
+function angabeZurKuendigung(v: Vertrag): boolean {
+  return (
+    v.verlaengerung === "keine" ||
+    v.verlaengerungMonate != null ||
+    v.kuendigungsfristMonate != null ||
+    v.mindestlaufzeitMonate != null
+  );
+}
+
+/**
  * Nächster zulässiger Kündigungstermin ab `heute`. Aus Beginn, Mindestlaufzeit,
  * Verlängerungsregel und Frist. Liefert den frühesten Endtermin, für den die
  * Kündigung noch rechtzeitig (kuendigenBis ≥ heute) raus kann. null, wenn der
- * Vertrag schon gekündigt ist oder kein künftiger Termin mehr erreichbar ist.
+ * Vertrag schon gekündigt ist, kein künftiger Termin mehr erreichbar ist oder nichts zur
+ * Kündigung angegeben wurde (`angabeZurKuendigung`).
  *
  * Gefragt wird nach `ende`, nicht nach dem Status zu `heute`: ein gekündigter Vertrag,
  * dessen Ende noch aussteht, hat keinen Kündigungstermin mehr — das ist erledigt.
  */
 export function naechsterKuendigungstermin(v: Vertrag, heute: string): Kuendigungstermin | null {
-  if (v.ende) return null;
+  if (v.ende || !angabeZurKuendigung(v)) return null;
   const beginn = parseIso(v.beginn);
   const heuteDatum = parseIso(heute);
   const heuteO = ord(heuteDatum);

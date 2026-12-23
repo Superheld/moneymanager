@@ -105,3 +105,64 @@ describe("Kündigen — das Vertragsende", () => {
     expect(vertrag.ende).toBe("2026-01-01");
   });
 });
+
+describe("vertragAktualisieren — was die Eingabe nicht nennt", () => {
+  /** Ein Vertrag, an dem jedes freiwillige Feld etwas trägt. */
+  const voll = () =>
+    eingabe({
+      vertragsnummer: "A-1", notizen: "Tarif im Mai prüfen", inhaberId: "p1", mindestlaufzeitMonate: 24,
+      kuendigungsfristMonate: 3, art: "dauervertrag", ende: "2027-12-31", ersteZahlung: "2026-02-15",
+      charakter: "Umschichtung", kategorieId: "kat-1", kontoId: "k1", gegenkontoId: "k2",
+    });
+
+  it("lässt Vertragsnummer und Notizen stehen, ob der Schlüssel fehlt oder undefined trägt", async () => {
+    const vr = memVertrag();
+    const { vertrag } = await vertragAnlegen(vr, voll());
+    const ohne = voll();
+    delete ohne.vertragsnummer;
+    delete ohne.notizen;
+    await vertragAktualisieren(vr, vertrag.id, ohne);
+    expect(vr.daten[0]).toEqual(vertrag);
+    await vertragAktualisieren(vr, vertrag.id, { ...voll(), vertragsnummer: undefined, notizen: undefined });
+    expect(vr.daten[0]).toEqual(vertrag);
+  });
+
+  it("ein leerer Text leert Vertragsnummer und Notizen", async () => {
+    const vr = memVertrag();
+    const { vertrag } = await vertragAnlegen(vr, voll());
+    const { vertrag: v2 } = await vertragAktualisieren(vr, vertrag.id, { ...voll(), vertragsnummer: "", notizen: " " });
+    expect(v2.vertragsnummer).toBeUndefined();
+    expect(v2.notizen).toBeUndefined();
+  });
+
+  it("lässt jedes freiwillige Feld stehen, dessen Schlüssel fehlt", async () => {
+    const vr = memVertrag();
+    const { vertrag } = await vertragAnlegen(vr, voll());
+    await vertragAktualisieren(vr, vertrag.id, {
+      anbieter: "Petrossen", beginn: "2026-01-01", verlaengerung: "automatisch",
+      betrag: euroZuCent(60), rhythmus: "monatlich", charakter: "Umschichtung",
+    });
+    expect(vr.daten[0]).toEqual(vertrag);
+  });
+
+  // So schickt die Maske ein geleertes Feld: der Schlüssel steht da, der Wert ist undefined.
+  it("leert ein Feld der Maske, das ausdrücklich undefined trägt", async () => {
+    const vr = memVertrag();
+    const { vertrag } = await vertragAnlegen(vr, voll());
+    const { vertrag: v2 } = await vertragAktualisieren(vr, vertrag.id, {
+      ...voll(), inhaberId: undefined, mindestlaufzeitMonate: undefined, kuendigungsfristMonate: undefined,
+      verlaengerungMonate: undefined, ende: undefined, kategorieId: undefined, kontoId: undefined, gegenkontoId: undefined,
+    });
+    for (const feld of ["inhaberId", "mindestlaufzeitMonate", "kuendigungsfristMonate", "verlaengerungMonate", "ende", "kategorieId"] as const) {
+      expect(v2[feld], feld).toBeUndefined();
+    }
+    expect(v2.zahlung?.kontoId).toBeUndefined();
+    expect(v2.zahlung?.gegenkontoId).toBeUndefined();
+  });
+
+  it("weist einen unbekannten Vertrag ab, statt ihn neu anzulegen", async () => {
+    const vr = memVertrag();
+    await expect(vertragAktualisieren(vr, "v-weg", eingabe())).rejects.toThrow("vertrag.unbekannt");
+    expect(vr.daten).toHaveLength(0);
+  });
+});
