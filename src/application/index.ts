@@ -473,6 +473,17 @@ export type { Bankzugangspruefung } from "./fints/bankzugangPruefen";
 export type { AbrufBefund, Abrufergebnis, DepotBefund } from "./abrufAusfuehren";
 export type { Abrufstand, Zugangsstand } from "./fints/abrufstand";
 export type { Anspruchsart, Belegungshinweis, Belegungssicht } from "./kontobelegung";
+export { freiJeKontoLaden, type FreiJeKontoDeps } from "./freiJeKonto";
+export type {
+  Abzugsart,
+  Abzugsgruppe,
+  Abzugsposten,
+  ErwarteterEingang,
+  FreiesGeld,
+  FreiesGeldSumme,
+  FreiJeKonto,
+  PostenOhneKonto,
+} from "../core";
 export type { BudgetAufKonto, Budgetbelegung } from "./budgets/budgetbelegung";
 export type { GeldAufKonto, GeldJeKonto, RuecklageOhneKonto } from "./ruecklagen/geldJeKonto";
 export type { Anspruch, Belegungsposten, Kaufangabe, Kontobelegung, Ruecklagengruppe, Wertverlust, Wertverlustpunkt } from "../core";
