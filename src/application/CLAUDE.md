@@ -81,7 +81,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
 
 **Die Seiten der neuen Oberfläche: je Seite EIN Aufruf, und er trägt nur, was dort steht**
-(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts`, `src/adapters/budgetseiten.test.ts` und `src/adapters/ruecklagenseiten.test.ts`):
+(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/vertragsseiten.test.ts` und `src/adapters/ruecklagenseiten.test.ts`):
 
 | Aufruf | Use-Case | zeigt |
 |---|---|---|
@@ -101,12 +101,18 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `ruecklagendetails` | ebenda | die Rücklagen je Art, alle zusammen über sechs Monate, was diesen Monat eingegangen ist |
 | `ruecklageblatt` | ebenda | eine Rücklage: Stand, was wartet, Buchungen seit dem Beginn, Verlauf, Beträge |
 | `ruecklagenformular` | ebenda | das Formular „Neue Rücklage": Konten und Kategorien zur Wahl |
+| `vertragsstand` | `vertraege/vertragsseiten.ts` | was diesen Monat noch abgeht und was schon abging, Kündigungstermine, Vorschläge |
+| `vertragsjahr`, `vertragsmonat` | ebenda | ein Jahr nach Monaten; die Zahlungen eines Monats, erst wenn er gewählt ist |
+| `vertragsuebersicht` | ebenda | alle Verträge mit Turnus, letzter und nächster Buchung |
+| `vertragsblatt` | ebenda | ein Vertrag: Angaben, Buchungen seitenweise, die letzten Zahlungen |
+| `vertragswahl`, `vertragsannahme` | ebenda | das Formular „Neuer Vertrag": was zur Wahl steht, und was die Buchungen über einen Namen sagen |
 
 Drei Regeln, die für jede weitere Seite gelten:
 
 - **Was dasselbe meint, kommt aus derselben Funktion**, nicht aus einer zweiten Rechnung: frei
   aus `freiJeKontoAus`, der Budgetrest aus `budgetstaende`, was aus Verträgen noch kommt aus
-  `vorschauAlleKonten`, die Aufgaben aus `aufgabenAus`.
+  `vorschauAlleKonten`, die Aufgaben aus `aufgabenAus`, die Kündigungstermine darin aus
+  `kuendigungsaufgaben`.
   Die Seiten stehen nebeneinander, und ein Unterschied sähe aus wie ein Fehler im Geld.
 - **Ein Aufruf liest eine grosse Tabelle höchstens einmal ganz.** Deshalb gibt es
   `freibestandLaden` neben `freiJeKontoLaden`: wer mehr als `frei` zeigt, rechnet aus demselben

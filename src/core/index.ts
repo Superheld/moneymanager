@@ -18,6 +18,7 @@ export * from "./vertraege/regelvorlage";
 export * from "./vertraege/vertragErkennung";
 export * from "./vertraege/vertragZuordnung";
 export * from "./vertraege/offeneFaelligkeiten";
+export * from "./vertraege/vertragskosten";
 export * from "./vertraege/zuordnungsvorschlag";
 export * from "./vertraege/umbuchungErkennung";
 export * from "./vertraege/merkmalsableitung";

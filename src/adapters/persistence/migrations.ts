@@ -2960,4 +2960,15 @@ export const MIGRATIONS: Migration[] = [
        )`,
     ],
   },
+  {
+    version: 99, // Vertrag behalten: der Kuendigungstermin, fuer den entschieden ist - nur das Schema
+    sql: [
+      // Wer einen Vertrag vor dem Kuendigungstermin bewusst behaelt, soll dazu nicht weiter
+      // erinnert werden, zum naechsten Termin aber wieder (`wirdBehalten` in
+      // `core/vertraege/vertrag.ts`). Deshalb der Termin selbst und kein Ja/Nein: ein
+      // Schalter bliebe stehen und verschwiege auch den naechsten. Leer heisst „noch nicht
+      // entschieden" - genau das ist jeder bestehende Vertrag, zu ueberfuehren gibt es nichts.
+      `ALTER TABLE vertrag ADD COLUMN behalten_zum TEXT`,
+    ],
+  },
 ];

@@ -207,6 +207,14 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   ruecklagendetails: () => [HEUTE],
   ruecklageblatt: () => ["rue-fall-reise", { ab: 0, anzahl: RUECKLAGENSEITE_HOECHSTENS }, HEUTE],
   ruecklagenformular: () => [],
+  vertragsstand: () => [HEUTE],
+  vertragsjahr: () => [2026, HEUTE],
+  vertragsmonat: () => ["2026-05", HEUTE],
+  vertragsuebersicht: () => [HEUTE],
+  // Eine Seite, die schon im kurzen Bestand voll ist (wie `VERTRAGSSEITE`).
+  vertragsblatt: () => [VERTRAG, VERTRAGSSEITE, HEUTE],
+  vertragswahl: () => [HEUTE],
+  vertragsannahme: () => ["Steenbeck", null, HEUTE],
   // Der Kategorienbaum allein, für die Auswahlfelder des Kontoauszugs (seit Leitung 10).
   kategorienliste: () => [],
   // Die erste Seite: eine Seite, egal wie lange das Konto schon gebucht ist.

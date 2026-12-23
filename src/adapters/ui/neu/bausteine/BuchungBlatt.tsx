@@ -39,11 +39,14 @@ const MEHR = "mehr";
 export function BuchungBlatt({
   buchung,
   ausBudget,
+  ausVertrag,
   onSchliessen,
 }: {
   buchung: Buchungswahl;
   /** Von diesem Budget aus geöffnet: sein Blatt liegt schon darunter und geht nicht noch einmal auf. */
   ausBudget?: string;
+  /** Ebenso von diesem Vertrag aus. */
+  ausVertrag?: string;
   onSchliessen: () => void;
 }) {
   const { t } = useTranslation();
@@ -85,7 +88,7 @@ export function BuchungBlatt({
         {({ blatt }) =>
           blatt ? (
             <>
-              <Inhalt b={blatt} ausBudget={ausBudget} />
+              <Inhalt b={blatt} ausBudget={ausBudget} ausVertrag={ausVertrag} />
               {!alle && <Klage fehler={zuordnung.fehler} />}
               {/* Erst wenn alle da sind: ein Knopf, der nachträglich dazwischenrutscht, schiebt den unter dem Finger weg. */}
               {fragt && kategorien.laedt && <Laedt />}
@@ -139,12 +142,13 @@ export function BuchungBlatt({
   );
 }
 
-function Inhalt({ b, ausBudget }: { b: Buchungsblatt; ausBudget?: string }) {
+function Inhalt({ b, ausBudget, ausVertrag }: { b: Buchungsblatt; ausBudget?: string; ausVertrag?: string }) {
   const { t } = useTranslation();
   const datum = useDatum();
   const wort = useKategoriewort();
-  const { altOeffnen, BudgetBlatt } = useRahmen();
+  const { BudgetBlatt, VertragBlatt } = useRahmen();
   const [budget, setBudget] = useState<Buchungsblatt["budgets"][number] | null>(null);
+  const [vertrag, setVertrag] = useState<Buchungsblatt["vertrag"] | null>(null);
   return (
     <>
       <GrosseZahl wert={<Betrag cent={b.betrag} vorzeichen />} unter={`${datum.mitJahr(b.datum)}, ${b.kontoName}`} />
@@ -169,9 +173,10 @@ function Inhalt({ b, ausBudget }: { b: Buchungsblatt; ausBudget?: string }) {
             {...(BudgetBlatt && x.id !== ausBudget ? { onKlick: () => setBudget(x) } : {})}
           />
         ))}
-        {b.vertrag && <Zeile name={t("neu.buchung.vertrag")} wert={b.vertrag.name} onKlick={() => altOeffnen("vertraege")} />}
+        {b.vertrag && <Zeile name={t("neu.buchung.vertrag")} wert={b.vertrag.name} {...(VertragBlatt && b.vertrag.id !== ausVertrag ? { onKlick: () => setVertrag(b.vertrag) } : {})} />}
       </Liste>
       {budget && BudgetBlatt && <BudgetBlatt budget={budget} onSchliessen={() => setBudget(null)} />}
+      {vertrag && VertragBlatt && <VertragBlatt vertrag={vertrag} onSchliessen={() => setVertrag(null)} />}
     </>
   );
 }

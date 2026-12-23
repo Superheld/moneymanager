@@ -8,7 +8,7 @@
 
 import { ignorierenVermerken, ignorierteLesen } from "../einstellungen";
 import { anbieterSchluessel, vertragskandidaten } from "../../core";
-import type { Vertragskandidat } from "../../core";
+import type { Vertrag, Vertragskandidat } from "../../core";
 import type {
   EinstellungenRepository,
   LedgerPort,
@@ -68,9 +68,13 @@ export async function vertragsvorschlaege(
     vertragRepo.alle(),
   ]);
 
+  return nochOhneVertrag(vertragskandidaten(spuren, heute, { auchBeendete: optionen.auchBeendete }), vertraege, optionen.ignoriert ?? new Set());
+}
+
+/** Die Kandidaten ohne die weggeklickten und ohne die, zu denen es schon einen Vertrag gibt. */
+export function nochOhneVertrag(kandidaten: readonly Vertragskandidat[], vertraege: readonly Vertrag[], ignoriert: ReadonlySet<string>): Vertragskandidat[] {
   const erfasst = new Set(vertraege.map((v) => anbieterSchluessel(v.anbieter)));
-  const ignoriert = optionen.ignoriert ?? new Set<string>();
-  return vertragskandidaten(spuren, heute, { auchBeendete: optionen.auchBeendete }).filter(
+  return kandidaten.filter(
     (k) =>
       !ignoriert.has(k.schluessel) &&
       !erfasst.has(anbieterSchluessel(k.anbieter)) &&

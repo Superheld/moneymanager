@@ -347,6 +347,29 @@ import {
   vertragLoeschen as vertragLoeschenUseCase,
   type VertragEingabe,
 } from "../application/vertraege/vertragAnlegen";
+import {
+  vertragAendern as vertragAendernUseCase,
+  vertragBehalten as vertragBehaltenUseCase,
+  vertragErstellen as vertragErstellenUseCase,
+  type NeuerVertrag,
+  type Vertragsaenderung,
+} from "../application/vertraege/vertragPflege";
+import {
+  vertragsannahmeLaden,
+  vertragsblattLaden,
+  vertragsjahrLaden,
+  vertragsmonatLaden,
+  vertragsstandLaden,
+  vertragsuebersichtLaden,
+  vertragswahlLaden,
+  type Vertragsannahme,
+  type Vertragsblatt,
+  type Vertragsjahr,
+  type Vertragskurz,
+  type Vertragsposten,
+  type Vertragsstand,
+  type Vertragswahl,
+} from "../application/vertraege/vertragsseiten";
 import { vertragskategorieUebertragen as vertragskategorieUebertragenUseCase } from "../application/vertraege/vertragskategorie";
 import { vorschlagIgnorieren as vertragsvorschlagIgnorierenUseCase } from "../application/vertraege/vertragsvorschlaege";
 import { sqliteVertragRepository } from "./persistence/sqliteVertragRepository";
@@ -1410,6 +1433,58 @@ export function vertragAktualisieren(id: string, eingabe: VertragEingabe) {
 
 export function vertragLoeschen(id: string) {
   return danachPflegen((m) => vertragLoeschenUseCase(sqliteVertragRepository, id, vertragZuordnung(m)));
+}
+
+// Die Verträge der neuen Oberfläche: je Seite EIN Aufruf (`application/vertraege/vertragsseiten.ts`).
+
+/** Verträge, Stand: was diesen Monat noch abgeht und was schon abging, Termine und Vorschläge. */
+export function vertragsstand(heute: string): Promise<Vertragsstand> {
+  return vertragsstandLaden(VERTRAG_DEPS, heute);
+}
+
+/** Verträge, Details: was ein Jahr gekostet hat und noch kosten wird, je Monat. */
+export function vertragsjahr(jahr: number, heute: string): Promise<Vertragsjahr> {
+  return vertragsjahrLaden(VERTRAG_DEPS, jahr, heute);
+}
+
+/** Verträge, Details: die Zahlungen eines Monats („YYYY-MM"). */
+export function vertragsmonat(monat: string, heute: string): Promise<readonly Vertragsposten[]> {
+  return vertragsmonatLaden(VERTRAG_DEPS, monat, heute);
+}
+
+/** Verträge, Details: alle Verträge mit Turnus, letzter und nächster Buchung. */
+export function vertragsuebersicht(heute: string): Promise<readonly Vertragskurz[]> {
+  return vertragsuebersichtLaden(VERTRAG_DEPS, heute);
+}
+
+/** Ein Vertrag mit seinen Buchungen (seitenweise) und seinem Verlauf; `null`, wenn er weg ist. */
+export function vertragsblatt(vertragId: string, seite: Seitenwahl, heute: string): Promise<Vertragsblatt | null> {
+  return vertragsblattLaden(VERTRAG_DEPS, vertragId, seite, heute);
+}
+
+/** Was das Formular „Neuer Vertrag" anbietet: Konten und Namen. */
+export function vertragswahl(heute: string): Promise<Vertragswahl> {
+  return vertragswahlLaden(VERTRAG_DEPS, heute);
+}
+
+/** Was die Buchungen über eine Zahlung sagen: Betrag, Turnus, nächster Tag, Konto, Kategorie. */
+export function vertragsannahme(name: string, schluessel: string | null, heute: string): Promise<Vertragsannahme> {
+  return vertragsannahmeLaden(VERTRAG_DEPS, name, schluessel, heute);
+}
+
+/** Einen Vertrag anlegen; gibt die Kennung zurück. */
+export function vertragErstellen(neu: NeuerVertrag, heute: string): Promise<string> {
+  return danachPflegen((m) => vertragErstellenUseCase({ ...VERTRAG_DEPS, zuordnung: vertragZuordnung(m) }, neu, heute));
+}
+
+/** Einen Vertrag ändern oder beenden; was nicht genannt ist, bleibt. */
+export function vertragAendern(vertragId: string, aenderung: Vertragsaenderung): Promise<void> {
+  return danachPflegen(() => vertragAendernUseCase(VERTRAG_DEPS, vertragId, aenderung));
+}
+
+/** Bis zum nächsten Kündigungstermin nicht mehr erinnern. */
+export function vertragBehalten(vertragId: string, termin: string): Promise<void> {
+  return vertragBehaltenUseCase(sqliteVertragRepository, vertragId, termin);
 }
 
 export function vertragsvorschlagIgnorieren(schluessel: string) {
