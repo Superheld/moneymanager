@@ -6,8 +6,8 @@
 //
 // **Liegt direkt in `src/application/`** aus demselben Grund wie `uebersicht.ts`.
 
-import { ergebnisbasis, monatsplanung, type Monatsplanung } from "../core";
-import { freibestandLaden, type FreiJeKontoDeps } from "./freiJeKonto";
+import { ergebnisbasis, monatsplanung, type Ergebnisbasis, type Monatsplanung } from "../core";
+import { freibestandLaden, type Freibestand, type FreiJeKontoDeps } from "./freiJeKonto";
 import { vermoegensbestandLaden } from "./vermoegen/vermoegensichten";
 import { ergebnisvorsorgeLaden, type VorsorgeDeps } from "./vorsorge/vorsorge";
 
@@ -15,7 +15,8 @@ export interface MonatsplanDeps extends FreiJeKontoDeps {
   readonly vorsorge: VorsorgeDeps;
 }
 
-export async function monatsplanLaden(deps: MonatsplanDeps, heute: string): Promise<Monatsplanung> {
+/** Die Eingabe der Ergebnisrechnung mit dem Bestand dahinter, aus einem Lesen; auch der Verlauf der Analyse rechnet damit. */
+export async function ergebnisbestandLaden(deps: MonatsplanDeps, heute: string): Promise<{ readonly basis: Ergebnisbasis; readonly bestand: Freibestand }> {
   // Auch das Vermögen hinter der Vorsorge liest jede Buchung; einmal gelesen genügt für beide.
   const gelesen = deps.ledger.alle();
   const ledger = { ...deps.ledger, alle: () => gelesen };
@@ -25,7 +26,7 @@ export async function monatsplanLaden(deps: MonatsplanDeps, heute: string): Prom
     vermoegen,
     ergebnisvorsorgeLaden(deps.vorsorge, vermoegen),
   ]);
-  const { konten, buchungen, ruecklagenbestand, kategorien, budgets, regeln, vormerkungen, erkennungen, vertragJeBuchung } = bestand;
+  const { konten, buchungen, ruecklagenbestand, kategorien, budgets, regeln, vertragJeBuchung } = bestand;
   const basis = ergebnisbasis({
     ...ruecklagenbestand,
     regeln,
@@ -38,5 +39,10 @@ export async function monatsplanLaden(deps: MonatsplanDeps, heute: string): Prom
     vorsorge,
     schulden: { verbindlichkeiten, staende },
   });
-  return monatsplanung(basis, { vormerkungen, erkennungen });
+  return { basis, bestand };
+}
+
+export async function monatsplanLaden(deps: MonatsplanDeps, heute: string): Promise<Monatsplanung> {
+  const { basis, bestand } = await ergebnisbestandLaden(deps, heute);
+  return monatsplanung(basis, bestand);
 }

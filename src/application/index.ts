@@ -349,14 +349,31 @@ export {
   type Zeitraum,
 } from "./analysesichten";
 export {
+  geldausblickLaden,
   geldJeWocheLaden,
   kontowochenLaden,
   KONTOWOCHEN,
+  type Ausblickswoche,
+  type Geldausblick,
   type Kontoausblick,
   type Geldwochensicht,
   type Kontowochen,
   type Wochenreihe,
 } from "./geldwochensicht";
+export {
+  AUSGABENSEITE_HOECHSTENS,
+  VERLAUFSSPANNEN,
+  type Ausgabenblatt,
+  type Ausgabenmonat,
+  type Ausgabenvergleich,
+  type Ausgabenverlauf,
+  type Ausgabenzeile,
+  type Unterkategorie,
+  type Verlaufsabschnitt,
+  type Verlaufsart,
+  type Verlaufsspanne,
+  type Verlaufswerte,
+} from "./analyseseiten";
 export {
   depotsLaden,
   type Depotdaten,
@@ -493,6 +510,8 @@ export { personAnlegen, type PersonEingabe } from "./stammdaten/stammdatenAnlege
 export { kontoAnlegen, type KontoEingabe } from "./konten/kontoAnlegen";
 export { bereichskonten, type Bereichskonto, type Kontenbereich } from "./konten/kontenbereich";
 export { kategorieAnlegen, type KategorieEingabe } from "./kategorien/kategorieAnlegen";
+export type { Kategorieaenderung } from "./kategorien/kategorieAendern";
+export type { Sicherungsstand } from "./sicherung";
 export { standardkategorienAnlegen } from "./kategorien/standardkategorien";
 export type {
   Abrufadapter,
@@ -509,6 +528,7 @@ export type { Formatwahl, Kontozuordnung } from "./fints/bankzugangPort";
 export type { Bankzugangspruefung } from "./fints/bankzugangPruefen";
 export type { AbrufBefund, Abrufergebnis, DepotBefund } from "./abrufAusfuehren";
 export type { Abrufstand, Zugangsstand } from "./fints/abrufstand";
+export type { Bankzugangsaenderung, Bankzugangszeile, Tanwahl } from "./fints/bankzugangsseite";
 export type { Anspruchsart, Belegungshinweis, Belegungssicht } from "./kontobelegung";
 export { freiJeKontoLaden, type FreiJeKontoDeps } from "./freiJeKonto";
 // Die Seiten der neuen Oberfläche: Übersicht, Konto, „Zu erledigen", eine Buchung.

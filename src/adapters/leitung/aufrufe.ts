@@ -52,6 +52,7 @@ export const ERLAUBT: readonly string[] = [
   "bereichskontenLaden",
   "bereichskontenSetzen",
   "kategorieAnlegen",
+  "kategorieAendern",
   "standardkategorienAnlegen",
   "abrufstand",
   // Die Bankzugänge gehen über die Leitung, aber nie mit einem Geheimnis: PIN und
@@ -60,6 +61,11 @@ export const ERLAUBT: readonly string[] = [
   "bankzugaenge",
   "bankzugangSpeichern",
   "bankzugangLoeschen",
+  // Die Bankzugänge der neuen Oberfläche: nur Namen und Tage, geändert mit Kennung und Änderung.
+  "bankzugangAendern",
+  "bankzugangsseite",
+  // Die Tagessicherungen: wie viele und von welchen Tagen, kein Name und kein Pfad.
+  "sicherungsstand",
   "kontozuordnungen",
   "kontozuordnungenNachZugang",
   "kontozuordnungSpeichern",
@@ -181,6 +187,11 @@ export const ERLAUBT: readonly string[] = [
   "kontowochen",
   "aufgaben",
   "buchungsblatt",
+  // Analyse: ein Monat je Kategorie, eine Kategorie, die Monate davor, das Geld je Woche.
+  "ausgabenmonat",
+  "ausgabenblatt",
+  "ausgabenverlauf",
+  "geldausblick",
   // Budgets: Stand, ein Monat, ein Budget, und was das Formular annimmt; die beiden letzten schreiben.
   "budgetsstand",
   "budgetdetails",

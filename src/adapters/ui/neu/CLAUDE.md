@@ -68,8 +68,7 @@ steht es nie da. Eine Liste, die mit dem Bestand wächst, nimmt `useSeitenweise`
 
 `Marke` am Bereich zeichnet, was neben seinem Namen steht (wie viel zu erledigen ist).
 
-Gebaut sind die Übersicht, die Verträge, die Budgets, die Rücklagen, die Vorsorge, das Vermögen, die Konten und „Zu erledigen"; sie sind die Vorlage
-für die nächsten. Was man ihnen nicht ansieht:
+Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
 
 - **Eine Kategorie setzt nur `kategorieSetzen`** (Kennung und Kategorie, hakt mit ab). Keine
   Seite schickt eine ganze Buchung zurück: sie kann seit Minuten offen sein.
@@ -129,6 +128,29 @@ für die nächsten. Was man ihnen nicht ansieht:
   am …" kommen aus einer Antwort (`monatsplan`): Verträge mit dem Betrag, der wirklich abging,
   und eine Buchung mit einem Tag nach heute erst unter „noch". Die Säulen der Monate davor
   (`analysekosten`) verteilen Verträge weiter auf Monate, wie die Analyse.
+- **Einstellungen: vier Betriebsarten** (`betriebsart()`, `einstellungen/teile.tsx`): die
+  Desktop-App allein, die Desktop-App am Server, das Fenster, die Vorschau. Was in einer nicht
+  geht, steht dort nicht, auch nicht gesperrt. Ob ein Gerät den Server verwalten darf, sagt der
+  Server (`darfVerwalten`); gefragt wird nur, wenn mit ihm gearbeitet wird.
+- **Einstellungen: kein Geheimnis bekommt hier eine Maske.** Passphrase, Wiederherstellungscode,
+  PIN, Produktnummer, Token eines Agenten und die Freigabe von Geräten bleiben an ihrer einen
+  Stelle in der alten Oberfläche (`AltZeile`). Einzige Ausnahme ist das Server-Passwort bei der
+  Ausfuhr, im gemeinsamen `ui/bausteine/Passwortdialog`. Fällt die alte Oberfläche weg, ziehen
+  diese Masken vorher um, mit ihren Prüfungen und Tests.
+- **In die alte Oberfläche führen bei den Einstellungen ausserdem**: Personen, Unfertiges
+  (Experimente), eine Kategorie löschen, einen Bankzugang anlegen oder prüfen, Kategorien
+  exportieren und einlesen.
+- **Hell oder dunkel hat keinen Schalter**, die Zeile sagt nur, dass die App dem Gerät folgt
+  (`../CLAUDE.md`, „Farben nur über Tokens").
+- **Analyse: zwei Rechnungen, zwei Wörter.** „Ausgegeben" (Seite Ausgaben) ist, was gebucht ist,
+  jede Zahlung in ihrem Monat. „Gekostet" (Verlauf) verteilt Verträge auf ihre Monate und zählt
+  Zurückgelegtes mit; daraus folgt „Übrig geblieben", dieselbe Zahl wie in der Übersicht. Der
+  laufende Monat steht nicht im Verlauf, weil die Übersicht ihn anders rechnet; sein
+  voraussichtliches Ende steht im Ausblick mit der Zahl und den Worten der Übersicht.
+- **Analyse: mehr als sonst ist keine Warnung.** Der Strich im Balken (`marke`) zeigt den Schnitt,
+  gefärbt wird nichts. Im laufenden Monat steht kein „weniger": er ist noch nicht zu Ende.
+- **In die alte Oberfläche führt bei der Analyse** eine Zeile unter den Ausgaben: Bericht,
+  Planrechnung, Depot, Befunde, Einnahmen je Kategorie, Ausblick über zwölf Monate, Reichweite.
 
 ## Die vier Formen
 
@@ -138,6 +160,13 @@ für die nächsten. Was man ihnen nicht ansieht:
 | `hoch`, Tablet hochkant | 700 px breit und 500 px hoch | schmale Leiste links, alle Bereiche | eine, 640 px | von unten, so breit wie die Spalte |
 | `quer`, Tablet quer | 1000 px | schmale Leiste | zwei | rechts, statt der Details |
 | `breit`, Rechner | 1200 px, nicht mit dem Finger | links, Namen neben den Zeichen | zwei, zusammen höchstens 1100 px | rechts, statt der Details |
+
+**Hat ein Bereich drei Seiten** (Analyse, Einstellungen), steht in zwei Spalten die erste links,
+und die übrigen teilen sich die rechte, mit der Seitenwahl darüber, die nur sie nennt. Das löst
+der Rahmen; ein Bereich trägt seine Seiten ein und merkt nichts davon. Geladen wird rechts nur,
+was gewählt ist oder war; die nicht gewählte bleibt samt Eingaben und Scrollstelle stehen. Ein
+Blatt deckt rechts auch die Seitenwahl zu. Was zusammen zu sehen sein soll, darf deshalb nicht
+auf der zweiten und dritten Seite stehen.
 
 Die Höhe zählt, damit ein quer gehaltenes Handy ein Handy bleibt; der Finger, damit ein
 grosses Tablet quer nicht als Rechner gilt. **Die Schwellen stehen einmal**, in
@@ -171,8 +200,8 @@ Die Details bleiben unter dem Blatt stehen, `inert`, mit ihrer Scrollstelle.
 ## Was der Rahmen tut (`NeueOberflaeche.tsx`)
 
 - **Geladen wird, was zu sehen ist oder war.** In einer Spalte entsteht eine Seite beim
-  ersten Besuch und bleibt dann stehen, samt ihrer Scrollstelle; in zweien sind alle zu sehen
-  und entstehen alle. Beim Wechsel des BEREICHS werden sie abgebaut: ein Bereich, der im
+  ersten Besuch und bleibt dann stehen, samt ihrer Scrollstelle; in zweien entstehen die
+  beiden, die zu sehen sind. Beim Wechsel des BEREICHS werden sie abgebaut: ein Bereich, der im
   Hintergrund stehen bliebe, zeigte beim Zurückkommen den Stand von vorhin.
 - **Der Zurück-Knopf** führt erst aus dem Blatt, dann zum vorigen Bereich
   (`bausteine/verlauf.ts`, die einzige Stelle, die in die History schreibt). Der Wechsel
@@ -195,11 +224,12 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | Abschnitt mit Überschrift | `Block` (`Liste`) |
 | was noch nicht passiert oder nur geschätzt ist | `Liste` mit `geplant`; mehrere Listen im ersten Blick: mit `dicht` |
 | Liste mit Zeilen | `Liste` mit `Zeile` (`Liste`): als Ganzes ein Knopf (`onKlick`) ODER Anzeige mit Knöpfen darunter (`aktionen`), nie beides |
-| Zeile mit Balken | `BalkenZeile`; ein Balken allein: `Balken` mit `name` (`Liste`) |
-| Säulen je Monat | `Saeulen`: mit Zahlen (bis sechs) oder antippbar mit `onWahl` (ein Jahr) |
+| Zeile mit Balken | `BalkenZeile`, mit einem Strich zum Vergleich: `marke`; ein Balken allein: `Balken` mit `name` (`Liste`) |
+| Säulen je Monat | `Saeulen`: bis sechs mit Zahlen; antippbar mit `onWahl`, bei mehr als sechs immer |
 | Einzelposten unter einer Summe; eine Zeile unter einer anderen | `Zeile` mit `posten`; mit `tiefe` |
 | eine Buchung als Zeile, und ihr Blatt | `Buchungszeile`, `BuchungBlatt` (Kennung und Name genügen) |
 | eine Kategorie wählen | `Kategorienblatt`, die naheliegenden: `naheliegende` (`Kategorienwahl`) |
+| etwas, das an oder aus ist | `Schalterzeile` (`Liste`): die ganze Zeile schaltet, sofort |
 | etwas ansehen oder ändern | `Blatt`; Ändern aus dem Ansehen: ein `Blatt` IM `Blatt`; wechselt der Inhalt, mit `stelle` |
 | laden und nach einer Änderung neu laden | `useFrisch` (`frisch`) |
 | Buchungen zum Abhaken, einzeln und alle gezeigten | `Abhakliste` |
@@ -207,7 +237,7 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | unter einer Liste, die seitenweise kommt | `WeitereZeilen` |
 | heute, ein Monatsname, der Monat davor | `heute`, `useMonat`, `monatVersetzt` (`zeit`) |
 | Knopf | `Knopf`, `Knopfreihe`, `Rundknopf` (`Knopf`) |
-| Konto wählen, filtern | `Wahlknoepfe` (`Bedienung`) |
+| filtern, einen Zeitraum wählen; ein Konto wählen | `Wahlknoepfe`; `Sachwahl`, die ab fünf zur Liste wird (`Bedienung`) |
 | Monat oder Jahr blättern | `Blaettern` (`Bedienung`) |
 | farbige Zeile, die auf etwas zeigt | `Hinweis` (`Bedienung`) |
 | selten Gebrauchtes | `Aufklapper` (`Bedienung`) |

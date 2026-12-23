@@ -332,6 +332,124 @@ describe("Formen", () => {
   });
 });
 
+describe("Drei Seiten", () => {
+  const geholt = vi.fn();
+  function Notiz({ name }: { name: string }) {
+    const [text, setText] = useState("");
+    const [offen, setOffen] = useState(false);
+    useState(() => geholt(name));
+    return (
+      <>
+        <input aria-label={`Notiz ${name}`} value={text} onChange={(e) => setText(e.target.value)} />
+        <Liste>
+          <Zeile name={`Sache ${name}`} onKlick={() => setOffen(true)} />
+        </Liste>
+        {offen && (
+          <Blatt titel={`Blatt ${name}`} onSchliessen={() => setOffen(false)}>
+            <p>Inhalt</p>
+          </Blatt>
+        )}
+      </>
+    );
+  }
+  const SEITEN = ["ausgaben", "verlauf", "ausblick"] as const;
+  const DREI = LEER.map((b) => (b.id === "analyse" ? { ...b, seiten: b.seiten.map((s) => ({ ...s, Seite: () => <Notiz name={s.id} /> })) } : b));
+  const auf = () => {
+    geholt.mockClear();
+    act(() => gehe({ bereich: "analyse" }));
+    render(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} bereiche={DREI} />);
+    return userEvent.setup();
+  };
+  const reiter = () => screen.queryAllByRole("tab").map((x) => x.textContent);
+  const namen = (ids: readonly string[]) => ids.map((s) => t(`neu.seite.${s}`));
+  const gewaehlt = () => screen.getByRole("tab", { selected: true }).textContent;
+  const waehle = (u: ReturnType<typeof userEvent.setup>, s: string) => u.click(screen.getByRole("tab", { name: t(`neu.seite.${s}`) }));
+  const notiz = (s: string) => screen.getByLabelText(`Notiz ${s}`);
+
+  it("in einer Spalte sind es drei Reiter", async () => {
+    geraet(820, 1180, true);
+    const u = auf();
+    expect(reiter()).toEqual(namen(SEITEN));
+    expect(geholt.mock.calls.flat()).toEqual(["ausgaben"]);
+    await waehle(u, "ausblick");
+    expect(gewaehlt()).toBe(t("neu.seite.ausblick"));
+    expect(geholt.mock.calls.flat()).toEqual(["ausgaben", "ausblick"]);
+  });
+
+  it.each([
+    [1180, 820, true],
+    [1440, 900, false],
+  ])("bei %s × %s steht die erste links, die übrigen teilen sich die rechte Spalte", async (breite, hoehe, finger) => {
+    geraet(breite, hoehe, finger);
+    const u = auf();
+    expect(reiter()).toEqual(namen(["verlauf", "ausblick"]));
+    expect(gewaehlt()).toBe(t("neu.seite.verlauf"));
+    expect(screen.getByRole("region", { name: t("neu.seite.ausgaben") })).not.toHaveAttribute("inert");
+    expect(screen.getByRole("tabpanel", { name: t("neu.seite.verlauf") })).toContainElement(notiz("verlauf"));
+    // Was noch niemand gewählt hat, holt auch hier nichts.
+    expect(geholt.mock.calls.flat()).toEqual(["ausgaben", "verlauf"]);
+
+    await u.type(notiz("verlauf"), "steht noch");
+    await waehle(u, "ausblick");
+    expect(gewaehlt()).toBe(t("neu.seite.ausblick"));
+    expect(notiz("verlauf").closest(".n-seite")).toHaveAttribute("inert");
+    expect(notiz("ausblick").closest(".n-seite")).not.toHaveAttribute("inert");
+    expect(notiz("ausgaben").closest(".n-seite")).not.toHaveAttribute("inert");
+    await waehle(u, "verlauf");
+    expect(notiz("verlauf")).toHaveValue("steht noch");
+    expect(geholt).toHaveBeenCalledTimes(3);
+  });
+
+  it("ein Blatt ersetzt die rechte Spalte samt der Seitenwahl", async () => {
+    geraet(1440, 900);
+    const u = auf();
+    const wahl = screen.getByRole("tablist");
+    await u.click(screen.getByRole("button", { name: "Sache ausgaben" }));
+    expect(screen.getByRole("dialog", { name: "Blatt ausgaben" })).toBeInTheDocument();
+    expect(wahl).toHaveAttribute("inert");
+    expect(notiz("verlauf").closest(".n-seite")).toHaveAttribute("inert");
+    expect(notiz("ausgaben").closest(".n-seite")).not.toHaveAttribute("inert");
+    await u.click(screen.getByRole("button", { name: t("neu.schliessen") }));
+    expect(wahl).not.toHaveAttribute("inert");
+    expect(gewaehlt()).toBe(t("neu.seite.verlauf"));
+  });
+
+  it("wer dreht, behält Seite und Eingaben, auch in einem Blatt aus der rechten Spalte", async () => {
+    const { drehen } = geraet(820, 1180, true);
+    const u = auf();
+    drehen(1180, 820);
+    drehen(820, 1180);
+    expect(gewaehlt()).toBe(t("neu.seite.ausgaben"));
+
+    drehen(1180, 820);
+    await waehle(u, "ausblick");
+    await u.type(notiz("ausblick"), "neu");
+    await u.click(screen.getByRole("button", { name: "Sache ausblick" }));
+    drehen(820, 1180);
+    expect(screen.getByRole("dialog", { name: "Blatt ausblick" })).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: t("neu.schliessen") }));
+    expect(reiter()).toEqual(namen(SEITEN));
+    expect(gewaehlt()).toBe(t("neu.seite.ausblick"));
+    expect(notiz("ausblick")).toHaveValue("neu");
+  });
+
+  it("öffnet auf einer bestimmten Seite; die erste steht links ohnehin", async () => {
+    geraet(1440, 900);
+    const Weg = () => {
+      const { oeffnen } = useRahmen();
+      return <>{SEITEN.map((s) => <Knopf key={s} onKlick={() => oeffnen("analyse", { seite: s })}>{`Zu ${s}`}</Knopf>)}</>;
+    };
+    const u = userEvent.setup();
+    render(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} bereiche={DREI.map((b) => (b.id === "uebersicht" ? { ...b, seiten: [{ ...b.seiten[0], Seite: Weg }] } : b))} />);
+    await u.click(screen.getByRole("button", { name: "Zu ausblick" }));
+    expect(gewaehlt()).toBe(t("neu.seite.ausblick"));
+    await zurueck();
+    await u.click(screen.getByRole("button", { name: "Zu ausgaben" }));
+    expect(gewaehlt()).toBe(t("neu.seite.verlauf"));
+    expect(notiz("ausgaben").closest(".n-seite")).not.toHaveAttribute("inert");
+  });
+});
+
 describe("Das Blatt neben der Liste", () => {
   function Aendern({ onSchliessen }: { onSchliessen: () => void }) {
     const [wert, setWert] = useState("");
@@ -475,6 +593,13 @@ describe("Das Blatt neben der Liste", () => {
     await u.click(screen.getByRole("button", { name: t("neu.speichern") }));
     await u.click(zeile("Ohlert"));
     expect(offene()).toEqual(["Ohlert"]);
+  });
+
+  it("auch ein Blatt aus den Details übersteht das Drehen", async () => {
+    const u = auf();
+    await u.click(zeile("Kolbeck"));
+    drehen(820, 1180);
+    expect(offene()).toEqual(["Kolbeck"]);
   });
 
   it("wer das Tablet dreht, behält seine Eingabe", async () => {

@@ -388,7 +388,7 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   ...Object.fromEntries([
     "budgetLoeschen", "budgetBetragLoeschen", "budgetAnlegen", "budgetErstellen", "budgetAendern", "budgetvorschlagVerwerfen", "regionSetzen",
     "experimentSetzen", "personAnlegen", "bereichskontenSetzen", "kategorieAnlegen", "standardkategorienAnlegen",
-    "bankzugangSpeichern", "bankzugangLoeschen", "kontozuordnungSpeichern", "kontozuordnungLoeschen", "personLoeschen",
+    "kategorieAendern", "bankzugangAendern", "bankzugangSpeichern", "bankzugangLoeschen", "kontozuordnungSpeichern", "kontozuordnungLoeschen", "personLoeschen",
     "kategorieLoeschen", "vorsorgezielFestlegen", "vorsorgezielLoeschen", "vorsorgeAendern", "vorsorgeAnnahmeLoeschen", "depotAendern", "vermoegenswertAnlegen",
     "vermoegenswertErstellen", "vermoegenswertAngabenAendern", "schuldErstellen", "schuldAngabenAendern", "depotAngabenAendern", "vorsorgeZaehlt",
     "vermoegenswertAendern", "vermoegenswertFuehren", "vermoegenswertLoeschen", "wertEintragen", "wertEntfernen",

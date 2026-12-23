@@ -24,7 +24,7 @@ import {
   verwaltungIch,
   type ExportErgebnis,
 } from "../../dienstzugang";
-import { Passwortdialog } from "./ServerVerwaltung";
+import { Passwortdialog } from "../bausteine/Passwortdialog";
 
 type Art = "konfiguration" | "bestand";
 

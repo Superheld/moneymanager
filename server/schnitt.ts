@@ -1,7 +1,7 @@
 // Aufrufe, die der Server um eine Regel herum schneidet, bevor die Leitung sie ausführt.
 //
 // **Wozu.** Die Leitung reicht Use-Cases aus `dienste` durch, und für fast alle ist das
-// genug. Bei den Bankzugängen (Stufe 3b) ist es das nicht, aus zwei Gründen, die beide am
+// genug. Bei den Bankzugängen (Stufe 3b) ist es das nicht, aus drei Gründen, die alle am
 // Server liegen und nicht am Use-Case der App:
 //
 // 1. **Ein Geheimnis darf weder hinaus noch herein.** `Bankzugang.token` ist der Ausweis
@@ -18,6 +18,10 @@
 //    sieht und niemand löscht. Die PIN geht ZUERST: bricht das Löschen des Zugangs danach ab,
 //    fehlt eine PIN, die man neu einträgt; umgekehrt bliebe eine, die man nicht mehr findet.
 //
+// 3. **Wer den täglichen Abruf eines Zugangs ausschaltet, nimmt „Freigabe nötig“ mit weg**, wie
+//    `zeitplan-setzen` (`zeitplanzustand.ts`): sonst stünde die Bitte da, und niemand fragte die
+//    Bank je wieder.
+//
 // **Die Aufrufe bleiben dieselben** (Name, Argumente, Ergebnisform): für die App ändert sich
 // nichts, nur dass `token` am Zugang nie über die Leitung kommt. Was hier nicht steht, ruft
 // die Leitung unverändert aus `dienste`.
@@ -26,6 +30,7 @@ import * as dienste from "../src/adapters/dienste";
 import { FachlicherFehler } from "../src/application/index";
 import type { Datenbankzugang } from "../src/adapters/persistence/naht";
 import { pinLoeschen } from "./bankgeheimnisse";
+import { freigabeLoeschen } from "./zeitplanzustand";
 
 /** Der Zugang, wie `dienste` ihn führt — ohne dafür an `src/application/fints` vorbeizuimportieren (`architektur.test.ts`, „Der Server“). */
 type Bankzugang = Awaited<ReturnType<typeof dienste.bankzugaenge>>[number];
@@ -57,6 +62,15 @@ export function geschnitten(db: Datenbankzugang, name: string): Aufruf | undefin
       // würde ihn mit dem Zurückschreiben sonst löschen.
       const vorhanden = (await dienste.bankzugaenge()).find((b) => b.id === z.id);
       return dienste.bankzugangSpeichern({ ...z, token: vorhanden?.token });
+    };
+  }
+
+  if (name === "bankzugangAendern") {
+    return async (id, aenderung) => {
+      if (typeof id !== "string" || id === "" || typeof aenderung !== "object" || aenderung === null) throw new FachlicherFehler("server.bankzugangUngueltig");
+      const a = aenderung as Parameters<typeof dienste.bankzugangAendern>[1];
+      await dienste.bankzugangAendern(id, a);
+      if (a.taeglicherAbruf === false) await freigabeLoeschen(db, id);
     };
   }
 

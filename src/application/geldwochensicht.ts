@@ -11,7 +11,6 @@ import {
   LIQUIDITAET_TAGE,
   liquideVorschauen,
   type AnalyseDeps,
-  type Analysebasis,
   type Vorschaubasis,
 } from "./analysesichten";
 import { geldJeWoche, istLiquide, type Cent, type Geldwoche } from "../core";
@@ -45,8 +44,9 @@ export interface Geldwochensicht {
  * Reichweite haben. Wer nur die nächsten Wochen zeigt, nimmt die ersten der Liste: das
  * ändert keine Zahl darin, weil jede Woche nur von den Tagen bis zu ihr abhängt.
  */
-export function analyseGeldJeWoche(basis: Analysebasis, heute: string, tage = LIQUIDITAET_TAGE): Geldwochensicht {
+export function analyseGeldJeWoche(basis: Vorschaubasis, heute: string, tage = LIQUIDITAET_TAGE): Geldwochensicht {
   const vorschauen = liquideVorschauen(basis, heute, tage);
+  const namen = new Map(basis.konten.map((k) => [k.id, k.bezeichnung]));
   return {
     summe: {
       start: vorschauen.reduce((s, v) => s + v.start, 0),
@@ -54,7 +54,7 @@ export function analyseGeldJeWoche(basis: Analysebasis, heute: string, tage = LI
     },
     konten: vorschauen.map((v) => ({
       kontoId: v.kontoId,
-      name: basis.kontoNamen.get(v.kontoId) ?? v.kontoId,
+      name: namen.get(v.kontoId) ?? v.kontoId,
       start: v.start,
       wochen: geldJeWoche([v]),
     })),
@@ -92,6 +92,10 @@ export type KontoausblickDeps = Pick<
  * hat es keine nächsten Wochen.
  */
 export async function kontowochenLaden(deps: KontoausblickDeps, kontoId: string, heute: string): Promise<Kontoausblick | null> {
+  return kontoausblickAus(await vorschaubasisLaden(deps), kontoId, heute);
+}
+
+async function vorschaubasisLaden(deps: KontoausblickDeps): Promise<Vorschaubasis> {
   const [buchungen, konten, kategorien, budgets, regeln, zuordnungen, vormerkungen, erkennungen] = await Promise.all([
     deps.ledger.alle(),
     deps.kontoRepo.alle(),
@@ -104,7 +108,7 @@ export async function kontowochenLaden(deps: KontoausblickDeps, kontoId: string,
   ]);
   const vertragJeBuchung = new Map<string, string>();
   for (const z of zuordnungen) if (z.vertragId) vertragJeBuchung.set(z.istbuchungId, z.vertragId);
-  return kontoausblickAus({ buchungen, konten, kategorien, budgets, regeln, vertragJeBuchung, vormerkungen, erkennungen }, kontoId, heute);
+  return { buchungen, konten, kategorien, budgets, regeln, vertragJeBuchung, vormerkungen, erkennungen };
 }
 
 export function kontoausblickAus(basis: Vorschaubasis, kontoId: string, heute: string): Kontoausblick | null {
@@ -117,5 +121,55 @@ export function kontoausblickAus(basis: Vorschaubasis, kontoId: string, heute: s
     kontoId,
     start: vorschau.start,
     wochen: geldJeWoche([vorschau]).slice(0, KONTOWOCHEN).map(({ tage: _, ...w }) => w),
+  };
+}
+
+// ── Alle Wochen des Fensters, je Konto oder zusammen ─────────────────────────────────
+
+/** Eine Woche auf der erwarteten Linie: `anfang` + Σ `posten` − `budgets` = `ende`. */
+export interface Ausblickswoche {
+  readonly von: string;
+  readonly bis: string;
+  readonly anfang: Cent;
+  readonly ende: Cent;
+  /** Der tiefste Tag dieser Woche; er kann unter dem Stand am Ende liegen. */
+  readonly tiefstand: Cent;
+  readonly tiefstandAm: string;
+  /** Was die Budgets in dieser Woche voraussichtlich brauchen, positiv. */
+  readonly budgets: Cent;
+  readonly posten: Geldwoche["posten"];
+}
+
+export interface Geldausblick {
+  /** Die Konten für den Alltag, zur Wahl. */
+  readonly konten: readonly { readonly id: string; readonly name: string }[];
+  /** Welches gezeigt ist; `null`: alle zusammen. */
+  readonly kontoId: string | null;
+  /** Der erste Tag im Minus. */
+  readonly minusAb?: string;
+  /** Leer ohne ein solches Konto. */
+  readonly wochen: readonly Ausblickswoche[];
+}
+
+/** Die Wochen eines Kontos oder aller zusammen; ein Konto, das es hier nicht gibt, zeigt alle. */
+export async function geldausblickLaden(deps: KontoausblickDeps, kontoId: string | null, heute: string): Promise<Geldausblick> {
+  const sicht = analyseGeldJeWoche(await vorschaubasisLaden(deps), heute);
+  const konto = sicht.konten.find((k) => k.kontoId === kontoId);
+  const { start, wochen } = konto ?? sicht.summe;
+  const minusAb = wochen.find((w) => w.erwartet.minusAb)?.erwartet.minusAb;
+  return {
+    konten: sicht.konten.map((k) => ({ id: k.kontoId, name: k.name })),
+    kontoId: konto?.kontoId ?? null,
+    ...(minusAb ? { minusAb } : {}),
+    wochen: wochen.map((w, i) => ({
+      von: w.von,
+      bis: w.bis,
+      anfang: i === 0 ? start : wochen[i - 1].stand.erwartet,
+      ende: w.stand.erwartet,
+      tiefstand: w.erwartet.tiefstand,
+      tiefstandAm: w.erwartet.tiefstandAm,
+      budgets: w.budgetanteil,
+      posten: w.posten,
+    })),
   };
 }

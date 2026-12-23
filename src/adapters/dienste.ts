@@ -306,6 +306,15 @@ import {
 } from "../application/kontensichten";
 import { kommtNochLaden, type KommtNochSeite } from "../application/kommtNoch";
 import { monatsplanLaden } from "../application/monatsplan";
+import {
+  ausgabenblattLaden,
+  ausgabenmonatLaden,
+  verlaufLaden,
+  type Ausgabenblatt,
+  type Ausgabenmonat,
+  type Ausgabenverlauf,
+  type Verlaufsspanne,
+} from "../application/analyseseiten";
 import type { Monatsplanung } from "../application";
 import { uebersichtsstandLaden, type Uebersichtsstand } from "../application/uebersichtsstand";
 import {
@@ -315,7 +324,7 @@ import {
   type Kontostandsicht,
   type Monatsfilter,
 } from "../application/kontoseiten";
-import { kontowochenLaden, type Kontoausblick } from "../application/geldwochensicht";
+import { geldausblickLaden, kontowochenLaden, type Geldausblick, type Kontoausblick } from "../application/geldwochensicht";
 import { aufgabenLaden, type Aufgabensicht } from "../application/aufgabensicht";
 import { buchungsblattLaden, type Buchungsblatt } from "../application/buchungsblatt";
 import { buchungsdetailLaden, type Buchungsdetail, type Buchungsdetailfrage } from "../application/buchungsdetail";
@@ -461,6 +470,15 @@ import {
   sqliteBankzugangRepository,
   sqliteKontozuordnungRepository,
 } from "./persistence/sqliteBankzugangRepositories";
+import {
+  bankzugangAendern as bankzugangAendernUseCase,
+  bankzugangsseiteLaden,
+  type Bankzugangsaenderung,
+  type Bankzugangszeile,
+} from "../application/fints/bankzugangsseite";
+import { kategorieAendern as kategorieAendernUseCase, type Kategorieaenderung } from "../application/kategorien/kategorieAendern";
+import { sicherungsstandLaden, type Sicherungsstand } from "../application/sicherung";
+import { aktuelleNaht } from "./persistence/naht";
 import { sqliteAbrufFreigabenLeser } from "./persistence/sqliteAbrufFreigaben";
 import { sqlitePersonRepository } from "./persistence/sqliteStammdatenRepositories";
 import { sqliteBudgetRepository } from "./persistence/sqliteBudgetRepository";
@@ -756,6 +774,11 @@ export function kategorieAnlegen(eingabe: KategorieEingabe, id?: string) {
   return kategorieAnlegenUseCase(sqliteKategorieRepository, eingabe, id);
 }
 
+/** Umbenennen, verschieben, anders zählen: mit Kennung und Änderung, was nicht genannt ist, bleibt. */
+export function kategorieAendern(id: string, aenderung: Kategorieaenderung) {
+  return kategorieAendernUseCase(sqliteKategorieRepository, id, aenderung);
+}
+
 export function standardkategorienAnlegen(): Promise<number> {
   return standardkategorienUseCase(sqliteKategorieRepository);
 }
@@ -779,16 +802,33 @@ export function bankzugangLoeschen(id: string): Promise<void> {
   return sqliteBankzugangRepository.loeschen(id);
 }
 
+/** Das TAN-Verfahren wählen, den täglichen Abruf an- oder ausschalten. */
+export function bankzugangAendern(id: string, aenderung: Bankzugangsaenderung): Promise<void> {
+  return bankzugangAendernUseCase(sqliteBankzugangRepository, id, aenderung);
+}
+
+const ABRUFSTAND_DEPS = {
+  zugangRepo: sqliteBankzugangRepository,
+  zuordnungRepo: sqliteKontozuordnungRepository,
+  kontoRepo: sqliteZahlungskontoRepository,
+  // Offene Freigaben des täglichen Abrufs: der Server schreibt sie, hier wird nur gelesen
+  // (in der Desktop-App ist die Tabelle leer).
+  freigaben: sqliteAbrufFreigabenLeser,
+};
+
+/** Die Bankzugänge, wie die neue Oberfläche sie zeigt: ohne Bankparameter, Profil und Anmeldenamen. */
+export function bankzugangsseite(heute: string): Promise<Bankzugangszeile[]> {
+  return bankzugangsseiteLaden(heute, ABRUFSTAND_DEPS);
+}
+
 /** Wie frisch der letzte Abruf je Zugang ist — für den Hinweis in der Übersicht. */
 export function abrufstand(heute: string): Promise<Abrufstand> {
-  return abrufstandLaden(heute, {
-    zugangRepo: sqliteBankzugangRepository,
-    zuordnungRepo: sqliteKontozuordnungRepository,
-    kontoRepo: sqliteZahlungskontoRepository,
-    // Offene Freigaben des täglichen Abrufs: der Server schreibt sie, hier wird nur gelesen
-    // (in der Desktop-App ist die Tabelle leer).
-    freigaben: sqliteAbrufFreigabenLeser,
-  });
+  return abrufstandLaden(heute, ABRUFSTAND_DEPS);
+}
+
+/** Die Tagessicherungen des Bestands, mit dem gerade gearbeitet wird: wie viele, von wann bis wann. */
+export function sicherungsstand(): Promise<Sicherungsstand> {
+  return sicherungsstandLaden(aktuelleNaht().sicherung);
 }
 
 export function kontozuordnungen(): Promise<Kontozuordnung[]> {
@@ -2088,6 +2128,26 @@ export function kontomonat(
 /** Konto, die nächsten Wochen — erst, wenn jemand sie aufklappt. */
 export function kontowochen(kontoId: string, heute: string): Promise<Kontoausblick | null> {
   return kontowochenLaden(ANALYSE_DEPS, kontoId, heute);
+}
+
+/** Analyse, Ausgaben: ein Monat („YYYY-MM") je oberster Kategorie gegen den Schnitt der Monate davor. */
+export function ausgabenmonat(monat: string, heute: string): Promise<Ausgabenmonat> {
+  return ausgabenmonatLaden(ANALYSE_DEPS, monat, heute);
+}
+
+/** Eine Kategorie samt allem darunter, mit einer Seite ihrer Buchungen des Monats. `null`: ohne Kategorie. */
+export function ausgabenblatt(kategorieId: string | null, monat: string, seite: Seitenwahl, heute: string): Promise<Ausgabenblatt | null> {
+  return ausgabenblattLaden(ANALYSE_DEPS, kategorieId, monat, seite, heute);
+}
+
+/** Analyse, Verlauf: eingenommen, gekostet und übrig je abgeschlossenem Monat oder je Jahr. */
+export function ausgabenverlauf(spanne: Verlaufsspanne, heute: string): Promise<Ausgabenverlauf> {
+  return verlaufLaden({ ...FREI_DEPS, vorsorge: VORSORGE_DEPS }, spanne, heute);
+}
+
+/** Analyse, Ausblick: das Geld je Woche, auf einem Konto oder (`null`) auf allen für den Alltag. */
+export function geldausblick(kontoId: string | null, heute: string): Promise<Geldausblick> {
+  return geldausblickLaden(ANALYSE_DEPS, kontoId, heute);
 }
 
 /** Zu erledigen: Buchungen zum Ansehen (seitenweise) und Doppelte. */

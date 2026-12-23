@@ -7,9 +7,15 @@
 
 import type { ComponentType, ReactNode } from "react";
 import type { ScreenId } from "../bausteine/AppShell";
+import { Ausblick } from "./analyse/Ausblick";
+import { Ausgaben } from "./analyse/Ausgaben";
+import { Verlauf } from "./analyse/Verlauf";
 import type { BereichId } from "./bausteine/rahmenKontext";
 import { BudgetsDetails } from "./budgets/BudgetsDetails";
 import { BudgetsStand } from "./budgets/BudgetsStand";
+import { EinstellungenAgent } from "./einstellungen/EinstellungenAgent";
+import { EinstellungenApp } from "./einstellungen/EinstellungenApp";
+import { EinstellungenDaten } from "./einstellungen/EinstellungenDaten";
 import { KontenBuchungen } from "./kontoauszug/KontenBuchungen";
 import { KontenStand } from "./kontoauszug/KontenStand";
 import { Aufgaben, AufgabenMarke } from "./review/Aufgaben";
@@ -128,9 +134,9 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     platz: "mehr",
     alt: "analyse",
     seiten: [
-      { id: "ausgaben", name: "neu.seite.ausgaben" },
-      { id: "verlauf", name: "neu.seite.verlauf" },
-      { id: "ausblick", name: "neu.seite.ausblick" },
+      { id: "ausgaben", name: "neu.seite.ausgaben", Seite: Ausgaben },
+      { id: "verlauf", name: "neu.seite.verlauf", Seite: Verlauf },
+      { id: "ausblick", name: "neu.seite.ausblick", Seite: Ausblick },
     ],
   },
   {
@@ -146,9 +152,9 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     platz: "mehr",
     alt: "einstellungen",
     seiten: [
-      { id: "app", name: "neu.seite.app" },
-      { id: "agent", name: "neu.seite.agent" },
-      { id: "daten", name: "neu.seite.daten" },
+      { id: "app", name: "neu.seite.app", Seite: EinstellungenApp },
+      { id: "agent", name: "neu.seite.agent", Seite: EinstellungenAgent },
+      { id: "daten", name: "neu.seite.daten", Seite: EinstellungenDaten },
     ],
   },
 ];

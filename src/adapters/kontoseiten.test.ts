@@ -475,6 +475,10 @@ describe("Jeder Aufruf liest jede grosse Tabelle höchstens einmal ganz", () => 
     ["kontostand", () => dienste.kontostand("konto-giro", HEUTE), 1, 0],
     ["kontomonat", () => dienste.kontomonat("konto-giro", MONAT, ALLES, SEITE, HEUTE), 0, 0],
     ["kontowochen", () => dienste.kontowochen("konto-giro", HEUTE), 1, 0],
+    ["ausgabenmonat", () => dienste.ausgabenmonat(MONAT, HEUTE), 1, 0],
+    ["ausgabenblatt", () => dienste.ausgabenblatt("kat-lebensmittel", MONAT, SEITE, HEUTE), 1, 0],
+    ["ausgabenverlauf", () => dienste.ausgabenverlauf("12", HEUTE), 1, 0],
+    ["geldausblick", () => dienste.geldausblick(null, HEUTE), 1, 0],
     ["aufgaben", () => dienste.aufgaben(SEITE), 1, 1],
   ])("%s", async (_name, aufruf, buchungen, belege) => {
     await aufruf();

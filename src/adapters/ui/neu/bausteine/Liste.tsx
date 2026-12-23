@@ -6,7 +6,8 @@
 
 import { Button } from "@base-ui/react/button";
 import { Meter } from "@base-ui/react/meter";
-import { Children, type ReactNode } from "react";
+import { Switch } from "@base-ui/react/switch";
+import { Children, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { InZeile, useOeffner } from "./blattwechsel";
 
@@ -142,16 +143,54 @@ export function Zeile({
   );
 }
 
+/** Eine Zeile, die an oder aus ist: die ganze schaltet, sofort. Der Name ist der Name allein. */
+export function Schalterzeile({ name, klein, an, onSchalten, gesperrt = false }: { name: string; klein?: ReactNode; an: boolean; onSchalten: (an: boolean) => void; gesperrt?: boolean }) {
+  const text = useId();
+  return (
+    <li className="n-schalter">
+      <Switch.Root
+        className="n-zeile"
+        checked={an}
+        disabled={gesperrt}
+        onCheckedChange={(neu) => onSchalten(neu)}
+        aria-label={name}
+        aria-describedby={klein ? text : undefined}
+      >
+        <span className="n-zeile-name">
+          {name}
+          {klein && <small id={text}>{klein}</small>}
+        </span>
+        <span className="n-schieber" aria-hidden>
+          <Switch.Thumb />
+        </span>
+      </Switch.Root>
+    </li>
+  );
+}
+
 /**
  * Ein Balken. Steht der Wert schon als Text daneben, ist er Zeichnung und für eine
  * Vorlesehilfe nicht da; steht er allein, trägt er mit `name` seinen Namen und den Anteil.
  */
-export function Balken({ anteil, ueber = false, name }: { /** 0 bis 1. */ anteil: number; ueber?: boolean; name?: string }) {
+export function Balken({
+  anteil,
+  ueber = false,
+  name,
+  marke,
+}: {
+  /** 0 bis 1. */
+  anteil: number;
+  ueber?: boolean;
+  name?: string;
+  /** 0 bis 1: ein Strich im Balken, gegen den man ihn liest (der Schnitt). Was er heisst, steht als Text dabei. */
+  marke?: number;
+}) {
   const prozent = Math.min(100, Math.max(0, anteil * 100));
   if (!name) {
     return (
       <span className="n-balken" data-ueber={ueber || undefined} aria-hidden>
         <i style={{ width: `${prozent}%` }} />
+        {marke !== undefined && marke > 0 && <b style={{ left: `calc(${Math.min(1, marke)} * (100% - 3px))` }} />}
       </span>
     );
   }
@@ -169,6 +208,7 @@ export function BalkenZeile({
   wert,
   wertZusatz,
   anteil,
+  marke,
   ueber = false,
   klein,
   tiefe = 0,
@@ -180,6 +220,8 @@ export function BalkenZeile({
   wertZusatz?: ReactNode;
   /** 0 bis 1; ohne Angabe steht kein Balken da (es gibt kein Ziel). */
   anteil?: number;
+  /** Der Strich im Balken, siehe `Balken`. */
+  marke?: number;
   /** Mehr als vorgesehen: Balken und Wert in der Warnfarbe. */
   ueber?: boolean;
   klein?: ReactNode;
@@ -195,7 +237,7 @@ export function BalkenZeile({
           <b>{wert}</b> {wertZusatz}
         </span>
       </span>
-      {anteil !== undefined && <Balken anteil={anteil} ueber={ueber} />}
+      {anteil !== undefined && <Balken anteil={anteil} ueber={ueber} marke={marke} />}
       {klein && <small>{klein}</small>}
     </>
   );

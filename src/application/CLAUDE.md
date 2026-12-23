@@ -81,7 +81,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
 
 **Die Seiten der neuen Oberfläche: je Seite EIN Aufruf, und er trägt nur, was dort steht**
-(seit 2026-12-23, geprüft in `src/adapters/kontoseiten.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/vertragsseiten.test.ts`, `src/adapters/vorsorgeseiten.test.ts`, `src/adapters/vermoegensseiten.test.ts` und `src/adapters/ruecklagenseiten.test.ts`):
+(seit 2026-12-23, geprüft in `src/adapters/analyseseiten.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/einstellungsseiten.test.ts`, `src/adapters/kontoseiten.test.ts`, `src/adapters/ruecklagenseiten.test.ts`, `src/adapters/vermoegensseiten.test.ts`, `src/adapters/vertragsseiten.test.ts` und `src/adapters/vorsorgeseiten.test.ts`):
 
 | Aufruf | Use-Case | zeigt |
 |---|---|---|
@@ -91,6 +91,10 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `kontostand` | `kontoseiten.ts` | ein Konto mit jedem Abzug, dazu die Auswahl aller Konten |
 | `kontomonat` | `kontoseiten.ts` | die Buchungen eines Monats, mit Stand am Anfang und am Ende |
 | `kontowochen` | `geldwochensicht.ts` | die nächsten fünf Wochen, erst auf Nachfrage |
+| `ausgabenmonat` | `analyseseiten.ts` | ein Monat je oberster Kategorie gegen den Schnitt der fünf davor |
+| `ausgabenblatt` | ebenda | eine Kategorie samt Unterkategorien: der Verlauf dieser Monate, die Buchungen seitenweise |
+| `ausgabenverlauf` | ebenda | eingenommen, gekostet, übrig je abgeschlossenem Monat oder je Jahr |
+| `geldausblick` | `geldwochensicht.ts` | alle Wochen der Liquiditätsvorschau, ein Konto oder alle für den Alltag zusammen |
 | `aufgaben` | `aufgabensicht.ts` | „Zu erledigen": Buchungen zum Ansehen, Doppelte |
 | `buchungsblatt` | `buchungsblatt.ts` | eine Buchung mit Budget, Vertrag und weiteren vom selben Empfänger |
 | `budgetsstand` | `budgets/budgetseiten.ts` | beide Arten von Budgets, die zwei Summen, Vorschläge |
@@ -113,6 +117,14 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `vertragsuebersicht` | ebenda | alle Verträge mit Turnus, letzter und nächster Buchung |
 | `vertragsblatt` | ebenda | ein Vertrag: Angaben, Buchungen seitenweise, die letzten Zahlungen |
 | `vertragswahl`, `vertragsannahme` | ebenda | das Formular „Neuer Vertrag": was zur Wahl steht, und was die Buchungen über einen Namen sagen |
+| `bankzugangsseite` | `fints/bankzugangsseite.ts` | die Bankzugänge der Einstellungen: Namen, Konten, Tage, TAN-Verfahren; nie Ausweis, Anmeldename oder Bankparameter |
+| `sicherungsstand` | `sicherung.ts` | wie viele Tagessicherungen es gibt, von wann bis wann |
+
+**„Ausgegeben" und „gekostet" sind zwei Zahlen** (`analyseseiten.ts`). Ausgegeben ist das Gebuchte
+in seinem Monat, bis heute. Gekostet und übrig kommen aus der Ergebnisrechnung mit Monatsanteilen
+und sind für jeden Monat dieselben wie in `analysekosten`, also wie „Übrig geblieben" der Übersicht.
+Der laufende Monat fehlt in `ausgabenverlauf`: ihn rechnet `monatsplan` nach Fälligkeit, und der
+Ausblick zeigt dessen Zahl.
 
 Drei Regeln, die für jede weitere Seite gelten:
 

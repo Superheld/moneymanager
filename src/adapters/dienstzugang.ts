@@ -79,6 +79,19 @@ export const serverBetrieb = (): boolean => aktuellerBetrieb.art !== "lokal";
  */
 export const fensterBetrieb = (): boolean => aktuellerBetrieb.art === "fenster";
 
+let vorschau = false;
+
+/** `main.tsx` sagt es einmal beim Start: die Form wird gewählt, nicht erraten (`leitung/form.ts`). */
+export function vorschauSetzen(an: boolean): void {
+  vorschau = an;
+}
+
+/**
+ * Läuft die Oberfläche als Vorschau (`npm run vorschau`)? Dort gibt es weder Verschlüsselung
+ * noch Sicherungen, Export, Update oder Server; eine Seite, die sie anböte, liefe ins Leere.
+ */
+export const vorschauBetrieb = (): boolean => vorschau;
+
 /** Die Adresse des Servers im Server-Betrieb, sonst `null` — für die Anzeige. */
 export const serverAdresse = (): string | null => (aktuellerBetrieb.art === "lokal" ? null : aktuellerBetrieb.adresse);
 
@@ -147,11 +160,15 @@ export const kontoAnlegen = weiche("kontoAnlegen");
 export const bereichskontenLaden = weiche("bereichskontenLaden");
 export const bereichskontenSetzen = weiche("bereichskontenSetzen");
 export const kategorieAnlegen = weiche("kategorieAnlegen");
+export const kategorieAendern = weiche("kategorieAendern");
 export const standardkategorienAnlegen = weiche("standardkategorienAnlegen");
 export const bankzugaenge = weiche("bankzugaenge");
 export const bankzugangSpeichern = weiche("bankzugangSpeichern");
 export const bankzugangLoeschen = weiche("bankzugangLoeschen");
+export const bankzugangAendern = weiche("bankzugangAendern");
+export const bankzugangsseite = weiche("bankzugangsseite");
 export const abrufstand = weiche("abrufstand");
+export const sicherungsstand = weiche("sicherungsstand");
 export const kontozuordnungen = weiche("kontozuordnungen");
 export const kontozuordnungenNachZugang = weiche("kontozuordnungenNachZugang");
 export const kontozuordnungSpeichern = weiche("kontozuordnungSpeichern");
@@ -261,6 +278,10 @@ export const monatsplan = weiche("monatsplan");
 export const kontostand = weiche("kontostand");
 export const kontomonat = weiche("kontomonat");
 export const kontowochen = weiche("kontowochen");
+export const ausgabenmonat = weiche("ausgabenmonat");
+export const ausgabenblatt = weiche("ausgabenblatt");
+export const ausgabenverlauf = weiche("ausgabenverlauf");
+export const geldausblick = weiche("geldausblick");
 export const aufgaben = weiche("aufgaben");
 export const buchungsblatt = weiche("buchungsblatt");
 export const budgetsstand = weiche("budgetsstand");

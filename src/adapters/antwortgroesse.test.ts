@@ -27,6 +27,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 import initSqlJs, { type Database } from "sql.js";
+import { nahtSetzen, type Datenbanknaht } from "./persistence/naht";
 import { MIGRATIONS } from "./persistence/migrations";
 import { seedEinspielen } from "../testwerkzeug/seedDaten";
 import { pluginApi } from "../testwerkzeug/harness";
@@ -35,7 +36,7 @@ import { kodieren } from "./leitung/kodierung";
 import { ERLAUBT } from "./leitung/aufrufe";
 import { GROESSE_ALTLAST, GROESSE_AUSNAHMEN } from "../architektur.altlast";
 import { SCHREIBEND } from "../testwerkzeug/schreibwege";
-import { AUFGABENSEITE_HOECHSTENS, BUDGETSEITE_HOECHSTENS, RUECKLAGENSEITE_HOECHSTENS, KOMMT_SEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
+import { AUFGABENSEITE_HOECHSTENS, AUSGABENSEITE_HOECHSTENS, BUDGETSEITE_HOECHSTENS, RUECKLAGENSEITE_HOECHSTENS, KOMMT_SEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
 import type { Umsatz } from "../application/import";
 
 const halter = vi.hoisted(() => {
@@ -121,6 +122,8 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   bereichskontenLaden: () => ["ruecklage"],
   abrufstand: () => [HEUTE],
   bankzugaenge: () => [],
+  bankzugangsseite: () => [HEUTE],
+  sicherungsstand: () => [],
   kontozuordnungen: () => [],
   kontozuordnungenNachZugang: () => ["zugang-1"],
   kontoloeschung: () => ["konto-giro"],
@@ -196,6 +199,11 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   kontostand: () => ["konto-giro", HEUTE],
   kontomonat: () => ["konto-giro", "2026-05", AUSZUG_FILTER, { ab: 0, anzahl: MONATSSEITE_HOECHSTENS }, HEUTE],
   kontowochen: () => ["konto-giro", HEUTE],
+  ausgabenmonat: () => ["2026-05", HEUTE],
+  // Die Kategorie mit den meisten Buchungen, mit der grössten Seite.
+  ausgabenblatt: () => ["kat-lebensmittel", "2026-05", { ab: 0, anzahl: AUSGABENSEITE_HOECHSTENS }, HEUTE],
+  ausgabenverlauf: () => ["12", HEUTE],
+  geldausblick: () => [null, HEUTE],
   aufgaben: () => [{ ab: 0, anzahl: AUFGABENSEITE_HOECHSTENS }, HEUTE],
   buchungsblatt: (k) => [k.buchung.id, HEUTE],
   budgetsstand: () => [HEUTE],
@@ -320,6 +328,8 @@ let kurzBestand: number;
 let langBestand: number;
 
 beforeAll(async () => {
+  // Die Sicherungen liegen neben der Datenbank; hier genügen erfundene Tage.
+  nahtSetzen({ sicherung: { auflisten: async () => ["2026-06-14", HEUTE] } } as unknown as Datenbanknaht);
   const require = createRequire(import.meta.url);
   SQL = await initSqlJs({ locateFile: () => require.resolve("sql.js/dist/sql-wasm.wasm") });
   kurz = await messen(MESSUNG.kurz);

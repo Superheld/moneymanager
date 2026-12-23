@@ -77,6 +77,7 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   kontoAnlegen: weg("keine", "konten"),
   bereichskontenSetzen: weg("keine", "konten", "einstellungen"),
   kategorieAnlegen: weg("keine", "kategorien"),
+  kategorieAendern: weg("keine", "kategorien"),
   standardkategorienAnlegen: weg("keine", "kategorien"),
   kategorieLoeschen: weg("alle", "kategorien", "budgets", "ruecklagen"),
   kontoLoeschen: weg("keine", "konten"),
@@ -87,6 +88,7 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   anfangsbestandAbgleichen: weg("mitschrift", "konten"),
   // Bankzugänge
   bankzugangSpeichern: weg("keine", "fints"),
+  bankzugangAendern: weg("keine", "fints"),
   bankzugangLoeschen: weg("keine", "fints", "import"),
   kontozuordnungSpeichern: weg("keine", "fints"),
   kontozuordnungLoeschen: weg("keine", "fints"),
