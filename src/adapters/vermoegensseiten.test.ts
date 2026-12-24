@@ -1,5 +1,5 @@
 // Die Aufrufe des Vermögens gegen den erfundenen Spielstand: die Listen gehen auf die Summen
-// auf, die Summen sind die der alten Seite, und jedes Schreiben ändert genau, was genannt ist.
+// auf, die Summen sind die der Rechnung über den ganzen Bestand, und jedes Schreiben ändert genau, was genannt ist.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
@@ -8,6 +8,13 @@ import { MIGRATIONS } from "./persistence/migrations";
 import { seedEinspielen } from "../testwerkzeug/seedDaten";
 import { pluginApi } from "../testwerkzeug/harness";
 import * as dienste from "./dienste";
+import { sqliteVermoegenRepository } from "./persistence/sqliteVermoegenRepository";
+import { sqliteZahlungskontoRepository } from "./persistence/sqliteStammdatenRepositories";
+import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
+import { sqliteDepotRepository } from "./persistence/sqliteDepotRepository";
+import { sqliteKontozuordnungRepository } from "./persistence/sqliteBankzugangRepositories";
+import { vermoegensbestandLaden } from "../application/vermoegen/vermoegensichten";
+import { nettovermoegen, tilgungIm } from "../core";
 
 const halter = vi.hoisted(() => {
   let aktuell: unknown = null;
@@ -54,9 +61,19 @@ const anzahl = (tabelle: string) => Number(zeile(`SELECT COUNT(*) FROM ${tabelle
 const summe = (liste: readonly { readonly betrag?: number }[]) => liste.reduce((n, p) => n + (p.betrag ?? 0), 0);
 const angelegt = async () => (await dienste.vorsorgeueberblick(HEUTE))!.angelegt;
 
+/** Woraus gerechnet wird, geladen ohne einen der geprüften Aufrufe. */
+const vermoegensbestand = () =>
+  vermoegensbestandLaden({
+    vermoegenRepo: sqliteVermoegenRepository,
+    kontoRepo: sqliteZahlungskontoRepository,
+    ledger: sqliteLedgerRepository,
+    depotRepo: sqliteDepotRepository,
+    kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
+  });
+
 describe("Der Stand", () => {
-  it("jede Liste geht auf ihre Summe auf, und die Summen sind die der alten Seite", async () => {
-    const [neu, alt] = [await dienste.vermoegensstand(HEUTE), (await dienste.vermoegen(HEUTE)).netto];
+  it("jede Liste geht auf ihre Summe auf, und die Summen sind die über den ganzen Bestand", async () => {
+    const [neu, alt] = [await dienste.vermoegensstand(HEUTE), nettovermoegen(await vermoegensbestand(), HEUTE)];
     expect([neu.netto, neu.schulden, neu.besitz]).toEqual([alt.netto, alt.schulden, alt.netto + alt.schulden]);
     expect(summe(neu.konten)).toBe(alt.konten);
     expect(summe(neu.depots)).toBe(alt.depots);
@@ -90,7 +107,7 @@ describe("Details und Blätter", () => {
     const v = await dienste.vermoegensverlauf("6", HEUTE);
     expect(v.map((m) => m.id)).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"]);
     expect(v[5].netto).toBe((await dienste.vermoegensstand(HEUTE)).netto);
-    expect(v[4].netto).toBe((await dienste.vermoegen("2026-05-31")).netto.netto);
+    expect(v[4].netto).toBe(nettovermoegen(await vermoegensbestand(), "2026-05-31").netto);
     expect(await dienste.vermoegensverlauf("12", HEUTE)).toHaveLength(12);
   });
 
@@ -144,7 +161,7 @@ describe("Details und Blätter", () => {
     await dienste.schuldAngabenAendern(KREDIT, { vertragId });
     const b = (await dienste.vermoegensblatt("schuld", KREDIT, HEUTE))!;
     expect(b).toMatchObject({ eintrag: "schuld", vertrag: { id: vertragId }, wofuer: { id: FAHRZEUG, name: "Fahrzeug" } });
-    expect(b.eintrag === "schuld" && b.tilgungImMonat).toBe((await dienste.vermoegen(HEUTE)).schulden.find((s) => s.verbindlichkeit.id === KREDIT)!.tilgungImMonat);
+    expect(b.eintrag === "schuld" && b.tilgungImMonat).toBe(tilgungIm((await vermoegensbestand()).staende.filter((s) => s.verbindlichkeitId === KREDIT), true, HEUTE.slice(0, 7)));
     expect(b.reihe.map((r) => r.betrag)).toEqual([650000, 1110000, 1560000, 2000000]);
     await dienste.vermoegenswertFuehren(FAHRZEUG, false);
     expect((await dienste.vermoegenswahl(KREDIT, HEUTE)).vermoegenswerte.map((g) => g.id)).toContain(FAHRZEUG);

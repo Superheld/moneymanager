@@ -349,7 +349,7 @@ export const sqliteLedgerRepository: LedgerPort &
     return zuBuchungen(zeilen, teile);
   },
   /**
-   * Die Beine einer Umbuchung — für den Buchungsdialog (Gegenbuchung, Belege beim Löschen).
+   * Die Beine einer Umbuchung — für das Buchungsblatt (Gegenbuchung, Belege beim Löschen).
    * Über den Index auf `transfer_id` (Migration 97); ohne ihn lief die Frage über das Ledger.
    */
   async nachTransfer(transferId) {

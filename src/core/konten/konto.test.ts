@@ -14,7 +14,6 @@ import {
   istLiquide,
   waehlbareKonten,
   klasseVorschlag,
-  liquideMittel,
   type Zahlungskonto,
 } from "./konto";
 
@@ -56,33 +55,6 @@ describe("Kontoklassen", () => {
   });
 });
 
-describe("liquideMittel", () => {
-  it("summiert die verfügbaren Kontostände", () => {
-    expect(liquideMittel([konto({ saldo: 120_00 }), konto({ id: "k2", saldo: 80_00 })])).toBe(200_00);
-  });
-
-  it("lässt Rücklage und Vorsorge draußen", () => {
-    // Bis 2026-08-21 summierte diese Funktion alle Salden ohne Unterschied, und ein Depot
-    // zählte als Bargeld.
-    const summe = liquideMittel([
-      konto({ saldo: 100_00 }),
-      konto({ id: "k2", klasse: "ruecklage", saldo: 50_00 }),
-      konto({ id: "k3", typ: "Depot", klasse: "vorsorge", saldo: 900_00 }),
-    ]);
-    expect(summe).toBe(100_00);
-  });
-
-  it("richtet sich nach der Klasse, nicht nach dem Typ", () => {
-    // Ein Depot, das der Nutzer ausdrücklich als verfügbar führt, zählt mit. Der Typ ist
-    // ein Etikett; die Aussage über Verfügbarkeit trifft die Klasse.
-    expect(liquideMittel([konto({ typ: "Depot", klasse: "liquide", saldo: 42_00 })])).toBe(42_00);
-  });
-
-  it("ist ohne Konten null", () => {
-    expect(liquideMittel([])).toBe(0);
-  });
-});
-
 describe("Stilllegen", () => {
   it("hält ein Konto ohne Angabe für geführt", () => {
     // Fehlend heisst JA — sonst fiele mit der Einführung des Feldes der ganze Altbestand
@@ -99,13 +71,13 @@ describe("Stilllegen", () => {
   });
 
   it("lässt ein stillgelegtes Konto in den liquiden Mitteln", () => {
-    // **Die Zusicherung, an der der ganze Entwurf hängt.** `liquideMittel` ist eine
+    // **Die Zusicherung, an der der ganze Entwurf hängt.** `istLiquide` ist eine
     // RECHENREGEL über die Kontoklasse; die Stilllegung ist eine SICHT auf die Gegenwart.
     // Wer sie hier einbaut, nimmt jeder Aufrufstelle die Wahl — und die Aufrufstellen
     // stellen verschiedene Fragen: „was ist da" zählt ein stillgelegtes Konto mit, „was
     // kann ich diesen Monat ausgeben" nicht. Gefiltert wird deshalb DORT, an jeder
     // Aufrufstelle einzeln, nicht in dieser Funktion.
-    expect(liquideMittel([konto({ aktiv: false, saldo: 42_00 })])).toBe(42_00);
+    expect(istLiquide(konto({ aktiv: false, saldo: 42_00 }))).toBe(true);
   });
 });
 

@@ -1,22 +1,17 @@
-// Kontoauszug und Buchungsdialog lesen gezielt (seit 2026-12-13) — und ergeben dasselbe.
+// Was über EINE Buchung zu sagen ist, wird gezielt gelesen — und ergibt dasselbe wie über den
+// ganzen Bestand.
 //
-// `kontoauszugLaden`, `kontoauszugzeilenLaden` und `buchungsdetailLaden` holten bis dahin
-// jede Buchung, jeden Beleg, jeden Lauf und jede Zuordnung des Bestands und suchten sich
-// darin, was sie brauchten. Jetzt lesen sie über kleine Ports (`ports.ts`, „Gezielt lesen")
-// nur das Konto, die Zeile und das Umfeld, das die Dublettenprüfung über sie braucht. Im
-// Server-Betrieb liest jede Frage nach einem Schreiben kalt; „alles" war dort jedes Mal der
-// ganze Bestand.
+// `buchungsdetailLaden` liest über kleine Ports (`ports.ts`, „Gezielt lesen") nur die Zeile und
+// das Umfeld, das die Dublettenprüfung über sie braucht. Im Server-Betrieb liest jede Frage nach
+// einem Schreiben kalt; „alles" wäre dort jedes Mal der ganze Bestand.
 //
 // Drei Zusicherungen, gegen den erfundenen Spielstand samt ein paar Fällen, die er nicht hat
 // (`faelleAnlegen`):
 //
-// 1. **Gezielt wie voll.** Dieselben Use-Cases, einmal über die SQLite-Ports und einmal über
-//    Ports, die dasselbe aus `alle()` heraussuchen. Für jedes Konto und mehrere Filter Seite
-//    für Seite, für einzelne Zeilen, und für den Buchungsdialog gegen die alte Rechnung
-//    (`altesDetail`, die Fassung bis 2026-12-13 über den ganzen Bestand).
-// 2. **Was gelesen wird.** Die drei Use-Cases fragen `alle()` von Buchungen, Belegen, Läufen
-//    und Zuordnungen nicht mehr — gezählt an den Ports, mit Gegenprobe.
-// 3. **Die Abfragen selbst.** Jede neue Abfrage liefert, was `alle()` mit einem Filter
+// 1. **Gezielt wie voll**: gegen dieselbe Rechnung über den ganzen Bestand (`altesDetail`).
+// 2. **Was gelesen wird.** Der Use-Case fragt `alle()` von Buchungen, Belegen, Läufen und
+//    Zuordnungen nicht — gezählt an den Ports, mit Gegenprobe.
+// 3. **Die Abfragen selbst.** Jede gezielte Abfrage liefert, was `alle()` mit einem Filter
 //    liefert, in derselben Reihenfolge.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,9 +27,6 @@ import { sqliteVertragszuordnungRepository } from "./persistence/sqliteVertragZu
 import { sqliteVertragRepository } from "./persistence/sqliteVertragRepository";
 import { sqliteRuecklagenRepository } from "./persistence/sqliteRuecklagenRepository";
 import { sqliteRuecklagenzuordnungRepository } from "./persistence/sqliteRuecklagenzuordnungRepository";
-import { sqliteKontostandsankerRepository } from "./persistence/sqliteKontostandRepository";
-import { sqliteVormerkungRepository } from "./persistence/sqliteVormerkungRepository";
-import { sqliteDepotRepository } from "./persistence/sqliteDepotRepository";
 import { sqliteKontozuordnungRepository } from "./persistence/sqliteBankzugangRepositories";
 import {
   sqliteDublettenfreigabeRepository,
@@ -53,20 +45,13 @@ import {
 import { einordnungJeBuchung, einordnungVon } from "../application/einordnungssicht";
 import { alleRuecklagen, ruecklagenbestandLaden } from "../application/ruecklagen/ruecklagenbestand";
 import { ruecklagenwahlJeBuchung } from "../application/ruecklagen/ruecklageZuordnen";
-import {
-  buchungsbestandLaden,
-  kontenLaden,
-  kontoauszugLaden,
-  kontoauszugzeilenLaden,
-  type KontenDeps,
-} from "../application/kontensichten";
+import { buchungsbestandLaden } from "../application/kontensichten";
 import {
   buchungsdetailLaden,
   type Buchungsdetail,
   type BuchungsdetailDeps,
   type Buchungsdetailfrage,
 } from "../application/buchungsdetail";
-import type { Registerfilter } from "../application";
 
 const halter = vi.hoisted(() => {
   let aktuell: unknown = null;
@@ -75,12 +60,6 @@ const halter = vi.hoisted(() => {
 vi.mock("./persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
 const STICHTAG = new Date(2026, 5, 15);
-const HEUTE = "2026-06-15";
-
-const OHNE_FILTER: Registerfilter = {
-  suche: "", art: "alle", kategorie: "alle", nurDubletten: false,
-  waehrung: { code: "EUR", skala: 2 }, locale: "de-DE",
-};
 
 let SQL: SqlJsStatic;
 beforeAll(async () => {
@@ -164,10 +143,12 @@ async function faelleAnlegen() {
   await sqliteUmsatzRepository.anlegen(beleg("u-gz-e", { lauf: LAUF_BANK, konto: "konto-kk", tag: "2026-06-02", betrag: -997, partei: "Vennhus", nativeId: "gz-ref-3" }));
 }
 
-// ── Die Ports, gezielt und voll ─────────────────────────────────────────────────────────
+// ── Die Ports ────────────────────────────────────────────────────────────────────────
 
-/** Wie in `dienste.ts` (`KONTEN_DEPS`, `buchungsdetail`). */
-function gezielteDeps(): KontenDeps & BuchungsdetailDeps {
+type BuchungsbestandDeps = Parameters<typeof buchungsbestandLaden>[0];
+
+/** Wie in `dienste.ts`. */
+function gezielteDeps(): BuchungsbestandDeps & BuchungsdetailDeps {
   return {
     kontoRepo: sqliteZahlungskontoRepository,
     ledger: sqliteLedgerRepository,
@@ -175,10 +156,7 @@ function gezielteDeps(): KontenDeps & BuchungsdetailDeps {
     umsatzRepo: sqliteUmsatzRepository,
     laufRepo: sqliteImportLaufRepository,
     freigabeRepo: sqliteDublettenfreigabeRepository,
-    ankerRepo: sqliteKontostandsankerRepository,
-    vormerkungRepo: sqliteVormerkungRepository,
     kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
-    depotRepo: sqliteDepotRepository,
     zuordnungRepo: sqliteVertragszuordnungRepository,
     vertragRepo: sqliteVertragRepository,
     budgetRepo: sqliteBudgetRepository,
@@ -187,51 +165,7 @@ function gezielteDeps(): KontenDeps & BuchungsdetailDeps {
   };
 }
 
-/**
- * Dieselben Ports, aber jede gezielte Frage aus `alle()` herausgesucht — in dessen
- * Reihenfolge. Das Umfeld der Dublettenprüfung ist hier der ganze Bestand: so rechnete es
- * vorher, und mehr als nötig zu liefern ist nach dem Vertrag von `BelegeImUmfeld` erlaubt.
- */
-function volleDeps(): KontenDeps & BuchungsdetailDeps {
-  const g = gezielteDeps();
-  const L = sqliteLedgerRepository;
-  const U = sqliteUmsatzRepository;
-  const enthalten = (ids: readonly string[]) => new Set(ids);
-  return {
-    ...g,
-    ledger: {
-      ...L,
-      nachIds: async (ids) => (await L.alle()).filter((b) => enthalten(ids).has(b.id)),
-      nachKonto: async (k) => (await L.alle()).filter((b) => b.kontoId === k),
-      nachTransfer: async (t) => (await L.alle()).filter((b) => b.transferId === t),
-      vorhandene: async (ids) => {
-        const da = new Set((await L.alle()).map((b) => b.id));
-        return new Set(ids.filter((id) => da.has(id)));
-      },
-    },
-    umsatzRepo: {
-      ...U,
-      zuBuchungen: async (ids) => (await U.alle()).filter((u) => !!u.istbuchungId && enthalten(ids).has(u.istbuchungId)),
-      umfeldDesKontos: () => U.alle(),
-      umfeldDerBuchungen: () => U.alle(),
-      umfeldDesEntwurfs: () => U.alle(),
-    },
-    laufRepo: {
-      ...sqliteImportLaufRepository,
-      nachIds: async (ids) => (await sqliteImportLaufRepository.alle()).filter((l) => enthalten(ids).has(l.id)),
-    },
-    zuordnungRepo: {
-      ...sqliteVertragszuordnungRepository,
-      zuBuchungen: async (ids) => (await sqliteVertragszuordnungRepository.alle()).filter((z) => enthalten(ids).has(z.istbuchungId)),
-    },
-    ruecklagenzuordnungRepo: {
-      ...sqliteRuecklagenzuordnungRepository,
-      zuBuchungen: async (ids) => (await sqliteRuecklagenzuordnungRepository.alle()).filter((z) => enthalten(ids).has(z.istbuchungId)),
-    },
-  };
-}
-
-// ── Die alte Rechnung des Buchungsdialogs ───────────────────────────────────────────────
+// ── Die alte Rechnung des Buchungsblatts ───────────────────────────────────────────────
 
 /** Alles, was `buchungsdetailLaden` bis 2026-12-13 bei JEDEM Aufruf las — hier einmal. */
 async function alterBestand() {
@@ -348,55 +282,6 @@ describe("gezielt gelesen ergibt dasselbe wie über den ganzen Bestand", () => {
     expect(a.buchungen.some((b) => tage.size === tage.add(`${b.kontoId}|${b.datum}`).size)).toBe(true);
   });
 
-  it("kontoauszug: jedes Konto, mehrere Filter, Seite für Seite", async () => {
-    const gezielt = gezielteDeps();
-    const voll = volleDeps();
-    const filter: Partial<Registerfilter>[] = [
-      {}, { nurDubletten: true }, { art: "umbuchung" }, { art: "ausgaben" }, { kategorie: "__ohne" }, { suche: "liessmar" },
-    ];
-    let seiten = 0;
-    for (const k of await sqliteZahlungskontoRepository.alle()) {
-      for (const teil of filter) {
-        const f = { ...OHNE_FILTER, ...teil };
-        for (let ab = 0; ; ab += 40) {
-          const g = await kontoauszugLaden(gezielt, k.id, f, { ab, anzahl: 40 }, HEUTE);
-          const v = await kontoauszugLaden(voll, k.id, f, { ab, anzahl: 40 }, HEUTE);
-          expect(g, `${k.id} ${JSON.stringify(teil)} ab ${ab}`).toEqual(v);
-          seiten++;
-          if (!g || ab + 40 >= g.treffer) break;
-        }
-      }
-    }
-    expect(seiten).toBeGreaterThan(50);
-  });
-
-  it("kontoauszug: das Dublettenurteil jeder Zeile ist das über den ganzen Bestand", async () => {
-    const a = await alterBestand();
-    let markiert = 0;
-    for (const k of a.konten) {
-      const seite = await kontoauszugLaden(gezielteDeps(), k.id, OHNE_FILTER, { ab: 0, anzahl: 10_000 }, HEUTE);
-      for (const z of seite?.zeilen ?? []) {
-        expect(z.dublette, z.buchung.id).toEqual(a.ledgerUrteil.get(z.buchung.id));
-        if (z.dublette) markiert++;
-      }
-    }
-    // L, Q und Z: sieben markierte Zeilen allein aus den angelegten Fällen.
-    expect(markiert).toBeGreaterThanOrEqual(7);
-  });
-
-  it("kontoauszugzeilen: jede Zeile jedes Kontos, und was dort nicht steht", async () => {
-    const alle = await sqliteLedgerRepository.alle();
-    for (const k of await sqliteZahlungskontoRepository.alle()) {
-      const ids = alle.filter((b) => b.kontoId === k.id).map((b) => b.id);
-      // Dazu eine unbekannte Kennung und eine Buchung eines anderen Kontos: beide fehlen.
-      const fremde = alle.find((b) => b.kontoId !== k.id)!.id;
-      const frage = [...ids, "weg", fremde];
-      const g = await kontoauszugzeilenLaden(gezielteDeps(), k.id, frage, OHNE_FILTER, HEUTE);
-      expect(g, k.id).toEqual(await kontoauszugzeilenLaden(volleDeps(), k.id, frage, OHNE_FILTER, HEUTE));
-      expect(g?.zeilen.length).toBe(ids.length);
-    }
-  });
-
   it("buchungsdetail: jede Buchung, jeder Entwurf und ihre Mischung wie die alte Rechnung", async () => {
     const a = await alterBestand();
     const fragen: Buchungsdetailfrage[] = [
@@ -441,7 +326,7 @@ function gezaehlt<T extends object>(name: string, port: T, log: string[]): T {
   });
 }
 
-function gezaehlteDeps(log: string[]): KontenDeps & BuchungsdetailDeps {
+function gezaehlteDeps(log: string[]): BuchungsbestandDeps & BuchungsdetailDeps {
   const g = gezielteDeps();
   return {
     ...g,
@@ -456,12 +341,9 @@ function gezaehlteDeps(log: string[]): KontenDeps & BuchungsdetailDeps {
 /** Was mit dem Bestand wächst — nichts davon darf ein gezielter Use-Case ganz lesen. */
 const GANZ = ["ledger.alle", "umsatzRepo.alle", "laufRepo.alle", "zuordnungRepo.alle", "ruecklagenzuordnungRepo.alle"];
 
-describe("die drei Use-Cases lesen den Bestand nicht mehr ganz", () => {
-  it("kontoauszug, kontoauszugzeilen und buchungsdetail fragen kein alle()", async () => {
-    const faelle: [string, (d: KontenDeps & BuchungsdetailDeps) => Promise<unknown>][] = [
-      ["kontoauszug", (d) => kontoauszugLaden(d, "konto-giro", OHNE_FILTER, { ab: 0, anzahl: 50 }, HEUTE)],
-      ["kontoauszug, nur Dubletten", (d) => kontoauszugLaden(d, "konto-giro", { ...OHNE_FILTER, nurDubletten: true }, { ab: 0, anzahl: 50 }, HEUTE)],
-      ["kontoauszugzeilen", (d) => kontoauszugzeilenLaden(d, "konto-giro", ["gz-l1", "gz-q-giro"], OHNE_FILTER, HEUTE)],
+describe("der Dialog liest den Bestand nicht ganz", () => {
+  it("buchungsdetail fragt kein alle()", async () => {
+    const faelle: [string, (d: BuchungsbestandDeps & BuchungsdetailDeps) => Promise<unknown>][] = [
       ["buchungsdetail, Buchung", (d) => buchungsdetailLaden(d, { istId: "gz-q-giro" })],
       ["buchungsdetail, Umbuchung", async (d) => buchungsdetailLaden(d, { istId: (await sqliteLedgerRepository.alle()).find((b) => b.transferId)!.id })],
       ["buchungsdetail, Entwurf", (d) => buchungsdetailLaden(d, { umsatzId: "u-gz-e" })],
@@ -479,9 +361,6 @@ describe("die drei Use-Cases lesen den Bestand nicht mehr ganz", () => {
     const d = gezaehlteDeps(log);
     await buchungsbestandLaden(d);
     expect(log).toEqual(expect.arrayContaining(["ledger.alle", "umsatzRepo.alle"]));
-    log.length = 0;
-    await kontenLaden(d);
-    expect(log).toContain("ledger.alle");
   });
 });
 

@@ -68,8 +68,6 @@ export {
   zielGesamt,
   // Wird diese Rücklage noch ausgebucht statt abgeschlossen? Eine Auskunft über EINE Rücklage.
   istAltbestand,
-  // Baum-Auskünfte über die Kategorien: sie ordnen ein, sie wählen nicht aus.
-  hauptkategorie,
   // Liest EIN Modell zeilenweise — reine Umformung seiner eigenen Gewichte, keine
   // Auswahl über den Bestand.
   kategorieprofile,
@@ -133,25 +131,11 @@ export {
 // ---------------------------------------------------------------------------
 export {
   budgetuebersichtLaden,
-  // Was die Oberfläche zu einem Monat oder einem Budget nachfragt — geladen und gerechnet
-  // am Ort der Daten. Die reinen Funktionen dahinter (`budgetstaende`, `budgetVerlauf`,
-  // `budgetzeilenImMonat` …) gibt es hier seit 2026-12-06 nicht mehr: die Oberfläche
-  // rechnete mit ihnen aus einer mitgeschickten Sicht, und die trug den ganzen Kontoauszug.
-  budgetmonatLaden,
-  budgetverlaufLaden,
-  budgetzeilenLaden,
-  type Budgetmonat,
-  type BudgetzeilenDeps,
   type Budgetstand,
   type Uebertragstand,
-  type Kategoriezeile,
-  type Zeilentraeger,
   type Budgetuebersicht,
   type BudgetsichtDeps,
-  budgetbereichLaden,
   budgetLoeschen,
-  type Budgetbereich,
-  type BudgetbereichDeps,
 } from "./budgets/budgetsichten";
 export {
   budgetAnlegen,
@@ -159,15 +143,12 @@ export {
   type BudgetEingabe,
 } from "./budgets/budgetAnlegen";
 export {
-  budgetvorschlaegeLaden,
   budgetvorschlagIgnorieren,
   ignorierteBudgetvorschlaege,
 } from "./budgets/budgetvorschlaege";
 export {
-  uebertragvorschlaegeLaden,
   uebertragvorschlagIgnorieren,
   ignorierteUebertragvorschlaege,
-  type UebertragvorschlagDeps,
 } from "./budgets/uebertragvorschlaege";
 export {
   vertraegeLaden,
@@ -176,12 +157,8 @@ export {
   type Vertragskennzahlen,
   type Zuordnungsvorschlag,
   type VertragsichtDeps,
-  erkennungsentwurf,
-  ENTWURF_VERTRAG_ID,
   type Erkennungsprobe,
   type Merkmalsvorschlag,
-  vertragszahlungenLaden,
-  type Vertragszahlungen,
   zuordnungsvorschlaegeLaden,
   type Zuordnungsvorschlaege,
   erkennungsprobeLaden,
@@ -190,7 +167,6 @@ export {
 } from "./vertraege/vertragssichten";
 export {
   vertragAnlegen,
-  vertragAktualisieren,
   vertragLoeschen,
   type VertragEingabe,
   type VertragErgebnis,
@@ -211,20 +187,15 @@ export { buchungenAbhaken, pruefmarkerSetzen } from "./buchung/pruefmarker";
 export {
   zuordnungenAbgleichen,
   zuordnungVonHand,
-  vertragsnamenLaden,
   vertragsBuchungenLaden,
-  type Sammelziel,
 } from "./vertraege/vertragszuordnung";
 export { vorschlagIgnorieren as vertragsvorschlagIgnorieren } from "./vertraege/vertragsvorschlaege";
 export {
   herkunftszeilenLaden,
-  herkunftslaeufeLaden,
   type Herkunftsfilter,
   type Herkunftsseite,
   type Herkunftsstatus,
   type Herkunftszeile,
-  type Laufbefund,
-  type Laufseite,
   HERKUNFTSSEITE_HOECHSTENS,
   type Kontolaeufe,
   type Kontolauf,
@@ -232,30 +203,17 @@ export {
   type Laufzeile,
 } from "./herkunftsicht";
 export {
-  abgleichLaden,
   type Abgleichzeile,
   type Kontoabgleich,
   type Ankerpunkt,
   type AbgleichDeps,
 } from "./buchung/abgleichsicht";
 export {
-  kontenLaden,
-  kontodetailLaden,
-  kontoauszugLaden,
-  kontoauszugzeilenLaden,
   dublettenvergleichLaden,
   ABRUF_QUELLEN,
   type Artfilter,
   type Dublettenvergleich,
-  type Kontensicht,
-  type Kontodetail,
-  type Kontoauszugskopf,
-  type Kontoauszugsseite,
-  type Kontoauszugszeilen,
-  type Kontozeile,
   type Registerfilter,
-  type Registerkategorie,
-  type Registerzeile,
   type Seitenwahl,
   type Vergleichsseite,
   type KontenDeps,
@@ -265,13 +223,11 @@ export {
   ALLES_GEAENDERT,
   KEINE_AENDERUNG,
   betrifft,
-  buchungslisteBetroffen,
   hoehereReichweite,
   meldungenVereinen,
   type Abhaengigkeit,
   type Aenderungsbereich,
   type Aenderungsmeldung,
-  type Listenbetroffenheit,
   type Reichweite,
 } from "./aenderungsmeldung";
 export {
@@ -305,54 +261,20 @@ export { type VerbuchenErgebnis } from "./buchung/umsatzVerbuchen";
 export {
   buchungenSammelbearbeiten,
   kategorieSetzen,
-  buchungenLoeschen,
   type SammelAenderung,
 } from "./buchung/buchungenSammelbearbeiten";
 // Die Analyse fragt je Register nach (seit 2026-12-07): jeder Use-Case nimmt Zeitraum und
-// Auswahl und liefert sein Ergebnis fertig. Die reinen Funktionen dahinter (`analyseVerlauf`,
-// `analyseBefunde` …) stehen nicht mehr hier — sie rechnen über die ganze Analysebasis, und
+// Auswahl und liefert sein Ergebnis fertig. Die reinen Funktionen dahinter
+// stehen nicht hier — sie rechnen über die ganze Analysebasis, und
 // die bleibt am Ort der Daten.
 export {
-  analysekopfLaden,
-  analyseverlaufLaden,
   analysekostenLaden,
-  analyseaufschluesselungLaden,
-  analysebuchungenLaden,
-  analysekategorienLaden,
-  analyseausblickLaden,
-  analyseplanrechnungLaden,
-  analysebefundeLaden,
-  analyseungeplantLaden,
-  analyseberichtLaden,
-  depotentwicklungLaden,
-  AUSBLICK_VORAUS,
-  AUSBLICK_ZURUECK,
-  AUSREISSER_HOECHSTENS,
   LIQUIDITAET_TAGE,
   type AnalyseDeps,
   type Analysefenster,
-  type Analysekopf,
-  type Aufschluesselungssicht,
-  type Ausblickssicht,
-  type Befunde,
-  type Befundsicht,
-  type Bericht,
-  type Berichtssicht,
-  type Depotentwicklung,
-  type DepotentwicklungDeps,
-  type Depotentwicklungen,
-  type GrosspostenZeile,
-  type Kategorienreihen,
-  type Kategoriensicht,
   type KostenMonat,
   type Kostensicht,
   type Kostenverlauf,
-  type Liquiditaetssicht,
-  type Liquiditaetszeile,
-  type Reichweitensicht,
-  type UngeplantZeile,
-  type Verlaufspunkt,
-  type Verlaufssicht,
   type Zeitraum,
 } from "./analysesichten";
 export {
@@ -391,17 +313,10 @@ export {
   type DepotDeps,
 } from "./depot/depotsichten";
 export {
-  vermoegenLaden,
   type Beobachtungszeile,
-  type Depotzeile,
-  type Verrechnungskontozeile,
-  type Schuldzeile,
   type VermoegenDeps,
-  type Vermoegenssicht,
-  type Vermoegenswertzeile,
 } from "./vermoegen/vermoegensichten";
 export {
-  vorsorgeLaden,
   vorsorgezielFestlegen,
   vorsorgezielLoeschen,
   type VorsorgeDeps,
@@ -429,21 +344,15 @@ export type { Depotaenderung, NeuerVermoegenswert, NeueSchuld, Schuldaenderung, 
 export type { Vorsorgeangaben, Vorsorgedetails, Vorsorgerate, Vorsorgeueberblick } from "./vorsorge/vorsorgeseiten";
 export type { Vorsorgeaenderung } from "./vorsorge/vorsorgePflege";
 export {
-  vermoegenswertAnlegen,
-  vermoegenswertAendern,
   vermoegenswertFuehren,
   vermoegenswertLoeschen,
   wertEintragen,
   wertEntfernen,
-  schuldAnlegen,
-  schuldAendern,
   schuldFuehren,
   schuldLoeschen,
   restschuldEintragen,
   restschuldEntfernen,
-  depotAendern,
   type BeobachtungEingabe,
-  type DepotEingabe,
   type DepotPflegeDeps,
   type SchuldEingabe,
   type VermoegenPflegeDeps,
@@ -451,16 +360,9 @@ export {
 } from "./vermoegen/vermoegenPflege";
 export {
   ruecklagenLaden,
-  // Was die Oberfläche zu EINER Rücklage nachfragt — Verlauf, Buchungen eines Monats,
-  // Abschlussvorschau, Buchungswahl beim Ausbuchen, Suche nach dem Kauf. Seit 2026-12-06
-  // geladen und gerechnet am Ort der Daten statt aus einer mitgeschickten Sicht (wie bei
-  // den Budgets, siehe dort).
-  ruecklageVerlaufLaden,
-  ruecklagezeilenLaden,
   abschlussvorschauLaden,
   buchungswahlLaden,
   kaufsucheLaden,
-  type Ruecklagenverlauf,
   type Kaufbuchung,
   wertverlustVorschau,
   type Wertverlustvorschau,
@@ -471,7 +373,6 @@ export {
   type Buchungsvorschlag,
   type Ruecklagensicht,
   type RuecklagenDeps,
-  type Kategoriebelegung,
 } from "./ruecklagen/ruecklagensichten";
 export {
   ruecklageAnlegen,
@@ -526,7 +427,7 @@ export { personAnlegen, type PersonEingabe } from "./stammdaten/stammdatenAnlege
 export { typAusName } from "./konten/typAusName";
 export { kontoAnlegen, type KontoEingabe } from "./konten/kontoAnlegen";
 export type { Kontoaenderung, Kontoangaben } from "./konten/kontoAendern";
-export { bereichskonten, type Bereichskonto, type Kontenbereich } from "./konten/kontenbereich";
+export { type Kontenbereich } from "./konten/kontenbereich";
 export { kategorieAnlegen, type KategorieEingabe } from "./kategorien/kategorieAnlegen";
 export type { Kategorieaenderung } from "./kategorien/kategorieAendern";
 export type { Sicherungsstand } from "./sicherung";
@@ -550,7 +451,7 @@ export type { Bankkontenwahl, Bankkontouebernahme, GemeldetesKonto } from "./fin
 export type { Bankverbindung, Bankzugangsaenderung, Bankzugangszeile, Tanwahl } from "./fints/bankzugangsseite";
 export type { Anspruchsart, Belegungshinweis, Belegungssicht } from "./kontobelegung";
 export { freiJeKontoLaden, type FreiJeKontoDeps } from "./freiJeKonto";
-// Die Seiten der neuen Oberfläche: Übersicht, Konto, „Zu erledigen", eine Buchung.
+// Die Seiten der Oberfläche: Übersicht, Konto, „Zu erledigen", eine Buchung.
 export type { Standbudget, Standkonto, Uebersichtsstand } from "./uebersichtsstand";
 export { KOMMT_SEITE_HOECHSTENS, type Geldzeile, type Kommtmonat, type KommtNochSeite, type Kommtzeile } from "./kommtNoch";
 export type { Monatsplanung, Planungszeile } from "../core";
@@ -617,9 +518,7 @@ export type {
   FreiJeKonto,
   PostenOhneKonto,
 } from "../core";
-export type { BudgetAufKonto, Budgetbelegung } from "./budgets/budgetbelegung";
-export type { GeldAufKonto, GeldJeKonto, RuecklageOhneKonto } from "./ruecklagen/geldJeKonto";
-export type { Anspruch, Belegungsposten, Kaufangabe, Kontobelegung, Ruecklagengruppe, Wertverlust, Wertverlustpunkt } from "../core";
+export type { Anspruch, Belegungsposten, Kaufangabe, Kontobelegung, Ruecklagengruppe, Wertverlust, } from "../core";
 // Was das Bankprofil hergibt, wird GERECHNET — also nicht in der Oberfläche: welcher
 // Speicherzeitraum gilt, wenn zwei Formate verschiedene nennen, und ob ein Konto einen
 // Vorfall überhaupt darf, sind Entscheidungen mit genau einer richtigen Antwort.
@@ -681,11 +580,8 @@ export {
   type ExportVertrag,
 } from "./bestandsexport";
 export {
-  einrichtungLaden,
   uebersichtLaden,
-  waehlbareMonate,
   VORSCHAU_TAGE,
-  type EinrichtungDeps,
   type Uebersichtsdaten,
   type UebersichtDeps,
 } from "./uebersicht";
@@ -700,16 +596,11 @@ export {
   type AktualisierungPort,
   type Pruefergebnis,
 } from "./aktualisierung";
-export { buchungLaden } from "./buchung/buchungLaden";
 export {
   buchungsname,
-  BUCHUNGSLISTE_HOECHSTENS,
-  type Buchungsausschnitt,
-  type Buchungszeile,
-  type Zeilenkontext,
 } from "./buchung/buchungszeile";
 // Die Einordnung einer Buchung, anzeigefertig — die Art kommt aus `core/einordnung.ts`.
 export type { Buchungseinordnung } from "./einordnungssicht";
-// Was der Buchungsdialog über EINE Zeile zeigt, und die Gegenseiten einer Umbuchung.
+// Was das Buchungsblatt über EINE Zeile zeigt, und die Gegenseiten einer Umbuchung.
 export type { Buchungsdetail, Buchungsdetailfrage, Dublettenbefund } from "./buchungsdetail";
-export type { Gegenbeinkandidaten, Paarungskandidat } from "./buchung/gegenbeinkandidaten";
+export type { Paarungskandidat } from "./buchung/gegenbeinkandidaten";

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// Die Grundbausteine der neuen Oberfläche, an dem gemessen, was sie zusagen: gefragt wird
+// Die Grundbausteine der Oberfläche, an dem gemessen, was sie zusagen: gefragt wird
 // nur das Nötige, die Annahmen stehen als Satz da, Beträge gehen als Cent hinein und hinaus.
 
 import { readFileSync } from "node:fs";

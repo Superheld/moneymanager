@@ -17,6 +17,12 @@ import { frischeDb, pluginApi, sqlLaden } from "../testwerkzeug/harness";
 import { seedEinspielen } from "../testwerkzeug/seedDaten";
 import * as dienste from "./dienste";
 import { probeIban } from "./fints/probebank";
+import { sqliteImportLaufRepository, sqliteUmsatzRepository } from "./persistence/sqliteImportRepositories";
+import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
+import { sqliteKontostandsankerRepository } from "./persistence/sqliteKontostandRepository";
+import { sqliteZahlungskontoRepository } from "./persistence/sqliteStammdatenRepositories";
+import { inboxLaden } from "../application/inboxsicht";
+import { abweichungsfenster, anfangsbestandAusAnker, ankerAbweichung, juengsterAnker } from "../core";
 
 const HEUTE = "2026-06-15";
 let db: Database;
@@ -87,7 +93,7 @@ describe("Bankkonten übernehmen", () => {
     expect(zeilen(`SELECT typ, klasse, kontostand FROM zahlungskonto WHERE id = '${neu}'`)).toEqual([["Tagesgeld", "ruecklage", 0]]);
     expect(zeilen("SELECT schluessel, letzter_abruf_bis FROM bankkonto_zuordnung ORDER BY schluessel")).toEqual([
       ["a|", null],
-      ["b|", await dienste.letzterBelegtag("konto-giro")],
+      ["b|", zeilen("SELECT max(r.buchungstag) FROM umsatz_roh r JOIN umsatz_verarbeitung v ON v.umsatz_id = r.id WHERE v.zahlungskonto_id = 'konto-giro'")[0][0]],
     ]);
   });
 });
@@ -97,7 +103,7 @@ describe("Zeilen aus einer Datei", () => {
   const SEITE = { ab: 0, anzahl: 20 };
 
   it("zählen dieselben wie die Inbox und nennen beim Verdacht den Tag der anderen Zeile", async () => {
-    const [seite, inbox] = [await dienste.entwuerfe(FILTER, SEITE), await dienste.inbox(FILTER, SEITE)];
+    const [seite, inbox] = [await dienste.entwuerfe(FILTER, SEITE), await inboxLaden({ umsatzRepo: sqliteUmsatzRepository, laufRepo: sqliteImportLaufRepository }, FILTER, SEITE)];
     expect([seite.treffer, seite.offen, seite.fertig, seite.weggelegt]).toEqual([inbox.treffer, inbox.offen, inbox.fertig, inbox.weggelegt]);
     const verdacht = inbox.zeilen.find((z) => z.verdacht)!;
     expect(seite.zeilen.find((z) => z.id === verdacht.umsatz.id)!.verdacht!.datum).toBe(verdacht.verdacht!.zwillingDatum);
@@ -117,13 +123,18 @@ describe("Zeilen aus einer Datei", () => {
 });
 
 describe("kontoabgleich", () => {
-  it("sagt dasselbe wie der Abgleich über alle Konten, mit höchstens zwölf Stichtagen, neueste zuerst", async () => {
+  it("sagt dasselbe wie die Rechnung über den ganzen Bestand, mit höchstens zwölf Stichtagen, neueste zuerst", async () => {
     for (let i = 1; i <= 14; i++) await dienste.kontostandFesthalten({ kontoId: "konto-bar", datum: `2026-05-${String(i).padStart(2, "0")}`, betrag: 1000 * i });
-    const alle = (await dienste.abgleich()).find((z) => z.konto.id === "konto-bar")!;
+    const [buchungen, anker] = [await sqliteLedgerRepository.alle(), await sqliteKontostandsankerRepository.alle()];
+    const konto = (await sqliteZahlungskontoRepository.alle()).find((k) => k.id === "konto-bar")!;
+    const juengster = juengsterAnker(anker, "konto-bar")!;
     const eines = (await dienste.kontoabgleich("konto-bar"))!;
-    expect([eines.gerechnet, eines.abweichung, eines.anfangsbestandVorschlag, eines.luecken]).toEqual([alle.gerechnet, alle.abweichung, alle.anfangsbestandVorschlag, alle.fenster.length]);
+    expect(eines.abweichung).toBe(ankerAbweichung(konto, buchungen, juengster));
+    expect(eines.abweichung).not.toBe(0);
+    expect(eines.anfangsbestandVorschlag).toBe(anfangsbestandAusAnker(buchungen, juengster));
+    expect(eines.luecken).toBe(abweichungsfenster(buchungen, anker, "konto-bar").length);
     expect(eines.stichtage).toHaveLength(12);
-    expect(eines.stichtage[0].datum).toBe(alle.juengster!.datum);
+    expect(eines.stichtage[0].datum).toBe(juengster.datum);
     expect(await dienste.kontoabgleich("weg")).toBeNull();
   });
 });

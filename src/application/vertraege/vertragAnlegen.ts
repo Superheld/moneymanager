@@ -153,34 +153,6 @@ function vertragAus(id: string, eingabe: VertragEingabe, bisher?: Vertrag, heute
   };
 }
 
-/**
- * Die Eingabe, ergänzt um das, was sie nicht nennt und der Bestand trägt.
- *
- * Eine Maske, die ein Feld nicht kennt, darf es nicht löschen. Für „nicht genannt" gibt es
- * zwei Fälle:
- *   • Der Schlüssel FEHLT: jedes freiwillige Feld bleibt, wie es im Bestand steht.
- *   • Der Schlüssel steht da und trägt `undefined`: so schickt die Vertragsmaske ein
- *     geleertes Feld (Frist, Ende, Konto …), und es wird geleert. Nur Vertragsnummer und
- *     Notizen bleiben auch dann: sie sind Text, und Text leert man mit einem leeren Text.
- */
-function ergaenztAusBestand(eingabe: VertragEingabe, bisher: Vertrag): VertragEingabe {
-  return {
-    inhaberId: bisher.inhaberId,
-    mindestlaufzeitMonate: bisher.mindestlaufzeitMonate,
-    verlaengerungMonate: bisher.verlaengerungMonate,
-    art: bisher.art,
-    kuendigungsfristMonate: bisher.kuendigungsfristMonate,
-    ende: bisher.ende,
-    kategorieId: bisher.kategorieId,
-    kontoId: bisher.zahlung?.kontoId,
-    gegenkontoId: bisher.zahlung?.gegenkontoId,
-    ersteZahlung: bisher.zahlung?.ersteZahlung,
-    ...eingabe,
-    vertragsnummer: eingabe.vertragsnummer ?? bisher.vertragsnummer,
-    notizen: eingabe.notizen ?? bisher.notizen,
-  };
-}
-
 /** Schreibt den Vertrag und sorgt für seine Erkennungsregel. */
 async function sichern(
   vertragRepo: VertragRepository,
@@ -210,29 +182,6 @@ export async function vertragAnlegen(
   zuordnung?: VertragZuordnungsDeps,
 ): Promise<VertragErgebnis> {
   return sichern(vertragRepo, vertragAus(crypto.randomUUID(), eingabe), eingabe, zuordnung);
-}
-
-/**
- * Aktualisiert einen bestehenden Vertrag samt seiner Zahlung (die Id bleibt). Was die
- * Eingabe nicht nennt, bleibt stehen (`ergaenztAusBestand`).
- *
- * Einen Vertrag, den es nicht mehr gibt, legt das Speichern nicht wieder an: ein zweites
- * Gerät kann ihn gelöscht haben, während die Maske offen stand.
- *
- * `heute` ist der Tag, an dem ein anderer Turnus gilt (`turnusSeitFuer`); ein älteres Gerät
- * schickt ihn nicht.
- */
-export async function vertragAktualisieren(
-  vertragRepo: VertragRepository,
-  vertragId: string,
-  eingabe: VertragEingabe,
-  zuordnung?: VertragZuordnungsDeps,
-  heute?: string,
-): Promise<VertragErgebnis> {
-  if (heute !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(heute)) throw new FachlicherFehler("datum.ungueltig");
-  const bisher = (await vertragRepo.alle()).find((v) => v.id === vertragId);
-  if (!bisher) throw new FachlicherFehler("vertrag.unbekannt");
-  return sichern(vertragRepo, vertragAus(vertragId, ergaenztAusBestand(eingabe, bisher), bisher, heute), eingabe, zuordnung);
 }
 
 /** Löscht einen Vertrag samt seiner Zahlung und seiner Zuordnungen. */

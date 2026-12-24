@@ -81,7 +81,7 @@ export function nimmtZuordnungenAn(r: Pick<Ruecklage, "kategorieId" | "findetAb"
  * gehören nicht dazu — ihnen wird nichts mehr zugeordnet.
  *
  * Die eine Stelle für die Prüfung an der Anwendungsgrenze (`ruecklageZuordnen`) und für
- * die Auswahl im Buchungsdialog: was man sieht, ist genau das, was sich speichern lässt.
+ * die Auswahl im Buchungsblatt: was man sieht, ist genau das, was sich speichern lässt.
  *
  * Nimmt die Elternkarte und nicht die Kategorien: gefragt wird je Anteil jeder Buchung, und
  * so kann keine Fassung den Baum hier drin je Frage neu lesen.

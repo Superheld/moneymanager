@@ -173,7 +173,7 @@ describe("Die Oberfläche wird ausgeliefert", () => {
     expect(api.status).toBe(404);
     expect(api.koepfe["content-type"]).toContain("application/json");
     // Ein GET auf einen Aufruf bleibt 405 der Leitung und wird nicht zu einer Datei.
-    expect((await roh("/api/aufruf/uebersicht")).status).toBe(405);
+    expect((await roh("/api/aufruf/uebersichtsstand")).status).toBe(405);
   });
 });
 
@@ -383,7 +383,7 @@ describe("Anmelden aus dem Browser: das Token kommt als Cookie, nicht im Körper
 
     // Ohne `x-mm-leitung`: das Formular einer fremden Seite könnte es nicht setzen, und ein
     // Skript von dort löste dafür eine Vorabfrage aus, die der Server nicht freigibt.
-    const ohneKopf = await fetch(url("/api/aufruf/buchungenLoeschen"), {
+    const ohneKopf = await fetch(url("/api/aufruf/buchungenAbhaken"), {
       method: "POST",
       headers: { ...koepfeMit(cookie), "content-type": "application/json" },
       body: "[[]]",

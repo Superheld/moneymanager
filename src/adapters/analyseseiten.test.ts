@@ -128,7 +128,7 @@ describe("Verlauf", () => {
     expect(v.schnitt.gekostet).toBe(Math.round(summe(v.abschnitte, (a) => a.gekostet) / v.monate));
   });
 
-  it("ein Jahr ist die Summe seiner Monate und wie im Bericht; das laufende endet mit dem Vormonat", async () => {
+  it("ein Jahr ist die Summe seiner Monate; das laufende endet mit dem Vormonat", async () => {
     spielstand();
     const v = await dienste.ausgabenverlauf("jahre", HEUTE);
     const dieses = v.abschnitte[v.abschnitte.length - 1];
@@ -136,8 +136,9 @@ describe("Verlauf", () => {
     const monate = (await dienste.ausgabenverlauf("12", HEUTE)).abschnitte.filter((a) => a.id >= "2026-01");
     expect(dieses.uebrig).toBe(summe(monate, (a) => a.uebrig));
     expect(dieses.gekostet).toBe(summe(monate, (a) => a.gekostet));
+    const alle = (await dienste.analysekosten("alles", HEUTE)).monate;
     const ganze = v.abschnitte.filter((a) => a.von.endsWith("-01") && a.bis.endsWith("-12"));
-    for (const j of ganze) expect((await dienste.analysebericht("jahr", j.id, HEUTE)).bericht!.ergebnis.ergebnis.jetzt).toBe(j.uebrig);
+    for (const j of ganze) expect(summe(alle.filter((m) => m.monat.startsWith(j.id)), (m) => m.ergebnis)).toBe(j.uebrig);
   });
 
   it("vor dem ersten ganzen Monat gibt es keinen", async () => {

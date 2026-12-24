@@ -1,7 +1,7 @@
 // Was man mit EINER Buchung tun kann, und was dafür zur Wahl steht — das Blatt der neuen
 // Oberfläche fragt es erst, wenn jemand ändern will oder „Mehr“ aufklappt.
 //
-// Gerechnet wird in `buchungsdetailLaden`, das auch die alte Maske füllt; hier steht nur der
+// Gerechnet wird in `buchungsdetailLaden`; hier steht nur der
 // Zuschnitt: Kennung und Name statt ganzer Konten, Verträge und Belege, und ohne den
 // Kategorienbaum (`kategorienliste`).
 //

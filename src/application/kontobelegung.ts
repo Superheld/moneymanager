@@ -35,7 +35,7 @@ import {
   type Vertragszuordnung,
   type Zahlungskonto,
 } from "../core";
-import { vertragsBuchungenAus, vertragsBuchungenLaden } from "./vertraege/vertragszuordnung";
+import { vertragsBuchungenAus } from "./vertraege/vertragszuordnung";
 import type {
   BudgetRepository,
   KategorieRepository,
@@ -220,17 +220,3 @@ function belegungshinweise(
   return raus;
 }
 
-export async function kontobelegungLaden(deps: KontobelegungDeps, heute: string): Promise<Belegungssicht> {
-  const [konten, buchungen, rb, kategorien, budgets, vertragsBuchungen] = await Promise.all([
-    deps.kontoRepo.alle(),
-    deps.ledger.alle(),
-    ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
-    deps.kategorieRepo.alle(),
-    deps.budgetRepo.alle(),
-    vertragsBuchungenLaden(deps.zuordnungRepo),
-  ]);
-  return belegungssicht(
-    { konten, buchungen, ruecklagen: rb.ruecklagen, sicht: zustaendigkeitssichtMit({ buchungen, kategorien, budgets, vertragsBuchungen }, rb) },
-    heute,
-  );
-}

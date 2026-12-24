@@ -3,6 +3,37 @@
 Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.0.0/); Versionierung [SemVer](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+Eine neue Oberfläche für Handy, Tablet und Rechner, vom Handy her gebaut. Die bisherige ist
+weg, und mit ihr einige Auswertungen (unten). An den Daten ändert der Wechsel nichts.
+
+**Neu:** **Eine Oberfläche für alle Geräte.** Am Handy steht die Navigation unten und eine
+Sache öffnet sich als Blatt von unten; am Tablet und am Rechner stehen zwei Seiten
+nebeneinander, und das Blatt daneben. Die Bereiche: Übersicht, Verträge, Budgets, Rücklagen,
+Vorsorge, Zu erledigen, Konten, Vermögen, Analyse, Einstellungen.
+
+**Neu:** **Zu erledigen** sammelt, was eine Antwort braucht: Buchungen zum Ansehen, vielleicht
+Doppelte, und die Zeilen einer eingelesenen Datei.
+
+**Neu:** Je Konto steht, **was wirklich frei ist**: der Stand ohne das Zurückgelegte, ohne
+offene Verträge und ohne offene Budgets bis zum Monatsende.
+
+**Geändert:** **Buchungen, die von der Bank kamen, lassen sich nicht mehr löschen**, und ein
+Konto mit solchen Buchungen lässt sich nur stilllegen. Was du von Hand eingetragen hast,
+bleibt löschbar; was aus einer Datei kam, geht zurück zu den eingelesenen Zeilen.
+
+**Entfernt:** Der **Bericht**, die **Planrechnung**, die **Auffälligkeiten**, die **Reichweite**
+(„Wie lange reicht es ohne Einnahmen?“) und der **Ausblick über zwölf Monate** der Analyse.
+Geblieben sind Ausgaben, Verlauf und die nächsten Wochen.
+
+**Entfernt:** **Mehrere Buchungen auf einmal bearbeiten** oder löschen. Abhaken geht weiter für
+alle gezeigten zugleich, und eine Kategorie für alle Zeilen, die eine Suche in einer
+eingelesenen Datei findet.
+
+**Geändert:** Server und Geräte müssen **zusammen aktualisiert** werden: eine ältere App meldet am
+neuen Server „App zu alt“.
+
 ## [0.31.0-pre.8] — 2026-12-06
 
 Der Server: die App kann statt mit dem Bestand auf diesem Rechner mit einem auf einem

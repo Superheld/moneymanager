@@ -1,21 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppShell, type ScreenId } from "./adapters/ui/bausteine/AppShell";
-import { UebersichtScreen } from "./adapters/ui/uebersicht/UebersichtScreen";
-import { AnalyseScreen } from "./adapters/ui/analyse/AnalyseScreen";
-import { KontenScreen } from "./adapters/ui/kontoauszug/KontenScreen";
-import { KontenVerwaltungScreen } from "./adapters/ui/kontenverwaltung/KontenVerwaltungScreen";
-import { EinstellungenScreen } from "./adapters/ui/einstellungen/EinstellungenScreen";
-import { VertraegeScreen } from "./adapters/ui/vertraege/VertraegeScreen";
-import { BudgetsScreen } from "./adapters/ui/budgets/BudgetsScreen";
-import { RuecklagenScreen } from "./adapters/ui/ruecklagen/RuecklagenScreen";
-import { VermoegenScreen } from "./adapters/ui/vermoegen/VermoegenScreen";
-import { ImportBereich } from "./adapters/ui/review/ImportBereich";
 import { TrainingBereich } from "./adapters/ui/training/TrainingBereich";
 import { EinstellungenProvider } from "./adapters/ui/bausteine/EinstellungenProvider";
 import { useExperimente } from "./adapters/ui/bausteine/einstellungenKontext";
 import { beiSperrfrist } from "./adapters/ui/bausteine/sperrfrist";
-import { useOberflaeche } from "./adapters/ui/bausteine/oberflaechenwahl";
-import { AlterBesuch } from "./adapters/ui/neu/AlterBesuch";
 import { TrainingBesuch } from "./adapters/ui/neu/TrainingBesuch";
 import { useOrt } from "./adapters/ui/neu/bausteine/verlauf";
 import { NeueOberflaeche } from "./adapters/ui/neu/NeueOberflaeche";
@@ -57,7 +44,6 @@ const FENSTER_SPERRE_NACH_MS = 3 * 60 * 1000;
  * Ein Zustand im Frontend wäre zudem eine Sperre, die sich mit F5 aufheben liesse.
  */
 export default function App() {
-  const [screen, setScreen] = useState<ScreenId>("uebersicht");
   const [stand, setStand] = useState<
     | { art: "laedt" }
     | { art: "einrichten"; altbestand: boolean }
@@ -259,36 +245,25 @@ export default function App() {
 
   return (
     <EinstellungenProvider key={versuch}>
-      <Arbeitsflaeche screen={screen} setScreen={setScreen} sperren={sperren} />
+      <Arbeitsflaeche sperren={sperren} />
     </EinstellungenProvider>
   );
 }
 
 /**
- * Navigation und Bereiche — INNERHALB des Einstellungs-Kontexts.
+ * Die Oberfläche oder das Training — INNERHALB des Einstellungs-Kontexts und HINTER dem Tor:
+ * Passphrase, Passkey, Serverstörung und Zeitsperre kennt sie nicht.
  *
- * Bis 2026-11-12 las `App` die Experimente einmal beim Start in einen eigenen Zustand,
- * neben dem Kontext, den der Schalter in den Einstellungen ändert. Zwei Kopien desselben
- * Stands: wer „Training" einschaltete, sah den Bereich erst nach einem Neustart. Jetzt
- * liest die Navigation dieselbe Quelle wie der Schalter. Aufblitzen kann dabei nichts —
- * der Provider zeichnet erst, wenn die Experimente geladen sind.
+ * Das Training ist ein EXPERIMENT (Wunsch 2026-08-31): eine Werkbank, kein fertiger Bereich.
+ * Ausgeliefert wird ein fertiges Modell; wer es selbst anfassen will, schaltet es in den
+ * Einstellungen zu. Ob es zu ist, steht nur im Kontext: läse die App es beim Start in einen
+ * eigenen Zustand, wirkte der Schalter erst nach einem Neustart.
  */
-function Arbeitsflaeche({
-  screen,
-  setScreen,
-  sperren,
-}: {
-  screen: ScreenId;
-  setScreen: (s: ScreenId) => void;
-  sperren: () => void;
-}) {
+function Arbeitsflaeche({ sperren }: { sperren: () => void }) {
   const experimente = useExperimente();
-  // Die Weiche zwischen alter und neuer Oberfläche steht HINTER dem Tor: Passphrase, Passkey,
-  // Serverstörung und Zeitsperre gelten für beide, und keine der beiden kennt sie.
-  const neu = useOberflaeche() === "neu";
   const ort = useOrt();
   // Der Schalter steht in den Einstellungen; ist er aus, führt auch „Vorwärts" nicht mehr hin.
-  if (neu && ort.training && experimente.training) {
+  if (ort.training && experimente.training) {
     return (
       <TrainingBesuch>
         <Fehlergrenze ruecksetzenBei="training">
@@ -297,35 +272,5 @@ function Arbeitsflaeche({
       </TrainingBesuch>
     );
   }
-  if (neu && !ort.alt) return <NeueOberflaeche sperren={sperren} onAlterScreen={setScreen} />;
-  const alte = (
-    <>
-      {/* Das Training ist ein EXPERIMENT (Wunsch 2026-08-31): es ist eine Werkbank,
-          kein fertiger Bereich — man greift dort in die Merkmale ein, misst Varianten
-          und trainiert neu. Ausgeliefert wird ein fertiges Modell; wer es selbst
-          anfassen will, schaltet den Bereich in den Einstellungen zu. */}
-      <AppShell
-        current={screen}
-        onNavigate={setScreen}
-        versteckt={experimente.training ? [] : ["training"]}
-      >
-        {/* Um den INHALT, nicht um den Rahmen: zeichnet ein Screen nicht, bleibt die
-            Navigation stehen, und ein Wechsel räumt die Meldung weg. */}
-        <Fehlergrenze ruecksetzenBei={screen}>
-        {screen === "uebersicht" && <UebersichtScreen onNavigate={setScreen} />}
-        {screen === "analyse" && <AnalyseScreen onNavigate={setScreen} />}
-        {screen === "konten" && <KontenScreen onNavigate={setScreen} />}
-        {screen === "ruecklagen" && <RuecklagenScreen />}
-        {screen === "vermoegen" && <VermoegenScreen />}
-        {screen === "budgets" && <BudgetsScreen onNavigate={setScreen} />}
-        {screen === "vertraege" && <VertraegeScreen onNavigate={setScreen} />}
-        {screen === "kontenverwaltung" && <KontenVerwaltungScreen onNavigate={setScreen} />}
-        {screen === "import" && <ImportBereich onNavigate={setScreen} />}
-        {screen === "training" && <TrainingBereich />}
-        {screen === "einstellungen" && <EinstellungenScreen onSperren={sperren} />}
-        </Fehlergrenze>
-      </AppShell>
-    </>
-  );
-  return neu ? <AlterBesuch>{alte}</AlterBesuch> : alte;
+  return <NeueOberflaeche sperren={sperren} />;
 }

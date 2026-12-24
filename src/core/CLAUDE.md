@@ -14,7 +14,7 @@ macht jeden Test von der Laufzeit abhängig. Zeitpunkte kommen als Parameter her
 `vermoegen/`, `vorsorge/`, `stammdaten/`, `depot/`, `klassifikator/`, `zugang/`,
 `sicherung/`), und zwischen ihnen gilt die Rangfolge aus der `CLAUDE.md` des Projekts
 („Zwischen den Bereichen gibt es eine Rangfolge"). Direkt in `src/core/` bleibt nur, was über Bereiche hinweg rechnet
-(`monatsausblick.ts`, `einordnung.ts`, `ergebnis.ts`, `monatsplanung.ts`, `reichweite.ts`, `bericht.ts`, `einrichtung.ts`,
+(`einordnung.ts`, `ergebnis.ts`, `monatsplanung.ts`, `auswertung.ts`, `einrichtung.ts`,
 `liquiditaet.ts` — Kontostand und geplante Zahlungen gegen die Last der Budgets —,
 `geldJeWoche.ts` — dieselbe Vorschau nach Wochen —, `freiJeKonto.ts` — was vom Kontostand
 keinem gehört) und die
@@ -168,26 +168,22 @@ auf" ausführbar macht.
 
 | Datei | beantwortet |
 |---|---|
-| `einordnung.ts` | Was IST diese Buchung — Einnahme, Fixkosten, laufende Kosten, Entnahme aus einer Rücklage, Vorsorge, Umbuchung, ungeplant (auch: wartet auf Zuordnung)? Die eine Stelle dafür; wer auswertet, fragt hier und sortiert nicht selbst. Wer einen Anteil trägt, beantwortet sie über `zustaendigkeit.ts` — dieselbe Funktion, die der Verbrauch eines Budgets fragt. Der Befund „Ungeplant" der Analyse fragt hier (`ungeplantNachKategorie` in `auswertung.ts`). |
-| `ergebnis.ts` | Was kostet der Monat? Baut auf der Einordnung und fügt die Zeit hinzu (Periodisierung, Topfkosten), dazu die Überleitung. Auf Wunsch nach Fälligkeit (`ErgebnisOptionen`, unten); so fragt auch die Planrechnung über zwölf Monate (`planrechnung`). |
+| `einordnung.ts` | Was IST diese Buchung — Einnahme, Fixkosten, laufende Kosten, Entnahme aus einer Rücklage, Vorsorge, Umbuchung, ungeplant (auch: wartet auf Zuordnung)? Die eine Stelle dafür; wer auswertet, fragt hier und sortiert nicht selbst. Wer einen Anteil trägt, beantwortet sie über `zustaendigkeit.ts` — dieselbe Funktion, die der Verbrauch eines Budgets fragt. „Davon ohne Budget" der Analyse fragt hier (`ungeplantNachKategorie` in `auswertung.ts`). |
+| `ergebnis.ts` | Was kostet der Monat? Baut auf der Einordnung und fügt die Zeit hinzu (Periodisierung, Topfkosten), dazu die Überleitung. Auf Wunsch nach Fälligkeit (`ErgebnisOptionen`, unten). |
 | `monatsplanung.ts` | Womit der laufende Monat endet: das Gebuchte bis heute aus `ergebnis.ts` nach Fälligkeit, dazu, was noch kommt, auch eine Buchung mit einem Tag nach heute. Bei Verträgen und Vormerkungen aus `vorschauAlleKonten` statt aus dem Plan des Kalendermonats, damit Überfälliges mitzählt und früh Bezahltes nicht zweimal. |
-| `reichweite.ts` | Wie viele Monate das freie Geld die Kosten trägt. Liest die Zeilen von `ergebnis.ts` nur und steht deshalb daneben, nicht darin. |
-| `bericht.ts` | Ein abgeschlossener Monat oder ein Jahr auf einem Blatt: summiert Monatsergebnisse und ihre Überleitung, stellt den Zeitraum davor daneben, vergleicht das Nettovermögen an zwei Stichtagen. Rechnet nichts Eigenes — ein Jahr ist die Summe seiner Monate, und deshalb geht auch seine Überleitung exakt auf. |
-| `monatsausblick.ts` | Die Aufrechnung nach AUSZAHLUNG: was gebucht ist und was fällig wird. Sie trägt den Saldo-Ausblick der Analyse und ordnet noch über Betragsnähe zu. |
 
-Diese Dateien liegen direkt in `src/core/`, aus demselben Grund wie `monatsausblick.ts`: sie
-rechnen über alle Bereiche.
+Diese Dateien liegen direkt in `src/core/`: sie rechnen über alle Bereiche.
 
-**Der Blick nach vorn fragt nach Fälligkeit, der Blick zurück nach Kosten** (die
-Übersicht seit 2026-11-22, die Planrechnung seit 2026-12-01).
+**Der Blick nach vorn fragt nach Fälligkeit, der Blick zurück nach Kosten** (seit
+2026-11-22).
 `monatsErgebnis` nimmt `nachFaelligkeit`: dann stehen Verträge ungeteilt im Monat ihrer
 Fälligkeit bzw. Zahlung, ein Quartalsvertrag mit dem ganzen Betrag in einem Monat und
 in den beiden anderen nicht. Das ist die Frage nach vorn („was steht an?"), nicht
 die Kostenfrage, und sie ist deshalb eine Angabe beim Aufruf und keine zweite Rechnung.
 Drei Dinge daran:
 
-- **Die Vorgabe bleibt periodisiert.** Kostensicht, Bericht, Reichweite und die
-  Umstellungsprobe (`src/umstellungsprobe.test.ts`) rechnen unverändert; ein vergangener
+- **Die Vorgabe bleibt periodisiert.** Die Kostensicht und die Umstellungsprobe
+  (`src/umstellungsprobe.test.ts`) rechnen unverändert; ein vergangener
   Monat trägt dort dieselbe Zahl wie vorher.
 - **Nur die Verträge ändern sich.** Einnahmen und Daueraufträge in die Vorsorge wurden
   nie verteilt, Budgets und die Raten von Rücklage und Vorsorgeziel haben keine
@@ -195,14 +191,12 @@ Drei Dinge daran:
 - **Die Überleitung geht weiter exakt auf**; ihre Zeile `periodisierung` ist null und
   fällt weg.
 
-Die **Planrechnung** (`planrechnung`, Register in der Analyse) ist dieselbe Rechnung
-über zwölf Monate ab dem laufenden: der PLAN je Zeile und als Summe, Verträge im Monat
-ihrer Fälligkeit. „Ungeplant" fehlt dort, weil sein Plan immer null ist — eine Zeile
-voller Nullen läse sich, als sei nichts Ungeplantes zu erwarten. Anteilig rechnet sie
-bewusst nicht, weil zwölf gleich grosse Monate verbärgen, in welchem es eng wird. **Ihre
-Summe ist deshalb, was im Fenster FÄLLIG wird**, nicht was es anteilig kostet: gleich für
-jeden Vertrag, der durchläuft, verschieden am Rand — ein Jahresvertrag, der im Fenster
-beginnt, steht ganz da, einer, dessen letzte Zahlung davor lag, gar nicht mehr.
+**Eine laufende Rücklage steht auch ohne Rate da** (`ErgebnisPosten.ohneRate`, seit 2026-12-04),
+sonst verschwände sie aus der Liste und läse sich, als gäbe es sie nicht mehr. Keine Summe ändert
+sich dadurch. **Fixkosten sind, was einem Vertrag ZUGEORDNET ist**, nicht, was nach Betrag und Tag
+passt: eine Vertragszahlung ohne Zuordnung ist ungeplant oder steht in ihrem Budget, und der
+Vertrag daneben ist offen. Gerechnet wird über ALLE Konten, denn Kosten hängen nicht daran, von
+welchem bezahlt wurde.
 
 **Die Einordnung ist abgeleitet, nicht gespeichert.** Sie folgt aus Kategorie, Vertrag,
 Budget, `budgetrelevant` und der Klasse des Gegenkontos. Ein gespeicherter Wert könnte
@@ -243,7 +237,7 @@ weil die Schuld sinkt. Vier Dinge daran:
   Restschuld, läuft aber nicht über die Rate. Die Überleitung bleibt unberührt: die
   Tilgung ging mit der Rate vom Konto.
 - **Die Einordnung der Buchung ändert sich nicht.** Die Zahlung bleibt eine
-  Vertragszahlung, auch in der Pille im Kontoauszug (`einordnung.ts`): die Teilung ist eine Rechnung über den
+  Vertragszahlung, auch in dem Satz am Buchungsblatt (`einordnung.ts`): die Teilung ist eine Rechnung über den
   Monat, keine Eigenschaft der einzelnen Abbuchung — sie trägt nicht in sich, welcher
   Teil Zins war.
 

@@ -53,6 +53,8 @@ const ADAPTER =
 const EXPORT =
   "Der lokale Aufruf schriebe den Bestand DIESES Rechners, während die Oberfläche den des Servers zeigt. Im Server-Betrieb geht der Export über die Verwaltung (`serverExportAusgeben`: Recht `verwalten`, Server-Passwort).";
 
+const MCP = "Eine ganze Sicht für die Werkzeuge unter `/mcp`, die auf dem Server im Prozess laufen; die Oberfläche ruft ihre eigenen Seiten.";
+
 /** Gibt es im Server-Betrieb nicht — die Oberfläche blendet es aus. */
 export const NICHT_DA_IM_SERVERBETRIEB: Readonly<Record<string, string>> = {
   konfigurationExport: EXPORT,
@@ -60,6 +62,10 @@ export const NICHT_DA_IM_SERVERBETRIEB: Readonly<Record<string, string>> = {
   abrufAdapterFuer: ADAPTER,
   bankAbrufenMit: ADAPTER,
   bankzugangPruefenMit: ADAPTER,
+  uebersicht: MCP,
+  budgetuebersicht: MCP,
+  ruecklagen: MCP,
+  vertraege: MCP,
   buchungsbestand:
     "Der ganze Buchungsbestand für die Werkzeuge unter `/mcp`, die auf dem Server im Prozess laufen; keine Oberfläche ruft ihn, auch nicht lokal (`architektur.test.ts`).",
 };

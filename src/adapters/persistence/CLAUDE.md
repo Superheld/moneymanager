@@ -182,7 +182,7 @@ lesen"). Drei Regeln, damit sie dasselbe ergeben wie das volle Lesen mit Filter:
   `ix_ist_buchung_transfer` dazu (Migration 97); ohne ihn gibt es keinen Weg dorthin ausser
   über das ganze Ledger.
 
-Geprüft in `src/adapters/kontoauszugGezielt.test.ts` gegen `alle()` mit Filter.
+Geprüft in `src/adapters/buchungsdetailGezielt.test.ts` gegen `alle()` mit Filter.
 
 ## Was an der VERBINDUNG hängt, hängt nicht an der Datei
 

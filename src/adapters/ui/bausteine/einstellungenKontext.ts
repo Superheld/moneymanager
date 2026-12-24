@@ -14,7 +14,6 @@
 
 import type { TFunction } from "i18next";
 import { createContext, useContext, useMemo } from "react";
-import { useTranslation } from "react-i18next";
 import { AdresseAbgelehnt, LeitungFehler, NichtImServerbetrieb, PasskeyFehler, VerwaltungFehler } from "../../dienstzugang";
 import {
   FachlicherFehler,
@@ -26,7 +25,6 @@ import {
   parseBetrag,
   waehrungssymbol,
   type Cent,
-  type Charakter,
   type FormatOptionen,
   type ExperimentId,
   type Experimente,
@@ -211,12 +209,6 @@ export function useDatum(): {
  * einzeln durchzureichen.
  */
 export type Datum = ReturnType<typeof useDatum>;
-
-/** Enum-Label-Schicht: Charakter (gespeicherter Code) → übersetztes Anzeige-Label. */
-export function useCharakterLabel(): (c: Charakter) => string {
-  const { t } = useTranslation();
-  return (c: Charakter) => t(`charakter.${c}`);
-}
 
 /**
  * Übersetzt einen gefangenen Fehler in Anzeigetext: FachlicherFehler über seinen Code

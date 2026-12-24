@@ -30,7 +30,7 @@ import { istLiquide, KONTOKLASSEN, type Klassenstand, type Zahlungskonto } from 
  * Ein dritter Wert `bezahlt-markiert` stand hier bis 2026-08-29, für eine Buchung, die
  * einen Plan-Posten per Häkchen bestätigt. Diesen Weg gab es in der Oberfläche nie: kein
  * Use-Case hat den Wert je geschrieben, und keine Buchung im Bestand trug ihn. Was von
- * ihm blieb, war eine Rangstufe im Monatsausblick, die nie griff, und ein Feld, das jede
+ * ihm blieb, war eine Rangstufe im Ausblick, die nie griff, und ein Feld, das jede
  * Auswertung mitprüfen musste. Wer das Häkchen baut, baut beides zusammen — sonst
  * entsteht wieder ein Halbteil, das aussieht, als sei es angeschlossen.
  */

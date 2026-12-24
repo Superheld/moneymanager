@@ -6,7 +6,7 @@ import type { Depot, Depotposition, Depotwert } from "../../core";
 import type { DepotRepository } from "../ports";
 import type { Bankkonto, Depotbestand } from "../fints/abrufPort";
 import { depotUebernehmen } from "./depotUebernehmen";
-import { depotEntwicklung, depotJeKonto, depotsichtenLaden, depotsLaden } from "./depotsichten";
+import { depotJeKonto, depotsichtenLaden, depotsLaden } from "./depotsichten";
 
 /** In-Memory-Fake des Ports — dieselbe Zusage, ohne SQLite. */
 function fakeRepo(): DepotRepository & { stand: { depots: Depot[]; werte: Depotwert[]; positionen: Depotposition[] } } {
@@ -216,33 +216,6 @@ describe("depotsLaden", () => {
     await depotUebernehmen("z1", konto, bestand({ stichtag: "2026-08-20", gesamtwert: 300 }), deps());
     const [stand] = (await depotsLaden({ depotRepo: repo })).depots;
     expect(stand.seitLetztemStand).toBeUndefined();
-  });
-});
-
-describe("depotEntwicklung", () => {
-  async function reihe() {
-    await depotUebernehmen("z1", konto, bestand({ stichtag: "2026-06-30", gesamtwert: 100_000 }), deps());
-    await depotUebernehmen("z1", konto, bestand({ stichtag: "2026-08-20", gesamtwert: 125_000 }), deps());
-    return (await depotsichtenLaden({ depotRepo: repo }))[0];
-  }
-
-  it("misst vom ersten Stand IM Zeitraum, wenn davor keiner liegt", async () => {
-    // Der Zeitraum der Analyse beginnt fast immer vor dem ersten Abruf. Mit der
-    // Kern-Regel „was galt am 01.06." gäbe es dauerhaft keine Entwicklung zu sehen.
-    const e = depotEntwicklung(await reihe(), "2026-06-01", "2026-08-31");
-    expect(e.von?.stichtag).toBe("2026-06-30");
-    expect(e.veraenderung).toBe(25_000);
-  });
-
-  it("nimmt den Stand von davor, wo es einen gibt", async () => {
-    const e = depotEntwicklung(await reihe(), "2026-07-15", "2026-08-31");
-    expect(e.von?.stichtag).toBe("2026-06-30");
-    expect(e.veraenderung).toBe(25_000);
-  });
-
-  it("hält sich zurück, wo im Zeitraum überhaupt nichts liegt", async () => {
-    const e = depotEntwicklung(await reihe(), "2025-01-01", "2025-12-31");
-    expect(e.veraenderung).toBeUndefined();
   });
 });
 

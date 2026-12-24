@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-// Bank verbinden, abrufen und prüfen in der neuen Oberfläche: von der Maske bis in die
+// Bank verbinden, abrufen und prüfen in der Oberfläche: von der Maske bis in die
 // Datenbank, gegen die Probebank (`adapters/fints/probebank.ts`). Es geht nichts hinaus.
 //
 // Im Server-Betrieb beantwortet eine Attrappe die Leitung; die Aufträge spielt der Test. Der
@@ -39,7 +39,6 @@ const GETIPPT = "probe-pin-77";
 const t = (k: string, w: Record<string, unknown> = {}) => String(i18n.t(k, w));
 const b = (k: string, w: Record<string, unknown> = {}) => t(`neu.bank.${k}`, w);
 const blatt = async (titel: string) => within(await screen.findByRole("dialog", { name: titel }));
-const alterScreen = vi.fn();
 /** Jeder Text, der in der Datenbank steht. Zahlen nicht: ein Kontostand sieht der TAN der Probebank zufällig gleich. */
 const bestand = () =>
   db.exec("SELECT name FROM sqlite_master WHERE type = 'table'")[0].values.flatMap(([n]) => (db.exec(`SELECT * FROM ${n}`)[0]?.values ?? []).flat().filter((x) => typeof x === "string")).join("\n");
@@ -55,7 +54,6 @@ beforeEach(async () => {
   halter.setzen(pluginApi(db));
   halter.adapter = probebank({ decoupledMs: 400 });
   halter.nummer = true;
-  alterScreen.mockClear();
   // Die Bankenliste liegt als Datei neben der App; hier eine erfundene.
   vi.spyOn(globalThis, "fetch").mockImplementation(async (eingabe) => {
     if (String(eingabe) !== "/bankenliste.json") throw new Error(`Unerwarteter Weg nach draussen: ${String(eingabe)}`);
@@ -72,7 +70,7 @@ afterEach(() => {
 
 function oeffnen(bereich: Parameters<typeof gehe>[0]["bereich"], angabe?: string) {
   act(() => gehe({ bereich, angabe }));
-  rendere(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} />);
+  rendere(<NeueOberflaeche sperren={() => {}} />);
   return userEvent.setup();
 }
 
@@ -126,7 +124,6 @@ describe("Ein neuer Nutzer", () => {
     expect((await screen.findAllByText("Vibora Handel")).length).toBeGreaterThan(0);
     expect(db.exec("SELECT bezeichnung, klasse, kontostand FROM zahlungskonto")[0].values).toEqual([["Probekonto A", "ruecklage", 0]]);
     expect(Number(wert("SELECT COUNT(*) FROM ist_buchung"))).toBeGreaterThan(0);
-    expect(alterScreen).not.toHaveBeenCalled();
     // Weder PIN noch TAN stehen irgendwo.
     expect(bestand()).not.toContain(GETIPPT);
     expect(bestand()).not.toContain(PROBE_TAN);

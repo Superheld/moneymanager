@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
-// Passphrase ändern, Code ansehen, neuer Schlüssel: dieselben Prüfungen wie in der alten Karte
-// (`ui/zugang/VerschluesselungCard.test.tsx`), dazu, dass mit dem Blatt auch das Geheimnis geht.
+// Passphrase ändern, Code ansehen, neuer Schlüssel: was geprüft wird und
+// was die App sagt, dazu, dass mit dem Blatt auch das Geheimnis geht.
 // Passphrasen und Codes sind erfunden, Rust ist gefälscht.
 
 import { render, screen, waitFor, within } from "@testing-library/react";

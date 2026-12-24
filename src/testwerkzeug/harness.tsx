@@ -61,46 +61,6 @@ export function rendere(element: ReactElement): RenderResult {
 }
 
 /**
- * Die klickbare Tabellenzeile zu einem Namen (seit 2026-11-11).
- *
- * Eine klickbare Zeile ist es als GANZE (`DataTable`, Bezeichner) — es gibt in ihr keinen
- * eigenen Link-Knopf mehr, den ein Test über seine Rolle finden könnte. Gesucht wird der
- * Text, und davon die nächste klickbare Zeile; steht derselbe Name auch anderswo (eine
- * Überschrift, eine zweite Karte), zählt nur das Vorkommen in einer solchen Zeile.
- */
-export async function klickbareZeile(name: RegExp | string): Promise<HTMLElement> {
-  return waitFor(() => {
-    const zeile = screen
-      .getAllByText(name)
-      // Auch die Kategorienliste der Budgets: ein Raster statt einer Tabelle, dieselbe Geste.
-      .map((e) => e.closest<HTMLElement>("tr.datentabelle-zeile--klickbar, .kliste-klickbar"))
-      .find((z): z is HTMLElement => z != null);
-    if (!zeile) throw new Error(`keine klickbare Zeile mit ${String(name)}`);
-    return zeile;
-  });
-}
-
-/**
- * Wählt ein Register (Tab) im Bereichs-Kopf und wartet vorher darauf, dass überhaupt
- * gerendert ist. Löst `kartenAufklappen` ab: die Einstellungen sind keine Sammlung
- * aufklappbarer Karten mehr, sondern ein Bereich mit Registern — und weil immer genau
- * eines offen ist, muss ein Test sagen, welches er meint.
- */
-export async function registerWaehlen(
-  nutzer: { click: (el: Element) => Promise<void> },
-  name: RegExp | string,
-): Promise<void> {
-  // Erst abwarten, dass überhaupt etwas dasteht: der EinstellungenProvider lädt Locale
-  // und Währung aus der Datenbank und rendert seine Kinder bis dahin nicht. Ohne dieses
-  // Warten liefe der Helfer über ein leeres Dokument und täte stillschweigend nichts.
-  await waitFor(() => {
-    if (!document.body.textContent) throw new Error("noch nichts gerendert");
-  });
-
-  await nutzer.click(await screen.findByRole("tab", { name }));
-}
-
-/**
  * Wählt einen Eintrag in einer `Auswahl` — dem Ersatz für das native `<select>`.
  *
  * Es gibt den Helfer, weil `userEvent.selectOptions` hier nicht mehr greift: eine

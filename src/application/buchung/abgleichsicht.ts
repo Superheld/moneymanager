@@ -88,18 +88,6 @@ export interface AbgleichDeps {
   readonly kontozuordnungen: () => Promise<readonly Kontozuordnung[]>;
 }
 
-export async function abgleichLaden(deps: AbgleichDeps): Promise<Abgleichzeile[]> {
-  const [konten, buchungen, anker, zuordnungen] = await Promise.all([
-    deps.kontoRepo.alle(),
-    deps.ledger.alle(),
-    deps.ankerRepo.alle(),
-    deps.kontozuordnungen(),
-  ]);
-
-  const online = new Set(zuordnungen.map((z) => z.zahlungskontoId));
-  return konten.map((konto) => abgleichZeile(konto, buchungen, anker, online.has(konto.id)));
-}
-
 function abgleichZeile(
   konto: Zahlungskonto,
   buchungen: readonly IstBuchung[],
@@ -137,7 +125,7 @@ function abgleichZeile(
 /** So viele Stichtage und Lücken trägt die Antwort; ein täglicher Abruf legt jeden Tag einen dazu. */
 const STICHTAGE_HOECHSTENS = 12;
 
-/** Der Abgleich EINES Kontos in der neuen Oberfläche: dieselbe Rechnung, die jüngsten Stichtage. */
+/** Der Abgleich EINES Kontos in der Oberfläche: dieselbe Rechnung, die jüngsten Stichtage. */
 export interface Kontoabgleich {
   readonly kontoId: string;
   readonly name: string;

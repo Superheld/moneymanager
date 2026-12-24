@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
-// Der Rahmen der neuen Oberfläche: Navigation, Zurück, Laden beim Besuch, das Blatt mit der
-// Tastatur, die vier Formen und das Blatt neben der Liste. Mit eigener Registrierung, damit die
-// Tests nicht an Bereichen hängen, die erst noch gebaut werden.
+// Der Rahmen der Oberfläche: Navigation, Zurück, Laden beim Besuch, das Blatt mit der
+// Tastatur, die vier Formen und das Blatt neben der Liste. Mit eigener Registrierung: was in den
+// Bereichen steht, prüfen deren eigene Tests.
 //
 // jsdom rechnet kein Layout: dass ein Wisch die Seite wechselt, prüft hier ein gesetztes
 // `scrollLeft`; wie es sich anfühlt, zeigt nur der Browser.
@@ -48,19 +48,18 @@ function Stand() {
 }
 const Details = () => <Geladenes stand={useNachladen(laden.details, [])}>{(w) => <p>{w}</p>}</Geladenes>;
 function Konten() {
-  const { angabe, angabeSetzen, oeffnen, altOeffnen } = useRahmen();
+  const { angabe, angabeSetzen, oeffnen } = useRahmen();
   return (
     <>
       <p>Konto {angabe ?? "keins"}</p>
       <Knopf onKlick={() => oeffnen("uebersicht", { seite: "details" })}>Zu den Details</Knopf>
       <Knopf onKlick={() => angabeSetzen("k2")}>Anderes Konto</Knopf>
-      <Knopf onKlick={() => altOeffnen("konten", "kontenverwaltung")}>Ändern</Knopf>
     </>
   );
 }
 
 // Die echten Namen und Plätze, aber ohne die gebauten Seiten: die prüfen ihre eigenen Tests.
-const LEER: readonly Bereichseintrag[] = BEREICHE.map((b) => ({ ...b, Marke: undefined, seiten: b.seiten.map(({ id, name }) => ({ id, name })) }));
+const LEER: readonly Bereichseintrag[] = BEREICHE.map((b) => ({ ...b, Marke: undefined, seiten: b.seiten.map((s) => ({ ...s, Seite: () => null })) }));
 const PROBE: readonly Bereichseintrag[] = LEER.map((b) =>
   b.id === "uebersicht"
     ? { ...b, seiten: [{ ...b.seiten[0], Seite: Stand }, { ...b.seiten[1], Seite: Details }] }
@@ -69,11 +68,10 @@ const PROBE: readonly Bereichseintrag[] = LEER.map((b) =>
       : b,
 );
 
-const alterScreen = vi.fn();
 const zeichne = () =>
   render(
     <StrictMode>
-      <NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} bereiche={PROBE} />
+      <NeueOberflaeche sperren={() => {}} bereiche={PROBE} />
     </StrictMode>,
   );
 const titel = () => screen.getByRole("heading", { level: 1 }).textContent;
@@ -91,7 +89,6 @@ const zurueck = async () => {
 beforeEach(async () => {
   laden.stand.mockClear();
   laden.details.mockClear();
-  alterScreen.mockClear();
   // Der Ort lebt in der History und damit über die Tests hinweg.
   act(() => gehe({ bereich: "uebersicht" }));
   await new Promise((r) => setTimeout(r, 20));
@@ -144,25 +141,6 @@ describe("Navigation", () => {
     expect(titel()).toBe(t("neu.bereich.uebersicht"));
   });
 
-  it("öffnet die alte Oberfläche auf dem Bildschirm, den ein Bereich nennt", async () => {
-    const u = userEvent.setup();
-    zeichne();
-    act(() => gehe({ bereich: "konten" }));
-    await u.click(screen.getByRole("button", { name: "Ändern" }));
-    expect(alterScreen).toHaveBeenCalledWith("kontenverwaltung");
-    await zurueck();
-  });
-
-  it("sagt, was es noch nicht gibt, und öffnet denselben Bereich in der alten Oberfläche", async () => {
-    const u = userEvent.setup();
-    zeichne();
-    await u.click(nav().getByRole("button", { name: t("neu.bereich.vorsorge") }));
-    expect(screen.getAllByText(t("neu.nochNicht.titel"))).toHaveLength(1);
-    // Ohne eine gebaute Seite gibt es auch keine Seitenwahl.
-    expect(screen.queryByRole("tab")).toBeNull();
-    await u.click(screen.getByRole("button", { name: t("neu.nochNicht.knopf") }));
-    expect(alterScreen).toHaveBeenCalledWith("vermoegen");
-  });
 });
 
 describe("Seiten", () => {
@@ -303,8 +281,7 @@ describe("Formen", () => {
     geraet(820, 1180, true);
     const u = userEvent.setup();
     zeichne();
-    // Dazu der Weg in die alte Oberfläche.
-    expect(nav().getAllByRole("button")).toHaveLength(BEREICHE.length + 1);
+    expect(nav().getAllByRole("button")).toHaveLength(BEREICHE.length);
     expect(screen.queryByRole("button", { name: t("neu.mehr") })).toBeNull();
     expect(screen.getByRole("tab", { name: t("neu.seite.details") })).toBeInTheDocument();
     expect(await screen.findByText("Stand geladen")).toBeInTheDocument();
@@ -357,7 +334,7 @@ describe("Drei Seiten", () => {
   const auf = () => {
     geholt.mockClear();
     act(() => gehe({ bereich: "analyse" }));
-    render(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} bereiche={DREI} />);
+    render(<NeueOberflaeche sperren={() => {}} bereiche={DREI} />);
     return userEvent.setup();
   };
   const reiter = () => screen.queryAllByRole("tab").map((x) => x.textContent);
@@ -440,7 +417,7 @@ describe("Drei Seiten", () => {
       return <>{SEITEN.map((s) => <Knopf key={s} onKlick={() => oeffnen("analyse", { seite: s })}>{`Zu ${s}`}</Knopf>)}</>;
     };
     const u = userEvent.setup();
-    render(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} bereiche={DREI.map((b) => (b.id === "uebersicht" ? { ...b, seiten: [{ ...b.seiten[0], Seite: Weg }] } : b))} />);
+    render(<NeueOberflaeche sperren={() => {}} bereiche={DREI.map((b) => (b.id === "uebersicht" ? { ...b, seiten: [{ ...b.seiten[0], Seite: Weg }] } : b))} />);
     await u.click(screen.getByRole("button", { name: "Zu ausblick" }));
     expect(gewaehlt()).toBe(t("neu.seite.ausblick"));
     await zurueck();
@@ -493,7 +470,7 @@ describe("Das Blatt neben der Liste", () => {
   const auf = () => {
     render(
       <StrictMode>
-        <NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} bereiche={LISTEN} />
+        <NeueOberflaeche sperren={() => {}} bereiche={LISTEN} />
       </StrictMode>,
     );
     return userEvent.setup();

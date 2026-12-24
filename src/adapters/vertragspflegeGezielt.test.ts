@@ -49,10 +49,12 @@ import { pluginApi } from "../testwerkzeug/harness";
 import * as dienste from "./dienste";
 import { buchungenPflegen, vertraegePflegen } from "../application/vertraege/vertragszuordnung";
 import { sqliteVertragszuordnungRepository, vertragspflegeDeps } from "./persistence/sqliteVertragZuordnungRepositories";
+import { vertragAnlegen } from "../application/vertraege/vertragAnlegen";
+import { sqliteVertragRepository } from "./persistence/sqliteVertragRepository";
 import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
 import { sqliteUmsatzRepository } from "./persistence/sqliteImportRepositories";
 import { sqliteZahlungskontoRepository } from "./persistence/sqliteStammdatenRepositories";
-import { zuruecksetzen, type Umsatz } from "../application/import";
+import { type Umsatz } from "../application/import";
 import type { IstBuchung } from "../core";
 
 /** Fester Stichtag, wie im Wächter über den Spielstand (`seed.test.ts`). */
@@ -143,7 +145,10 @@ async function umbuchungsbein(): Promise<IstBuchung> {
 }
 
 /** Alles aus einer Datei: was die Bank geliefert hat, lässt sich nicht löschen. */
-const nichtsVonDerBank = () => db.run("UPDATE import_lauf SET quelle = 'finanzguru' WHERE quelle = 'fints'");
+const nichtsVonDerBank = () => {
+  db.run("UPDATE import_lauf SET quelle = 'finanzguru' WHERE quelle = 'fints'");
+  db.run("DELETE FROM bankkonto_zuordnung");
+};
 
 describe("Gezielt gegen voll am Spielstand", () => {
   it("der Spielstand ist nach dem Start gepflegt und trägt, was die Fälle brauchen", async () => {
@@ -152,45 +157,33 @@ describe("Gezielt gegen voll am Spielstand", () => {
     await umbuchungsbein();
   });
 
-  it("buchungBearbeiten: ein Betrag weit ausserhalb der Spanne", async () => {
+  it("buchungAendern: ein Betrag weit ausserhalb der Spanne", async () => {
+    nichtsVonDerBank();
     const b = await vertragszahlung();
-    await gezieltWieVoll(() => dienste.buchungBearbeiten(b, { datum: b.datum, betrag: b.betrag * 5, charakter: b.charakter }));
+    await gezieltWieVoll(() => dienste.buchungAendern(b.id, { betrag: b.betrag * 5 }));
     expect(await zuordnung(b.id)).toBeUndefined();
   });
 
-  it("buchungSplitten und splitAufheben", async () => {
+  it("buchungAufteilen und buchungsaufteilungAufheben", async () => {
     const b = await vertragszahlung();
-    const teil = Math.round(b.betrag / 2);
-    await gezieltWieVoll(() => dienste.buchungSplitten(b, [
-      { betrag: teil, kategorieId: "kat-gezielt-a" }, { betrag: b.betrag - teil, kategorieId: "kat-gezielt-b" },
+    const teil = Math.round(Math.abs(b.betrag) / 2);
+    await gezieltWieVoll(() => dienste.buchungAufteilen(b.id, [
+      { betrag: teil, kategorieId: "kat-steuern" }, { betrag: Math.abs(b.betrag) - teil, kategorieId: "kat-sport" },
     ]));
-    await gezieltWieVoll(async () => dienste.splitAufheben(await buchung(b.id)));
+    await gezieltWieVoll(() => dienste.buchungsaufteilungAufheben(b.id));
   });
 
-  it("buchungLoeschen, bankzeileVerwerfen und buchungenLoeschen", async () => {
+  it("buchungEntfernen, eine einzelne und eine Umbuchung", async () => {
     nichtsVonDerBank();
     const b = await vertragszahlung();
-    await gezieltWieVoll(() => dienste.buchungLoeschen(b.id));
-    const zweite = await vertragszahlung();
-    await gezieltWieVoll(() => dienste.bankzeileVerwerfen(zweite.id));
+    await gezieltWieVoll(() => dienste.buchungEntfernen(b.id));
     const bein = await umbuchungsbein();
-    await gezieltWieVoll(() => dienste.buchungenLoeschen([bein], new Set()));
+    await gezieltWieVoll(() => dienste.buchungEntfernen(bein.id));
   });
 
-  it("umsatzSpeichern: der Beleg geht zurück in den Eingang und nimmt den Empfänger mit", async () => {
-    nichtsVonDerBank();
-    const b = await vertragszahlung();
-    const beleg = await belegVon(b.id);
-    await gezieltWieVoll(() => dienste.umsatzSpeichern(zuruecksetzen(beleg)));
-    expect(await zuordnung(b.id)).toBeUndefined();
-  });
-
-  it("vertraegeSammelZuordnen und vertragZuordnungZuruecksetzen geben an die Regel zurück", async () => {
+  it("vertragZuordnungZuruecksetzen gibt an die Regel zurück", async () => {
     const b = await vertragszahlung();
     const vertragId = (await zuordnung(b.id))!.vertragId;
-    await dienste.vertragZuordnenVonHand(b.id, null);
-    await gezieltWieVoll(() => dienste.vertraegeSammelZuordnen([b.id], { art: "automatik" }));
-    expect(await zuordnung(b.id)).toEqual({ istbuchungId: b.id, vertragId, herkunft: "automatisch" });
     await dienste.vertragZuordnenVonHand(b.id, null);
     await gezieltWieVoll(() => dienste.vertragZuordnungZuruecksetzen(b.id));
     expect((await zuordnung(b.id))?.vertragId).toBe(vertragId);
@@ -198,16 +191,17 @@ describe("Gezielt gegen voll am Spielstand", () => {
 
   it("die Wege der Umbuchung: lösen, paaren, verschieben, erfassen, erzeugen, löschen", async () => {
     const bein = await umbuchungsbein();
+    nichtsVonDerBank();
     const gegenbein = (await sqliteLedgerRepository.alle()).find((x) => x.transferId === bein.transferId && x.id !== bein.id)!;
-    await gezieltWieVoll(() => dienste.paarungLoesen(bein.transferId!));
+    await gezieltWieVoll(() => dienste.umbuchungLoesen(bein.id));
     expect(await zuordnung(bein.id)).toBeUndefined();
-    await gezieltWieVoll(async () => dienste.buchungenPaaren(await buchung(bein.id), await buchung(gegenbein.id)));
+    await gezieltWieVoll(async () => dienste.buchungUmbuchen(bein.id, { buchungId: gegenbein.id }));
     expect(await zuordnung(bein.id)).toBeDefined();
 
     // Zehn Tage neben dem Termin: ausserhalb des Fensters, in dem eine Umbuchung ihren Vertrag trifft.
     const verschoben = new Date(`${bein.datum}T00:00:00Z`);
     verschoben.setUTCDate(verschoben.getUTCDate() + 10);
-    await gezieltWieVoll(async () => dienste.umbuchungsBeinBearbeiten(await buchung(bein.id), { datum: verschoben.toISOString().slice(0, 10) }));
+    await gezieltWieVoll(async () => dienste.buchungAendern(bein.id, { datum: verschoben.toISOString().slice(0, 10) }));
     expect(await zuordnung(bein.id)).toBeUndefined();
 
     // Dieselbe Umbuchung noch einmal, am Tag des Originals: sie trifft den Vertrag.
@@ -219,11 +213,11 @@ describe("Gezielt gegen voll am Spielstand", () => {
     expect((await zuordnung(neu))?.vertragId).toBeTruthy();
 
     await sqliteLedgerRepository.speichern({ id: "bar-gezielt", datum: bein.datum, betrag: -betrag, kontoId: bein.kontoId, charakter: "Aufwand", quelle: "manuell" });
-    await gezieltWieVoll(async () => dienste.gegenbeinErzeugen(await buchung("bar-gezielt"), bein.gegenkontoId!));
-    await gezieltWieVoll(async () => dienste.umbuchungLoeschen((await buchung(neu)).transferId!));
+    await gezieltWieVoll(async () => dienste.buchungUmbuchen("bar-gezielt", { kontoId: bein.gegenkontoId! }));
+    await gezieltWieVoll(async () => dienste.buchungEntfernen(neu));
   });
 
-  it("buchungErfassen und umsaetzeBuchen", async () => {
+  it("buchungErfassen und entwuerfeVerbuchen", async () => {
     const b = await vertragszahlung();
     const beleg = await belegVon(b.id);
     await gezieltWieVoll(() => dienste.buchungErfassen({ kontoId: b.kontoId, datum: b.datum, betrag: b.betrag, charakter: b.charakter }));
@@ -233,8 +227,7 @@ describe("Gezielt gegen voll am Spielstand", () => {
       ...beleg, id: "u-gezielt", laufId: "l-gezielt", rohHash: "h-gezielt", nativeId: undefined, belege: undefined,
       status: "neu", istbuchungId: undefined, vorschlag: { charakter: b.charakter, quelle: "manuell" },
     });
-    const [offen] = (await sqliteUmsatzRepository.offene()).filter((u) => u.id === "u-gezielt");
-    await gezieltWieVoll(() => dienste.umsaetzeBuchen([offen]));
+    await gezieltWieVoll(() => dienste.entwuerfeVerbuchen(["u-gezielt"]));
     const id = (await sqliteUmsatzRepository.alle()).find((u) => u.id === "u-gezielt")!.istbuchungId!;
     expect((await zuordnung(id))?.vertragId).toBe((await zuordnung(b.id))?.vertragId);
   });
@@ -247,13 +240,13 @@ describe("Gezielt gegen voll am Spielstand", () => {
 describe("Wo eine Zuordnung kippt", () => {
   /** Legt einen Vertrag an, dessen Regel nur am 1. bis 5. eines Monats greift. */
   async function vertragMitFenster(anbieter: string, betrag: number): Promise<{ vertragId: string; kontoId: string }> {
+    nichtsVonDerBank();
     const konto = (await sqliteZahlungskontoRepository.alle()).find((k) => k.klasse === "liquide" && k.aktiv !== false)!;
-    const { vertrag } = await dienste.vertragAnlegen({
+    const { vertrag } = await vertragAnlegen(sqliteVertragRepository, {
       anbieter, beginn: "2025-01-01", verlaengerung: "keine", betrag, rhythmus: "monatlich",
       charakter: "Aufwand", kontoId: konto.id, ersteZahlung: "2025-01-03",
-    });
-    const regel = (await dienste.vertragserkennungen()).find((e) => e.vertragId === vertrag.id)!;
-    await dienste.vertragserkennungSpeichern({ ...regel, tagVon: 1, tagBis: 5 });
+    }, vertragspflegeDeps);
+    await dienste.vertragsregelAendern(vertrag.id, { tagVon: 1, tagBis: 5 });
     return { vertragId: vertrag.id, kontoId: konto.id };
   }
 
@@ -272,7 +265,7 @@ describe("Wo eine Zuordnung kippt", () => {
     const { vertragId, kontoId } = await vertragMitFenster("Torvik", 4400);
     const b = await zahlung("f-hinein", kontoId, "2026-05-20", -4400, "Torvik");
     expect(await zuordnung(b.id)).toBeUndefined();
-    await gezieltWieVoll(() => dienste.buchungBearbeiten(b, { datum: "2026-05-03", betrag: b.betrag, charakter: b.charakter }));
+    await gezieltWieVoll(() => dienste.buchungAendern(b.id, { datum: "2026-05-03" }));
     expect(await zuordnung(b.id)).toEqual({ istbuchungId: b.id, vertragId, herkunft: "automatisch" });
   });
 
@@ -280,7 +273,7 @@ describe("Wo eine Zuordnung kippt", () => {
     const { vertragId, kontoId } = await vertragMitFenster("Elmquist", 1800);
     const b = await zahlung("f-hinaus", kontoId, "2026-05-02", -1800, "Elmquist");
     expect((await zuordnung(b.id))?.vertragId).toBe(vertragId);
-    await gezieltWieVoll(() => dienste.buchungBearbeiten(b, { datum: "2026-05-22", betrag: b.betrag, charakter: b.charakter }));
+    await gezieltWieVoll(() => dienste.buchungAendern(b.id, { datum: "2026-05-22" }));
     expect(await zuordnung(b.id)).toBeUndefined();
   });
 
@@ -288,7 +281,7 @@ describe("Wo eine Zuordnung kippt", () => {
     const { vertragId, kontoId } = await vertragMitFenster("Rautenberg", 2600);
     const b = await zahlung("f-betrag", kontoId, "2026-04-04", -2600, "Rautenberg");
     expect((await zuordnung(b.id))?.vertragId).toBe(vertragId);
-    await gezieltWieVoll(() => dienste.buchungBearbeiten(b, { datum: b.datum, betrag: -26000, charakter: b.charakter }));
+    await gezieltWieVoll(() => dienste.buchungAendern(b.id, { betrag: -26000 }));
     expect(await zuordnung(b.id)).toBeUndefined();
   });
 
@@ -297,18 +290,10 @@ describe("Wo eine Zuordnung kippt", () => {
     // vorbei, ihnen fehlt deshalb der Journaleintrag, auf den der Rückweg zurückgeht.
     const { vertragId, kontoId } = await vertragMitFenster("Lindqvist", 3700);
     const b = await zahlung("f-zurueck", kontoId, "2026-04-02", -3700, "Lindqvist");
-    await dienste.buchungBearbeiten(b, { datum: b.datum, betrag: -37000, charakter: b.charakter });
+    await dienste.buchungAendern(b.id, { betrag: -37000 });
     expect(await zuordnung(b.id)).toBeUndefined();
-    await gezieltWieVoll(async () => dienste.buchungZuruecksetzen(await buchung(b.id)));
+    await gezieltWieVoll(async () => dienste.buchungsaenderungenZuruecknehmen(b.id));
     expect((await zuordnung(b.id))?.vertragId).toBe(vertragId);
-  });
-
-  it("der Empfänger fällt mit dem Beleg weg", async () => {
-    const { vertragId, kontoId } = await vertragMitFenster("Haldorf", 3100);
-    const b = await zahlung("f-empfaenger", kontoId, "2026-03-05", -3100, "Haldorf");
-    expect((await zuordnung(b.id))?.vertragId).toBe(vertragId);
-    await gezieltWieVoll(async () => dienste.umsatzSpeichern(zuruecksetzen(await belegVon(b.id))));
-    expect(await zuordnung(b.id)).toBeUndefined();
   });
 
   it("eine Handzuordnung bleibt, auch wenn die Regel nicht mehr greift", async () => {
@@ -317,8 +302,8 @@ describe("Wo eine Zuordnung kippt", () => {
     const nein = await zahlung("f-nein", kontoId, "2026-02-03", -990, "Quistorp");
     await dienste.vertragZuordnenVonHand(hand.id, vertragId);
     await dienste.vertragZuordnenVonHand(nein.id, null);
-    await gezieltWieVoll(() => dienste.buchungBearbeiten(hand, { datum: hand.datum, betrag: -99000, charakter: hand.charakter }));
-    await gezieltWieVoll(() => dienste.buchungBearbeiten(nein, { datum: nein.datum, betrag: nein.betrag, charakter: nein.charakter, notiz: "geändert" }));
+    await gezieltWieVoll(() => dienste.buchungAendern(hand.id, { betrag: -99000 }));
+    await gezieltWieVoll(() => dienste.buchungAendern(nein.id, { notiz: "geändert" }));
     expect(await zuordnung(hand.id)).toEqual({ istbuchungId: hand.id, vertragId, herkunft: "manuell" });
     expect(await zuordnung(nein.id)).toEqual({ istbuchungId: nein.id, vertragId: null, herkunft: "manuell" });
   });
@@ -330,13 +315,14 @@ describe("Wo eine Zuordnung kippt", () => {
     const a = await zahlung("f-a", kontoId, "2026-06-01", -1250, "Wendisch");
     const b = await zahlung("f-b", kontoId, "2026-06-04", -1250, "Wendisch");
     const c = await zahlung("f-c", kontoId, "2026-06-12", -1250, "Wendisch");
-    await gezieltWieVoll(() => dienste.buchungBearbeiten(c, { datum: "2026-06-02", betrag: c.betrag, charakter: c.charakter }));
+    await gezieltWieVoll(() => dienste.buchungAendern(c.id, { datum: "2026-06-02" }));
     for (const id of [a.id, b.id, c.id]) expect((await zuordnung(id))?.vertragId).toBe(vertragId);
   });
 });
 
 describe("Gezielt liest nicht den Bestand", () => {
   it("weder Buchungen noch Belege noch Zuordnungen über alle()", async () => {
+    nichtsVonDerBank();
     const b = await vertragszahlung();
     const spione = [
       vi.spyOn(sqliteLedgerRepository, "alle"),
@@ -344,7 +330,7 @@ describe("Gezielt liest nicht den Bestand", () => {
       vi.spyOn(sqliteVertragszuordnungRepository, "alle"),
     ];
     try {
-      await dienste.buchungBearbeiten(b, { datum: b.datum, betrag: b.betrag * 5, charakter: b.charakter });
+      await dienste.buchungAendern(b.id, { betrag: b.betrag * 5 });
       expect(zaehler.gezielt).toBe(1);
       for (const spion of spione) expect(spion, spion.getMockName()).not.toHaveBeenCalled();
 

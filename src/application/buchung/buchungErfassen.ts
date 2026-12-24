@@ -145,7 +145,7 @@ export async function buchungBearbeiten(
  * Deshalb wird das übrige Bein GELÖST, nicht mitgelöscht. Der Unterschied ist fachlich:
  *
  *   • Wer eine UMBUCHUNG wegwirft, meint beide Beine — dafür gibt es
- *     `umbuchungLoeschen`, und der Buchungsdialog ruft genau das auf.
+ *     `umbuchungLoeschen`, und das Buchungsblatt ruft genau das auf.
  *   • Wer EINE BUCHUNG löscht (ein Duplikat, eine falsch erfasste Zeile), meint diese
  *     eine. Das Bein auf dem anderen Konto ist keine Dublette und keine Falscherfassung;
  *     es hat nur seinen Partner verloren. Es zu löschen wäre eine Aussage über ein

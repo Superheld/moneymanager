@@ -1,5 +1,5 @@
-// Anordnung — die drei Kleinbausteine, die an Hunderten Stellen als Inline-Stil standen:
-// eine Zeile mit Abstand, ein Stapel mit Abstand, eine Trennlinie.
+// Anordnung — die beiden Kleinbausteine, die an Hunderten Stellen als Inline-Stil standen:
+// eine Zeile mit Abstand, ein Stapel mit Abstand.
 //
 // **Warum überhaupt.** Bis 2026-11-10 schrieb jede Stelle ihr `display: "flex", gap: …,
 // alignItems: …` selbst — dieselbe Absicht in einem Dutzend Schreibweisen, mit `gap: 6`,
@@ -14,7 +14,6 @@
 // hängt an Elementen, die schon da sind (`div`, `span`, `p`), und ein Baustein müsste das
 // Element raten.
 
-import { Separator } from "@base-ui/react/separator";
 import type { CSSProperties, ReactNode } from "react";
 
 /** Die Abstandsstufen der Token-Reihe. */
@@ -65,20 +64,4 @@ export function Stapel({
   children: ReactNode;
 }) {
   return <div style={{ display: "flex", flexDirection: "column", gap: luecke(abstand), ...style }}>{children}</div>;
-}
-
-/**
- * Eine Trennlinie, optional mit einem Wort in der Mitte („oder"). Base UI `Separator`:
- * eine Vorlesehilfe hört die Grenze (`role="separator"`), statt über einen leeren Kasten
- * zu stolpern. Mit Text ist die Linie Zierde und das Wort die Aussage.
- */
-export function Trenner({ text, style }: { text?: string; style?: CSSProperties }) {
-  if (!text) return <Separator className="trenner" style={style} />;
-  return (
-    <div className="trenner-mit-text" style={style}>
-      <Separator className="trenner" />
-      <span>{text}</span>
-      <Separator className="trenner" />
-    </div>
-  );
 }

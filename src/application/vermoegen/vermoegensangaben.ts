@@ -1,6 +1,6 @@
-// Vermögenswerte, Schulden und Depots ändern, wie es die neue Oberfläche tut.
+// Vermögenswerte, Schulden und Depots ändern, wie es die Oberfläche tut.
 //
-// Anders als in `vermoegenPflege.ts`, das weiter die alten Masken bedient, kommen Kennung und
+// Anders als in `vermoegenPflege.ts`, das die Regeln hält, kommen Kennung und
 // Änderung herein: gelesen wird der frische Stand, und was nicht genannt ist, bleibt. Angelegt
 // wird mit dem ersten Wert in einem Zug; ohne ihn zählte der Eintrag nirgends mit.
 //

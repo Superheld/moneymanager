@@ -39,7 +39,6 @@ const gezaehlt = (f: unknown) => spion(f).mock.calls.length;
 const seite = () => document.querySelector<HTMLElement>("main")!;
 
 let db: Database;
-const alterScreen = vi.fn();
 const reihen = (sql: string) => db.exec(sql)[0]?.values ?? [];
 const betraege = (id: string) => reihen(`SELECT ab_monat, betrag FROM budget_betrag WHERE budget_id = '${id}' ORDER BY ab_monat`);
 
@@ -49,7 +48,6 @@ beforeEach(async () => {
   db?.close();
   db = frischeDb();
   halter.setzen(pluginApi(db));
-  alterScreen.mockClear();
   act(() => gehe({ bereich: "uebersicht" }));
   await new Promise((r) => setTimeout(r, 20));
 });
@@ -62,7 +60,7 @@ const spielstand = () => seedEinspielen(db, new Date(2026, 5, 15));
 function oeffnen(bereich: Parameters<typeof gehe>[0]["bereich"] = "budgets") {
   act(() => gehe({ bereich }));
   vi.clearAllMocks();
-  rendere(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} />);
+  rendere(<NeueOberflaeche sperren={() => {}} />);
   return userEvent.setup();
 }
 

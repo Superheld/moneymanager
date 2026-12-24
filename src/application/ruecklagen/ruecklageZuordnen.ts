@@ -98,7 +98,7 @@ export async function ruecklageZuordnen(deps: RuecklagenzuordnenDeps, e: Rueckla
   await deps.ruecklagenzuordnungRepo.setzen(zuordnung);
 }
 
-/** Die Wahl EINES Anteils im Buchungsdialog. */
+/** Die Wahl EINES Anteils im Buchungsblatt. */
 export interface Ruecklagenwahl {
   /** Die Kategorie des Anteils — mit ihr wird zugeordnet. */
   readonly kategorieId: string;

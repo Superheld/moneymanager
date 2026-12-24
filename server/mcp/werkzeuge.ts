@@ -1,7 +1,7 @@
 // Die Werkzeuge, die ein Agent über `/mcp` sieht.
 //
 // **Nach Fragen geschnitten, nicht 1:1 nach `dienste`.** Ein Agent fragt „wofür habe ich im
-// November Geld ausgegeben", nicht „gib mir `konten()`". Ein Werkzeug je Frage, gebaut auf
+// November Geld ausgegeben", nicht „gib mir `stammdaten()`". Ein Werkzeug je Frage, gebaut auf
 // den Use-Cases der Oberfläche (`dienste`): dieselben Zahlen wie auf dem Bildschirm, kein
 // zweiter Rechenweg. Sie laufen im Prozess, nicht über HTTP, und lesen nur.
 //

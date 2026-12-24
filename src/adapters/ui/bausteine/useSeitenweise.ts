@@ -20,17 +20,6 @@
 //   war, und nicht auf die erste Seite zurückspringen.
 // - **Die jüngste Frage gewinnt**, und ein Fehler wird gemeldet (`fehlerMelden`), wie bei
 //   `useNachladen`.
-// - **Einzelne Zeilen abgleichen, ohne neu zu laden** (seit Leitung 11, `abgleichen`). Nach
-//   einer Änderung, die Saldo und Reihenfolge nicht verschiebt (eine Kategorie, eine Notiz,
-//   ein Vertrag — `Reichweite` in `application/aenderungsmeldung.ts`), fragt der Baustein
-//   genau die geänderten Zeilen unter dem Filter nach, samt dem Kopf der Liste. Was
-//   zurückkommt, ersetzt die geladene Fassung; eine gefragte Zeile, die nicht zurückkommt,
-//   passt nicht mehr zum Filter und fällt heraus; der Kopf (Trefferzahl, Kategorien der
-//   Filterleiste …) kommt aus der Antwort. Ob eine Zeile passt, entscheidet die Antwort — hier
-//   wird nichts nachgerechnet. Nur wenn eine Zeile NEU in den Filter kam und ihre Stelle im
-//   geladenen Teil liegt, lädt der Baustein ganz neu: einsortieren hiesse, die Reihenfolge
-//   selbst zu kennen. Läuft gerade eine Seite, lädt er ebenfalls neu, statt eine ältere
-//   Antwort zu flicken.
 
 import { useEffect, useRef, useState } from "react";
 import type { Seitenwahl } from "../../../application";
@@ -45,13 +34,6 @@ export interface Ausschnitt<Z> {
   readonly treffer: number;
 }
 
-/** Die Antwort auf die Frage nach bestimmten Zeilen: die passenden mit ihrer Stelle unter den Treffern, und der Kopf. */
-export interface Zeilenabgleich<Z, S> {
-  readonly zeilen: readonly { readonly zeile: Z; readonly stelle: number }[];
-  /** Was danach für die ganze Liste gilt — ersetzt dieselben Felder des Stands. */
-  readonly kopf: Partial<Omit<S, "zeilen">>;
-}
-
 export interface Seitenweise<Z, S extends Ausschnitt<Z>> {
   /** Die jüngste Antwort, ihre `zeilen` ersetzt durch alle bisher geladenen. `null` bis zur ersten. */
   readonly stand: S | null;
@@ -62,12 +44,6 @@ export interface Seitenweise<Z, S extends Ausschnitt<Z>> {
   readonly weitereLaden: () => void;
   /** Dieselben Zeilen neu holen, so viele wie geladen sind — nach einer Änderung. */
   readonly neuLaden: () => Promise<void>;
-  /**
-   * Die Zeilen `ids` neu fragen (`holen`, mit dem Filter des Bildschirms) und an ihre Stelle
-   * setzen, erkannt an `zeilenId` (siehe oben). `holen` liefert `null`, wenn es die Liste
-   * nicht mehr gibt — dann wird ganz neu geladen.
-   */
-  readonly abgleichen: (ids: readonly string[], holen: (ids: readonly string[]) => Promise<Zeilenabgleich<Z, S> | null>) => Promise<void>;
 }
 
 export function useSeitenweise<Z, S extends Ausschnitt<Z>>(
@@ -96,9 +72,6 @@ export function useSeitenweise<Z, S extends Ausschnitt<Z>>(
   const standRef = useRef(stand);
   standRef.current = stand;
   const anfrage = useRef(0);
-  const laeuft = useRef(false);
-  // Abgleiche nacheinander: zwei schnelle Änderungen sollen ihre Antworten in der Reihenfolge setzen, in der sie gefragt wurden.
-  const abgleichKette = useRef<Promise<void>>(Promise.resolve());
   const schluesselVorher = useRef<string | null>(null);
 
   async function holen(seite: Seitenwahl, verbinden: (alt: S | null, neu: S | null) => S | null): Promise<void> {
@@ -110,7 +83,6 @@ export function useSeitenweise<Z, S extends Ausschnitt<Z>>(
       return;
     }
     setLaedt(true);
-    laeuft.current = true;
     try {
       const neu = await f(seite);
       if (nummer !== anfrage.current) return;
@@ -121,47 +93,10 @@ export function useSeitenweise<Z, S extends Ausschnitt<Z>>(
       if (nummer !== anfrage.current) return;
       fehlerMelden(e);
     }
-    if (nummer === anfrage.current) {
-      laeuft.current = false;
-      setLaedt(false);
-    }
+    if (nummer === anfrage.current) setLaedt(false);
   }
 
   const neuLaden = () => holen({ ab: 0, anzahl: Math.max(anzahl, standRef.current?.zeilen.length ?? 0) }, (_alt, neu) => neu);
-
-  async function abgleichenJetzt(ids: readonly string[], holenZeilen: (ids: readonly string[]) => Promise<Zeilenabgleich<Z, S> | null>): Promise<void> {
-    // Ohne Kennung gibt es nichts, woran eine Zeile ihre Stelle fände.
-    if (!zeilenId) throw new Error("useSeitenweise: abgleichen braucht zeilenId");
-    if (!standRef.current || laeuft.current) return neuLaden();
-    const nummer = anfrage.current;
-    let antwort: Zeilenabgleich<Z, S> | null;
-    try {
-      antwort = await holenZeilen(ids);
-    } catch (e) {
-      fehlerMelden(e);
-      return;
-    }
-    // Eine Seite, die inzwischen gefragt wurde, bringt den frischeren Stand.
-    if (nummer !== anfrage.current) return;
-    const alt = standRef.current;
-    if (!antwort || !alt) return neuLaden();
-    const gefragt = new Set(ids);
-    const neu = new Map(antwort.zeilen.map((z) => [zeilenId(z.zeile), z] as const));
-    const zeilen = alt.zeilen.flatMap((z) => {
-      const id = zeilenId(z);
-      if (id === undefined || !gefragt.has(id)) return [z];
-      const frisch = neu.get(id);
-      return frisch ? [frisch.zeile] : [];
-    });
-    // Neu im Filter: liegt ihre Stelle im geladenen Teil — oder war alles geladen —, gehört sie
-    // sichtbar dazu, und wohin, weiss nur die Liste selbst. Dahinter kommt sie mit „Weitere laden".
-    const geladen = new Set(alt.zeilen.map(zeilenId));
-    const allesGeladen = alt.zeilen.length >= alt.treffer;
-    if (antwort.zeilen.some((z) => !geladen.has(zeilenId(z.zeile)) && (allesGeladen || z.stelle < zeilen.length))) return neuLaden();
-    const abgeglichen = { ...alt, ...antwort.kopf, zeilen } as S;
-    standRef.current = abgeglichen;
-    setStand(abgeglichen);
-  }
 
   useEffect(() => {
     if (schluesselVorher.current !== schluessel) setStand(null);
@@ -187,10 +122,5 @@ export function useSeitenweise<Z, S extends Ausschnitt<Z>>(
       });
     },
     neuLaden,
-    abgleichen: (ids, holenZeilen) => {
-      const naechster = abgleichKette.current.then(() => abgleichenJetzt(ids, holenZeilen));
-      abgleichKette.current = naechster.catch(() => undefined);
-      return naechster;
-    },
   };
 }

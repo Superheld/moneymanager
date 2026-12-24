@@ -8,6 +8,10 @@ import { MIGRATIONS } from "./persistence/migrations";
 import { seedEinspielen } from "../testwerkzeug/seedDaten";
 import { pluginApi } from "../testwerkzeug/harness";
 import * as dienste from "./dienste";
+import { ruecklageAktualisieren } from "../application/ruecklagen/ruecklagenPflege";
+import { sqliteRuecklagenRepository } from "./persistence/sqliteRuecklagenRepository";
+import { sqliteBudgetRepository } from "./persistence/sqliteBudgetRepository";
+import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
 import { ruecklagenplan, zielaenderungsplan, zielfelder, type NeueRuecklage, type Ruecklagenaenderung } from "../application";
 
 const halter = vi.hoisted(() => {
@@ -57,9 +61,8 @@ function buche(id: string, datum: string, betrag: number, kategorie: string, ans
 }
 /** Was jeder Monat des Jahres bis Mai übrig liess. */
 async function ergebnisse(): Promise<number[]> {
-  const raus: number[] = [];
-  for (const m of ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"]) raus.push((await dienste.analysebericht("monat", m, HEUTE)).bericht!.ergebnis.ergebnis.jetzt);
-  return raus;
+  const { monate } = await dienste.analysekosten("jahr", HEUTE);
+  return monate.filter((m) => m.monat >= "2026-01" && m.monat <= "2026-05").map((m) => m.ergebnis);
 }
 const neu = (x: Partial<NeueRuecklage> = {}): NeueRuecklage => ({ name: "Ohlert", form: { jeMonat: 5000 }, seit: "2026-06", kontoId: "konto-tagesgeld", ...x });
 
@@ -326,35 +329,35 @@ describe("Ändern", () => {
     expect((await dienste.ruecklagen(HEUTE)).geschichte.find((a) => a.ruecklageId === id)).toMatchObject({ frei: 70000 });
   });
 
-  /** Was die alte Maske beim Speichern schickt. */
-  const alteMaske = async (id: string, x: Partial<Parameters<typeof dienste.ruecklageAktualisieren>[1]> = {}) => {
+  /** Alle Angaben auf einmal speichern: der Weg unter „Umstellen“ (`ruecklageUmstellen.ts`). */
+  const alleAngaben = async (id: string, x: Partial<Parameters<typeof ruecklageAktualisieren>[2]> = {}) => {
     const r = (await dienste.ruecklagen(HEUTE)).ruecklagen.find((y) => y.id === id)!;
-    return dienste.ruecklageAktualisieren(id, { bezeichnung: r.bezeichnung, ziel: r.ziel, fristMonate: r.fristMonate, beginn: r.beginn, kontoId: r.kontoId, gruppe: "sparrate", ...x }, HEUTE);
+    return ruecklageAktualisieren(sqliteRuecklagenRepository, id, { bezeichnung: r.bezeichnung, ziel: r.ziel, fristMonate: r.fristMonate, beginn: r.beginn, kontoId: r.kontoId, gruppe: "sparrate", ...x }, HEUTE, sqliteBudgetRepository, sqliteLedgerRepository);
   };
 
-  it("die alte Maske: ein anderes Ziel gilt auch dort ab dem Monat, und wer es nicht anfasst, ändert nichts", async () => {
+  it("alle Angaben auf einmal: ein anderes Ziel gilt auch dort ab dem Monat, und wer es nicht anfasst, ändert nichts", async () => {
     const id = await jahr();
-    await alteMaske(id, { ziel: 180000, zielAb: "2026-06" });
+    await alleAngaben(id, { ziel: 180000, zielAb: "2026-06" });
     expect(zielaenderungen(id)).toEqual([["2026-06", 180000, "2027-01"]]);
     expect(await blatt(id)).toMatchObject({ stand: 50000, jeMonat: 18571 });
     const r = (await dienste.ruecklagen(HEUTE)).ruecklagen.find((y) => y.id === id)!;
     expect([zielfelder(r, "2026-05"), zielfelder(r)]).toEqual([{ ziel: 120000, fristMonate: 12 }, { ziel: 180000, fristMonate: 12 }]);
     const vorher = bestand();
-    await alteMaske(id);
-    await alteMaske(id, { ziel: 180000, zielAb: "2026-06" });
+    await alleAngaben(id);
+    await alleAngaben(id, { ziel: 180000, zielAb: "2026-06" });
     expect(bestand()).toBe(vorher);
     // Zurück auf das Ziel vom Beginn ist auch eine Änderung.
-    await alteMaske(id, { ziel: 120000, zielAb: "2026-07" });
+    await alleAngaben(id, { ziel: 120000, zielAb: "2026-07" });
     expect(zielaenderungen(id)).toEqual([["2026-06", 180000, "2027-01"], ["2026-07", 120000, "2027-01"]]);
   });
 
-  it("die alte Maske schreibt die Monate davor nicht um, sobald es eine Änderung gibt", async () => {
+  it("und schreibt die Monate davor nicht um, sobald es eine Änderung gibt", async () => {
     const id = await jahr();
     await dienste.ruecklageAendern(id, { ziel: { cent: 180000, bis: "2027-01", abMonat: "2026-04" } });
     const vorher = bestand();
     const wertverlust = { gruppe: "wertverlust", kaufDatum: "2025-01-01", kaufPreis: 60000, nutzungsdauerMonate: 60 } as const;
     for (const x of [{ ziel: 200000 }, { beginn: "2026-02-01" }, { ziel: undefined, fristMonate: undefined, rate: 5000 }, wertverlust]) {
-      await expect(alteMaske(id, x), JSON.stringify(x)).rejects.toThrow("ruecklage.zielGeaendert");
+      await expect(alleAngaben(id, x), JSON.stringify(x)).rejects.toThrow("ruecklage.zielGeaendert");
     }
     // Ebenso ein Gerät, das den Monat noch nicht kennt.
     await expect(dienste.ruecklageAendern(id, { ziel: { cent: 200000, bis: "2027-01" } })).rejects.toThrow("ruecklage.zielGeaendert");
@@ -380,13 +383,6 @@ describe("Ändern", () => {
       await dienste.ruecklageAendern(id, { kontoId: null });
       expect((await blatt(id)).kontoId).toBeUndefined();
     }
-  });
-
-  it("die alte Maske verliert beim Speichern das Angesparte nicht, und ihre Liste misst am ganzen Ziel", async () => {
-    const id = await dienste.ruecklageErstellen(neu({ form: { ziel: 240000, bis: "2026-12" }, seit: "2026-03", angespart: 60000 }));
-    const r = (await dienste.ruecklagen(HEUTE)).ruecklagen.find((x) => x.id === id)!;
-    await dienste.ruecklageAktualisieren(id, { bezeichnung: "Vibora", ziel: r.ziel, fristMonate: r.fristMonate, beginn: r.beginn, kontoId: r.kontoId, gruppe: "sparrate" }, HEUTE);
-    expect(await blatt(id)).toMatchObject({ name: "Vibora", stand: 120000, angespart: 60000, ziel: { betrag: 240000 } });
   });
 
   it("abschliessen: der Rest wird frei, und von vorn beginnt sie bei null mit dem neuen Ziel", async () => {
@@ -426,12 +422,9 @@ describe("Ändern", () => {
 describe("Was seltener wechselt", () => {
   const alles = () => zeilen("SELECT * FROM ruecklage WHERE id NOT IN ('rue-fall-lager', 'rue-fall-fernseher', 'rue-fall-kueche') ORDER BY id");
 
-  it("ein Ersatz trägt dasselbe wie aus der alten Maske, und seine Buchung ihren Namen", async () => {
+  it("ein Ersatz trägt Wert, Tag und Dauer, und seine Buchung ihren Namen", async () => {
     buche("kauf", "2025-06-10", -60000, "kat-haushalt");
     const id = await dienste.ersatzErstellen({ name: "Werkbank", kontoId: "konto-tagesgeld", sache: { wert: 60000, am: "2025-06-10", haelt: 60, buchungId: "kauf" } }, HEUTE);
-    const alt = await dienste.ruecklageAnlegen({ bezeichnung: "Werkbank", gruppe: "wertverlust", beginn: HEUTE, kontoId: "konto-tagesgeld", kaufDatum: "2025-06-10", kaufPreis: 60000, nutzungsdauerMonate: 60 });
-    const ohne = (x: string) => zeile(x).map((z) => z.filter((w) => w !== x && w !== "kauf" && w !== null));
-    expect(ohne(id)).toEqual(ohne(alt.id));
     expect(await blatt(id)).toMatchObject({ art: "wertverlust", stand: 12000, wertverlust: { wert: 60000, am: "2025-06-10", haelt: 60, buchung: { id: "kauf", name: "Name kauf" } } });
     await expect(dienste.ersatzErstellen({ name: "Zwei", sache: { wert: 1, am: "2025-06-10", haelt: 60, buchungId: "kauf" } }, HEUTE)).rejects.toThrow("ruecklage.kaufbuchungVergeben");
   });
@@ -503,7 +496,7 @@ describe("Was seltener wechselt", () => {
     expect(await dienste.zuordenbareBuchungen("rue-fall-kueche", "")).toEqual([]);
   });
 
-  it("die Geschichte ist die der alten Seite, und die Details zählen sie", async () => {
+  it("die Geschichte ist die aus `ruecklagen`, und die Details zählen sie", async () => {
     const [jetzt, alt] = [await dienste.ruecklagengeschichte(), (await dienste.ruecklagen(HEUTE)).geschichte];
     expect(jetzt.map((e) => [e.id, e.name, e.ausgegeben, e.angespart ?? null, e.ungedeckt ?? 0, e.frei ?? 0, !!e.beendet, e.buchung?.name ?? ""]))
       .toEqual(alt.map((z) => [z.id, z.bezeichnung, z.ausgabe, z.angespart, z.ungedeckt ?? 0, z.frei ?? 0, z.beendet, z.buchungsname]));

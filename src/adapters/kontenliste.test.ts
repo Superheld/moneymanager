@@ -1,22 +1,12 @@
-// Die Kontoliste seit Leitung 10 gegen die alte Rechnung — am Spielstand.
+// Stand und Abgleich eines Kontos gegen dieselbe Rechnung über den ganzen Bestand.
 //
-// `konten` rechnete bis Leitung 9 jede Kontozeile über den GANZEN Buchungsbestand und trug
-// dazu den Kategorienbaum, die Kontonamen, die Vormerkungen aller Konten und je Zeile
-// Anker, Lücken, Anfangsbestandsvorschlag und Depot mit Positionen. Jetzt rechnet es je
-// Konto nur über dessen Buchungen und trägt, was die Liste zeigt; der Rest kommt aus eigenen
-// Nachfragen. Hier steht die alte Rechnung als Referenz (`alteKontensicht`, wortgleich zum
-// letzten Stand vor dem Umbau), und jede Antwort wird gegen sie geprüft:
-//
-// 1. jede Kontozeile trägt dieselben Werte,
-// 2. `kontodetail` dieselben Vormerkungen und dasselbe Depot wie die alte Sicht,
-// 3. `abgleich` dieselben Lücken und denselben Vorschlag wie die alte Zeile,
-// 4. `kategorienliste` denselben Baum.
+// Die Aufrufe lesen je Konto nur dessen Buchungen und Anker. Hier steht die Referenz über ALLE
+// Buchungen und Anker (`ganzeKontensicht`), und jede Antwort wird gegen sie geprüft.
 //
 // Damit die Probe etwas beweist, ergänzt der Test den Spielstand um das, was er sonst nicht
 // hat: Anker auf mehreren Konten (mit und ohne Abweichung, über mehrere Stichtage, damit es
-// Lücken gibt), Vormerkungen auf zwei Konten und ein Depot, das an einem Konto hängt. Was er
-// braucht, prüft er vorher (`sieht etwas`) — eine Referenz, die nur leere Felder vergleicht,
-// wäre grün und sagte nichts.
+// Lücken gibt) und ein Depot, das an einem Konto hängt. Was er braucht, prüft er vorher (`sieht
+// etwas`) — eine Referenz, die nur leere Felder vergleicht, wäre grün und sagte nichts.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
@@ -51,6 +41,7 @@ vi.mock("./persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
 /** Fester Stichtag, wie im Wächter über den Spielstand (`seed.test.ts`). */
 const STICHTAG = new Date(2026, 5, 15);
+const HEUTE = "2026-06-15";
 
 let SQL: SqlJsStatic;
 let db: Database;
@@ -105,10 +96,9 @@ async function ergaenzen() {
 }
 
 /**
- * Die Kontensicht, wie `kontenLaden` sie bis Leitung 9 rechnete: jede Regel über ALLE
- * Buchungen und Anker des Bestands. Wortgleich zum letzten Stand davor, nur ohne Ports.
+ * Jede Regel über ALLE Buchungen und Anker des Bestands, ohne Ports.
  */
-async function alteKontensicht() {
+async function ganzeKontensicht() {
   const [konten, buchungen, kategorien, zuordnungen, anker, depotdaten, alleVormerkungen] = await Promise.all([
     sqliteZahlungskontoRepository.alle(),
     sqliteLedgerRepository.alle(),
@@ -150,9 +140,32 @@ async function alteKontensicht() {
   };
 }
 
-describe("Die Kontoliste gegen die alte Rechnung über den ganzen Bestand", () => {
+describe("Ein Konto gegen die Rechnung über den ganzen Bestand", () => {
+  it("der Stand jeder Kontoseite", async () => {
+    const alt = await ganzeKontensicht();
+    for (const a of alt.zeilen) {
+      const { konto } = await dienste.kontostand(a.konto.id, HEUTE);
+      expect(konto!.stand, a.konto.id).toBe(a.realerStand);
+      expect(konto!.depot?.wert, a.konto.id).toBe(a.depot?.aktuell?.gesamtwert);
+    }
+  });
+
+  it("der Abgleich jedes Kontos: Abweichung, Lücken, Vorschlag", async () => {
+    const alt = await ganzeKontensicht();
+    for (const a of alt.zeilen) {
+      const zeile = (await dienste.kontoabgleich(a.konto.id))!;
+      expect([zeile.abweichung, zeile.luecken, zeile.anfangsbestandVorschlag], a.konto.id).toEqual([a.abweichung, a.luecken.length, a.anfangsbestandVorschlag]);
+    }
+  });
+
+  it("der Kategorienbaum", async () => {
+    const [neu, alt] = await Promise.all([dienste.kategorienliste(), sqliteKategorieRepository.alle()]);
+    expect(neu.length).toBeGreaterThan(10);
+    expect(neu).toEqual(alt);
+  });
+
   it("sieht etwas: Umbuchungen, Anker mit und ohne Abweichung, Lücken, Vorschlag, Depot, Vormerkungen", async () => {
-    const alt = await alteKontensicht();
+    const alt = await ganzeKontensicht();
     // Eine Umbuchung hat ein Bein je Konto; das Gegenkonto zählt für keine der Regeln.
     const umbuchung = alt.buchungen.find((b) => b.kontoId === "konto-giro" && b.gegenkontoId);
     expect(umbuchung).toBeDefined();
@@ -164,50 +177,5 @@ describe("Die Kontoliste gegen die alte Rechnung über den ganzen Bestand", () =
     expect(alt.zeilen.some((z) => z.depot && z.depot.positionen.length > 0 && z.depot.aktuell)).toBe(true);
     expect(alt.vormerkungen.size).toBe(2);
     expect(alt.zeilen.filter((z) => z.bewegungen !== 0).length).toBeGreaterThan(3);
-  });
-
-  it("jede Kontozeile trägt dieselben Werte wie die alte Rechnung", async () => {
-    const [neu, alt] = await Promise.all([dienste.konten(), alteKontensicht()]);
-    expect(neu.zeilen.map((z) => z.konto.id)).toEqual(alt.zeilen.map((z) => z.konto.id));
-    neu.zeilen.forEach((z, i) => {
-      const a = alt.zeilen[i];
-      expect({ konto: z.konto, bewegungen: z.bewegungen, realerStand: z.realerStand, online: z.online, abweichung: z.abweichung }, z.konto.id)
-        .toEqual({ konto: a.konto, bewegungen: a.bewegungen, realerStand: a.realerStand, online: a.online, abweichung: a.abweichung });
-      // Der Kontoauszug fragte `anker` nur, um die Pille zu zeigen; dafür steht jetzt die Abweichung.
-      expect(z.abweichung !== undefined, z.konto.id).toBe(a.anker !== undefined);
-      // Am Depot-Konto der zuletzt gemeldete Wert, sonst kein Feld.
-      expect(z.depot !== undefined, z.konto.id).toBe(a.depot !== undefined);
-      if (a.depot) expect(z.depot).toEqual(a.depot.aktuell ? { aktuell: a.depot.aktuell } : {});
-    });
-  });
-
-  it("die Namen der Konten stehen weiter in der Liste — der Kontoauszug baut die Karte daraus", async () => {
-    const [neu, alt] = await Promise.all([dienste.konten(), alteKontensicht()]);
-    expect(new Map(neu.zeilen.map((z) => [z.konto.id, z.konto.bezeichnung]))).toEqual(alt.kontoNamen);
-  });
-
-  it("kontodetail liefert je Konto die Vormerkungen und das Depot der alten Sicht", async () => {
-    const alt = await alteKontensicht();
-    for (const a of alt.zeilen) {
-      const detail = await dienste.kontodetail(a.konto.id);
-      expect(detail?.vormerkungen, a.konto.id).toEqual(alt.vormerkungen.get(a.konto.id) ?? []);
-      expect(detail?.depot, a.konto.id).toEqual(a.depot);
-    }
-    expect(await dienste.kontodetail("konto-gibt-es-nicht")).toBeNull();
-  });
-
-  it("der Abgleich liefert die Lücken und den Vorschlag der alten Kontozeile", async () => {
-    const [abgleich, alt] = await Promise.all([dienste.abgleich(), alteKontensicht()]);
-    for (const a of alt.zeilen) {
-      const zeile = abgleich.find((z) => z.konto.id === a.konto.id);
-      expect(zeile?.fenster, a.konto.id).toEqual(a.luecken);
-      expect(zeile?.anfangsbestandVorschlag, a.konto.id).toEqual(a.anfangsbestandVorschlag);
-    }
-  });
-
-  it("kategorienliste liefert den Baum der alten Kontensicht", async () => {
-    const [neu, alt] = await Promise.all([dienste.kategorienliste(), alteKontensicht()]);
-    expect(neu.length).toBeGreaterThan(10);
-    expect(neu).toEqual(alt.kategorien);
   });
 });

@@ -57,7 +57,7 @@ export const hatLeiste = (form: Form): boolean => form !== "handy";
 /** Zwei Seiten nebeneinander, und das Angetippte steht rechts an der Stelle der Details. */
 export const zweispaltig = (form: Form): boolean => form === "quer" || form === "breit";
 
-/** Setzt die Form ans Wurzelelement, solange die neue Oberfläche da ist; die alte bleibt unberührt. */
+/** Setzt die Form ans Wurzelelement, solange der Rahmen da ist; das Training steht ohne. */
 export function useFormAmWurzelelement(form: Form): void {
   useLayoutEffect(() => {
     const d = document.documentElement.dataset;

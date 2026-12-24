@@ -1,7 +1,7 @@
-// Eine Buchung ändern, wie es die neue Oberfläche tut: hinein kommen Kennung und Änderung,
+// Eine Buchung ändern, wie es die Oberfläche tut: hinein kommen Kennung und Änderung,
 // gelesen wird der frische Stand, und was nicht genannt ist, bleibt.
 //
-// Die Regeln stehen in den Use-Cases, die auch die alte Maske ruft (`buchungErfassen`,
+// Die Regeln stehen in den einzelnen Use-Cases (`buchungErfassen`,
 // `buchungSplitten`, `umbuchungAusBuchung`, `buchungshistorie`). Hier kommt dazu, was dort nur die
 // Maske hielt: dass Tag und Betrag auf einem Konto an der Bank feststehen, dass der Beleg mit
 // umzieht, und welchen Weg eine Zeile beim Löschen nimmt. Eine Regel, die nur ein Bildschirm

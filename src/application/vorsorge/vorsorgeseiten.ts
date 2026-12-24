@@ -1,4 +1,4 @@
-// Die Seiten der Vorsorge in der neuen Oberfläche: Stand (samt „So ist das gerechnet") und
+// Die Seiten der Vorsorge: Stand (samt „So ist das gerechnet") und
 // Details. Je Seite ein Aufruf, und er trägt nur, was dort steht.
 //
 // Was da ist und was das Ziel verlangt, kommt aus `vorsorgeAus`, derselben Rechnung wie die

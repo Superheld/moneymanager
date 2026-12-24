@@ -235,11 +235,10 @@ Im Entwicklungsserver lässt sich der Weg mit der Probebank ansehen: sie fragt n
 
 ### Exportieren, wenn die App mit dem Server arbeitet
 
-Einstellungen → Export (der Reiter erscheint, wenn der Schalter „Export“ in „Über die App“ an
-ist). Mit dem Server arbeitet die App auf dessen Bestand, und der Export holt die Datei von dort:
+Einstellungen → Daten. Mit dem Server arbeitet die App auf dessen Bestand, und der Export holt die Datei von dort:
 
-1. Das Gerät braucht das Recht „Zugänge verwalten“. Ohne es sind beide Knöpfe ausgegraut, mit
-   einem Hinweis.
+1. Das Gerät braucht das Recht „Zugänge verwalten“. Ohne es steht statt des Knopfs ein
+   Satz dazu.
 2. Knopf drücken, das **Server-Passwort** eingeben (dasselbe wie für „Agent anlegen“; es wird
    nicht gemerkt). Nach fünf Fehlversuchen ist das Gerät für eine Viertelstunde gesperrt, auch
    für das Passwort, das stimmt.

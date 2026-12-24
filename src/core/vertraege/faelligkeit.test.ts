@@ -71,7 +71,7 @@ describe("Mit dem Tag des Wechsels", () => {
   });
 
   it("erst umgestellt, als die erste Jahresrate schon gebucht war: sie begleicht ihren Termin", () => {
-    // Ob jemand den vergangenen Termin nennt, den nächsten oder gar keinen (die alte Maske).
+    // Ob jemand den vergangenen Termin nennt, den nächsten oder gar keinen.
     for (const naechste of ["2027-01-01", "2028-01-01"]) {
       expect(erledigt(umgestellt("jaehrlich", naechste, "2027-01-05"), "2027-01-01"), naechste).toEqual(["2027-01-01"]);
     }

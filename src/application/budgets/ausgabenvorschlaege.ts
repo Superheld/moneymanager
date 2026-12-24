@@ -31,54 +31,6 @@ import { ausgabenvorschlaege as berechnen, vertragskandidaten } from "../../core
 import type { Ausgabenvorschlaege, Budget, IstBuchung, Kategorie, Ruecklage } from "../../core";
 import { spurenAus } from "../buchung/zahlungsspuren";
 import type { Umsatz } from "../import/umsatz";
-import type {
-  BudgetRepository,
-  KategorieRepository,
-  LedgerPort,
-  UmsatzRepository,
-  VertragszuordnungRepository,
-} from "../ports";
-
-export interface AusgabenvorschlagDeps {
-  readonly ledger: LedgerPort;
-  readonly umsatzRepo: UmsatzRepository;
-  readonly kategorieRepo: KategorieRepository;
-  readonly budgetRepo: BudgetRepository;
-  /** Die erfassten Buchung↔Vertrag-Verknüpfungen; ohne sie zählen nur die Kandidaten. */
-  readonly zuordnungRepo?: VertragszuordnungRepository;
-}
-
-/**
- * Beide Listen für Hauptkategorien, an denen noch nichts hängt.
- *
- * `bisMonat` ist „YYYY-MM" — der letzte Monat des Auswertungsfensters. `heute` braucht
- * nur die Vertragserkennung, um laufende von beendeten Verträgen zu trennen.
- */
-export async function ausgabenvorschlaegeLaden(
-  deps: AusgabenvorschlagDeps,
-  bisMonat: string,
-  heute: string,
-  /**
-   * Die Anteile, die eine Rücklage trägt oder die auf eine Zuordnung warten
-   * (`gebundeneAnteile`) — sie zählen in keinen Vorschlag.
-   */
-  vonRuecklagen: ReadonlySet<string> = new Set(),
-  /**
-   * Die laufenden Rücklagen: an ihrer Kategorie wird nichts vorgeschlagen — weder ein
-   * Budget (dort lässt die App keines neu anlegen) noch eine zweite Rücklage.
-   */
-  ruecklagen: readonly Pick<Ruecklage, "kategorieId">[] = [],
-): Promise<Ausgabenvorschlaege> {
-  const [buchungen, umsaetze, kategorien, budgets, zuordnungen] = await Promise.all([
-    deps.ledger.alle(),
-    deps.umsatzRepo.alle(),
-    deps.kategorieRepo.alle(),
-    deps.budgetRepo.alle(),
-    deps.zuordnungRepo?.alle() ?? [],
-  ]);
-  const zugeordnet = zuordnungen.flatMap((z) => (z.vertragId ? [z.istbuchungId] : []));
-  return ausgabenvorschlaegeAus({ buchungen, umsaetze, kategorien, budgets, zugeordnet, ruecklagen }, bisMonat, heute, vonRuecklagen);
-}
 
 /** Der schon gelesene Bestand hinter den Vorschlägen — für Seiten, die ihn ohnehin in der Hand haben. */
 export interface Vorschlagsbestand {

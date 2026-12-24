@@ -3,7 +3,6 @@ import {
   budgetVerbrauch,
   euroZuCent,
   istGeteilt,
-  kategorieAggregat,
   kategorieAnteile,
   type Budget,
   type IstBuchung,
@@ -168,16 +167,6 @@ describe("Auswertungen mit geteilten Buchungen", () => {
     expect(budgetVerbrauch({ buchungen: [g], kategorien: KATEGORIEN, budgets: [BUDGET_LM], vertragsBuchungen: new Set() }, BUDGET_LM, von, bis)).toBe(euroZuCent(40));
     expect(budgetVerbrauch({ buchungen: [g], kategorien: KATEGORIEN, budgets: [BUDGET_DR], vertragsBuchungen: new Set() }, BUDGET_DR, von, bis)).toBe(euroZuCent(12));
     // Vor S-7 hätte „Lebensmittel" die vollen 52 € getragen und „Drogerie" nichts.
-  });
-
-  it("zeigt die Buchung in der Historie in jeder Kategorie mit ihrem Teil", async () => {
-    const g = await geteilterEinkauf();
-    const zeilen = kategorieAggregat([g], "2026-08-01", "2026-08-31", KATEGORIEN);
-
-    const summen = Object.fromEntries(zeilen.map((z) => [z.kategorieId, z.summe]));
-    expect(summen).toEqual({ lebensmittel: euroZuCent(-40), drogerie: euroZuCent(-12) });
-    // Die Summe über alle Zeilen bleibt der Buchungsbetrag — nichts doppelt gezählt.
-    expect(zeilen.reduce((s, z) => s + z.summe, 0)).toBe(euroZuCent(-52));
   });
 
   it("ändert an ungeteilten Buchungen nichts", async () => {

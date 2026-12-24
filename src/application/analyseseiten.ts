@@ -1,4 +1,4 @@
-// Die Seiten der Analyse in der neuen Oberfläche: was ein Monat je Kategorie gekostet hat, eine
+// Die Seiten der Analyse: was ein Monat je Kategorie gekostet hat, eine
 // Kategorie, und wie die Monate davor ausgingen. Der Blick nach vorn steht in
 // `geldwochensicht.ts` und `monatsplan.ts`.
 //

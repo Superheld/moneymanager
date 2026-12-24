@@ -33,7 +33,6 @@ const anfang = (k: string, w?: Record<string, unknown>) => new RegExp(`^${t(k, w
 let db: Database;
 const wert = (sql: string) => String(db.exec(sql)[0]?.values[0]?.[0]);
 const buchung = async (id: string) => (await sqliteLedgerRepository.nachIds([id]))[0];
-const alterScreen = vi.fn();
 
 beforeAll(sqlLaden);
 beforeEach(async () => {
@@ -41,14 +40,11 @@ beforeEach(async () => {
   db?.close();
   db = frischeDb();
   halter.setzen(pluginApi(db));
-  alterScreen.mockClear();
   seedEinspielen(db, new Date(2026, 5, 15));
   act(() => gehe({ bereich: "uebersicht" }));
   await new Promise((r) => setTimeout(r, 20));
 });
 afterEach(() => {
-  // Aus diesem Bereich führt nichts mehr in die alte Oberfläche.
-  expect(alterScreen).not.toHaveBeenCalled();
   vi.useRealTimers();
 });
 
@@ -60,7 +56,7 @@ async function blattVon(id: string, name = "Gesucht") {
   const b = await buchung(id);
   db.run("UPDATE ist_buchung SET notiz = ?, datum = '2026-06-15' WHERE id = ?", [name, id]);
   act(() => gehe({ bereich: "konten", angabe: b.kontoId }));
-  rendere(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} />);
+  rendere(<NeueOberflaeche sperren={() => {}} />);
   const u = userEvent.setup();
   await u.click(await screen.findByRole("tab", { name: t("neu.seite.buchungen") }));
   await u.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
@@ -89,7 +85,7 @@ const katfeld = (d: ReturnType<typeof within>) => d.getAllByRole("button", { nam
 describe("Buchung eintragen", () => {
   async function formular(konto = "konto-bar") {
     act(() => gehe({ bereich: "konten", angabe: konto }));
-    rendere(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} />);
+    rendere(<NeueOberflaeche sperren={() => {}} />);
     const u = userEvent.setup();
     await u.click(await screen.findByRole("button", { name: t("neu.konten.eintragen") }));
     const d = await dialog(t("neu.konten.eintragen"));
@@ -157,7 +153,7 @@ describe("Buchung eintragen", () => {
   it("sind alle Konten an der Bank, sagt es das", async () => {
     db.run("UPDATE zahlungskonto SET aktiv = 0 WHERE id NOT IN (SELECT zahlungskonto_id FROM bankkonto_zuordnung)");
     act(() => gehe({ bereich: "konten", angabe: wert("SELECT zahlungskonto_id FROM bankkonto_zuordnung LIMIT 1") }));
-    rendere(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} />);
+    rendere(<NeueOberflaeche sperren={() => {}} />);
     await userEvent.setup().click(await screen.findByRole("button", { name: t("neu.konten.eintragen") }));
     expect(await screen.findByText(t("neu.buchung.nurBankkonten"))).toBeInTheDocument();
   });

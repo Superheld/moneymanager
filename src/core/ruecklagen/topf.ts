@@ -260,7 +260,7 @@ export function zielErreichtVor(z: Zyklus, monat: string): boolean {
 /**
  * Die Rate, mit der eine Rücklage einen Monat PLANT: bei einer freien Rate der Betrag der
  * Reihe in diesem Monat — auch vor dem Beginn, wie `betragImMonat` beim aufbauenden Budget,
- * dessen Planzeile im Monatsausblick sie übernommen hat —, mit Ziel die Rate des laufenden
+ * dessen Planzeile im Ausblick sie übernommen hat —, mit Ziel die Rate des laufenden
  * Zyklus.
  */
 export function planrateIm(r: Ruecklage, monat: string): Cent {

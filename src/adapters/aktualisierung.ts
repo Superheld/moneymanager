@@ -2,7 +2,7 @@
 //
 // Warum überhaupt ein Adapter für zwei Funktionsaufrufe: die Oberfläche darf `application/`
 // kennen und sonst nichts, und `application/` darf keine Shell kennen. Ohne diese Naht
-// stünde ein Tauri-Import in der Seitenleiste — und wäre im jsdom-Test nicht zu ersetzen.
+// stünde ein Tauri-Import in der Oberfläche — und wäre im jsdom-Test nicht zu ersetzen.
 //
 // **Nur in der Shell.** Läuft die Web-App ohne Tauri (`npm run dev`, Tests), gibt es keinen
 // Updater. Dann liegt eben nichts bereit; das ist die richtige Antwort und kein Sonderfall,

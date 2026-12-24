@@ -3,14 +3,13 @@
 // Gerechnet durch die Ergebnisrechnung, mit ihrer Probe gegen die Buchungen. Alle Werte erfunden.
 
 import { describe, expect, it } from "vitest";
-import { artIm, mitArtAb, monatlichZwischen, type Budget } from "./budget";
+import { artIm, mitArtAb, type Budget } from "./budget";
 import { budgetFortschreibung, verlaufBeiderArten } from "./budgetverlauf";
-import { sammeltSchon, traegtAm, uebertragAnsprueche, uebertragFortschreibung, uebertragStand } from "./uebertrag";
+import { traegtAm, uebertragAnsprueche, uebertragFortschreibung, uebertragStand } from "./uebertrag";
 import type { IstBuchung } from "../buchung/istbuchung";
 import { ergebnisbasis, monatsErgebnis, type ErgebnisEingabe } from "../ergebnis";
 import type { Kategorie } from "../kategorien/kategorie";
 import { liquiditaetsvorschau } from "../liquiditaet";
-import { monatsAusblick } from "../monatsausblick";
 import { uebertragEntnahmenAus, zustaendigkeit, type Zustaendigkeitssicht } from "../zustaendigkeit";
 
 const KATEGORIEN: Kategorie[] = [
@@ -52,8 +51,6 @@ describe("Welche Art gilt", () => {
     const b = mitArtAb(budget(), "2026-04", "uebertrag");
     expect(["2026-03", "2026-04", "2026-12"].map((m) => artIm(b, m))).toEqual(["monatlich", "uebertrag", "uebertrag"]);
     expect(b.art).toBe("monatlich");
-    expect([monatlichZwischen(b, "2026-01", "2026-04"), monatlichZwischen(b, "2026-04", "2026-12")]).toEqual([true, false]);
-    expect(monatlichZwischen(mitArtAb(b, "2026-09", "monatlich"), "2026-05", "2026-09")).toBe(true);
   });
 
   it("ein früherer Wechsel nimmt die späteren weg, und keiner steht da, der nichts ändert", () => {
@@ -77,7 +74,6 @@ describe("Jeden Monat neu → sammelt sich an", () => {
 
   it("sammelt ab null: was davor übrig oder zu viel war, zählt nicht mit", () => {
     expect(["2026-03-20", "2026-04-20", "2026-05-20", "2026-06-20"].map((am) => stand(b, ist, am))).toEqual([0, 30, 80, -70]);
-    expect([sammeltSchon(b, "2026-03"), sammeltSchon(b, "2026-04")]).toEqual([false, true]);
   });
 
   it("der Verlauf zeigt jeden Monat nach seiner Art, keinen doppelt", () => {
@@ -187,12 +183,5 @@ describe("Wer sonst nach der Art fragt", () => {
     // Ab April sammelt es: von da an fliesst nichts mehr ab, und beide unterscheidet genau das.
     expect(amEnde(b)).toBeGreaterThan(amEnde(budget()));
     expect(100000 - amEnde(b)).toBeLessThanOrEqual(5000);
-  });
-
-  it("der Monatsausblick stellt es in die Zeile der Art, die im Monat gilt", () => {
-    const zeilen = (monat: string) =>
-      monatsAusblick({ regeln: [], budgets: [b], ist: [], kategorien: KATEGORIEN, vertragsBuchungen: new Set(), monatAb: `${monat}-01`, heute: "2026-03-31" })
-        .zeilen.filter((z) => z.id.startsWith("budgets") && z.plan !== 0).map((z) => z.id);
-    expect([zeilen("2026-03"), zeilen("2026-04")]).toEqual([["budgets"], ["budgetsAufbauend"]]);
   });
 });

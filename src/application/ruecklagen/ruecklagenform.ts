@@ -115,7 +115,7 @@ export function zielaenderungsplan(
 }
 
 /**
- * Ziel und Frist, wie die alte Maske sie führt: ohne das am Anfang Angesparte, die Frist ab dem
+ * Ziel und Frist, wie `ruecklagenPflege` sie nimmt: ohne das am Anfang Angesparte, die Frist ab dem
  * Beginn. Mit `monat` das Ziel, das dann gilt, sonst das letzte. Leer ohne Ziel.
  */
 export function zielfelder(r: Ruecklage, monat?: string): { readonly ziel?: Cent; readonly fristMonate?: number } {

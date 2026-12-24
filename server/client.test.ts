@@ -67,14 +67,14 @@ describe("Anmelden und Freigeben", () => {
 
     const verbindung = { adresse: adresse(), token: a.token! };
     // Wartend: dieselbe 401 wie bei einem falschen Token.
-    await expect(aufrufen(verbindung, "letztesKonto", [])).rejects.toMatchObject({ art: "nichtAngemeldet", status: 401 });
+    await expect(aufrufen(verbindung, "experimente", [])).rejects.toMatchObject({ art: "nichtAngemeldet", status: 401 });
 
     await freigeben(laufend.db, a.freigabecode, jetzt);
-    await expect(aufrufen(verbindung, "letztesKonto", [])).resolves.toBeDefined();
+    await expect(aufrufen(verbindung, "experimente", [])).resolves.toBeDefined();
 
     const [zeile] = await auflisten(laufend.db, jetzt);
     await widerrufen(laufend.db, zeile!.id, jetzt);
-    await expect(aufrufen(verbindung, "letztesKonto", [])).rejects.toMatchObject({ art: "nichtAngemeldet" });
+    await expect(aufrufen(verbindung, "experimente", [])).rejects.toMatchObject({ art: "nichtAngemeldet" });
   });
 
   it("ein leerer Name wird abgelehnt", async () => {
@@ -86,12 +86,11 @@ describe("Aufrufe über die Weiche im Server-Betrieb", () => {
   const heute = "2026-12-06";
 
   it.each([
-    ["uebersicht", [heute]],
-    ["budgetbereich", [heute]],
-    ["konten", []],
+    ["uebersichtsstand", [heute]],
+    ["budgetsstand", [heute]],
     ["stammdaten", []],
     ["einstellungen", []],
-    ["inbox", [{ kontoId: "alle", status: "alle", suche: "" }, { ab: 0, anzahl: 100 }]],
+    ["aufgaben", [{ ab: 0, anzahl: 10 }, heute]],
   ] as [string, unknown[]][])("%s liefert dasselbe wie direkt", async (name, argumente) => {
     const token = await freigegebenesGeraet();
     const { weiche } = serverWeiche({ art: "server", adresse: adresse(), token });
@@ -133,7 +132,7 @@ describe("Aufrufe über die Weiche im Server-Betrieb", () => {
   it("falsches Token: nichtAngemeldet, gemeldet", async () => {
     await freigegebenesGeraet();
     const { weiche, stoerungen } = serverWeiche({ art: "server", adresse: adresse(), token: "x".repeat(43) });
-    await expect(weiche("konten")()).rejects.toMatchObject({ art: "nichtAngemeldet" });
+    await expect(weiche("stammdaten")()).rejects.toMatchObject({ art: "nichtAngemeldet" });
     expect(stoerungen.map((s) => s.art)).toEqual(["nichtAngemeldet"]);
   });
 
@@ -143,7 +142,7 @@ describe("Aufrufe über die Weiche im Server-Betrieb", () => {
     const neuere: typeof fetch = (u, init) =>
       fetch(u, { ...init, headers: { ...(init?.headers as Record<string, string>), [KOPF_LEITUNG]: "99" } });
     const { weiche } = serverWeiche({ art: "server", adresse: adresse(), token }, neuere);
-    await expect(weiche("konten")()).rejects.toMatchObject({ art: "serverZuAlt", status: 426 });
+    await expect(weiche("stammdaten")()).rejects.toMatchObject({ art: "serverZuAlt", status: 426 });
   });
 
   it("Server nicht erreichbar: netz, gemeldet, kein Rückfall auf den Bestand dieses Prozesses", async () => {
@@ -151,7 +150,7 @@ describe("Aufrufe über die Weiche im Server-Betrieb", () => {
     const verbindung: Betrieb = { art: "server", adresse: adresse(), token };
     const { weiche, stoerungen } = serverWeiche(verbindung);
     await laufend.herunterfahren();
-    const e = await weiche("konten")().catch((x: unknown) => x);
+    const e = await weiche("stammdaten")().catch((x: unknown) => x);
     expect(e).toBeInstanceOf(LeitungFehler);
     expect(e).toMatchObject({ art: "netz" });
     expect(stoerungen.map((s) => s.art)).toEqual(["netz"]);
@@ -160,7 +159,7 @@ describe("Aufrufe über die Weiche im Server-Betrieb", () => {
   it("der Token steht in keiner Fehlermeldung", async () => {
     const token = await freigegebenesGeraet();
     const { weiche } = serverWeiche({ art: "server", adresse: "http://127.0.0.1:1", token });
-    const e = (await weiche("konten")().catch((x: unknown) => x)) as Error;
+    const e = (await weiche("stammdaten")().catch((x: unknown) => x)) as Error;
     expect(`${e.message} ${e.stack ?? ""}`).not.toContain(token);
   });
 });

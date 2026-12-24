@@ -2,10 +2,9 @@
 //
 // Ein Kontext und kein Import, weil der Rahmen die Registrierung kennt und sie jeden
 // Bereich: ein Bereich, der ihn importierte, erreichte darüber alle anderen, an der
-// Rangfolge vorbei (`architektur.test.ts`, „Die neue Oberfläche").
+// Rangfolge vorbei (`architektur.test.ts`, „Die Oberfläche").
 
 import { createContext, useContext, type ComponentType } from "react";
-import type { ScreenId } from "../../bausteine/AppShell";
 
 export type BereichId =
   | "uebersicht"
@@ -28,11 +27,6 @@ export interface Rahmen {
    * Zurück-Knopf: wer drei Konten ansieht, will danach mit EINEM Schritt zurück.
    */
   readonly angabeSetzen: (angabe: string) => void;
-  /**
-   * Denselben Bereich in der alten Oberfläche zeigen; „Zurück" führt wieder hierher. `screen`,
-   * wo die alte die Sache in einem anderen Bereich führt (ein Konto ändern).
-   */
-  readonly altOeffnen: (bereich: BereichId, screen?: ScreenId) => void;
   readonly sperren: () => void;
   /**
    * Das Blatt eines Budgets. Hereingereicht, weil das Blatt einer Buchung es öffnet und als
@@ -44,7 +38,7 @@ export interface Rahmen {
 }
 
 /** Ohne Rahmen (Test eines einzelnen Bereichs) tun die Wege nichts. */
-export const RahmenKontext = createContext<Rahmen>({ oeffnen: () => {}, angabeSetzen: () => {}, altOeffnen: () => {}, sperren: () => {} });
+export const RahmenKontext = createContext<Rahmen>({ oeffnen: () => {}, angabeSetzen: () => {}, sperren: () => {} });
 
 export function useRahmen(): Rahmen {
   return useContext(RahmenKontext);

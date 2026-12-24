@@ -8,18 +8,17 @@
 // Es reicht nicht, wo sich das MARKUP aendert. Eine Tabelle mit sechs Spalten wird
 // schmal zu einer mit zwei, in der die uebrigen Werte als zweite Zeile unter dem Namen
 // stehen. Zellen zusammenzulegen kann CSS nicht — es kann sie nur verstecken, und das
-// hiesse, ihren Inhalt wegzuwerfen statt ihn zu verschieben. Dieselbe Ueberlegung wie
-// bei der Schublade in `AppShell`, nur aus dem anderen Grund: dort ist die FRAGE keine
-// fuer CSS, hier ist es die ANTWORT.
+// hiesse, ihren Inhalt wegzuwerfen statt ihn zu verschieben.
 //
 // **Die Schwelle steht damit zweimal da**, hier und in `app.css`. Das laesst sich nicht
 // vermeiden: eine Medienabfrage kann keine CSS-Variable lesen — das ist die
 // Spezifikation und kein Rueckstand der Browser. Wer sie hebt, hebt sie an beiden
-// Stellen; die Stufen der Navigation stehen in `ui/CLAUDE.md`.
+// Stellen. Die Formen des Rahmens (Handy, Tablet, Rechner) sind etwas anderes und stehen
+// in `neu/bausteine/form.ts`.
 
 import { useSyncExternalStore } from "react";
 
-/** Deckungsgleich mit der ersten Stufe in `app.css` (`@media (min-width: 700px)`). */
+/** Deckungsgleich mit der Stufe in `app.css` (`@media (min-width: 700px)`). */
 export const SCHMAL_ABFRAGE = "(max-width: 699.98px)";
 
 function verfuegbar(): boolean {

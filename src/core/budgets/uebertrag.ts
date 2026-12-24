@@ -97,12 +97,6 @@ function phaseIm(budget: Budget, monat: string): Sammelphase | undefined {
     : { abTag: budget.start ?? "", abMonat: ersterUebertragsmonat(budget), anfang: budget.anfangsbestand ?? 0 };
 }
 
-/** Sammelt das Budget in `monat` schon — oder beginnt es damit erst später? */
-export function sammeltSchon(budget: Budget, monat: string): boolean {
-  const p = phaseIm(budget, monat);
-  return !!p && monatVon(p.abTag) <= monat;
-}
-
 /**
  * Trägt das Budget die Ausgaben seiner Kategorie an diesem Tag? Ein monatliches zu jedem
  * Datum; eines, das mit Übertrag begonnen hat, erst ab `traegtAb` (`Budget.traegtAb`) — ausser

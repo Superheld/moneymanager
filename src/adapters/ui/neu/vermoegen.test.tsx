@@ -37,7 +37,6 @@ const euro = (cent: number) => glatt(geldFormatierenMitSymbol(cent));
 const aufrufe = (f: unknown) => (f as ReturnType<typeof vi.fn>).mock.calls;
 
 let db: Database;
-const alterScreen = vi.fn();
 
 beforeAll(sqlLaden);
 beforeEach(async () => {
@@ -45,7 +44,6 @@ beforeEach(async () => {
   db?.close();
   db = frischeDb();
   halter.setzen(pluginApi(db));
-  alterScreen.mockClear();
   act(() => gehe({ bereich: "uebersicht" }));
   await new Promise((r) => setTimeout(r, 20));
 });
@@ -57,7 +55,7 @@ const spielstand = () => seedEinspielen(db, new Date(2026, 5, 15));
 function oeffnen(bereich: "vermoegen" | "vorsorge" = "vermoegen") {
   act(() => gehe({ bereich }));
   vi.clearAllMocks();
-  rendere(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} />);
+  rendere(<NeueOberflaeche sperren={() => {}} />);
   return userEvent.setup();
 }
 type U = ReturnType<typeof oeffnen>;

@@ -1,6 +1,6 @@
-// Die Annahmen der Vorsorge ändern, wie es die neue Oberfläche tut.
+// Die Annahmen der Vorsorge ändern, wie es die Oberfläche tut.
 //
-// Anders als `vorsorgezielFestlegen`, das weiter die alte Maske und das Anlegen bedient:
+// Anders als `vorsorgezielFestlegen`, das das Anlegen bedient:
 // Kennung und Änderung kommen herein, gelesen wird der frische Stand, und was nicht genannt
 // ist, bleibt. Und die Änderung nennt ihren Monat, statt immer ab dem laufenden zu gelten.
 

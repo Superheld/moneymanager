@@ -57,7 +57,7 @@ export function vertragsstatus(v: Vertrag, heute: string): Vertragsstatus {
  * `umbuchung` ist der Sonderfall: kein Vertrag mit jemand anderem, sondern eine
  * Abmachung mit sich selbst — „jeden Monat 200 aufs Tagesgeldkonto". Sie steht hier und
  * nicht in einem eigenen Aggregat, weil sie alles teilt, was einen Vertrag ausmacht:
- * einen Rhythmus, einen Betrag, einen Plan im Monatsausblick und die Frage, ob sie
+ * einen Rhythmus, einen Betrag, einen Plan im Ausblick und die Frage, ob sie
  * eingehalten wurde. Was sie NICHT teilt, ist die Erkennung — siehe
  * `umbuchungErkennung`.
  */
@@ -114,7 +114,7 @@ export interface Vertrag {
    *
    * Ein Datum und kein Schalter, weil eine Kündigung fast immer in der Zukunft wirkt:
    * gekündigt im Januar zum 31. März heisst, Februar und März wird noch gezahlt. Ein
-   * Schalter „gekündigt" hätte den Monatsausblick sofort leer gemacht oder nie.
+   * Schalter „gekündigt" hätte den Ausblick sofort leer gemacht oder nie.
    *
    * Der Vertrag BLEIBT danach stehen, und mit ihm die Zuordnungen seiner Zahlungen. Er
    * verdeckt weiter den Vorschlag desselben Anbieters, und die Erkennung ordnet ihm auch
@@ -141,7 +141,7 @@ export interface Vertrag {
 
 /**
  * Die Zahlungsregel eines Vertrags — die Form, in der die PLANUNG ihn liest (Projektion,
- * Monatsausblick, Liquidität, Ergebnisrechnung).
+ * Ausblick, Liquidität, Ergebnisrechnung).
  *
  * Gebaut und nicht gespeichert: bis Migration 84 war die Regel eine eigene Zeile, seither
  * ist sie eine Sicht auf den Vertrag. Der Typ bleibt, damit kein Leser der Planung den

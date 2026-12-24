@@ -38,7 +38,7 @@ Abschliessen (unten); nur das Ausbuchen des Altbestands folgt weiter der Form.
 - **Der Urlaub** bekommt eine eigene Kategorie mit Unterkategorien; die Rücklage hängt
   daran und trägt alles, was dort einsortiert wird, von selbst.
 - **Die Kamera** hat keine sinnvolle eigene Kategorie. Die Rücklage hat keine und trägt
-  genau die Buchungen, die man ihr im Buchungsdialog zuordnet — eine oder mehrere, aus
+  genau die Buchungen, die man ihr im Buchungsblatt zuordnet — eine oder mehrere, aus
   welcher Kategorie auch immer.
 
 Beides ist dieselbe Rücklage; verschieden ist nur, ob neben der Zuordnung auch die
@@ -109,8 +109,7 @@ BEGONNEN hat, die Änderungen stehen als Reihe daneben (`zielaenderungen`, Tabel
   zweiten gilt ein geändertes weiter seit dem Beginn.
 - **Gibt es eine Änderung, lassen sich Beginn, Form und Art nicht mehr ändern**
   (`ruecklage.zielGeaendert`, `zielFortfuehren` in `ruecklagenPflege`): jedes davon schriebe die
-  Monate um, die die Reihe festhält. Die alte Maske ändert das Ziel ab dem laufenden Monat (`zielAb`)
-  und schickt es sonst zurück, wie es dasteht. Ohne den Monat (ein Gerät der Leitung 12) gilt es
+  Monate um, die die Reihe festhält. Ohne den Monat (ein Gerät der Leitung 12) gilt es
   seit dem Beginn, solange es keine Änderung gibt.
 - **Zwischen Ziel und festem Betrag lässt sich nicht ab einem Monat wechseln.** `hatZiel` und jede
   Rechnung dahinter fragen die ganze Rücklage, nicht einen Monat; das wäre ein eigener Umbau.
@@ -144,11 +143,11 @@ Schalter an `alle()`: jede laufende Rechnung (Deckung, Rate, Fluss, Ergebnis) so
 sehen können, ohne es ausdrücklich zu wollen.
 
 Die Geschichte (`ruecklagenGeschichte` in `application/ruecklagen/ruecklagensichten.ts`,
-in der Oberfläche `AusbuchungenKarte`) ist EINE Liste von Ausbuchungen — laufende und
+in der Oberfläche `ui/neu/ruecklagen/Geschichte.tsx`) ist EINE Liste von Ausbuchungen — laufende und
 beendete Rücklagen zusammen. Eine Ausbuchung ist dasselbe Ereignis, ob die Rücklage danach
 neu beginnt oder endet, und die Fragen an sie sind dieselben: wann, wofür, wie viel war
 angespart, was war ungedeckt. Die beendete Rücklage ist darin der Sonderfall: ihre
-JÜNGSTE Ausbuchung trägt die Pille „beendet". Eine beendete Rücklage ohne Ausbuchung
+JÜNGSTE Ausbuchung ist als beendet gekennzeichnet. Eine beendete Rücklage ohne Ausbuchung
 (über die App nicht herzustellen) erscheint trotzdem, mit dem Tag aus `beendet_am`.
 
 Drei Dinge daran sind Entscheidung:
@@ -160,8 +159,7 @@ Drei Dinge daran sind Entscheidung:
   (`zyklusUngedeckt`). Ohne festgehaltenen Zyklus steht „unbekannt" da, nicht 0 — und der
   Kauf gilt, wie in der Ergebnisrechnung, als gedeckt. Gerechnet wird an EINER Stelle
   (`altabschlussUngedeckt` in `topf.ts`), die auch die Ergebnisrechnung fragt.
-- **Die Zeile öffnet die Buchung nur, wenn eine dranhängt** (`DataTable` mit
-  `istKlickbar`). Wiederaufnehmen oder Löschen einer beendeten Rücklage gibt es dort nicht.
+- **Die Zeile öffnet die Buchung nur, wenn eine dranhängt.** Wiederaufnehmen oder Löschen einer beendeten Rücklage gibt es dort nicht.
 
 **Das Abschliessen schreibt dieselbe Aufzeichnung** (seit Paket 5): eine Zeile in
 `ruecklage_ausbuchung` mit dem festgehaltenen Zyklus, aber ohne Buchung und mit Betrag 0.
@@ -179,7 +177,7 @@ selbst. Eine zweite, kalkulatorische Buchung zeigte dieselbe Bewegung doppelt.
 ## Abschliessen — und Ausbuchen nur noch im Altbestand
 
 **Eine Rücklage wird ABGESCHLOSSEN, wenn sie kein Altbestand ist** — mit oder ohne Kategorie
-(`application/ruecklagen/ruecklageAbschliessen.ts`, Dialog `ui/ruecklagen/AbschlussDialog`,
+(`application/ruecklagen/ruecklageAbschliessen.ts`, `ui/neu/ruecklagen/RuecklageAendern.tsx`,
 seit Paket 5). „Mit dem Kauf" und „am Ende des Urlaubs" sind derselbe Handgriff, und es
 gibt keine Buchungswahl: die Ausgaben hat sie über die Kategorie oder die Zuordnung schon
 gefunden. Der Dialog zeigt den Stand am gewählten Tag (`abschlussvorschau`) und lässt
@@ -224,14 +222,12 @@ Monate. Der Anspruch auf dem Konto sinkt um das Gefundene (`anspruchAm` in
 Drei Fälle, die man kennen muss:
 
 - **Mehrere Rücklagen an derselben Kategorie: die Buchung wartet** — aber nur an Tagen, an
-  denen mehr als eine findet. Sie zählt dann als ungeplant und trägt die Pille „wartet auf
-  Zuordnung", bis jemand im Buchungsdialog oder auf der Karte „Wartet auf Zuordnung" im
+  denen mehr als eine findet. Sie zählt dann als ungeplant und wartet, bis
+  jemand im Buchungsblatt oder unter den wartenden Buchungen im
   Bereich wählt, welche Rücklage sie trägt — oder „keine Rücklage" (`ruecklageZuordnen`,
   Tabelle `ruecklage_zuordnung`, je Anteil über seine Kategorie benannt). Vorbelegt wird
-  nichts. Was auf der Karte steht, kommt aus derselben Einordnung wie die Pille
-  (`application/ruecklagen/wartendeZuordnungen.ts`); ist nichts offen, steht sie nicht
-  da. Der Dialog der Rücklage sagt vorher, wenn an der gewählten Kategorie schon eine
-  hängt.
+  nichts. Was dort steht, kommt aus derselben Einordnung
+  (`application/ruecklagen/wartendeZuordnungen.ts`); ist nichts offen, steht nichts da.
 - **Eine Ausgabe darf auch einer Rücklage AUSSERHALB ihrer Kategorie gehören** (seit
   2026-11-22, Nachtrag zu ADR-0006). Der Fall: Fernseher und Rechner stehen beide unter
   „Elektronik", der Fernseher soll aber die Rücklage „Fernseher" belasten. Zur Wahl steht
@@ -360,7 +356,7 @@ Die Rate ist damit 20 im Monat, wie von Anfang an, und der Stand folgt dem Wertv
 
 **Auch ein Sparziel darf etwas mitbringen** (seit 2026-12-23, `ruecklageErstellen`): es beginnt in
 der Vergangenheit, und was da schon angespart war, steht als Anfangsbestand. Eingetragen, nicht
-gerechnet, deshalb behält ihn jedes Speichern, auch das der alten Maske. Zwei Dinge dazu:
+gerechnet, deshalb behält ihn jedes Speichern. Zwei Dinge dazu:
 
 - **`ziel` ist auch hier nur, was die Raten vom Beginn an bringen sollten.** Alles zusammen sagt `zielGesamt`: 600 schon
   da, 2400 gewollt → `ziel` 1800. Geschafft ist es im `zielmonat`, dem Monat nach der letzten Rate.
@@ -423,8 +419,8 @@ Unsinn.
 Beides trifft nie im selben Zyklus zusammen. Die alte Regel bleibt, weil die max-Regel
 das Ungedeckte in andere Monate verschöbe, sobald Kaufdatum und Abschlussmonat
 auseinanderliegen. **Die Ergebnisrechnung führt alle in EINER Zeile** (`abschreibungen`,
-angezeigt als „Rücklagen"), zusammengelegt in `core/ergebnis.ts`: Monatskarten,
-Kostensicht, Bericht, Reichweite und Kennzahlen lesen dieselbe Zeile.
+angezeigt als „Rücklagen"), zusammengelegt in `core/ergebnis.ts`: jede Auswertung liest
+dieselbe Zeile.
 
 ## Wie der Stand zählt
 
@@ -454,19 +450,7 @@ Rücklage ein Konto nennt.
 weiteren Ansprüche mit heraus (`weitere`, je Anspruch mit dem gedeckten Teil) und die Summe
 derer, die auf einem Konto liegen, auf dem eine Rücklage nicht voll gedeckt ist
 (`teiltMit`). Was diese Ansprüche SIND, weiss die Deckung nicht; sie kennt nur „keine
-Rücklage". An drei Stellen steht es:
-
-| wo | was dabeisteht | woher |
-|---|---|---|
-| Kennzahlen („Wo die Rücklagen stehen") | ein Satz, sobald `teiltMit` > 0: auf denselben Konten ist auch Geld für Budgets gebunden | `deckung.teiltMit` |
-| „Wo das Geld liegt" | an jeder Zeile eines geteilten Kontos die Art, darunter wie viel für Rücklagen und wie viel für Budgets gebunden ist | `arten`, `hinweise` der Belegung, gesetzt von `BelegungTabelle` |
-| Tacho | „nicht mitgezählt, für Budgets gebunden: …" | `ruecklagenStandWeitere` |
-
-**Die Texte dafür liegen unter `konten.belegung.*`, nicht unter `ruecklagen.*`.** Der
-Bereich bekommt neutrale Zahlen und einen Satz aus dem Namensraum der Belegung; ein
-Use-Case oder ein Schlüssel der Budgets kommt nicht vor. Wer einen dritten Anspruch
-einführt, ändert die Sätze dort und nicht hier (`../konten/CLAUDE.md`, „Was die Belegung
-dazusagt").
+Rücklage", und ein Use-Case oder ein Schlüssel der Budgets kommt in diesem Bereich nicht vor.
 
 ## Der Rücklagenfluss ist DREI Zahlen, nicht eine
 
@@ -479,8 +463,7 @@ davon ersetzt einen anderen:
 | **Plan** | Σ Umbuchungsregeln auf Rücklagenkonten | was du eingerichtet hast |
 | **Eingegangen** (`ist`) | jede Einzahlung auf ein Rücklagenkonto im Fenster, Zinsen eingeschlossen; Umbuchungen nur, wenn sie nicht von einem anderen Rücklagenkonto kommen | was tatsächlich angekommen ist |
 
-`planposten` nennt die Verträge hinter dem Plan; die Karte „Diesen Monat" zeigt sie unter
-den drei Zahlen, damit die Summe nicht für sich steht. Im Plan zählt ein Vertrag, solange er läuft: ein gekündigter bis zu seinem Ende, ein
+`planposten` nennt die Verträge hinter dem Plan. Im Plan zählt ein Vertrag, solange er läuft: ein gekündigter bis zu seinem Ende, ein
 beendeter nicht mehr (`Zahlungsregel.vertragsende` gegen den Fensterbeginn).
 
 Bedarf über Plan heisst: du legst zu wenig zurück, die Deckung wird schlechter, ohne dass
@@ -490,49 +473,11 @@ Zahl allein könnte keine dieser Aussagen treffen.
 **Wohin gerechnet wird, entscheidet `ruecklagenKonten`:** zurückgelegt ist, was von einem
 liquiden Konto auf ein Konto der Klasse **Rücklage** geht — oder auf eines, dem eine
 Rücklage zugeordnet ist. Die Zuordnung gehört dazu: allein über die Klasse sähe, wer seine
-Rücklagen auf einem Konto der Klasse „Sparen" führt, keinen Eingang und einen Tacho auf
-null. Dieselbe Menge misst der Tacho — den Kontostand der Rücklagenkonten, nicht die
-Deckung: die Faustformel fragt nach dem Notgroschen, nicht danach, welchem Sparziel er
-gehört.
-
-**Der Tacho zählt Geld, das einem weiteren Anspruch gehört, NICHT mit** (seit 2026-12-04;
-`ruecklagenStandOhneWeitere`). Liegt auf einem Rücklagenkonto auch Geld eines Budgets mit
-Übertrag, ist es da, aber kein Notgroschen: der Tacho stellt gegen die Faustformel, was den
-Rücklagen wirklich zur Verfügung steht. Abgezogen wird der Teil, den die Kontobelegung dem
-weiteren Anspruch zurechnet (`ruecklagenStandWeitere`, sein GEDECKTER Teil) — dieser Bereich
-kennt nur „weitere", das Wort Budget steht allein im Text der Belegung (`konten.belegung.*`).
-Die Sparziele bleiben dagegen drin (entschieden 2026-12-04): sie sind das, wofür diese
-Konten da sind; fremdes Geld dort ist es nicht. Der abgezogene Betrag steht weiter daneben,
-sonst fehlte er im Vergleich mit dem Kontostand unbemerkt. Ein Budget auf einem Konto, das
-kein Rücklagenkonto ist, berührt den Tacho nicht.
+Rücklagen auf einem Konto der Klasse „Sparen" führt, keinen Eingang.
 
 Bedarf und Plan sind **Monatsgrössen** und hängen nicht am Fenster; nur `ist` summiert über den
 Zeitraum. Wer sie über mehrere Monate vergleicht, muss die ersten beiden hochrechnen — das
 im Kern zu tun hiesse zu raten, wie viele Monate gemeint sind.
-
-## Wo das Geld liegt — alle Konten auf einem Blatt
-
-Die Karte im Bereich (seit 2026-11-16, `ui/ruecklagen/GeldJeKontoKarte`) zeigt je Konto,
-das einen Anspruch trägt, dieselbe Belegung wie die Karte „Gebunden auf …" im
-Kontoauszug — beide über `ui/bausteine/BelegungTabelle`. Die Sicht kommt aus
-`application/ruecklagen/geldJeKonto.ts`, die Zahlen aus der Kontobelegung; ausgewählt wird
-dort nur, auf welchen Konten eine Rücklage etwas beansprucht und welche auf keinem liegt.
-Ein solches Konto steht mit seiner GANZEN Belegung da: ein Budget mit Übertrag, das sich
-das Geld dort mit einer Rücklage teilt, steht mit seinem Namen dabei, sonst ginge „frei"
-nicht auf — seit 2026-12-01 mit seiner Art an der Zeile und dem Satz darunter, wie viel
-für wen gebunden ist. Ein Konto, auf dem NUR ein Budget liegt, steht weiter nicht hier,
-sondern im Bereich Budgets („Wo das Geld der Budgets liegt").
-
-Drei Entscheidungen:
-
-- **Sie steht im Reiter „Geld und Konten"** (seit 2026-11-27), mit „Diesen Monat" und der
-  Faustformel. Im ersten Reiter wird gearbeitet (anlegen, abschliessen); hier wird
-  nachgesehen.
-- **„Ohne Konto" ist ein eigener Abschnitt am Ende**: eine Rücklage ohne Konto oder mit
-  einem gelöschten. Die Zeile öffnet den
-  Dialog, in dem man das Konto einträgt.
-- **Ein stillgelegtes Konto steht da, solange etwas darauf beansprucht wird** — das Geld
-  liegt dort, ob das Konto noch geführt wird oder nicht.
 
 ## Der Verlauf im Monat eines Abschlusses
 
@@ -551,7 +496,7 @@ Migration 90 dem Budget mit Übertrag (`../budgets/CLAUDE.md`). Auch der Vorschl
 Hauptkategorie, in der nur selten etwas anfällt, dann viel" steht dort, weil er ein Budget
 anlegt.
 
-## Was die neue Oberfläche schreibt
+## Was die Oberfläche schreibt
 
 Kennung und Änderung, nie die ganze Rücklage: `ruecklageAendern` (Name, Konto, Betrag, Ziel) und
 `ruecklageUmstellen.ts` (Ersatz, Kategorie, Ziel oder fester Betrag, Ausbuchen, „Als Sparziel
@@ -573,7 +518,7 @@ Fünf Pakete, die Migrationen 79 bis 81; Paket 5 kam ohne Migration aus. Was dav
   zwei harte) in jedem Zustand — vor 80, nach 80, nach 81, beim Spielstand mit der echten
   SQL — gegen EINE Erwartung, die mit dem Code VOR der Umstellung erzeugt ist: jede Zeile
   der Ergebnisrechnung, die Einordnung jedes Anteils, Belegung, Deckung, Budgetstände,
-  Monatsausblick. Seit 81 bringt sie das Ergebnis in die Form von damals (`inAlterForm`),
+  Monatsausblick (dessen Rechnung es seit 2026-12-24 nicht mehr gibt). Seit 81 bringt sie das Ergebnis in die Form von damals (`inAlterForm`),
   rechnet aber nichts selbst.
 - **Zwei Befunde werden nachgebildet und nicht behoben**, beide mit Test in
   `fundfenster.test.ts`: eine Kategoriebuchung VOR dem Beginn einer früheren aufbauenden

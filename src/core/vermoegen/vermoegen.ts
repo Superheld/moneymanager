@@ -301,14 +301,3 @@ export function nettovermoegenVerlauf(
   return reihe;
 }
 
-/** Der früheste Stichtag über alle eigenen Beobachtungen — dort beginnt der Verlauf. */
-export function ersteBeobachtung(
-  werte: readonly Vermoegenswert[],
-  staende: readonly Verbindlichkeitsstand[],
-): string | undefined {
-  let frueh: string | undefined;
-  for (const b of [...werte, ...staende]) {
-    if (frueh === undefined || b.stichtag < frueh) frueh = b.stichtag;
-  }
-  return frueh;
-}

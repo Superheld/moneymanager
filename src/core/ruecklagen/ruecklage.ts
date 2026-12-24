@@ -467,24 +467,6 @@ export function ruecklagenDeckung(
   };
 }
 
-/**
- * Die Mindestrücklage nach der Faustformel: drei Monatseinnahmen.
- *
- * Keine Regel, aber seit 2026-11-08 ein MASSSTAB: der Bereich Rücklagen zeigt, wie weit
- * der Stand der Rücklagenkonten an sie heranreicht. Bis dahin stand hier „nichts im
- * Programm misst etwas daran". Sie entscheidet trotzdem nichts — keine Warnung, keine
- * Rechnung hängt an ihr; der Tacho zeigt nur, wo man steht. Die Formel
- * ist eine verbreitete Faustregel für den Notgroschen, kein Rechenweg mit einer
- * Herleitung; deshalb steht der Faktor als Argument da und nicht als Konstante im Code.
- *
- * Grundlage sind die VERTRAGSEINNAHMEN und nicht die Ist-Einnahmen: was regelmäßig
- * hereinkommt, ist planbar, ein guter Monat ist es nicht. Wer seine Rücklage an einem
- * Bonus bemisst, hat sie im Jahr darauf zu klein.
- */
-export function mindestRuecklage(monatsEinnahmen: Cent, monate = 3): Cent {
-  return Math.max(0, Math.round(monatsEinnahmen * monate));
-}
-
 // ---------------------------------------------------------------- vergangene Zyklen
 //
 // Eine Rücklage kennt nur ihren laufenden Zyklus: das Ausbuchen setzt `beginn` neu (mit

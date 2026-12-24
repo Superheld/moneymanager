@@ -9,7 +9,7 @@
 //
 // Es läuft bewusst nicht in `umsaetzeVerbuchen`: der Use-Case schreibt Fakten ins Ledger,
 // die Verbindung ist eine Interpretation darüber. Und nicht dort, wo jemand gerade eine
-// einzelne Bankzeile entscheidet (`BuchungDetail`): die Automatik käme ihm zuvor.
+// einzelne Bankzeile entscheidet: die Automatik käme ihm zuvor.
 
 import { exakteUmbuchungen, kontenNachIban } from "../../core";
 import type { LedgerPort, UmsatzRepository, ZahlungskontoRepository } from "../ports";

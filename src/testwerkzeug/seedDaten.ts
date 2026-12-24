@@ -785,7 +785,7 @@ export function seedEinspielen(db: SeedDb, stichtag: Date = new Date(), monate: 
 
   // ------------------------------------------------------------ Planung
 
-  // Die Zahlung jedes Vertrags traegt den Monatsausblick. Ohne sie zeigt die Uebersicht
+  // Die Zahlung jedes Vertrags traegt den Ausblick. Ohne sie zeigt die Uebersicht
   // zwar Ist-Zahlen, aber keine Vorschau — und der halbe Zweck des Bereichs bliebe
   // unsichtbar. Seit Migration 84 steht sie am Vertrag selbst; die Vertraege sind oben
   // angelegt, hier bekommen sie Betrag, Rhythmus und erste Faelligkeit.

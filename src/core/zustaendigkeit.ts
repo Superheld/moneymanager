@@ -273,7 +273,7 @@ export interface Zustaendigkeitssicht {
    * ihrem Fundfenster ihre Buchungen weg, wie ein Unterbudget.
    *
    * Optional, und das ist eine Abwägung: ohne Rücklagen rechnet die Sicht genau wie vor
-   * der Umstellung (die Budgets tragen ihre Kategorien allein). Der Monatsausblick lässt
+   * der Umstellung (die Budgets tragen ihre Kategorien allein). Der Ausblick lässt
    * sie bewusst weg (er rechnet unverändert); jede Sicht, die neben der Ergebnisrechnung
    * steht, gibt sie mit.
    */
@@ -397,7 +397,7 @@ export interface Verbrauchsposten {
   readonly buchung: IstBuchung;
   /**
    * Index des Anteils innerhalb der Buchung. Zusammen mit `buchung.id` der Schlüssel,
-   * an dem der Monatsausblick erkennt, welche Anteile schon von einem Budget getragen
+   * an dem der Ausblick erkennt, welche Anteile schon von einem Budget getragen
    * werden — der Rest gehört unter „Sonstiges". Ohne ihn wäre ein Anteil, den kein
    * Budget nimmt, unsichtbar, und die Ist-Spalte summierte nicht mehr auf.
    */
@@ -411,7 +411,7 @@ export interface Verbrauchsposten {
 /**
  * Die Anteile im Fenster [von, bis), die `id` trägt — ein Budget oder eine Rücklage. Die
  * eine Auswahl hinter dem Verbrauch eines Budgets und dem, was eine Rücklage im
- * Monatsausblick getragen hat.
+ * Ausblick getragen hat.
  */
 export function getrageneBuchungen(
   sicht: Zustaendigkeitssicht,
@@ -430,94 +430,4 @@ export function getrageneBuchungen(
     raus.push({ buchung: x.buchung, anteil: x.anteil, kategorieId: x.kategorieId, betrag: -x.betrag });
   }
   return raus.sort((x, y) => x.buchung.datum.localeCompare(y.buchung.datum));
-}
-
-
-/** Eine Kategorie in der Budgetliste: ihr Träger und was in ihrem Monat gegen ein Budget zählt. */
-export interface Kategorientraeger {
-  /**
-   * Wer eine Ausgabe dieser Kategorie am Stichtag trüge, wenn sonst nichts über sie
-   * gesagt ist — keine ausdrückliche Zuordnung, kein Vertrag, budgetrelevant. `laufend`,
-   * `uebertrag`, `ruecklage`, `wartet` oder `ungeplant`; die übrigen Arten hängen an einer einzelnen
-   * Buchung und kommen hier nicht vor.
-   */
-  readonly traeger: Zustaendig;
-  /**
-   * Der Aufwand im Fenster, der gegen ein Budget zählt oder zählen WÜRDE, hinge hier
-   * eines — die Kategorie samt allem darunter; positiv, Erstattungen abgezogen. Nicht
-   * dabei ist, was kein Budget je misst: Vertragsraten, was eine Rücklage trägt (auch
-   * der Kauf eines Wertverlusts und was auf eine Zuordnung wartet) und was von Hand aus
-   * den Budgets genommen ist (`budgetrelevant`).
-   */
-  readonly budgetwirksam: Cent;
-  /** Davon trägt das Budget in `traeger` — der Rest liegt bei einem Budget darunter oder bei keinem. */
-  readonly getragen: Cent;
-}
-
-/**
- * Zählt der Anteil gegen ein Budget — oder zählte er, wenn an seiner Kategorie eines
- * hinge? Die Frage der Budgetliste an jede Ausgabe, auch die ohne Budget: nur so ist die
- * Zahl an einer Zeile ohne Budget dieselbe, die ein dort angelegtes Budget als Verbrauch
- * zeigte.
- */
-function budgetwirksam(x: GetragenerAnteil): boolean {
-  const art = x.traeger.art;
-  if (art === "laufend" || art === "uebertrag") return true;
-  // `ungeplant` heisst zweierlei: niemand trägt die Kategorie — oder die Buchung ist von
-  // Hand aus den Budgets genommen. Die zweite zählte auch mit Budget nicht.
-  return art === "ungeplant" && x.buchung.budgetrelevant !== false;
-}
-
-/**
- * Für JEDE Kategorie: wer sie trägt und was im Fenster [von, bis) auf ihr gegen ein
- * Budget zählt. Die Gegenrichtung zu `getrageneBuchungen`: dort fragt ein Budget nach
- * seinen Buchungen, hier fragt die Kategorie, wem sie gehört.
- *
- * Warum es das braucht: der Bereich Budgets zeigte nur die Budgets, und was ein Dach
- * NICHT trägt (ein Unterbudget darunter), stand als Halbsatz an seiner Zeile oder gar
- * nicht. Wofür überhaupt kein Budget gilt, sah man nirgends.
- *
- * Bis 2026-12-01 kam hier der GANZE Aufwand der Kategorie heraus, daneben eigens die
- * Vertragsraten, und die Liste zeigte „x ausgegeben, davon Vertrag y". Das ist die
- * Auskunft einer Kategorienübersicht; die Budgetliste plant, und dafür zählt nur, was
- * ein Budget misst. Was Verträge und Rücklagen tragen, steht in ihren Bereichen.
- *
- * Der Träger kommt aus derselben `zustaendigkeit` wie jede Rechnung — gefragt mit einer
- * Buchung, die es nicht gibt, damit keine Zuordnung und kein Kauf greift. Eine zweite
- * Regel „wem gehört die Kategorie" neben der ersten liefe auseinander.
- */
-export function kategorientraeger(
-  sicht: Zustaendigkeitssicht,
-  am: string,
-  von: string,
-  bis: string,
-): Map<string, Kategorientraeger> {
-  const frage = zustaendigkeit(
-    sicht.kategorien,
-    sicht.budgets,
-    sicht.ruecklagen ?? [],
-    sicht.ruecklagenzuordnungen ?? [],
-    sicht.ausbuchungen ?? [],
-  );
-  const eltern = new Map(sicht.kategorien.map((k) => [k.id, k.elternId]));
-  const raus = new Map<string, { traeger: Zustaendig; budgetwirksam: number; getragen: number }>();
-  for (const k of sicht.kategorien) {
-    raus.set(k.id, { traeger: frage({ istbuchungId: "", kategorieId: k.id, datum: am }), budgetwirksam: 0, getragen: 0 });
-  }
-  // Die Vertragsraten fehlen schon in `getrageneAnteile` (kein Budget misst sie).
-  for (const x of getrageneAnteile(sicht)) {
-    if (!x.kategorieId || x.buchung.datum < von || x.buchung.datum >= bis) continue;
-    if (!budgetwirksam(x)) continue;
-    // Die Kategorie und alles über ihr — ein Betrag zählt in jeder dieser Zeilen.
-    const gesehen = new Set<string>();
-    for (let id: string | undefined = x.kategorieId; id && !gesehen.has(id); id = eltern.get(id)) {
-      gesehen.add(id);
-      const z = raus.get(id);
-      if (!z) continue;
-      z.budgetwirksam -= x.betrag;
-      const t = z.traeger;
-      if ((t.art === "laufend" || t.art === "uebertrag") && traegt(x.traeger, t.budgetId)) z.getragen -= x.betrag;
-    }
-  }
-  return raus;
 }

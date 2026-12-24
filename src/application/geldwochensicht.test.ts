@@ -1,9 +1,9 @@
-// Welche Konten in die Wochen eingehen und dass sie dieselbe Rechnung zeigen wie „Reicht
-// das Geld?". Die Wochen selbst sind im Kern geprüft (`core/geldJeWoche.test.ts`).
+// Welche Konten in die Wochen eingehen und was die Vorschau hineinreicht: was schon gebucht oder
+// vorgemerkt ist, was überfällig ist, die Budgets. Die Wochen selbst sind im Kern geprüft (`core/geldJeWoche.test.ts`).
 // Alle Werte erfunden.
 
 import { describe, expect, it } from "vitest";
-import { analyseLiquiditaet, type Analysebasis } from "./analysesichten";
+import type { Analysebasis } from "./analysesichten";
 import { analyseGeldJeWoche, kontoausblickAus } from "./geldwochensicht";
 
 // Ein Mittwoch.
@@ -18,12 +18,7 @@ const basis = (extra: Partial<Analysebasis> = {}): Analysebasis => ({
     { id: "topf", bezeichnung: "Tagesgeld", typ: "Tagesgeld", klasse: "ruecklage", inhaberIds: [], saldo: 300000 },
   ],
   kategorien: [],
-  kontoNamen: new Map([["giro", "Giro"], ["zweit", "Zweitkonto"], ["alt", "Altes Giro"], ["topf", "Tagesgeld"]]),
-  umsatzZuBuchung: new Map(),
-  vertragsnamen: new Map(),
-  vertragZuBuchung: new Map(),
   budgets: [],
-  vertraege: [],
   regeln: [
     { id: "r1", bezeichnung: "Brunsing", betrag: -70000, rhythmus: "monatlich", startdatum: "2026-06-10", charakter: "Aufwand", kontoId: "giro" },
     { id: "r2", bezeichnung: "Umbuchung innen", betrag: -10000, rhythmus: "monatlich", startdatum: "2026-06-11", charakter: "Umschichtung", kontoId: "giro", gegenkontoId: "zweit" },
@@ -63,18 +58,49 @@ describe("analyseGeldJeWoche", () => {
     expect(volle.length).toBeGreaterThanOrEqual(5);
   });
 
-  it("zeigt dieselben Tage und denselben Tiefstand wie die Liquiditaetsvorschau", () => {
-    const { summe, konten } = analyseGeldJeWoche(basis(), HEUTE);
-    const liquiditaet = analyseLiquiditaet(basis(), HEUTE);
-    expect(summe.wochen.flatMap((w) => w.tage.map((t) => [t.datum, t.fest, t.erwartet]))).toEqual(
-      liquiditaet.kurve.map((t) => [t.datum, t.fest, t.erwartet]),
-    );
-    expect(Math.min(...konten[0].wochen.map((w) => w.fest.tiefstand))).toBe(liquiditaet.zeilen[0].fest.tiefstand);
-    expect(summe.wochen[summe.wochen.length - 1].bis).toBe(liquiditaet.bis);
-  });
-
   it("kommt ohne liquides Konto ohne Wochen zurueck", () => {
     expect(analyseGeldJeWoche(basis({ konten: [] }), HEUTE)).toEqual({ summe: { start: 0, wochen: [] }, konten: [] });
+  });
+});
+
+describe("Was in die Vorschau eingeht", () => {
+  const rate = { id: "v1", vertragId: "v1", bezeichnung: "Ravensbeck", betrag: -80000, rhythmus: "monatlich", startdatum: "2026-01-05", charakter: "Aufwand", kontoId: "giro" } as const;
+  const giro = (extra: Partial<Analysebasis>) => analyseGeldJeWoche(basis({ regeln: [], ...extra }), HEUTE).konten[0];
+  const tief = (k: ReturnType<typeof giro>) => Math.min(...k.wochen.slice(0, 3).map((w) => w.fest.tiefstand));
+
+  it("trennt die feste von der erwarteten Linie: ein Budget steht nur in der erwarteten", () => {
+    const k = giro({ budgets: [{ id: "b1", kategorieId: "alltag", kontoId: "giro", art: "monatlich", start: "2026-01-01", betraege: [{ abMonat: "2026-01", betrag: 60000 }] }], kategorien: [{ id: "alltag", name: "Alltag", defaultCharakter: "Aufwand" }] });
+    expect(k.wochen[1].stand.fest).toBe(100000);
+    expect(k.wochen[1].stand.erwartet).toBeLessThan(100000);
+  });
+
+  it("beginnt mit dem Stand abzüglich dessen, was die Bank schon vorgemerkt hat", () => {
+    expect(giro({ vormerkungen: [{ id: "v1", zahlungskontoId: "giro", betrag: -25000, waehrung: "EUR", gegenpartei: "Ohlert", verwendungszweck: "", erfasstAm: "2026-06-02" }] }).start).toBe(75000);
+  });
+
+  it("zieht eine Rate, die dem Vertrag schon zugeordnet gebucht ist, nicht noch einmal ab", () => {
+    const k = giro({
+      regeln: [rate],
+      buchungen: [{ id: "z1", datum: "2026-06-03", betrag: -80000, kontoId: "giro", charakter: "Aufwand", quelle: "import" }],
+      vertragJeBuchung: new Map([["z1", "v1"]]),
+    });
+    expect([k.start, tief(k)]).toEqual([20000, 20000]);
+  });
+
+  it("zieht eine Rate, die als Vormerkung schon im Stand steckt, nicht noch einmal ab", () => {
+    const k = giro({
+      regeln: [rate],
+      vormerkungen: [{ id: "vm1", zahlungskontoId: "giro", betrag: -80000, waehrung: "EUR", gegenpartei: "Ravensbeck Verwaltung", verwendungszweck: "", erfasstAm: HEUTE }],
+      // Dieselben Merkmale, an denen der Vertrag seine Buchungen erkennt.
+      erkennungen: [{ vertragId: "v1", merkmale: [{ art: "empfaenger", muster: "Ravensbeck*" }] }],
+    });
+    expect([k.start, tief(k)]).toEqual([20000, 20000]);
+  });
+
+  it("behält eine Rate, die vor heute fällig war und nicht gebucht ist, als heute fällig", () => {
+    const k = giro({ regeln: [{ ...rate, startdatum: "2026-01-01" }] });
+    expect(k.wochen[0].posten).toEqual([{ datum: HEUTE, bezeichnung: "Ravensbeck", betrag: -80000, ueberfaelligSeit: "2026-06-01" }]);
+    expect(tief(k)).toBe(20000);
   });
 });
 

@@ -1,7 +1,6 @@
-// Eine Buchung als Zeile der neuen Oberfläche: nur, was die Zeile zeigt.
+// Eine Buchung als Zeile der Oberfläche: nur, was die Zeile zeigt.
 //
-// Anders als `Buchungszeile` trägt sie nicht die ganze Buchung. Dort braucht sie der alte
-// Dialog, und die Sammelbearbeitung schreibt sie zurück; hier genügt die Kennung, weil jeder
+// Anders als `Buchungszeile` trägt sie nicht die ganze Buchung. Hier genügt die Kennung, weil jeder
 // weitere Aufruf mit ihr fragt und der Ort der Daten den frischen Stand liest. Über die
 // Leitung geht damit nur, was auf dem Bildschirm steht.
 

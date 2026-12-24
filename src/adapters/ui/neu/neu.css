@@ -1,13 +1,13 @@
-/* Die neue Oberfläche. Alles hier trägt `n-` oder hängt an `data-neu` am Wurzelelement
-   (`bausteine/form.ts`), das es nur gibt, solange sie gezeichnet ist: die alte bleibt
-   unberührt. Farben, Radien und Abstände kommen aus `styles/tokens`.
+/* Die Oberfläche. Alles hier trägt `n-` oder hängt an `data-neu` am Wurzelelement
+   (`bausteine/form.ts`), das es nur gibt, solange sie gezeichnet ist: das Training behält seine eigene
+   Form. Farben, Radien und Abstände kommen aus `styles/tokens`.
 
    Grundform ist das Handy. Tablet und Rechner stehen ganz unten in EINEM Abschnitt: dort
    sind die Masse kleiner (dieselben Tokens) und die Teile anders angeordnet. */
 
 /* --- Schriftgrade ---
    Dieselben Tokens, eine Stufe grösser: mindestens 14 px. So ziehen die geteilten Bausteine
-   (Auswahlliste, Kalender, Meldungen, Buchungsdialog) mit, ohne dass jeder hier noch einmal
+   (Auswahlliste, Kalender, Meldungen, Dialoge) mit, ohne dass jeder hier noch einmal
    steht. */
 :root[data-neu] {
   --fs-display: 46px;
@@ -61,8 +61,7 @@
 :root[data-neu] body {
   line-height: 1.4;
 }
-/* Meldungen über der Fussleiste, auch zwischen 700 und 1000 px, wo die alte Oberfläche
-   keine mehr hat. */
+/* Meldungen über der Fussleiste. */
 :root[data-neu="handy"] {
   --leiste-hoehe: 63px;
 }
@@ -883,19 +882,13 @@ button > .n-saeule-flaeche:has(> .n-saeule-zahl) {
   }
 }
 
-/* --- Die alte Oberfläche, von hier aus geöffnet (`AlterBesuch.tsx`) --- */
+/* --- Das Training, von hier aus geöffnet (`TrainingBesuch.tsx`): es hat keinen Rahmen um sich --- */
 .n-besuch {
   height: 100vh;
   height: 100dvh;
   display: flex;
   flex-direction: column;
 }
-.n-besuch > .app {
-  flex: 1;
-  min-height: 0;
-  height: auto;
-}
-/* Das Training (`TrainingBesuch.tsx`) hat keinen Rahmen der alten Oberfläche um sich. */
 .n-besuch > .main {
   flex: 1;
   min-height: 0;
@@ -916,11 +909,6 @@ button > .n-saeule-flaeche:has(> .n-saeule-zahl) {
 .n-besuch-zurueck:focus-visible {
   outline-offset: -3px;
 }
-/* Die Kerbe trägt hier die Zeile darüber, nicht noch einmal die Kopfleiste. */
-.n-besuch .topbar {
-  padding-top: var(--sp-2);
-}
-
 /* ============================================================
    Tablet und Rechner. Die Formen und ihre Schwellen stehen in `bausteine/form.ts`, das sie als
    Attribute ans Wurzelelement schreibt; eine Medienabfrage dafür stünde hier ein zweites Mal.

@@ -30,7 +30,6 @@ import {
   budgetVerbrauch,
   geldFormatieren,
   kontoRegister,
-  liquideMittel,
   minorZuMajor,
   parseBetrag,
   sollRuecklage,
@@ -178,7 +177,7 @@ describe("parseBetrag — Müll-Eingaben", () => {
   //   übrig bleibt „13" → 1300. Aus 1000 € werden 13 €.
   // Reachable: String(minorZuMajor(x)) liefert bei sehr großen Werten
   //   Exponentialschreibweise; die Edit-Formulare befüllen ihre Felder genau so
-  //   (z. B. KontenScreen.tsx, VertraegeScreen.tsx).
+  //   (Konten, Verträge).
   it("[BEHOBEN] Exponentialschreibweise wird nicht still zu einer anderen Zahl", () => {
     expect(parseBetrag("1e3", EUR)).toBeNull();
   });
@@ -475,47 +474,5 @@ describe("parseBetrag — Haushaltswährung", () => {
     const kaputt = waehrungNachCode("");
     expect(kaputt).toEqual(STANDARD_WAEHRUNG);
     expect(() => geldFormatierenMitSymbol(12345, { waehrung: kaputt, locale: "de-DE" })).not.toThrow();
-  });
-});
-
-// ══════════════════════════════════════════════════════════════════════════════
-// 10. Überlauf über viele Konten
-// ══════════════════════════════════════════════════════════════════════════════
-
-describe("liquideMittel — Überlauf", () => {
-  // [BEHOBEN] Fund 13 — keine Absicherung gegen den Verlust der Integer-Genauigkeit.
-  // Erwartet: entweder ein exaktes Ergebnis oder ein erkennbarer Fehler.
-  // Tatsächlich: die Summe zweier Konten mit je MAX_SAFE_INTEGER Cent liefert
-  //   18014398509481982 — jenseits von 2^53 ist das Ergebnis nicht mehr exakt
-  //   darstellbar, `Number.isSafeInteger` ist false, und alles Weitere rechnet still
-  //   mit einem gerundeten Wert.
-  // Warum das zählt: Der Weg dorthin ist Fund 4 (parseBetrag ohne Obergrenze), nicht
-  //   ein realistischer Kontostand. Der Test hält die fehlende Untergrenze fest:
-  //   nirgends im Kern gibt es einen Bereichs-Check.
-  // ANGEPASST statt gefixt — mit Begründung: zwei Konten mit je MAX_SAFE_INTEGER Cent sind
-  // rund 90 Billiarden Euro. Innerhalb von `number` lässt sich das nicht retten; exakte
-  // Summen jenseits 2^53 bräuchten BigInt durch die gesamte Rechenkette, was den Kern für
-  // einen unerreichbaren Fall umbauen hiesse.
-  //
-  // Der Schutz sitzt stattdessen an der Grenze: parseBetrag lehnt Eingaben ab, deren
-  // Ergebnis kein sicherer Integer ist, und istCent hält solche Werte aus den Use-Cases
-  // heraus. Der Test hält fest, wo die Grenze verläuft — und dass sie weit jenseits jedes
-  // Haushalts liegt.
-  it("summiert bis in absurde, aber sichere Grössenordnungen exakt", () => {
-    const haelfte = Math.floor(Number.MAX_SAFE_INTEGER / 2);
-    const konten: Zahlungskonto[] = [
-      { id: "a", bezeichnung: "A", typ: "Giro", klasse: "liquide", inhaberIds: [], saldo: haelfte },
-      { id: "b", bezeichnung: "B", typ: "Giro", klasse: "liquide", inhaberIds: [], saldo: haelfte },
-    ];
-    expect(liquideMittel(konten)).toBe(haelfte * 2);
-    expect(Number.isSafeInteger(liquideMittel(konten))).toBe(true);
-  });
-
-  // [GRÜN] realistische Größenordnungen summieren exakt.
-  it("[GRÜN] realistische Kontostände summieren exakt", () => {
-    const konten: Zahlungskonto[] = Array.from({ length: 50 }, (_, i) => ({
-      id: `k${i}`, bezeichnung: `K${i}`, typ: "Giro", klasse: "liquide" as const, inhaberIds: [], saldo: 123_456_789,
-    }));
-    expect(liquideMittel(konten)).toBe(50 * 123_456_789);
   });
 });

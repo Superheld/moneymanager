@@ -1,6 +1,6 @@
 // Ein Konto ändern: mit Kennung und Änderung. Was nicht genannt ist, bleibt, wie es ist.
 //
-// `kontoAnlegen` dient der alten Maske auch zum Bearbeiten und baut das Konto dafür neu: fehlt
+// `kontoAnlegen` kann auch bearbeiten und baut das Konto dafür neu: fehlt
 // dort die Klasse, wird sie geraten, fehlt der Anfangsbestand, wird er 0, fehlen die Inhaber,
 // sind sie weg. Der Anfangsbestand ist hier gar nicht zu ändern: an ihm hängt jeder frühere
 // Stand, dafür gibt es das Abgleichen (`buchung/kontostandAnker.ts`).

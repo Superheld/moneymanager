@@ -46,37 +46,6 @@ export function wertverlustAm(kauf: Kaufangabe, am: string): Cent {
   return Math.round((kauf.preis * monate) / kauf.nutzungsdauerMonate);
 }
 
-/** Ein Punkt der Linie im Verlauf: der Wertverlust am Ende eines Monats. */
-export interface Wertverlustpunkt {
-  readonly monat: string;
-  readonly betrag: Cent;
-}
-
-/**
- * Der Wertverlust Monat für Monat in [`vonMonat`, `bisMonat`], ab dem Monat des Kaufs —
- * auch vor dem Beginn der Rücklage, denn verloren hat der Gegenstand seit dem Kauf. Je
- * Monat am letzten Tag (wie der Stand am Monatsende im Verlauf), im Monat von `heute` am
- * Tag `heute`, damit der letzte Punkt die Zahl der Liste ist.
- */
-export function wertverlustVerlauf(kauf: Kaufangabe, vonMonat: string, bisMonat: string, heute: string): Wertverlustpunkt[] {
-  const kaufmonat = kauf.datum.slice(0, 7);
-  const raus: Wertverlustpunkt[] = [];
-  let { y, m } = parseIso(`${vonMonat > kaufmonat ? vonMonat : kaufmonat}-01`);
-  for (let i = 0; i < 1200; i++) {
-    const monat = `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`;
-    if (monat > bisMonat) break;
-    const letzter = `${monat}-${String(tageImMonat(y, m)).padStart(2, "0")}`;
-    const am = heute.slice(0, 7) === monat ? heute : letzter;
-    raus.push({ monat, betrag: wertverlustAm(kauf, am) });
-    m += 1;
-    if (m > 12) {
-      m = 1;
-      y += 1;
-    }
-  }
-  return raus;
-}
-
 /** Womit ein Wertverlust rechnet, der am Tag `beginn` als Rücklage beginnt (`wertverlustplan`). */
 export interface Wertverlustplan {
   /** Was die Sache vor dem Beginn der Rücklage schon verloren hat — ihr Anfangsbestand. */

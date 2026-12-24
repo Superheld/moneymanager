@@ -16,7 +16,7 @@
 // stehen einmal da.
 //
 // Direkt in `src/application/`: die Namen kommen aus Budgets, Rücklagen und Verträgen, und
-// die Datei wird von Kontoauszug, Buchungsdialog und Rücklagen gelesen. Der Dialog
+// die Datei wird von Kontoauszug, Buchungsblatt und Rücklagen gelesen. Der Dialog
 // bekommt von hier nur fertige Namen; der Typ `Budget` bleibt in dieser Datei, und der
 // Bereich Rücklagen, der den Dialog öffnet, kennt dadurch keine Budgets.
 

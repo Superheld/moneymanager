@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { herkunftslaeufeLaden, herkunftszeilenLaden, type HerkunftDeps, type Herkunftsfilter } from "./herkunftsicht";
+import { herkunftszeilenLaden, type HerkunftDeps, type Herkunftsfilter } from "./herkunftsicht";
 import type { ImportLauf, Umsatz } from "./import";
 import type { IstBuchung, Zahlungskonto } from "../core";
 
@@ -126,40 +126,5 @@ describe("herkunftszeilenLaden", () => {
 
   it("weist eine unsinnige Seitenwahl ab", async () => {
     await expect(herkunftszeilenLaden(deps([]), "giro", ALLE, { ab: 0, anzahl: 0 })).rejects.toThrow();
-  });
-});
-
-describe("herkunftslaeufeLaden", () => {
-  it("zählt je Lauf, was FÜR DIESES KONTO ankam", async () => {
-    const { laeufe } = await herkunftslaeufeLaden(
-      deps([
-        umsatz({ id: "u1", laufId: "l-datei" }),
-        umsatz({ id: "u2", laufId: "l-datei", status: "verworfen" }),
-        umsatz({ id: "u3", laufId: "l-abruf", status: "neu" }),
-        // Zählt für das andere Konto und darf hier nicht mitgerechnet werden.
-        umsatz({ id: "u4", laufId: "l-datei", zahlungskontoId: "bar" }),
-      ]),
-      "giro", undefined, GROSS,
-    );
-    expect(laeufe.find((l) => l.lauf.id === "l-datei")).toMatchObject({ zeilen: 2, verbucht: 1, weggelegt: 1, offen: 0 });
-    expect(laeufe.find((l) => l.lauf.id === "l-abruf")).toMatchObject({ offen: 1 });
-  });
-
-  it("stellt die neuesten Läufe nach vorn und liefert sie seitenweise", async () => {
-    const d = deps([umsatz({ id: "u1", laufId: "l-datei" }), umsatz({ id: "u2", laufId: "l-abruf" })]);
-    expect((await herkunftslaeufeLaden(d, "giro", undefined, GROSS)).laeufe.map((l) => l.lauf.id)).toEqual(["l-abruf", "l-datei"]);
-    const zweite = await herkunftslaeufeLaden(d, "giro", undefined, { ab: 1, anzahl: 1 });
-    expect(zweite.laeufe.map((l) => l.lauf.id)).toEqual(["l-datei"]);
-    expect(zweite.treffer).toBe(2);
-  });
-
-  it("zeigt unter einem Zugang nur dessen Läufe", async () => {
-    const d = deps([umsatz({ id: "u1", laufId: "l-datei" }), umsatz({ id: "u2", laufId: "l-abruf" })]);
-    expect((await herkunftslaeufeLaden(d, "giro", "zugang-x", GROSS)).laeufe.map((l) => l.lauf.id)).toEqual(["l-abruf"]);
-  });
-
-  it("übergeht einen Lauf, den es nicht mehr gibt", async () => {
-    const { laeufe } = await herkunftslaeufeLaden(deps([umsatz({ id: "u1", laufId: "verschwunden" })]), "giro", undefined, GROSS);
-    expect(laeufe).toHaveLength(0);
   });
 });

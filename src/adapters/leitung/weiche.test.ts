@@ -23,7 +23,7 @@ function imUmschlag(ergebnis: unknown, aenderung: Aenderungsmeldung | null = nul
 
 function bauen(betrieb: Betrieb, fetchen: typeof fetch, meldung?: (name: string, versprechen: unknown) => Promise<Aenderungsmeldung> | null) {
   const lokal = {
-    budgetuebersicht: vi.fn(async (am: string) => `lokal:${am}`),
+    budgetdetails: vi.fn(async (am: string) => `lokal:${am}`),
     zugangsstand: vi.fn(async () => "lokal-zugang"),
     bankzugaenge: vi.fn(async () => ["lokal-bank"]),
     bankAbrufen: vi.fn(async () => "lokal-abruf"),
@@ -47,20 +47,20 @@ describe("Weiche", () => {
   it("lokal: ruft die Funktion, berührt das Netz nicht", async () => {
     const netz = vi.fn();
     const { weiche, lokal } = bauen({ art: "lokal" }, netz as unknown as typeof fetch);
-    expect(await weiche("budgetuebersicht")("2026-12")).toBe("lokal:2026-12");
+    expect(await weiche("budgetdetails")("2026-12")).toBe("lokal:2026-12");
     expect(await weiche("bankzugaenge")()).toEqual(["lokal-bank"]);
-    expect(lokal.budgetuebersicht).toHaveBeenCalledWith("2026-12");
+    expect(lokal.budgetdetails).toHaveBeenCalledWith("2026-12");
     expect(netz).not.toHaveBeenCalled();
   });
 
   it("Server: schickt Name, Token, Version und kodierte Argumente und gibt das dekodierte Ergebnis zurück", async () => {
     const fetchen = vi.fn(async () => imUmschlag({ summe: 5, monate: new Map([["2026-12", 1n]]) }));
     const { weiche, lokal } = bauen(SERVER, fetchen as unknown as typeof fetch);
-    const ergebnis = await weiche("budgetuebersicht")("2026-12");
+    const ergebnis = await weiche("budgetdetails")("2026-12");
     expect(ergebnis).toEqual({ summe: 5, monate: new Map([["2026-12", 1n]]) });
-    expect(lokal.budgetuebersicht).not.toHaveBeenCalled();
+    expect(lokal.budgetdetails).not.toHaveBeenCalled();
     const [url, init] = fetchen.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("http://127.0.0.1:9/api/aufruf/budgetuebersicht");
+    expect(url).toBe("http://127.0.0.1:9/api/aufruf/budgetdetails");
     const kopf = init.headers as Record<string, string>;
     expect(kopf.authorization).toBe(`Bearer ${TOKEN}`);
     expect(kopf[KOPF_LEITUNG]).toBe(String(LEITUNG_VERSION));
@@ -119,7 +119,7 @@ describe("Weiche", () => {
   it("422 kommt als FachlicherFehler mit Code und Werten an und löst keine Störung aus", async () => {
     const fehler = new FachlicherFehler("betrag.groesserNull", { max: 3 });
     const { weiche, stoerungen } = bauen(SERVER, (async () => antwort(422, `{"fehler":${fehlerKodieren(fehler)}}`)) as unknown as typeof fetch);
-    const geworfen = await weiche("budgetuebersicht")("x").catch((e: unknown) => e);
+    const geworfen = await weiche("budgetdetails")("x").catch((e: unknown) => e);
     expect(geworfen).toBeInstanceOf(FachlicherFehler);
     expect(geworfen).toMatchObject({ code: "betrag.groesserNull", werte: { max: 3 } });
     expect(stoerungen).toEqual([]);
@@ -129,38 +129,38 @@ describe("Weiche", () => {
     const { weiche, stoerungen, lokal } = bauen(SERVER, (async () => {
       throw new TypeError("fetch failed");
     }) as unknown as typeof fetch);
-    const geworfen = await weiche("budgetuebersicht")("x").catch((e: unknown) => e);
+    const geworfen = await weiche("budgetdetails")("x").catch((e: unknown) => e);
     expect(geworfen).toBeInstanceOf(LeitungFehler);
     expect(geworfen).toMatchObject({ art: "netz" });
     expect(stoerungen.map((s) => s.art)).toEqual(["netz"]);
-    expect(lokal.budgetuebersicht).not.toHaveBeenCalled();
+    expect(lokal.budgetdetails).not.toHaveBeenCalled();
   });
 
   it("401 ist nichtAngemeldet; 426 sagt, wer zu alt ist", async () => {
     const mit = (status: number, text: string) => bauen(SERVER, (async () => antwort(status, text)) as unknown as typeof fetch).weiche;
-    expect(await mit(401, '{"fehler":"nicht angemeldet"}')("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({
+    expect(await mit(401, '{"fehler":"nicht angemeldet"}')("budgetdetails")("x").catch((e: unknown) => e)).toMatchObject({
       art: "nichtAngemeldet",
     });
     const zuAlt = JSON.stringify({ leitung: LEITUNG_VERSION + 2, angenommen: [LEITUNG_VERSION + 2, LEITUNG_VERSION + 1], erhalten: LEITUNG_VERSION });
-    expect(await mit(426, zuAlt)("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "appZuAlt" });
+    expect(await mit(426, zuAlt)("budgetdetails")("x").catch((e: unknown) => e)).toMatchObject({ art: "appZuAlt" });
     const serverAlt = JSON.stringify({ leitung: LEITUNG_VERSION - 1, angenommen: [LEITUNG_VERSION - 1], erhalten: LEITUNG_VERSION });
-    expect(await mit(426, serverAlt)("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "serverZuAlt" });
+    expect(await mit(426, serverAlt)("budgetdetails")("x").catch((e: unknown) => e)).toMatchObject({ art: "serverZuAlt" });
   });
 
   it("500 und unlesbare Antworten tragen nichts aus der Antwort in den Fehler", async () => {
     const geheim = "Zeile mit Wert 12345";
     const mit = (status: number) => bauen(SERVER, (async () => antwort(status, geheim)) as unknown as typeof fetch).weiche;
-    const e500 = (await mit(500)("budgetuebersicht")("x").catch((e: unknown) => e)) as Error;
+    const e500 = (await mit(500)("budgetdetails")("x").catch((e: unknown) => e)) as Error;
     expect(e500).toMatchObject({ art: "server" });
     expect(e500.message).not.toContain("12345");
-    expect(await mit(200)("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
+    expect(await mit(200)("budgetdetails")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
   });
 
   it("eine Antwort ohne Umschlag ist unlesbar — sie kommt nicht von dieser Leitung", async () => {
     const mit = (text: string) => bauen(SERVER, (async () => antwort(200, text)) as unknown as typeof fetch).weiche;
-    expect(await mit(kodieren("nackt"))("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
-    expect(await mit(kodieren({ ergebnis: 1 }))("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
-    expect(await mit(kodieren({ ergebnis: 1, aenderung: "alles" }))("budgetuebersicht")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
+    expect(await mit(kodieren("nackt"))("budgetdetails")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
+    expect(await mit(kodieren({ ergebnis: 1 }))("budgetdetails")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
+    expect(await mit(kodieren({ ergebnis: 1, aenderung: "alles" }))("budgetdetails")("x").catch((e: unknown) => e)).toMatchObject({ art: "antwort" });
   });
 
   it("ein Zeitlimit zählt als Netz", async () => {
@@ -184,10 +184,10 @@ describe("Weiche im Fenster", () => {
   it("schickt das Cookie des eigenen Ursprungs und kein Token; nie lokal", async () => {
     const fetchen = vi.fn(async () => imUmschlag("vom-server"));
     const { weiche, lokal } = bauen(FENSTER, fetchen as unknown as typeof fetch);
-    expect(await weiche("budgetuebersicht")("2026-12")).toBe("vom-server");
-    expect(lokal.budgetuebersicht).not.toHaveBeenCalled();
+    expect(await weiche("budgetdetails")("2026-12")).toBe("vom-server");
+    expect(lokal.budgetdetails).not.toHaveBeenCalled();
     const [url, init] = fetchen.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("http://127.0.0.1:9/api/aufruf/budgetuebersicht");
+    expect(url).toBe("http://127.0.0.1:9/api/aufruf/budgetdetails");
     const kopf = init.headers as Record<string, string>;
     expect(kopf).not.toHaveProperty("authorization");
     expect(kopf[KOPF_LEITUNG]).toBe(String(LEITUNG_VERSION));
@@ -206,7 +206,7 @@ describe("Weiche im Fenster", () => {
 
   it("ein 401 wird gemeldet (der Anlass, sich neu anzumelden)", async () => {
     const { weiche, stoerungen } = bauen(FENSTER, (async () => antwort(401, "{}")) as unknown as typeof fetch);
-    await expect(weiche("budgetuebersicht")("x")).rejects.toMatchObject({ art: "nichtAngemeldet" });
+    await expect(weiche("budgetdetails")("x")).rejects.toMatchObject({ art: "nichtAngemeldet" });
     expect(stoerungen.map((f) => f.art)).toEqual(["nichtAngemeldet"]);
   });
 });
@@ -252,10 +252,10 @@ describe("Weiche: die Änderungsmeldung", () => {
     const m = meldungFuer("b1");
     const antworten = [imUmschlag("geschrieben", m), imUmschlag("gelesen", null)];
     const { weiche, gehoert } = bauen(SERVER, (async () => antworten.shift()!) as unknown as typeof fetch);
-    const ergebnis = await weiche("budgetuebersicht")("x");
+    const ergebnis = await weiche("budgetdetails")("x");
     expect(ergebnis).toBe("geschrieben");
     expect(gehoert).toEqual([m]);
-    expect(await weiche("budgetuebersicht")("y")).toBe("gelesen");
+    expect(await weiche("budgetdetails")("y")).toBe("gelesen");
     expect(gehoert).toEqual([m]);
   });
 
@@ -263,18 +263,18 @@ describe("Weiche: die Änderungsmeldung", () => {
     const vermerkt = new WeakMap<object, Promise<Aenderungsmeldung>>();
     const { weiche, lokal, gehoert } = bauen({ art: "lokal" }, vi.fn() as unknown as typeof fetch, (_name, p) => (p && typeof p === "object" ? vermerkt.get(p) ?? null : null));
     let fertigA!: () => void;
-    lokal.budgetuebersicht.mockImplementationOnce((am: string) => {
+    lokal.budgetdetails.mockImplementationOnce((am: string) => {
       const p = new Promise<string>((r) => (fertigA = () => r(`lokal:${am}`)));
       vermerkt.set(p, Promise.resolve(meldungFuer(am)));
       return p;
     });
-    lokal.budgetuebersicht.mockImplementationOnce((am: string) => {
+    lokal.budgetdetails.mockImplementationOnce((am: string) => {
       const p = Promise.resolve(`lokal:${am}`);
       vermerkt.set(p, Promise.resolve(meldungFuer(am)));
       return p;
     });
-    const a = weiche("budgetuebersicht")("a");
-    const b = weiche("budgetuebersicht")("b");
+    const a = weiche("budgetdetails")("a");
+    const b = weiche("budgetdetails")("b");
     expect(await b).toBe("lokal:b");
     expect(gehoert).toEqual([meldungFuer("b")]);
     fertigA();

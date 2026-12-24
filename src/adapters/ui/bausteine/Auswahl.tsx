@@ -18,7 +18,7 @@
 // hereinzureichen ist dort weniger Code als vorher, nicht mehr.
 
 import { Select } from "@base-ui/react/select";
-import { Icon } from "./IconButton";
+import { Icon } from "./Icon";
 
 export interface AuswahlOption {
   readonly wert: string;
@@ -27,7 +27,7 @@ export interface AuswahlOption {
   /**
    * Überschrift einer Gruppe (seit 2026-11-22, Base UI `Select.Group`). Aufeinander
    * folgende Optionen mit derselben Überschrift stehen darunter; ohne Angabe steht eine
-   * Option für sich. Zuerst gebraucht für die Rücklagen im Buchungsdialog: die an der
+   * Option für sich. Zuerst gebraucht für die Rücklagen im Buchungsblatt: die an der
    * Kategorie und die übrigen sollen getrennt zu erkennen sein.
    */
   readonly gruppe?: string;

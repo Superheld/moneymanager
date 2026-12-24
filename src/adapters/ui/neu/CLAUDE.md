@@ -1,14 +1,13 @@
-# `ui/neu/` — die neue Oberfläche
+# `ui/neu/` — die Oberfläche
 
-Eine Oberfläche für Handy und Rechner, vom Handy her gebaut, so einfach wie möglich. Sie
-steht neben der alten, bis alle Bereiche da sind. Was in `../CLAUDE.md` über Grenzen, Laden,
-Base UI, Geld, Datum und Texte steht, gilt hier unverändert; hier steht nur, was dazukommt.
+Eine Oberfläche für Handy, Tablet und Rechner, vom Handy her gebaut, so einfach wie möglich. Der
+Ordner heisst `neu`, weil sie bis 2026-12-24 neben einer älteren stand; der Name bleibt. Was in
+`../CLAUDE.md` über Grenzen, Laden, Base UI, Geld, Datum und Texte steht, gilt hier unverändert;
+hier steht nur, was dazukommt.
 
-## Warum ein Ordner in `ui/` und nicht daneben
+## Wie sie gegliedert ist
 
-Die Wächter der Oberfläche laufen über alles unter `ui/` (Schichten, Bedienteile,
-Schriftgrössen, Tokens). Ein Ordner neben `ui/` wäre eine Schicht, die keiner von ihnen
-kennt. Die Bereiche liegen darunter mit **denselben Namen** wie überall (`neu/budgets/`,
+Die Bereiche liegen darunter mit **denselben Namen** wie überall (`neu/budgets/`,
 `neu/vertraege/`), und `src/architektur.test.ts` liest `neu/` als zweite Ebene: `neu/budgets`
 IST `budgets`, mit seinem Rang und seinen Grenzen.
 
@@ -21,29 +20,15 @@ Sache: `neu/konten/` (anlegen, ändern, stilllegen, löschen), `neu/import/` (Da
 `neu/fints/` (Bank verbinden, prüfen, abrufen). Konten, Übersicht, „Zu erledigen" und
 Einstellungen öffnen dieselben Blätter.
 
-Dazu gelten vier Grenzen, geprüft unter „Die neue Oberfläche":
+Dazu gelten drei Grenzen, geprüft in `src/architektur.test.ts` („Der Rahmen der Oberfläche"):
 
-- **Die alte kennt die neue nicht**, und **die neue nimmt von der alten nur
-  `ui/bausteine/`**, keinen Bildschirm. Die alte soll sich löschen lassen, ohne dass hier
-  etwas fehlt.
+- **Von ausserhalb nimmt `neu/` nur `ui/bausteine/`**, und Training, Tor und Bausteine kennen
+  `neu/` nicht. Das Training reicht `App.tsx` herein.
 - **Kein Bereich und kein Baustein kennt den Rahmen** (die Dateien direkt in `neu/`). Der
   Rahmen kennt über die Registrierung jeden Bereich; wer ihn importierte, erreichte darüber
   alle anderen, an der Rangfolge vorbei. Was ein Bereich vom Rahmen braucht, holt er mit
   `useRahmen()` aus `bausteine/rahmenKontext.ts`.
-- **Texte stehen unter `neu.…`**, je Bereich unter seinem Namen (`neu.budgets.…`), nie im
-  Namensraum der alten: der geht mit ihr. Die Grenze Rücklagen/Budgets gilt auch dort.
-
-## Der Schalter
-
-`ui/bausteine/oberflaechenwahl.ts`, je Gerät im `localStorage`, Vorgabe alt. Scheitert das
-Speichern, gilt die Wahl bis zum nächsten Start. Hin geht es in den alten Einstellungen
-(„Über die App"), zurück am Handy unter „Mehr", sonst unten in der Leiste. Die Weiche
-steht in `App.tsx` HINTER dem Tor (Passphrase, Passkey, Serverstörung, Zeitsperre): das Tor
-gibt es einmal, und keine der beiden Oberflächen kennt es. Sperren kann ein Bereich über
-`useRahmen().sperren`.
-
-**Ein noch nicht gebauter Bereich sagt das und öffnet denselben in der alten** — nur zu
-Besuch: die Wahl des Geräts bleibt, und darüber steht der Weg zurück (`AlterBesuch.tsx`).
+- **Texte stehen unter `neu.…`**, je Bereich unter seinem Namen (`neu.budgets.…`). Die Grenze Rücklagen/Budgets gilt auch dort.
 
 ## Einen Bereich eintragen
 
@@ -52,7 +37,7 @@ Besuch: die Wahl des Geräts bleibt, und darüber steht der Weg zurück (`AlterB
 ```tsx
 import { VertraegeStand } from "./vertraege/VertraegeStand";
 // …
-seiten: [{ ...STAND, Seite: VertraegeStand }, DETAILS],
+seiten: [{ ...STAND, Seite: VertraegeStand }, { ...DETAILS, Seite: VertraegeDetails }],
 ```
 
 Seitenwahl, Navigation, Zurück und das Laden beim Besuch folgen daraus. Eine Seite ist eine
@@ -77,8 +62,7 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
 
 - **Keine Seite schickt eine ganze Buchung zurück**, sie kann seit Minuten offen sein. Die Kategorie
   allein setzt `kategorieSetzen` (hakt mit ab), alles andere geht über die Aufrufe aus
-  `application/buchung/buchungPflege.ts`: Kennung und Änderung. Nie `buchungBearbeiten` und die
-  übrigen Aufrufe der alten Maske.
+  `application/buchung/buchungPflege.ts`: Kennung und Änderung.
 - **Das Blatt einer Buchung hat drei Tiefen.** Ansehen, Kategorie (Tipp auf ihre Zeile) und Abhaken
   stehen offen da; der Stift ändert, was an der Buchung selbst steht; alles Seltene liegt hinter dem
   EINEN Aufklapper (`BuchungMehr`) und wird erst dort geholt. Neues kommt in den Aufklapper, nicht
@@ -189,7 +173,7 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
 - **Eine geänderte Sperrfrist gilt sofort** (`ui/bausteine/sperrfrist.ts`): sie wird nur dort
   gesetzt, weil die Sperre in `App.tsx` läuft und die Frist sonst erst beim Entsperren läse.
 - **Das Training öffnet sich aus „Unfertiges ausprobieren“** (`TrainingBesuch.tsx`, `training` am
-  `Ort`), ohne die alte Oberfläche. Seinen Inhalt reicht `App.tsx` herein.
+  `Ort`); ein Knopf darüber führt zurück. Seinen Inhalt reicht `App.tsx` herein.
 - **PIN und TAN leben nur in `fints/Bankfrage.tsx`**, solange die Sitzung läuft, und jede Sitzung
   läuft über `useBankfrage().fuehren`: sie schwärzt PIN und TAN in dem, was die Bank antwortet,
   und wer das Blatt schliesst, beantwortet keine Frage mehr. Eine Maske, die `bankAbrufen` oder

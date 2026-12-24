@@ -32,8 +32,8 @@ Zwei Stellen rechnen und zeigen sie:
   eines Vertrags, fällt dessen Fälligkeit dafür heraus — zugerechnet über die
   Erkennungsregel des Vertrags, gerechnet und nie gespeichert
   (`src/core/konten/CLAUDE.md`, „Die Liquiditätsvorschau").
-- **Der Kontoauszug** zeigt sie als abgesetzten Block ÜBER dem Gebuchten
-  (`ui/kontoauszug/VormerkungsBlock.tsx`). Sie nur wirken zu lassen war der verworfene Weg:
+- **„Was noch kommt"** zeigt sie als vorgemerkt (`application/kommtNoch.ts`), und was je Konto
+  frei ist, zieht sie ab. Sie nur wirken zu lassen war der verworfene Weg:
   bei der ersten Abweichung stünde eine Zahl da, deren Herkunft niemand sieht, und in
   einer Finanz-App ist das schlimmer als eine fehlende Zahl.
 

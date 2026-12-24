@@ -41,7 +41,7 @@ export interface Zahlungsregel {
    * Das `ende` des Vertrags, aus dem diese Regel gebaut ist. Nach diesem Tag plant sie
    * nichts mehr (der Tag selbst zählt noch). Fehlend: läuft.
    *
-   * Hier steht es, weil die PROJEKTION es braucht und nur die Regel kennt: Monatsausblick,
+   * Hier steht es, weil die PROJEKTION es braucht und nur die Regel kennt: Ausblick,
    * Kontoregister, Liquidität und Analyse fragen alle `projiziereRegel`, und keine davon
    * soll den Vertrag dazuladen müssen. Der Name sagt, woher der Wert kommt.
    */

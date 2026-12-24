@@ -47,7 +47,7 @@ describe("Aufrufe der Leitung", () => {
   });
 
   it("was gebraucht wird, um zu lesen und zu schreiben, ist erlaubt; was an Tauri hängt, nicht", () => {
-    for (const n of ["uebersicht", "budgetbereich", "einrichtung", "konten", "ruecklagen", "buchungErfassen"]) {
+    for (const n of ["uebersichtsstand", "budgetsstand", "kontostand", "ruecklagenseite", "vertragsstand", "buchungErfassen"]) {
       expect(istErlaubt(n), n).toBe(true);
     }
     for (const n of ["bankAbrufen", "zugangCodeZeigen", "konfigurationExport", "aktualisierungInstallieren"]) {
@@ -65,7 +65,7 @@ describe("Version der Leitung", () => {
     expect(angenommeneVersionen(1)).toEqual([1]);
   });
 
-  it("Version 2 bis 11 nehmen die vorige NICHT an — die Ausnahmen, je mit Grund in version.ts", () => {
+  it("Version 2 bis 11 und 14 nehmen die vorige NICHT an — die Ausnahmen, je mit Grund in version.ts", () => {
     expect(angenommeneVersionen(2)).toEqual([2]);
     expect(angenommeneVersionen(3)).toEqual([3]);
     expect(angenommeneVersionen(4)).toEqual([4]);
@@ -76,6 +76,8 @@ describe("Version der Leitung", () => {
     expect(angenommeneVersionen(9)).toEqual([9]);
     expect(angenommeneVersionen(10)).toEqual([10]);
     expect(angenommeneVersionen(11)).toEqual([11]);
-    // Die Ausnahme gilt nur für sich: die nächste versteht wieder ihre vorige (oben, mit 12).
+    expect(angenommeneVersionen(14)).toEqual([14]);
+    // Eine Ausnahme gilt nur für sich: die nächste versteht wieder ihre vorige (oben, mit 12).
+    expect(angenommeneVersionen(15)).toEqual([15, 14]);
   });
 });

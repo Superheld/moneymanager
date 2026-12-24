@@ -1,4 +1,4 @@
-// Die Seite „Stand" der Übersicht in der neuen Oberfläche: wie viel ist frei, was ist zu tun,
+// Die Seite „Stand" der Übersicht in der Oberfläche: wie viel ist frei, was ist zu tun,
 // was ist zuletzt passiert und was kommt noch. Ein Aufruf, ein Lesen des Bestands, und nur, was die Seite zeigt —
 // `uebersichtLaden` trägt daneben drei Monatsergebnisse und die Vorschau über 90 Tage.
 //

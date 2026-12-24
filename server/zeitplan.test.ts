@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as dienste from "../src/adapters/dienste";
+import { sqliteKontozuordnungRepository } from "../src/adapters/persistence/sqliteBankzugangRepositories";
 import { dekodieren, kodieren } from "../src/adapters/leitung/kodierung";
 import { KOPF_LEITUNG, LEITUNG_VERSION } from "../src/adapters/leitung/version";
 import type { Abrufadapter, TanFrager } from "../src/application/index";
@@ -66,7 +67,7 @@ type Voraussetzung = { produktnummer?: boolean; pin?: boolean; schalter?: boolea
 async function zugangAnlegen(id: string, bezeichnung: string, schalter: boolean, pin: boolean) {
   await dienste.bankzugangSpeichern({ id, bezeichnung, art: "fints", url: BANK_URL, blz: "99999900", benutzer: "benutzer", taeglicherAbruf: schalter });
   const konto = (await laufend.db.select<{ id: string }[]>("SELECT id FROM zahlungskonto WHERE aktiv = 1 ORDER BY id LIMIT 1"))[0]!.id;
-  await dienste.kontozuordnungSpeichern({ zugangId: id, schluessel: `${id}|`, zahlungskontoId: konto });
+  await sqliteKontozuordnungRepository.speichern({ zugangId: id, schluessel: `${id}|`, zahlungskontoId: konto });
   if (pin) await pinSetzen(laufend.db, id, PIN, uhr);
 }
 

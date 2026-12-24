@@ -1,5 +1,5 @@
-// Die Aufrufe der Vorsorge gegen den erfundenen Spielstand: dieselben Zahlen wie in der alten
-// Karte, was als laufende Rate zählt, und dass jedes Schreiben genau das ändert, was genannt ist.
+// Die Aufrufe der Vorsorge gegen den erfundenen Spielstand: dieselben Zahlen wie die Rechnung über
+// den ganzen Bestand, was als laufende Rate zählt, und dass jedes Schreiben genau das ändert, was genannt ist.
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
@@ -8,6 +8,14 @@ import { MIGRATIONS } from "./persistence/migrations";
 import { seedEinspielen } from "../testwerkzeug/seedDaten";
 import { pluginApi } from "../testwerkzeug/harness";
 import * as dienste from "./dienste";
+import { sqliteVermoegenRepository } from "./persistence/sqliteVermoegenRepository";
+import { sqliteZahlungskontoRepository } from "./persistence/sqliteStammdatenRepositories";
+import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
+import { sqliteDepotRepository } from "./persistence/sqliteDepotRepository";
+import { sqliteKontozuordnungRepository } from "./persistence/sqliteBankzugangRepositories";
+import { vermoegensbestandLaden } from "../application/vermoegen/vermoegensichten";
+import { sqliteVorsorgeRepository } from "./persistence/sqliteVorsorgeRepository";
+import { vorsorgeAus } from "../application/vorsorge/vorsorge";
 import type { Vorsorgeaenderung } from "../application";
 
 const halter = vi.hoisted(() => {
@@ -50,9 +58,20 @@ const sparplan = (name: string, betrag: number, nachKontoId: string, rhythmus: "
   dienste.vertragErstellen({ name, art: "umbuchung", betrag, rhythmus, naechste: "2026-06-28", kontoId, nachKontoId }, HEUTE);
 const vertragId = (name: string) => String(db.exec(`SELECT id FROM vertrag WHERE anbieter = '${name}'`)[0].values[0][0]);
 
+/** Woraus gerechnet wird, geladen ohne einen der geprüften Aufrufe. */
+const vermoegensbestand = () =>
+  vermoegensbestandLaden({
+    vermoegenRepo: sqliteVermoegenRepository,
+    kontoRepo: sqliteZahlungskontoRepository,
+    ledger: sqliteLedgerRepository,
+    depotRepo: sqliteDepotRepository,
+    kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
+  });
+const gerechnet = async (tag: string) => vorsorgeAus(await sqliteVorsorgeRepository.ziele(), await sqliteVorsorgeRepository.annahmen(), await vermoegensbestand(), tag)!;
+
 describe("Dieselbe Zahl wie überall", () => {
-  it("ohne laufende Rate ist es die Rechnung der alten Karte", async () => {
-    const [neu, alt, vermoegen] = [await stand(), (await dienste.vorsorge(HEUTE))!, await dienste.vorsorgedetails(HEUTE)];
+  it("ohne laufende Rate ist es die Rechnung aus den Annahmen allein", async () => {
+    const [neu, alt, vermoegen] = [await stand(), await gerechnet(HEUTE), await dienste.vorsorgedetails(HEUTE)];
     expect(neu).toMatchObject({ zielId: ZIEL, angelegt: alt.vermoegen.netto, jeMonat: 0 });
     expect(neu.stand).toEqual({ luecke: alt.stand.luecke, kapitalbedarf: alt.stand.kapitalbedarf, hochgerechnet: alt.stand.hochgerechnet });
     expect(alt.stand.sparrate).toBeGreaterThan(0);
@@ -66,7 +85,7 @@ describe("Dieselbe Zahl wie überall", () => {
     expect(zaehlt).toBe(s.angelegt);
     expect(d.verlauf.map((m) => m.monat)).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06"]);
     expect(d.verlauf[5].angelegt).toBe(s.angelegt);
-    expect(d.verlauf[4].angelegt).toBe((await dienste.vorsorge("2026-05-31"))!.vermoegen.netto);
+    expect(d.verlauf[4].angelegt).toBe((await gerechnet("2026-05-31")).vermoegen.netto);
   });
 });
 

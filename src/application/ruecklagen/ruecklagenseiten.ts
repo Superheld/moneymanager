@@ -1,4 +1,4 @@
-// Die Seiten der Rücklagen in der neuen Oberfläche: Stand, Details, das Blatt einer Rücklage und
+// Die Seiten der Rücklagen: Stand, Details, das Blatt einer Rücklage und
 // was das Formular „Neue Rücklage" anbietet. Je Seite ein Aufruf, und er trägt nur, was dort steht.
 //
 // Keine Zahl entsteht hier: Stand, Raten, Verlauf, Deckung und Fluss kommen aus denselben

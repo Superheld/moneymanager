@@ -52,7 +52,6 @@ const HANDY = { ...AGENT, kennung: "ge-1", name: "Probe-Handy", art: "geraet", r
 const PLAN = { an: true, uhrzeit: "06:10", produktnummerFehlt: false, zugaenge: [] };
 
 let db: Database;
-const alterScreen = vi.fn();
 const sperren = vi.fn();
 
 beforeAll(sqlLaden);
@@ -81,7 +80,7 @@ afterEach(() => {
 async function oeffnen(art: typeof halter.art, seite: "app" | "agent" | "daten") {
   halter.art = art;
   act(() => gehe({ bereich: "einstellungen" }));
-  rendere(<NeueOberflaeche sperren={sperren} onAlterScreen={alterScreen} />);
+  rendere(<NeueOberflaeche sperren={sperren} />);
   const u = userEvent.setup();
   await u.click(await screen.findByRole("tab", { name: t(`seite.${seite}`) }));
   return { u, s: within(await screen.findByRole("tabpanel", { name: t(`seite.${seite}`) })) };
@@ -101,7 +100,6 @@ describe("App", () => {
     const { s } = await oeffnen(art, "app");
     expect(await s.findByText(APP_VERSION)).toBeInTheDocument();
     expect(s.getByText(e("region"))).toBeInTheDocument();
-    expect(s.getByRole("button", { name: t("zurAlten") })).toBeInTheDocument();
     for (const k of da) expect(await s.findByText(e(k)), k).toBeInTheDocument();
     for (const k of nicht) expect(s.queryByText(e(k)), k).toBeNull();
   });

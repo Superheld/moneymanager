@@ -39,7 +39,7 @@ export interface KaestchenProps {
   readonly className?: string;
 }
 
-/** Der Haken — derselbe Strich wie `uebernehmen` in `IconButton`. */
+/** Der Haken — derselbe Strich wie `uebernehmen` in `Icon`. */
 function Haken() {
   return (
     <svg aria-hidden width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"

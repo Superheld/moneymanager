@@ -380,8 +380,7 @@ export function DataTable<T>({
       tabIndex: 0,
       className: "datentabelle-zeile--klickbar",
       // Was davon der Zeile gehört und was einem Bedienteil darin (oder einem Dialog, der
-      // aus ihr aufgegangen ist), entscheidet `zeilenklick.ts` — dieselbe Regel wie in der
-      // `Aufklapptabelle`.
+      // aus ihr aufgegangen ist), entscheidet `zeilenklick.ts`.
       onClick: (e: MouseEvent<HTMLTableRowElement>) => {
         if (klickGehoertZeile(e)) onRowClick(row);
       },

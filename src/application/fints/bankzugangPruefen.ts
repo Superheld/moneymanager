@@ -1,9 +1,8 @@
 // Einen Bankzugang prüfen: anmelden, Bankparameter und Profil festhalten, je Konto den
 // Saldo holen, die Hinweise der Bank einsammeln.
 //
-// Das stand bis hierher doppelt in der Oberfläche — in `BankzugaengeScreen.pruefen` und in
-// `KontoAnlegenModal.verbinden` — und war damit Ablauf in einer Komponente, der nur dort
-// lief. Als Use-Case läuft derselbe Ablauf in der Desktop-App (lokal) und auf dem Server
+// Das stand einmal doppelt in der Oberfläche und war damit Ablauf in einer Komponente, der
+// nur dort lief. Als Use-Case läuft derselbe Ablauf in der Desktop-App (lokal) und auf dem Server
 // (`server/abruf.ts`, für ein Gerät, das selbst keine Bank erreicht).
 //
 // **Read-only gegenüber den Buchungen:** geschrieben werden nur die Bankparameter und das

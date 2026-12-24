@@ -1,4 +1,4 @@
-// Die Seiten EINES Kontos in der neuen Oberfläche: der Stand und die Buchungen eines Monats.
+// Die Seiten EINES Kontos: der Stand und die Buchungen eines Monats.
 // Je Seite ein Aufruf, und er trägt nur, was dort steht (die nächsten Wochen kommen erst auf
 // Nachfrage, `kontowochenLaden` in `geldwochensicht.ts`).
 //
@@ -132,7 +132,7 @@ export async function kontostandLaden(deps: KontostandDeps, kontoId: string | nu
 // ── Die Buchungen eines Monats ───────────────────────────────────────────────────────
 
 /** Der Filter der Seite — Art und Suche wie im Kontoauszug, mit derselben Regel. */
-export type Monatsfilter = Pick<Registerfilter, "suche" | "art" | "waehrung" | "locale">;
+export type Monatsfilter = Registerfilter;
 
 /** So viele Zeilen gibt eine Seite höchstens her; so bleibt die Antwort unter der Grenze. */
 export const MONATSSEITE_HOECHSTENS = 25;
@@ -224,7 +224,7 @@ export async function kontomonatLaden(
 
 /** Was zum Filter passt, neueste zuerst; `eigene` stehen in der Ordnung des Kontos. */
 function passende(eigene: readonly IstBuchung[], belege: ReadonlyMap<string, Umsatz>, kategorieNamen: ReadonlyMap<string, string>, filter: Monatsfilter): IstBuchung[] {
-  const passt = registerfilter({ ...filter, kategorie: "alle", nurDubletten: false });
+  const passt = registerfilter(filter);
   return eigene
     .filter((b) => passt({
       buchung: b,
