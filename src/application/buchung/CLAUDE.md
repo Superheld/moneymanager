@@ -8,8 +8,11 @@ Gilt für alles, was eine Buchung protokolliert, zurücksetzt oder löscht. Was 
 frisch. Es ruft die einzelnen Use-Cases (`buchungErfassen`, `buchungSplitten`,
 `umbuchungAusBuchung`, `buchungshistorie`) und hält dazu, was sie nicht wissen:
 
-- **Tag und Betrag stehen auf einem Konto an der Bank fest**, auch auf dem Weg dorthin oder von dort
-  weg (`buchung.vonDerBank`).
+- **Tag und Betrag stehen fest, wenn die Buchung von der Bank kam**, auch wenn das Konto keinen
+  Bankzugang mehr hat, und ebenso auf jedem Konto an der Bank, auch auf dem Weg dorthin oder von
+  dort weg (`buchung.vonDerBank`).
+- **Eine getrennte Umbuchung ist mit ihrer Kategorie eine Ausgabe oder Einnahme** und zählt so; ohne
+  Kategorie bleibt sie eine Umschichtung. Aufgeteilt sagt es die Richtung.
 - **Eine aufgeteilte Buchung behält ihren Betrag** und wird keine Umbuchung, bis die Aufteilung weg
   ist (`split.erstAufheben`): sonst stimmte die Summe der Teile nicht, oder sie zählten an einer
   Umbuchung weiter.
@@ -32,6 +35,8 @@ noch vorhält.
   einer Datei, die ein Abruf bestätigt hat, ist eine von der Bank.
 - **An einer Umbuchung geht nur die Seite, die nicht von der Bank kam**; die andere steht danach
   einzeln da, wie nach „Trennen“.
+- **Eine Zeile aus einer Datei, die auch die Bank gemeldet hat, lässt sich nicht weglegen**
+  (`laesstSichWeglegen` in `../inboxsicht.ts`), einzeln nicht und nicht mit einer Suche.
 - **Der Beleg löst sich nicht von seiner Buchung** (`belegstandSpeichern`): sonst wüsste niemand
   mehr, woher sie kam, und sie liesse sich im nächsten Schritt löschen.
 - **Was jemand an ihr geändert hat, bleibt änderbar** und lässt sich zurücknehmen: Kategorie,

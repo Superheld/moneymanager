@@ -24,7 +24,7 @@
 // Stufe der Sichten.
 
 import type { Kandidat } from "../core";
-import { ABRUF_QUELLEN, umsaetzeVerwerfen, type Umsatz } from "./import";
+import { ABRUF_QUELLEN, hatBankbeleg, umsaetzeVerwerfen, type Umsatz } from "./import";
 import { stapelVerdacht, type Dublettenverdacht } from "./dubletten/dublettensicht";
 import { vorschlagsbefundFuer, type Vorschlagskontext } from "./klassifikator/vorschlag";
 import { kategorisierungsquellen, type QuellenDeps } from "./klassifikator/kategorisierungsquellen";
@@ -149,11 +149,22 @@ function passt(u: Umsatz, f: Inboxfilter): boolean {
   return true;
 }
 
+/** Was von diesen Zeilen zum Filter passt. */
+export function gefiltert(zeilen: readonly Umsatz[], filter: Inboxfilter): Umsatz[] {
+  filterPruefen(filter);
+  return zeilen.filter((u) => passt(u, filter));
+}
+
 /** Die ganze Inbox unter einem Filter, nicht nur eine Seite davon. */
 export async function inboxauswahl(deps: InboxDeps, filter: Inboxfilter): Promise<Umsatz[]> {
-  filterPruefen(filter);
-  return (await inboxzeilen(deps)).filter((u) => passt(u, filter));
+  return gefiltert(await inboxzeilen(deps), filter);
 }
+
+/**
+ * Weglegen lässt sich nur, was allein aus der Datei kam. Hat auch die Bank die Zahlung gemeldet,
+ * fehlte sie sonst im Kontostand (`buchung/bankbuchung.ts`).
+ */
+export const laesstSichWeglegen = (u: Umsatz): boolean => !hatBankbeleg(u);
 
 function istWeggelegt(u: Umsatz): boolean {
   return u.status === "verworfen" || u.status === "duplikat";
@@ -181,8 +192,8 @@ export async function inboxLaden(
   const jeId = new Map(alle.map((u) => [u.id, u]));
 
   const verdaechtig = stapelVerdacht(stapel, alle.filter((u) => !imStapel.has(u.id)));
-  const gefiltert = stapel.filter((u) => passt(u, filter));
-  const ausschnitt = gefiltert.slice(seite.ab, seite.ab + seite.anzahl);
+  const treffer = gefiltert(stapel, filter);
+  const ausschnitt = treffer.slice(seite.ab, seite.ab + seite.anzahl);
 
   // Die Quellen der Kette nur, wenn auf der Seite überhaupt ein Vorschlag des Modells steht:
   // sie tragen das ganze Modell, und die meisten Seiten brauchen es nicht.
@@ -198,8 +209,8 @@ export async function inboxLaden(
       const begruendung = kontext ? begruendungFuer(umsatz, kontext) : undefined;
       return { umsatz, ...(verdacht ? { verdacht } : {}), ...(begruendung ? { begruendung } : {}) };
     }),
-    treffer: gefiltert.length,
-    trefferOhneKategorie: gefiltert.filter((u) => !u.vorschlag).length,
+    treffer: treffer.length,
+    trefferOhneKategorie: treffer.filter((u) => !u.vorschlag).length,
     offen: stapel.length - fertig,
     fertig,
     weggelegt: alle.filter((u) => istWeggelegt(u) && !abruf.has(u.laufId)).length,
@@ -243,9 +254,10 @@ export async function weggelegteLaden(deps: InboxDeps, seite: Seitenwahl): Promi
  *
  * Gewählt wird hier und nicht in der Oberfläche: sie hat nur die geladenen Seiten, „der
  * Rest" meint aber alles, was zum Filter passt. Weggelegt ist nicht gelöscht (Status
- * `verworfen`), die Zeilen zählen bei der Dublettenprüfung weiter mit.
+ * `verworfen`), die Zeilen zählen bei der Dublettenprüfung weiter mit. Was auch die Bank gemeldet
+ * hat, bleibt offen (`laesstSichWeglegen`).
  */
 export async function inboxRestVerwerfen(deps: InboxDeps, filter: Inboxfilter): Promise<number> {
-  const rest = (await inboxauswahl(deps, filter)).filter((u) => !u.vorschlag);
+  const rest = (await inboxauswahl(deps, filter)).filter((u) => !u.vorschlag && laesstSichWeglegen(u));
   return umsaetzeVerwerfen(deps.umsatzRepo, rest);
 }

@@ -62,7 +62,10 @@ export async function buchungSplitten(
   }
 
   // Die Teile sind ab jetzt die Wahrheit — eine Buchung mit BEIDEM hätte zwei davon.
-  const geteilt: IstBuchung = { ...buchung, kategorieId: undefined, aufteilungen: teile };
+  // Eine getrennte Umbuchung heisst bis hierher noch Umschichtung; mit Kategorien an den Teilen
+  // ist sie keine mehr, und die Richtung sagt, was sie ist, wie beim Import.
+  const charakter = buchung.charakter !== "Umschichtung" ? buchung.charakter : buchung.betrag < 0 ? "Aufwand" : "Ertrag";
+  const geteilt: IstBuchung = { ...buchung, charakter, kategorieId: undefined, aufteilungen: teile };
   await ledger.speichern(geteilt);
   return geteilt;
 }

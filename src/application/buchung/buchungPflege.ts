@@ -54,7 +54,7 @@ export interface BuchungAendernDeps {
   readonly umsatzRepo: Belege;
   readonly kategorieRepo: KategorieRepository;
   readonly kontoRepo: ZahlungskontoRepository;
-  /** Konten an einer Bank: dort sind Tag und Betrag Tatsachen. */
+  /** Konten an einer Bank: dort trägt niemand von Hand einen anderen Tag oder Betrag ein. */
   readonly onlineKonten: () => Promise<ReadonlySet<string>>;
 }
 
@@ -68,8 +68,9 @@ export async function buchungAendern(deps: BuchungAendernDeps, id: string, a: Bu
   const wechselt = { betrag: betrag !== b.betrag, konto: kontoId !== b.kontoId, kategorie: kategorieId !== b.kategorieId };
 
   if (wechselt.betrag || datum !== b.datum) {
-    const online = await deps.onlineKonten();
-    if (online.has(b.kontoId) || online.has(kontoId)) throw new FachlicherFehler("buchung.vonDerBank");
+    // Die Herkunft zählt auch ohne Bankzugang: was die Bank einmal gemeldet hat, bleibt gemeldet.
+    const [online, bank] = await Promise.all([deps.onlineKonten(), vonDerBank(deps.umsatzRepo, [id])]);
+    if (bank.has(id) || online.has(b.kontoId) || online.has(kontoId)) throw new FachlicherFehler("buchung.vonDerBank");
   }
   if (b.transferId) {
     if (wechselt.konto) throw new FachlicherFehler("konten.kontoWechselGepaart");
@@ -95,14 +96,15 @@ export async function buchungAendern(deps: BuchungAendernDeps, id: string, a: Bu
 }
 
 /**
- * Er folgt der Kategorie; eine Umschichtung kommt aus der Umbuchung und bleibt. Ohne Kategorie
+ * Er folgt der Kategorie, auch an einer getrennten Umbuchung: mit einer Kategorie ist sie keine
+ * mehr. Eine verbundene kommt nicht hierher. Ohne Kategorie bleibt eine Umschichtung eine; sonst
  * folgt er der Richtung, wie beim Import, und nur, wenn die sich ändert.
  */
 async function charakterNach(kategorieRepo: KategorieRepository, b: IstBuchung, betrag: Cent, kategorieId: string | undefined): Promise<IstBuchung["charakter"]> {
   if (kategorieId && kategorieId !== b.kategorieId) {
     const kategorie = (await kategorieRepo.alle()).find((k) => k.id === kategorieId);
     if (!kategorie) throw new FachlicherFehler("kategorie.unbekannt");
-    return b.charakter === "Umschichtung" ? b.charakter : kategorie.defaultCharakter;
+    return kategorie.defaultCharakter;
   }
   if (b.charakter !== "Umschichtung" && !kategorieId && betrag < 0 !== b.betrag < 0) return betrag < 0 ? "Aufwand" : "Ertrag";
   return b.charakter;

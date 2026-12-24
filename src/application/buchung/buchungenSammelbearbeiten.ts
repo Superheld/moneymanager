@@ -42,9 +42,10 @@ function mitKategorie(b: IstBuchung, kategorie: Kategorie | undefined): IstBuchu
     // ändert. Wer nur die Bezeichnung setzt, trifft keine Kategorie-Entscheidung — und
     // entzieht die Buchung damit auch nicht der Automatik.
     kategorieHerkunft: wechselt ? "manuell" : b.kategorieHerkunft,
-    // Der Charakter folgt der Kategorie, wie im Einzeldialog. Bei einer Umschichtung bleibt
-    // er stehen (die kommt aus der Umbuchung, nicht aus der Kategorie).
-    charakter: wechselt && kategorie && b.charakter !== "Umschichtung" ? kategorie.defaultCharakter : b.charakter,
+    // Der Charakter folgt der Kategorie, wie im Einzeldialog, auch an einer getrennten
+    // Umbuchung: sie heisst bis dahin noch Umschichtung. Eine verbundene kommt nicht hierher
+    // (`traegtKategorie`).
+    charakter: wechselt && kategorie ? kategorie.defaultCharakter : b.charakter,
   };
 }
 

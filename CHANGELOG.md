@@ -22,6 +22,11 @@ offene Verträge und ohne offene Budgets bis zum Monatsende.
 **Geändert:** **Buchungen, die von der Bank kamen, lassen sich nicht mehr löschen**, und ein
 Konto mit solchen Buchungen lässt sich nur stilllegen. Was du von Hand eingetragen hast,
 bleibt löschbar; was aus einer Datei kam, geht zurück zu den eingelesenen Zeilen.
+Tag und Betrag solcher Buchungen stehen fest, auch wenn das Konto keinen Bankzugang mehr hat, und
+eine eingelesene Zeile, die auch die Bank gemeldet hat, lässt sich nicht weglegen.
+
+**Behoben:** Eine getrennte Umbuchung, die danach eine Kategorie bekommt oder aufgeteilt wird,
+**zählt jetzt als Ausgabe oder Einnahme**. Vorher blieb sie in den Budgets unsichtbar.
 
 **Entfernt:** Der **Bericht**, die **Planrechnung**, die **Auffälligkeiten**, die **Reichweite**
 („Wie lange reicht es ohne Einnahmen?“) und der **Ausblick über zwölf Monate** der Analyse.
