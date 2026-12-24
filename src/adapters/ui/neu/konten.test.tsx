@@ -19,6 +19,7 @@ import { seedEinspielen } from "../../../testwerkzeug/seedDaten";
 import { xlsxAusZeilen } from "../../../testwerkzeug/xlsxBauen";
 import * as dienste from "../../dienste";
 import { gehe } from "./bausteine/verlauf";
+import { tagVon } from "./bausteine/zeit";
 import { NeueOberflaeche } from "./NeueOberflaeche";
 
 const t = (k: string, w: Record<string, unknown> = {}) => String(i18n.t(k, w));
@@ -279,5 +280,30 @@ describe("Zeilen aus einer Datei in „Zu erledigen“", () => {
     await u.click(await (await blatt(t("neu.buchung.wofuer"))).findByRole("button", { name: "Probekategorie" }));
     await waitFor(() => expect(wert(`SELECT COUNT(*) FROM umsatz_verarbeitung WHERE vorschlag_kategorie_id = '${kategorie}'`)).toBe(3));
     expect(status()).toEqual(["neu", "neu", "neu"]);
+  });
+});
+
+describe("Woher die Buchungen kamen", () => {
+  it("nennt Abrufe und Dateien, auch ohne Neues; antippen führt zu den Zeilen und zur Buchung", async () => {
+    const u = await konto("konto-giro");
+    db.run("INSERT INTO import_lauf (id, quelle, zeitpunkt, eingelesen, neu, duplikate, zahlungskonto_id, abgeschnitten) VALUES ('leer', 'fints', '2026-07-15T08:00:00Z', 4, 0, 4, 'konto-giro', 1)");
+    const { zeilen } = await dienste.kontolaeufe("konto-giro", { ab: 0, anzahl: 25 });
+    const mit = zeilen.find((l) => l.vonDerBank && l.neue > 0)!;
+    const inhalt = (await dienste.kontolauf("konto-giro", mit.id, { ab: 0, anzahl: 25 }))!;
+    const gebucht = inhalt.zeilen.find((z) => z.istId)!;
+
+    await u.click(screen.getByRole("button", beginnt(t("neu.herkunft.titel"))));
+    const b = await blatt(t("neu.herkunft.titel"));
+    await waitFor(() => expect(b.getAllByRole("listitem")).toHaveLength(zeilen.length));
+    const leer = b.getAllByRole("listitem")[0];
+    expect(leer).toHaveTextContent(`15.07.2026${t("neu.herkunft.vonDerBank")}, ${t("neu.herkunft.gekappt")}${t("neu.herkunft.nichtsNeues")}`);
+    expect(within(leer).queryByRole("button")).toBeNull();
+
+    await u.click(within(b.getAllByRole("listitem")[zeilen.indexOf(mit)]).getByRole("button"));
+    const tag = tagVon(mit.zeitpunkt).split("-").reverse().join(".");
+    const l = await blatt(t("neu.herkunft.abruf", { datum: tag }));
+    await waitFor(() => expect(l.getAllByRole("listitem")).toHaveLength(inhalt.zeilen.length));
+    await u.click(within(l.getAllByRole("listitem")[inhalt.zeilen.indexOf(gebucht)]).getByRole("button"));
+    expect(await screen.findByText(t("neu.buchung.mehr"))).toBeInTheDocument();
   });
 });

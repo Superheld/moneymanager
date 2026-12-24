@@ -18,6 +18,8 @@ import {
   addMonate,
   ausgabenposten,
   ausgabenreihen,
+  einordnen,
+  einordnungskontext,
   ersterVollerMonat,
   fruehesterMonat,
   hatGeschichte,
@@ -27,6 +29,7 @@ import {
   parseIso,
   ruecklagenrateFehlt,
   toIso,
+  ungeplantNachKategorie,
   PLANUNGSZEILEN,
   type Cent,
   type IstBuchung,
@@ -34,6 +37,8 @@ import {
 } from "../core";
 import { belegZuBuchung } from "./buchung/belegZuBuchung";
 import { kurzzeile, type Kurzzeile } from "./buchung/kurzzeile";
+import { budgethindernis } from "./budgets/budgetseiten";
+import { freibestandLaden, type FreiJeKontoDeps } from "./freiJeKonto";
 import { ergebnisbestandLaden, type MonatsplanDeps } from "./monatsplan";
 import type { BelegeNachBuchung, KategorieRepository, LedgerPort } from "./ports";
 import { seitePruefen, type Seitenwahl } from "./seitenwahl";
@@ -174,6 +179,86 @@ export async function ausgabenblattLaden(
     treffer: posten.length,
     // Mit dem Teil, der hierher gehört, statt des Betrags der Buchung: die Liste ergibt die Summe.
     zeilen: gezeigt.map((p) => ({ ...kurzzeile(p.buchung, belege.get(p.buchung.id), namen), betrag: -p.betrag || 0 })),
+  };
+}
+
+// ── Ohne Budget ──────────────────────────────────────────────────────────────────────
+
+/** Eine Kategorie mit dem, was darin weder ein Vertrag noch ein Budget noch eine Rücklage trägt. */
+interface Ungeplantes {
+  /** `null`: ohne Kategorie, `name` ist dann leer. */
+  readonly kategorieId: string | null;
+  readonly name: string;
+  /** Positiv ist ausgegeben. */
+  readonly betrag: Cent;
+  /** Etwas davon könnte aus einer von mehreren Rücklagen kommen; gewählt wird an der Buchung. */
+  readonly wartet?: true;
+}
+
+export interface OhneBudget {
+  readonly monat: string;
+  /** Σ der Zeilen; für einen abgeschlossenen Monat dieselbe Zahl wie „Ungeplant" im Verlauf. */
+  readonly betrag: Cent;
+  /** Das meiste zuerst. */
+  readonly zeilen: readonly Ungeplantes[];
+}
+
+/** Aus der Einordnung wie jede andere Rechnung; eine Buchung mit einem Tag nach heute zählt noch nicht. */
+async function ungeplantes(deps: FreiJeKontoDeps, monat: string, heute: string) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monat)) throw new Error(`Ungültiger Monat: ${monat}`);
+  const bestand = await freibestandLaden(deps);
+  const imMonat = bestand.buchungen.filter((b) => b.datum.slice(0, 7) === monat && b.datum <= heute);
+  const einordnungen = einordnen(imMonat, einordnungskontext({ ...bestand, ...bestand.ruecklagenbestand }));
+  return { bestand, je: ungeplantNachKategorie(einordnungen, bestand.kategorien, `${monat}-01`, `${monat}-01`) };
+}
+
+const wartet = (u: { readonly wartend: number } | undefined) => (u && u.wartend > 0 ? { wartet: true as const } : {});
+
+export async function ohneBudgetLaden(deps: FreiJeKontoDeps, monat: string, heute: string): Promise<OhneBudget> {
+  const { je } = await ungeplantes(deps, monat, heute);
+  return {
+    monat,
+    betrag: summe(je.map((u) => u.summe)),
+    zeilen: je.map((u) => ({ kategorieId: u.kategorieId ?? null, name: u.kategorieId ? u.name : "", betrag: u.summe, ...wartet(u) })),
+  };
+}
+
+export interface OhneBudgetBlatt extends Ungeplantes {
+  /** An dieser Kategorie kann ein neues Budget hängen. */
+  readonly budgetMoeglich: boolean;
+  readonly treffer: number;
+  /** Neueste zuerst, mit dem Teil, der hierher gehört: die Liste ergibt die Summe. */
+  readonly zeilen: readonly Kurzzeile[];
+}
+
+/** Die Buchungen dahinter, eine Seite. `null`: die Kategorie gibt es nicht mehr. */
+export async function ohneBudgetBlattLaden(
+  deps: FreiJeKontoDeps & { readonly umsatzRepo: BelegeNachBuchung },
+  kategorieId: string | null,
+  monat: string,
+  seite: Seitenwahl,
+  heute: string,
+): Promise<OhneBudgetBlatt | null> {
+  seitePruefen(seite, AUSGABENSEITE_HOECHSTENS);
+  const { bestand, je } = await ungeplantes(deps, monat, heute);
+  const kategorie = bestand.kategorien.find((k) => k.id === kategorieId);
+  if (kategorieId !== null && !kategorie) return null;
+  const u = je.find((x) => (x.kategorieId ?? null) === kategorieId);
+  // Zwei Teile derselben Buchung in einer Kategorie sind eine Zeile.
+  const jeBuchung = new Map<string, { readonly buchung: IstBuchung; readonly betrag: Cent }>();
+  for (const { buchung, betrag } of u?.anteile ?? []) jeBuchung.set(buchung.id, { buchung, betrag: betrag + (jeBuchung.get(buchung.id)?.betrag ?? 0) });
+  const alle = [...jeBuchung.values()];
+  const gezeigt = alle.slice(seite.ab, seite.ab + seite.anzahl);
+  const belege = belegZuBuchung(await deps.umsatzRepo.zuBuchungen(gezeigt.map((p) => p.buchung.id)));
+  const namen = new Map(bestand.kategorien.map((k) => [k.id, k.name]));
+  return {
+    kategorieId,
+    name: kategorie?.name ?? "",
+    betrag: u?.summe ?? 0,
+    ...wartet(u),
+    budgetMoeglich: !!kategorie && !budgethindernis(bestand.budgets, bestand.ruecklagenbestand.ruecklagen)(kategorie),
+    treffer: alle.length,
+    zeilen: gezeigt.map((p) => ({ ...kurzzeile(p.buchung, belege.get(p.buchung.id), namen), betrag: p.betrag })),
   };
 }
 

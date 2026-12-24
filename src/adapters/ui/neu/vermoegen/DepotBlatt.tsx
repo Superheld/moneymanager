@@ -5,19 +5,18 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Depotblatt } from "../../../../application";
-import { depotAngabenAendern, depotblatt } from "../../../dienstzugang";
+import { depotAngabenAendern, depotblatt, depotverlauf } from "../../../dienstzugang";
 import { useDatum, useGeld } from "../../bausteine/einstellungenKontext";
 import { Blatt } from "../bausteine/Blatt";
 import { Formular, useAnnahmen, Wahlfeld } from "../bausteine/Formular";
 import { useFrisch } from "../bausteine/frisch";
 import { Block, Liste, Zeile } from "../bausteine/Liste";
 import { useRahmen } from "../bausteine/rahmenKontext";
-import { Saeulen } from "../bausteine/Saeulen";
 import { Betrag, GrosseZahl } from "../bausteine/Zahlen";
-import { heute, useMonat } from "../bausteine/zeit";
+import { heute } from "../bausteine/zeit";
 import { Geladenes } from "../bausteine/Zustaende";
 import { KEINER } from "./felder";
-import { alsAntwort, HAENGT_AN, Papierliste, Vorsorgefeld } from "./teile";
+import { alsAntwort, HAENGT_AN, Papierliste, Spannenverlauf, Vorsorgefeld } from "./teile";
 
 export function DepotBlatt({ depot, onSchliessen }: { depot: { readonly id: string; readonly name: string }; onSchliessen: () => void }) {
   const { t } = useTranslation();
@@ -38,10 +37,8 @@ function Inhalt({ d }: { d: Depotblatt }) {
   const { t } = useTranslation();
   const geld = useGeld();
   const datum = useDatum();
-  const monat = useMonat();
   const { oeffnen } = useRahmen();
   const k = d.verrechnungskonto;
-  const verlauf = t("neu.vermoegen.depot.verlauf", { symbol: geld.symbol });
   return (
     <>
       <GrosseZahl
@@ -62,13 +59,17 @@ function Inhalt({ d }: { d: Depotblatt }) {
         )}
         {d.vorsorge !== undefined && <Zeile name={t("neu.vermoegen.vorsorge")} wert={t(d.vorsorge ? "neu.vermoegen.ja" : "neu.vermoegen.nein")} />}
       </Liste>
-      {d.verlauf.length > 1 && (
-        <Block titel={verlauf}>
-          <Saeulen name={verlauf} saeulen={d.verlauf.map((m) => ({ id: m.monat, kurz: monat.kurz(m.monat), name: monat.mitJahr(m.monat), cent: m.wert }))} />
-        </Block>
+      {d.wert !== undefined && (
+        <Spannenverlauf titel={t("neu.vermoegen.depot.verlauf", { symbol: geld.symbol })} laden={(spanne) => depotverlauf(d.id, spanne, heute())} sache={d.id} cent={(s) => s.wert}>
+          {(s, name) => (
+            <Liste>
+              <Zeile name={name} wert={<Betrag cent={s.wert} />} />
+            </Liste>
+          )}
+        </Spannenverlauf>
       )}
       <Block titel={t("neu.vermoegen.papiereImDepot")}>
-        <Papierliste papiere={d.papiere} />
+        <Papierliste papiere={d.papiere} genau />
       </Block>
     </>
   );

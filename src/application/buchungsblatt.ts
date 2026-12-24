@@ -45,7 +45,7 @@ export interface Buchungsblatt extends Kurzzeile {
   /** Fürs Ändern der Kategorie; fehlt, wenn es keine gibt. */
   readonly kategorieId?: string;
   /** Nur bei einer aufgeteilten Buchung: die Teile. */
-  readonly teile?: readonly { readonly kategorie: string | null; readonly betrag: Cent }[];
+  readonly teile?: readonly { readonly kategorie: string | null; readonly betrag: Cent; readonly notiz?: string }[];
   /** Nur bei einer Umbuchung: das andere Konto. */
   readonly gegenkonto?: { readonly id: string; readonly name: string };
   /**
@@ -112,7 +112,7 @@ export async function buchungsblattLaden(deps: BuchungsblattDeps, istId: string,
     kontoName: kontoName(buchung.kontoId),
     ...(buchung.kategorieId ? { kategorieId: buchung.kategorieId } : {}),
     ...(buchung.aufteilungen?.length
-      ? { teile: buchung.aufteilungen.map((a) => ({ kategorie: kategorieNamen.get(a.kategorieId) ?? null, betrag: a.betrag })) }
+      ? { teile: buchung.aufteilungen.map((a) => ({ kategorie: kategorieNamen.get(a.kategorieId) ?? null, betrag: a.betrag, ...(a.notiz ? { notiz: a.notiz } : {}) })) }
       : {}),
     ...(buchung.gegenkontoId ? { gegenkonto: { id: buchung.gegenkontoId, name: kontoName(buchung.gegenkontoId) } } : {}),
     budgets: sicht && zaehlt ? budgetsZu(sicht, buchung, kategorieNamen, heute) : [],

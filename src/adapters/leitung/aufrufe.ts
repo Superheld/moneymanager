@@ -197,12 +197,15 @@ export const ERLAUBT: readonly string[] = [
   "monatsplan",
   "kontostand",
   "kontomonat",
+  "kontosuche",
   "kontowochen",
   "aufgaben",
   "buchungsblatt",
   // Analyse: ein Monat je Kategorie, eine Kategorie, die Monate davor, das Geld je Woche.
   "ausgabenmonat",
   "ausgabenblatt",
+  "ohneBudget",
+  "ohneBudgetBlatt",
   "ausgabenverlauf",
   "geldausblick",
   // Budgets: Stand, ein Monat, ein Budget, und was das Formular annimmt; die beiden letzten schreiben.
@@ -242,6 +245,7 @@ export const ERLAUBT: readonly string[] = [
   "vermoegensblatt",
   "vermoegenswahl",
   "depotblatt",
+  "depotverlauf",
   "vorsorgewahl",
   "vermoegenswertErstellen",
   "vermoegenswertAngabenAendern",
@@ -281,6 +285,8 @@ export const ERLAUBT: readonly string[] = [
   // Die Herkunft der Zeilen eines Kontos, seitenweise (seit Leitung 3).
   "herkunftszeilen",
   "herkunftslaeufe",
+  "kontolaeufe",
+  "kontolauf",
   // Was der Buchungsdialog über EINE Zeile zeigt (seit Leitung 4 nicht mehr der ganze
   // Bestand), und die Gegenseiten einer Umbuchung, wenn er die Wahl zeigt.
   "buchungsdetail",

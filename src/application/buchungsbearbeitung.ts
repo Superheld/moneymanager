@@ -12,6 +12,7 @@ import { ABRUF_QUELLEN } from "./import";
 import { zeilenname } from "./buchung/buchungszeile";
 import { historieLaden, type Rueckwegstand } from "./buchung/buchungshistorie";
 import { buchungsdetailLaden, type BuchungsdetailDeps } from "./buchungsdetail";
+import type { Buchungseinordnung } from "./einordnungssicht";
 import type { BuchungenNachId, JournalRepository, KategorieRepository, ZahlungskontoRepository } from "./ports";
 import type { Ruecklagenwahl } from "./ruecklagen/ruecklageZuordnen";
 
@@ -52,6 +53,8 @@ export interface Buchungsbearbeitung {
   readonly nichtDoppelt?: { readonly umsatzA: string; readonly umsatzB: string };
   /** Was in der Zeile stand, aus der sie entstanden ist. Fehlt bei einer Buchung von Hand. */
   readonly beleg?: { readonly empfaenger: string; readonly zweck: string; readonly am?: string; readonly datei?: string };
+  /** Als was sie zählt und warum, je Teil einmal; dieselbe Einordnung, mit der die Übersicht rechnet. */
+  readonly einordnung: readonly Buchungseinordnung[];
   readonly vonDerBank: boolean;
   /** Nach dem Löschen steht wieder etwas im Eingang. */
   readonly zurueckInDenEingang: boolean;
@@ -100,6 +103,7 @@ export async function buchungsbearbeitungLaden(deps: BuchungsdetailDeps, istId: 
           },
         }
       : {}),
+    einordnung: d.einordnung,
     vonDerBank,
     zurueckInDenEingang: !vonDerBank && d.belege.length > 0,
   };

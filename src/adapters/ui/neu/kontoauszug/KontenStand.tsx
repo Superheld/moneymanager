@@ -25,6 +25,7 @@ import { KontoAendern } from "../konten/KontoAendern";
 import { KontoWeg } from "../konten/KontoWeg";
 import { AbgleichBlatt, useAbgleich } from "./AbgleichBlatt";
 import { BuchungEintragen } from "./BuchungEintragen";
+import { HerkunftBlatt } from "./HerkunftBlatt";
 import { Kontowahl, useKontenliste } from "./Kontowahl";
 
 export function KontenStand() {
@@ -127,7 +128,7 @@ function Abweichung({ kontoId }: { kontoId: string }) {
 function Kontopflege({ k, onKontoDazu }: { k: Kontoseite; onKontoDazu: () => void }) {
   const { t } = useTranslation();
   const { oeffnen } = useRahmen();
-  const [offen, setOffen] = useState<"aendern" | "abgleich" | "bank" | "datei" | "weg" | null>(null);
+  const [offen, setOffen] = useState<"aendern" | "abgleich" | "herkunft" | "bank" | "datei" | "weg" | null>(null);
   const zu = () => setOffen(null);
   const still = k.frei === null;
   const zeile = (name: string, onKlick: () => void) => <Zeile name={t(name)} weiter={t("neu.oeffnen")} onKlick={onKlick} />;
@@ -136,6 +137,7 @@ function Kontopflege({ k, onKontoDazu }: { k: Kontoseite; onKontoDazu: () => voi
       <Liste>
         {zeile("neu.konto.aendern", () => setOffen("aendern"))}
         {!k.depot && zeile("neu.abgleich.titel", () => setOffen("abgleich"))}
+        {!k.depot && zeile("neu.herkunft.titel", () => setOffen("herkunft"))}
         {!still && !k.zugangId && zeile("neu.bank.verbinden", () => setOffen("bank"))}
         {!still && zeile("neu.einlesen.titel", () => setOffen("datei"))}
         {zeile(still ? "neu.konto.wegStillZeile" : "neu.konto.wegZeile", () => setOffen("weg"))}
@@ -143,6 +145,7 @@ function Kontopflege({ k, onKontoDazu }: { k: Kontoseite; onKontoDazu: () => voi
       </Liste>
       {offen === "aendern" && <KontoAendern kontoId={k.id} onSchliessen={zu} />}
       {offen === "abgleich" && <AbgleichBlatt kontoId={k.id} onSchliessen={zu} />}
+      {offen === "herkunft" && <HerkunftBlatt kontoId={k.id} onSchliessen={zu} />}
       {offen === "bank" && <BankzugangNeu onSchliessen={zu} />}
       {offen === "datei" && <DateiEinlesen onSchliessen={zu} />}
       {offen === "weg" && (

@@ -71,6 +71,11 @@ export function BudgetBlatt({ budget, onSchliessen }: { budget: BudgetAngabe; on
       ) : (
         <>
           <Kopf b={b} />
+          {!b.kontoId && (
+            <Liste>
+              <Zeile name={t("neu.budgets.konto")} klein={t("neu.budgets.keinKontoText")} wert={t("neu.budgets.keinKonto")} />
+            </Liste>
+          )}
           <Buchungen b={b} zeilen={s.zeilen} onOeffnen={setBuchung} />
           <WeitereZeilen geladen={s.zeilen.length} treffer={s.treffer} laedt={liste.laedt} onLaden={liste.weitereLaden} />
           {b.art === "monatlich" ? <Verbraucht b={b} /> : <Angesammelt b={b} />}

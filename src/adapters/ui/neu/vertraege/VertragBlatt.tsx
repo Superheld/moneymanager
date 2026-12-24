@@ -163,6 +163,7 @@ function Angaben({ v }: { v: Vertragsblatt }) {
         />
       )}
       {v.ende && <Zeile name={t(v.beendet ? "neu.vertraege.beendetSeit" : "neu.vertraege.laeuftBis")} wert={datum.mitJahr(v.ende)} />}
+      {v.inhaber && <Zeile name={t("neu.vertraege.inhaber")} wert={v.inhaber} />}
       {v.nummer && <Zeile name={t("neu.vertraege.nummer")} wert={v.nummer} />}
       {v.notizen && <Zeile name={t("neu.vertraege.notizen")} klein={v.notizen} />}
     </Liste>

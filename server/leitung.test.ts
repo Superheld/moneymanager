@@ -239,15 +239,21 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     const konto = (await dienste.kontostand(null, heute)).konto!.id;
     const filter = { suche: "", art: "alle", waehrung: { code: "EUR", skala: 2 }, locale: "de-DE" };
     const seite = { ab: 0, anzahl: 10 };
+    const lauf = (await dienste.kontolaeufe("konto-giro", seite)).zeilen[0].id;
     const aufrufe: [string, unknown[]][] = [
       ["uebersichtsstand", [heute]],
       ["kommtNoch", [seite, heute]],
       ["monatsplan", [heute]],
       ["kontostand", [null, heute]],
       ["kontomonat", [konto, heute.slice(0, 7), filter, seite, heute]],
+      ["kontosuche", [konto, { ...filter, suche: "e" }, seite]],
+      ["kontolaeufe", ["konto-giro", seite]],
+      ["kontolauf", ["konto-giro", lauf, seite]],
       ["kontowochen", [konto, heute]],
       ["ausgabenmonat", [heute.slice(0, 7), heute]],
       ["ausgabenblatt", [null, heute.slice(0, 7), seite, heute]],
+      ["ohneBudget", [heute.slice(0, 7), heute]],
+      ["ohneBudgetBlatt", [null, heute.slice(0, 7), seite, heute]],
       ["ausgabenverlauf", ["jahre", heute]],
       ["geldausblick", [null, heute]],
       ["aufgaben", [seite, heute]],
@@ -271,6 +277,7 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
       ["vermoegensblatt", ["vermoegenswert", "gegenstand-fahrzeug", heute]],
       ["vermoegenswahl", [null, heute]],
       ["depotblatt", ["depot-1", heute]],
+      ["depotverlauf", ["depot-1", "jahre", heute]],
       ["vorsorgewahl", [heute]],
       ["vertragsstand", [heute]],
       ["vertragsjahr", [Number(heute.slice(0, 4)), heute]],

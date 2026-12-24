@@ -32,6 +32,7 @@ import {
   type Budgetbetrag,
   type Cent,
   type Kategorie,
+  type Ruecklage,
 } from "../../core";
 import { getrageneZeilen, type GetrageneZeilen } from "../getrageneZeilen";
 import { eindeutigeNamen } from "../kategorien/kategorienamen";
@@ -351,6 +352,18 @@ export interface Budgetwahl {
   readonly kategorien: readonly Budgetkategorie[];
 }
 
+/** Je Kategorie, warum dort kein neues Budget hängen kann; `undefined`, wenn nichts dagegen spricht. */
+export function budgethindernis(budgets: readonly Budget[], ruecklagen: readonly Ruecklage[]): (k: Kategorie) => Budgethindernis | undefined {
+  const mitBudget = new Set(budgets.map((b) => b.kategorieId));
+  const mitRuecklage = new Map(ruecklagen.flatMap((r) => (r.kategorieId ? [[r.kategorieId, r.bezeichnung] as const] : [])));
+  return (k) => {
+    if (mitBudget.has(k.id)) return { art: "budget" };
+    const name = mitRuecklage.get(k.id);
+    if (name !== undefined) return { art: "ruecklage", name };
+    return k.defaultCharakter === "Aufwand" ? undefined : { art: "keineAusgabe" };
+  };
+}
+
 const vorEinemJahr = (heute: string) => toIso(addMonate(parseIso(heute), -12));
 
 export async function budgetwahlLaden(deps: BudgetsichtDeps & { readonly kontoRepo: ZahlungskontoRepository }, heute: string): Promise<Budgetwahl> {
@@ -361,14 +374,7 @@ export async function budgetwahlLaden(deps: BudgetsichtDeps & { readonly kontoRe
     ueblichesKonto(sicht.buchungen, (b) => !sicht.vertragsBuchungen.has(b.id), new Set(konten.map((k) => k.id)), vorEinemJahr(heute)) ??
     (konten.find(istLiquide) ?? konten[0])?.id;
 
-  const mitBudget = new Set(sicht.budgets.map((b) => b.kategorieId));
-  const mitRuecklage = new Map(ruecklagen.flatMap((r) => (r.kategorieId ? [[r.kategorieId, r.bezeichnung] as const] : [])));
-  const hindernis = (k: Kategorie): Budgethindernis | undefined => {
-    if (mitBudget.has(k.id)) return { art: "budget" };
-    const name = mitRuecklage.get(k.id);
-    if (name !== undefined) return { art: "ruecklage", name };
-    return k.defaultCharakter === "Aufwand" ? undefined : { art: "keineAusgabe" };
-  };
+  const hindernis = budgethindernis(sicht.budgets, ruecklagen);
   const namen = eindeutigeNamen(kategorien);
   return {
     konten: konten.map((k) => ({ id: k.id, name: k.bezeichnung })),

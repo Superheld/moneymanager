@@ -224,6 +224,29 @@ describe("Blatt eines Eintrags", () => {
 });
 
 describe("Depot", () => {
+  it("zeigt den Verlauf auch über Jahre, und je Papier ISIN, Kurs und Prozent", async () => {
+    spielstand();
+    db.run("UPDATE depotposition SET einstand_kurs = 100, stueck = 10, wert = 85000, kurs = 85, isin = 'XX0000000001' WHERE kennung = 'P2'");
+    db.run("INSERT INTO depotwert (depot_id, stichtag, gesamtwert, erfasst_am) VALUES ('depot-1', '2023-11-30', 111100, '2023-11-30T00:00:00Z')");
+    const jahre = await dienste.depotverlauf("depot-1", "jahre", HEUTE);
+    const name = String(db.exec("SELECT bezeichnung FROM depot WHERE id = 'depot-1'")[0].values[0][0]);
+    const u = oeffnen();
+    // So heisst auch ein Konto.
+    const depots = within((await screen.findByRole("heading", { name: v("depots") })).closest("section")!);
+    await u.click(depots.getByRole("button", { name: new RegExp(`^${name}`) }));
+    const b = await blatt(name);
+    const text = () => glatt(screen.getAllByRole("dialog")[0].textContent);
+    await waitFor(() => expect(text()).toContain("XX0000000001"));
+    expect(text()).toContain(t("neu.vermoegen.kurs", { kurs: "85,00" }));
+    expect(text()).toContain("−15 %");
+    await u.click(b.getByRole("button", { name: v("spanne.jahre") }));
+    const saeulen = () => within(b.getByRole("group", { name: v("depot.verlauf", { symbol: "€" }) })).getAllByRole("button");
+    await waitFor(() => expect(saeulen()).toHaveLength(jahre.length));
+    expect(jahre.length).toBeGreaterThan(1);
+    await u.click(saeulen()[0]);
+    expect(b.getByText(v("endeJahr", { jahr: jahre[0].id }))).toBeInTheDocument();
+  });
+
   it("zeigt Wert, Konto und Papiere; der Stift ändert nur, was die Bank nicht weiss", async () => {
     const { u, b, f } = await stift("Zweitdepot");
     expect(b.getByText(v("keinePapiere"))).toBeInTheDocument();

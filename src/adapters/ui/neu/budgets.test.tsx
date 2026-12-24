@@ -303,6 +303,16 @@ describe("Das Blatt eines Budgets", () => {
     await waitFor(() => expect(b.queryByRole("button", { name: new RegExp(t("neu.abhaken.alle")) })).toBeNull());
   });
 
+  it("sagt, wenn es an keinem Konto hängt, und sonst nichts dazu", async () => {
+    spielstand();
+    await budgetOeffnen("Lebensmittel");
+    expect(screen.queryByText(t("neu.budgets.keinKonto"))).toBeNull();
+    // Eines von früher; heute verlangt ein monatliches ein Konto.
+    db.run("UPDATE budget SET konto_id = NULL WHERE id = 'budget-lebensmittel'");
+    await act(async () => void (await (await import("../../dienstzugang")).budgetAendern("budget-lebensmittel", { betrag: { cent: 12300, abMonat: "2026-06" } })));
+    expect(await screen.findByText(t("neu.budgets.keinKonto"))).toBeInTheDocument();
+  });
+
   it("lädt weitere Buchungen nach", async () => {
     spielstand();
     for (let i = 0; i < 20; i++) buche(`viele-${i}`, "kat-lebensmittel", -100 - i, 0);

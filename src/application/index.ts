@@ -225,6 +225,11 @@ export {
   type Herkunftszeile,
   type Laufbefund,
   type Laufseite,
+  HERKUNFTSSEITE_HOECHSTENS,
+  type Kontolaeufe,
+  type Kontolauf,
+  type Laufinhalt,
+  type Laufzeile,
 } from "./herkunftsicht";
 export {
   abgleichLaden,
@@ -370,6 +375,8 @@ export {
   type Ausgabenvergleich,
   type Ausgabenverlauf,
   type Ausgabenzeile,
+  type OhneBudget,
+  type OhneBudgetBlatt,
   type Unterkategorie,
   type Verlaufsabschnitt,
   type Verlaufsart,
@@ -404,6 +411,7 @@ export {
 export {
   VERMOEGENSSPANNEN,
   type Depotblatt,
+  type Depotstufe,
   type Eintragsart,
   type Papier,
   type Schuldblatt,
@@ -549,6 +557,7 @@ export type { Monatsplanung, Planungszeile } from "../core";
 export {
   MONATSSEITE_HOECHSTENS,
   type Depotwertangabe,
+  type Kontofunde,
   type Kontomonat,
   type Kontoseite,
   type Kontostandsicht,

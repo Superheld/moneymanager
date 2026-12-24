@@ -88,6 +88,14 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
 - **Beim Aufteilen bekommt der erste Teil den Rest.** So geht die Summe immer auf.
 - **Von Hand eingetragen wird nur auf Konten ohne Bankzugang** (`eintragskonten`). Bares von der Bank
   geht über das Blatt der abgerufenen Zeile: „War nur eine Umbuchung".
+- **Als was eine Buchung zählt und warum, steht als EIN Satz oben im Aufklapper.** Er kommt aus der
+  Einordnung, mit der auch die Übersicht rechnet (`buchungsbearbeitung`); hier wird nur der Satz
+  gewählt.
+- **Wer Buchungen sucht, sucht in allen Monaten** (`kontosuche`), wer nur filtert, bleibt im Monat.
+  Beim Suchen steht kein Anfang und kein Ende da: über Treffern aus vielen Monaten wäre es kein
+  Kontostand. Die Monatszeile bleibt stehen, mit gesperrten Pfeilen, damit das Feld nicht springt.
+- **„Woher die Buchungen kamen"** (`kontoauszug/HerkunftBlatt.tsx`) klärt, ob eine fehlt. Deshalb steht
+  auch ein Abruf ohne Neues da, und eine Zeile sagt nur dann etwas, wenn sie NICHT auf dem Konto ist.
 - **Rückt eine Liste nach, gilt einen Augenblick lang kein Tipp** (`useNachruecken`, `bausteine/Abhakliste.tsx`): der
   zweite eines Doppeltipps hakte sonst eine Buchung ab, die niemand gesehen hat.
 - **Das Blatt eines Budgets reicht der Rahmen herein** (`useRahmen().BudgetBlatt`): das Blatt
@@ -144,6 +152,8 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   gehört. Wieder dazugenommen bekommt es `vorsorge`, auch wenn es vorher `investment` war.
 - **Die Säulen eines Eintrags sind seine letzten sechs Beträge, nicht sechs Monate**: dazwischen
   hat niemand etwas gesagt. Deshalb steht das Jahr dabei.
+- **Der Verlauf des Vermögens und der eines Depots sind ein Baustein** (`Spannenverlauf`,
+  `vermoegen/teile.tsx`): 6 Monate, 12 Monate, Jahre, und unter den Säulen steht die gewählte.
 - **Vermögen, Details:** der Verlauf beginnt mit dem ersten Tag, zu dem es irgendetwas gibt. Ein Haus,
   das erst später eingetragen ist, fehlt davor; deshalb steht unter den Säulen, woraus jede besteht.
 - **Die Übersicht zeigt zuerst, was passiert ist und was noch kommt**, dann Konten und Budgets:
@@ -199,6 +209,9 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   Zurückgelegtes mit; daraus folgt „Übrig geblieben", dieselbe Zahl wie in der Übersicht. Der
   laufende Monat steht nicht im Verlauf, weil die Übersicht ihn anders rechnet; sein
   voraussichtliches Ende steht im Ausblick mit der Zahl und den Worten der Übersicht.
+- **„Davon ohne Budget" steht bei den Ausgaben**, nicht bei den Budgets: es ist ein Teil derselben
+  Ausgaben desselben Monats, und für einen abgeschlossenen dieselbe Zahl wie „Ungeplant" im Verlauf.
+  „Neues Budget" steht dort nur, wo an der Kategorie eines hängen kann (`budgethindernis`).
 - **Analyse: mehr als sonst ist keine Warnung.** Der Strich im Balken (`marke`) zeigt den Schnitt,
   gefärbt wird nichts. Im laufenden Monat steht kein „weniger": er ist noch nicht zu Ende.
 

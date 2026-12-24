@@ -1,11 +1,12 @@
 // Konten, Buchungen: ein Konto, ein Monat, neueste zuerst. Suche und Filter laufen über den
 // ganzen Monat am Ort der Daten; der Stand am Anfang und am Ende gehört dem Monat und nicht
-// dem Filter. Ganz unten, zugeklappt, wie es in den nächsten Wochen weitergeht.
+// dem Filter. Wer sucht, sucht in allen Monaten: dann steht jedes Jahr dabei und kein Stand mehr
+// da, und wer das Feld leert, ist wieder in seinem Monat. Ganz unten, zugeklappt, wie es in den nächsten Wochen weitergeht.
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { betrifft, MONATSSEITE_HOECHSTENS, type Kontoausblick, type Kontomonat, type Kurzzeile, type Monatsfilter } from "../../../../application";
-import { kontomonat, kontostand, kontowochen } from "../../../dienstzugang";
+import { betrifft, MONATSSEITE_HOECHSTENS, type Kontoausblick, type Kontofunde, type Kontomonat, type Kurzzeile, type Monatsfilter } from "../../../../application";
+import { kontomonat, kontostand, kontosuche, kontowochen } from "../../../dienstzugang";
 import { useAenderung } from "../../bausteine/aenderungen";
 import { useDatum, useEinstellungen } from "../../bausteine/einstellungenKontext";
 import { useNachladen } from "../../bausteine/useNachladen";
@@ -80,11 +81,13 @@ function Monat({ kontoId }: { kontoId: string }) {
     return () => clearTimeout(uhr);
   }, [eingabe]);
 
+  const sucht = suche !== "";
+  // Auch beim Suchen, damit der Monat gleich wieder dasteht, wenn das Feld leer ist.
   const schluessel = `${kontoId} ${monat}`;
-  const holen = (seite: { ab: number; anzahl: number }) => kontomonat(kontoId, monat, { suche, art, waehrung, locale }, seite, heute());
+  const holen = (seite: { ab: number; anzahl: number }) => kontomonat(kontoId, monat, { suche: "", art, waehrung, locale }, seite, heute());
   const liste = useSeitenweise<Kurzzeile, Kontomonat>((seite) => inSeiten(holen, seite, MONATSSEITE_HOECHSTENS), {
     schluessel,
-    filter: [art, suche],
+    filter: [art],
     anzahl: MONATSSEITE_HOECHSTENS,
     zeilenId: (z) => z.id,
   });
@@ -95,27 +98,29 @@ function Monat({ kontoId }: { kontoId: string }) {
   const [offen, setOffen] = useState<Buchungswahl | null>(null);
   // Im Bild direkt nach einem Wechsel steht hier noch die Antwort zum vorigen Konto.
   const s = liste.stand && `${liste.stand.kontoId} ${liste.stand.monat}` === schluessel ? liste.stand : null;
-  const filtert = art !== "alle" || suche !== "";
   return (
     <>
       <Blaettern
-        text={monatsname.mitJahr(monat)}
+        // Beim Suchen bleibt die Zeile stehen: verschwände sie, spränge das Feld unter dem Finger weg.
+        text={sucht ? t("neu.konten.alleMonate") : monatsname.mitJahr(monat)}
         // Solange der Monat lädt, bleibt der Weg weiter zurück offen: wer drei Monate zurück will, wartet nicht dreimal.
-        onZurueck={!s || s.davor ? () => setMonat(monatVersetzt(monat, -1)) : undefined}
-        onWeiter={(s ? s.danach : monat < dieser) ? () => setMonat(monatVersetzt(monat, 1)) : undefined}
+        onZurueck={!sucht && (!s || s.davor) ? () => setMonat(monatVersetzt(monat, -1)) : undefined}
+        onWeiter={!sucht && (s ? s.danach : monat < dieser) ? () => setMonat(monatVersetzt(monat, 1)) : undefined}
       />
-      {s && (
+      {!sucht && s && (
         <p className="n-leise n-mitte">
           <Betrag cent={s.anfang} /> {t("neu.konten.amAnfang")}, <Betrag cent={s.ende} /> {t(s.laufend ? "neu.konten.heute" : "neu.konten.amEnde")}
         </p>
       )}
-      <Aufklapper text={filtert ? t("neu.konten.gefiltert", { was: [art !== "alle" && t(`neu.konten.art.${art}`), suche && `„${suche}“`].filter(Boolean).join(", ") }) : t("neu.konten.filtern")}>
+      <Aufklapper text={art !== "alle" || sucht ? t("neu.konten.gefiltert", { was: [art !== "alle" && t(`neu.konten.art.${art}`), suche && `„${suche}“`].filter(Boolean).join(", ") }) : t("neu.konten.filtern")}>
         <Textfeld name={t("neu.suchen")} wert={eingabe} onAendern={setEingabe} />
         <Wahlknoepfe name={t("neu.konten.filtername")} wert={art} onWahl={setArt} optionen={ARTEN.map((a) => ({ wert: a, text: t(`neu.konten.art.${a}`) }))} />
       </Aufklapper>
-      {s ? (
+      {sucht ? (
+        <Funde kontoId={kontoId} suche={suche} art={art} onOeffnen={setOffen} />
+      ) : s ? (
         <>
-          <Liste leer={t(filtert && s.gebucht > 0 ? "neu.konten.nichtsGefunden" : "neu.konten.keineBuchungen")}>
+          <Liste leer={t(art !== "alle" && s.gebucht > 0 ? "neu.konten.nichtsGefunden" : "neu.konten.keineBuchungen")}>
             {s.zeilen.map((z) => (
               <Buchungszeile key={z.id} zeile={z} onKlick={() => setOffen({ id: z.id, name: z.name })} />
             ))}
@@ -128,6 +133,34 @@ function Monat({ kontoId }: { kontoId: string }) {
         <Fehlgeschlagen onNochmal={() => void liste.neuLaden()} />
       )}
       {offen && <BuchungBlatt buchung={offen} onSchliessen={() => setOffen(null)} />}
+    </>
+  );
+}
+
+/** Was in allen Monaten zur Suche passt. */
+function Funde({ kontoId, suche, art, onOeffnen }: { kontoId: string; suche: string; art: Monatsfilter["art"]; onOeffnen: (b: Buchungswahl) => void }) {
+  const { t } = useTranslation();
+  const { waehrung, locale } = useEinstellungen();
+  const liste = useSeitenweise<Kurzzeile, Kontofunde>((seite) => inSeiten((x) => kontosuche(kontoId, { suche, art, waehrung, locale }, x), seite, MONATSSEITE_HOECHSTENS), {
+    schluessel: kontoId,
+    filter: [art, suche],
+    anzahl: MONATSSEITE_HOECHSTENS,
+    zeilenId: (z) => z.id,
+  });
+  useAenderung((m) => {
+    if (betrifft(m, { buchungen: { konten: [kontoId], ab: "zeile" }, bereiche: ["konten", "kategorien"] })) void liste.neuLaden();
+  });
+  const s = liste.stand?.kontoId === kontoId ? liste.stand : null;
+  if (!s) return liste.laedt || liste.stand ? <Laedt /> : <Fehlgeschlagen onNochmal={() => void liste.neuLaden()} />;
+  return (
+    <>
+      {s.treffer > 0 && <p className="n-leise n-mitte">{t("neu.konten.gefunden", { count: s.treffer })}</p>}
+      <Liste leer={t("neu.konten.nirgendsGefunden")}>
+        {s.zeilen.map((z) => (
+          <Buchungszeile key={z.id} zeile={z} mitJahr onKlick={() => onOeffnen({ id: z.id, name: z.name })} />
+        ))}
+      </Liste>
+      <WeitereZeilen geladen={s.zeilen.length} treffer={s.treffer} laedt={liste.laedt} onLaden={liste.weitereLaden} />
     </>
   );
 }

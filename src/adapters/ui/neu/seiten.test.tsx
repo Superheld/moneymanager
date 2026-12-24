@@ -22,7 +22,7 @@ vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 vi.mock("../../dienste", async (importOriginal) => {
   const echt = await importOriginal<typeof import("../../dienste")>();
   const namen = [
-    "uebersichtsstand", "kommtNoch", "monatsplan", "analysekosten", "kontostand", "kontomonat", "kontowochen", "aufgaben", "buchungsblatt",
+    "uebersichtsstand", "kommtNoch", "monatsplan", "analysekosten", "kontostand", "kontomonat", "kontosuche", "kontowochen", "aufgaben", "buchungsblatt",
     "kategorienliste", "kategorieSetzen", "buchungenAbhaken", "dublettenFreigeben", "buchungEntfernen",
   ] as const;
   return { ...echt, ...Object.fromEntries(namen.map((n) => [n, vi.fn(echt[n] as (...a: unknown[]) => unknown)])) };
@@ -431,9 +431,32 @@ describe("Konten, Buchungen", () => {
     await waitFor(() => expect(liste().getAllByRole("listitem").length).toBeLessThan(mai.zeilen.length));
     // Der Stand gehört dem Monat, nicht dem Filter.
     expect(glatt(seite().textContent)).toContain(euro(mai.ende));
-    await u.type(liste().getByRole("textbox", { name: t("neu.suchen") }), "gibtesnicht");
-    expect(await screen.findByText(t("neu.konten.nichtsGefunden"))).toBeInTheDocument();
-    expect(gezaehlt(dienste.kontomonat), "eine Frage nach der Pause, nicht je Buchstabe").toBeLessThan(6);
+  });
+
+  it("sucht in allen Monaten, mit dem Jahr an jeder Zeile und ohne Kontostand; leer ist der Monat wieder da", async () => {
+    spielstand();
+    const filter = { suche: "Kolbeck", art: "alle", waehrung: { code: "EUR", skala: 2 }, locale: "de-DE" } as const;
+    buche("alt", "2025-02-10", -1234, "konto-giro", false);
+    db.run("UPDATE ist_buchung SET notiz = 'Kolbeck' WHERE id = 'alt'");
+    const funde = (await dienste.kontosuche("konto-giro", filter, { ab: 0, anzahl: 25 }))!;
+    const u = await buchungen();
+    await steht(t("neu.konten.amAnfang"));
+    await u.click(liste().getByRole("button", { name: new RegExp(t("neu.konten.filtern")) }));
+    const feld = liste().getByRole("textbox", { name: t("neu.suchen") });
+    await u.type(feld, "Kolbeck");
+    await steht(t("neu.konten.gefunden", { count: funde.treffer }));
+    await steht("10.02.2025");
+    await steht(t("neu.konten.alleMonate"));
+    expect(liste().getAllByRole("listitem")).toHaveLength(funde.zeilen.length);
+    expect(glatt(seite().textContent)).not.toContain(t("neu.konten.amAnfang"));
+    for (const name of [t("neu.zurueck"), t("neu.weiter")]) expect(liste().getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
+    expect(gezaehlt(dienste.kontosuche), "eine Frage nach der Pause, nicht je Buchstabe").toBeLessThan(4);
+
+    await u.type(feld, "gibtesnicht");
+    expect(await screen.findByText(t("neu.konten.nirgendsGefunden"))).toBeInTheDocument();
+    await u.clear(feld);
+    await steht("Juni 2026");
+    await steht(t("neu.konten.amAnfang"));
   });
 
   describe("neben dem Stand", () => {
