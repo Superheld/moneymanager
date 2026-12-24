@@ -25,13 +25,19 @@ import {
 } from "../application/budgets/budgetPflege";
 import {
   budgetannahmeLaden,
+  budgetbedarfLaden,
   budgetblattLaden,
   budgetdetailsLaden,
+  budgetjahrLaden,
+  budgetlisteLaden,
   budgetsstandLaden,
   budgetwahlLaden,
   type Budgetannahme,
+  type Budgetbedarfe,
   type Budgetblatt,
   type Budgetdetails,
+  type Budgetjahr,
+  type Budgetliste,
   type Budgetsstand,
   type Budgetwahl,
 } from "../application/budgets/budgetseiten";
@@ -489,7 +495,22 @@ export function budgetsstand(heute: string): Promise<Budgetsstand> {
   return budgetsstandLaden({ ...BUDGETZEILEN_DEPS, einstellungenRepo: sqliteEinstellungenRepository }, heute);
 }
 
-/** Budgets, Details: ein Monat („YYYY-MM") und alle monatlichen zusammen über sechs Monate. */
+/** Budgets, Details: ein Jahr Monat für Monat, höchstens das nächste. */
+export function budgetjahr(jahr: number, heute: string): Promise<Budgetjahr> {
+  return budgetjahrLaden(BUDGET_DEPS, jahr, heute);
+}
+
+/** Was die Budgets heute je Konto beanspruchen, und ob es dort ist. */
+export function budgetbedarf(heute: string): Promise<Budgetbedarfe> {
+  return budgetbedarfLaden(FREI_DEPS, heute);
+}
+
+/** Budgets, Alle: jedes Budget mit Betrag, Beginn und Konto. */
+export function budgetliste(heute: string): Promise<Budgetliste> {
+  return budgetlisteLaden(BUDGETZEILEN_DEPS, heute);
+}
+
+/** Die Budgets eines Monats („YYYY-MM"), auch eines kommenden. */
 export function budgetdetails(monat: string, heute: string): Promise<Budgetdetails> {
   return budgetdetailsLaden(BUDGET_DEPS, monat, heute);
 }

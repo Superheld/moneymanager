@@ -102,7 +102,9 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `buchungsverlauf` | ebenda | was an ihr geändert wurde, und ob es sich zurücknehmen lässt |
 | `eintragskonten` | ebenda | die Konten, auf denen man von Hand einträgt |
 | `budgetsstand` | `budgets/budgetseiten.ts` | beide Arten von Budgets, die zwei Summen, Vorschläge |
-| `budgetdetails` | ebenda | die Budgets eines Monats, alle monatlichen zusammen über sechs Monate |
+| `budgetjahr`, `budgetdetails` | ebenda | ein Jahr nach Monaten, bis zum Ende des nächsten; die Budgets eines Monats, erst wenn er gewählt ist |
+| `budgetbedarf` | ebenda | was die Budgets heute je Konto beanspruchen, aus derselben Rechnung wie `frei`, und ob es dort ist |
+| `budgetliste` | ebenda | jedes Budget mit Betrag, Beginn und Konto, auch noch nicht begonnene |
 | `budgetblatt` | ebenda | ein Budget: Stand, Buchungen des Monats, Verlauf, Beträge |
 | `budgetwahl`, `budgetannahme` | ebenda | das Formular „Neues Budget": was zur Wahl steht, und was sich aus einer Kategorie annehmen lässt |
 | `ruecklagenseite` | `ruecklagen/ruecklagenseiten.ts` | jede Rücklage mit Stand, Ziel und was fehlt, die zwei Summen, was auf eine Zuordnung wartet |

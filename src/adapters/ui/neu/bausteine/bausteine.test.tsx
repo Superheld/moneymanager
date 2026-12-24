@@ -189,6 +189,22 @@ describe("Bedienteile", () => {
     expect(waehlen).toHaveBeenCalledWith("m0");
   });
 
+  it("Säulen aus zwei Teilen stehen aufeinander, nennen beide im Namen und in der Legende", () => {
+    const saeulen = [
+      { id: "a", kurz: "A", name: "April", cent: 40000, davon: [10000, 30000] as const },
+      { id: "b", kurz: "M", name: "Mai", cent: 0, davon: [10000, -10000] as const },
+      { id: "c", kurz: "J", name: "Juni", cent: 0, davon: [0, 0] as const },
+    ];
+    const { container } = render(<Saeulen name="Probe" teile={["Unten", "Oben"]} saeulen={saeulen} gewaehlt="a" onWahl={vi.fn()} />);
+    const stuecke = (name: RegExp) => [...screen.getByRole("button", { name }).querySelectorAll<HTMLElement>("i")].map((i) => [i.dataset.teil, i.style.bottom, i.style.height]);
+    // Die Null liegt bei 10000 von 50000.
+    const p = (cent: number) => `${(cent / 50000) * 100}%`;
+    expect(stuecke(/^April: 400,00.*Unten 100,00.*Oben 300,00/)).toEqual([["1", p(10000), `max(2px, ${p(10000)})`], ["2", p(20000), `max(2px, ${p(30000)})`]]);
+    expect(stuecke(/^Mai/)).toEqual([["1", p(10000), `max(2px, ${p(10000)})`], ["2", p(0), `max(2px, ${p(10000)})`]]);
+    expect(stuecke(/^Juni/)).toHaveLength(1);
+    expect(container.querySelector(".n-legende")!.textContent).toBe("UntenOben");
+  });
+
   it("der Strich im Balken bleibt darin, und ohne Vergleich gibt es keinen", () => {
     const { container, rerender } = render(<Balken anteil={0.4} marke={1.5} />);
     expect(container.querySelector<HTMLElement>(".n-balken > b")!.style.left).toBe("calc(100% - 3px)");

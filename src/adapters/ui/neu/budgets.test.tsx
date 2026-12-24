@@ -16,7 +16,7 @@ vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 vi.mock("../../dienste", async (importOriginal) => {
   const echt = await importOriginal<typeof import("../../dienste")>();
   const namen = [
-    "budgetsstand", "budgetdetails", "budgetblatt", "budgetwahl", "budgetannahme", "budgetErstellen", "budgetAendern",
+    "budgetsstand", "budgetjahr", "budgetdetails", "budgetbedarf", "budgetliste", "budgetblatt", "budgetwahl", "budgetannahme", "budgetErstellen", "budgetAendern",
     "budgetLoeschen", "budgetBetragLoeschen", "budgetvorschlagVerwerfen", "uebertragvorschlagVerwerfen", "buchungenAbhaken",
   ] as const;
   return { ...echt, ...Object.fromEntries(namen.map((n) => [n, vi.fn(echt[n] as (...a: unknown[]) => unknown)])) };
@@ -132,7 +132,10 @@ describe("Stand", () => {
 
   it.each([
     ["Stand", null, () => dienste.budgetsstand],
-    ["Details", "details", () => dienste.budgetdetails],
+    ["das Jahr", "details", () => dienste.budgetjahr],
+    ["der Monat", "details", () => dienste.budgetdetails],
+    ["die Konten", "details", () => dienste.budgetbedarf],
+    ["Alle", "alle", () => dienste.budgetliste],
   ] as const)("%s sagt, wenn es nicht geklappt hat, und holt es auf Wunsch noch einmal", async (_n, reiter, aufruf) => {
     spielstand();
     oeffnen("aufgaben");
@@ -465,29 +468,84 @@ describe("Ändern", () => {
   });
 });
 
-describe("Details", () => {
-  it("blättert zurück und wieder vor, mit den Werten des Monats", async () => {
+describe("Details und Alle", () => {
+  const abschnitt = async (titel: string) => within((await screen.findByRole("heading", { level: 2, name: (n) => glatt(n) === glatt(titel) })).closest("section")!);
+  const zeilentext = (e: HTMLElement) => glatt(e.textContent);
+
+  it("ein angetippter Monat zeigt seine Budgets, ein kommender den Plan; blättern wechselt das Jahr", async () => {
     spielstand();
-    const maerz = await dienste.budgetdetails("2026-03", HEUTE);
+    const jahr = await dienste.budgetjahr(2026, HEUTE);
     const u = oeffnen();
     await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
-    const panel = within(await screen.findByRole("tabpanel", { name: t("neu.seite.details") }));
-    await panel.findByRole("list", { name: t("neu.budgets.zusammen", { symbol: "€" }) });
-    expect(panel.getByRole("button", { name: t("neu.weiter") })).toHaveAttribute("aria-disabled", "true");
-    for (let i = 0; i < 3; i++) await u.click(panel.getByRole("button", { name: t("neu.zurueck") }));
-    expect(panel.getAllByText("März 2026")[0]).toBeInTheDocument();
-    const lebensmittel = maerz.monatlich.find((b) => b.id === "budget-lebensmittel")!;
-    await waitFor(() => {
-      const z = glatt(panel.getByRole("button", { name: /^Lebensmittel/ }).textContent);
-      expect(z).toContain(euro(lebensmittel.verbraucht));
-      expect(z).toContain(euro(45000));
-    });
-    expect(panel.getByRole("button", { name: t("neu.weiter") })).not.toHaveAttribute("aria-disabled", "true");
+    const text = () => glatt(seite().textContent);
+    await waitFor(() => expect(text()).toContain(t("neu.budgets.imJahr") + euro(jahr.summe)));
+    expect(text()).toContain(t("neu.budgets.imSchnitt") + euro(jahr.schnitt));
+    const saeulen = within(screen.getByRole("group", { name: t("neu.budgets.jeMonatImJahr", { jahr: 2026, symbol: "€" }) }));
+    expect(saeulen.getAllByRole("button")).toHaveLength(12);
+    const [maerz, juni, august] = [2, 5, 7].map((i) => jahr.monate[i]);
+    expect(glatt(saeulen.getByRole("button", { name: /^Juni/, pressed: true }).getAttribute("aria-label"))).toBe(
+      `Juni: ${euro(juni.summe)}, ${t("neu.budgets.uebertrag")} ${euro(juni.dazu)}, ${t("neu.budgets.monatlich")} ${euro(juni.verbraucht)}`,
+    );
+    const monat = (name: string, m: typeof juni) => abschnitt(t("neu.budgets.monatssumme", { monat: name, betrag: euro(m.summe) }));
+
+    await u.click(saeulen.getByRole("button", { name: /^März/ }));
+    let b = await monat("März", maerz);
+    const lebensmittel = (await dienste.budgetdetails("2026-03", HEUTE)).monatlich.find((x) => x.id === "budget-lebensmittel")!;
+    const zeile = zeilentext(await b.findByRole("button", { name: /^Lebensmittel/ }));
+    expect(zeile).toContain(euro(lebensmittel.verbraucht));
+    expect(zeile).toContain(euro(45000));
+    expect(screen.queryByRole("heading", { name: t("neu.budgets.aufKonten") })).toBeNull();
+
+    await u.click(saeulen.getByRole("button", { name: /^August/ }));
+    b = await monat("August", august);
+    await b.findByRole("heading", { level: 3, name: (n) => glatt(n) === t("neu.budgets.monatlichPlan", { betrag: euro(august.betrag) }) });
+    expect(b.getAllByRole("list").every((l) => l.hasAttribute("data-geplant"))).toBe(true);
+    await u.click(b.getByRole("button", { name: /^Lebensmittel/ }));
+    await blatt("Lebensmittel");
+    act(() => gehe({ bereich: "budgets" }));
+
+    await u.click(await screen.findByRole("button", { name: t("neu.weiter") }));
+    await screen.findByRole("group", { name: t("neu.budgets.jeMonatImJahr", { jahr: 2027, symbol: "€" }) });
+    expect(screen.getByRole("button", { name: t("neu.weiter") })).toHaveAttribute("aria-disabled", "true");
+    await u.click(screen.getByRole("button", { name: t("neu.zurueck") }));
+    // Zurück im laufenden Jahr ist der laufende Monat gewählt.
+    await monat("Juni", juni);
   });
 
-  it("ohne Budget steht dasselbe da wie im Stand", async () => {
+  it("nennt beim laufenden Monat je Konto, was dort sein muss, und was fehlt", async () => {
+    spielstand();
+    db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, charakter, quelle, zu_pruefen) VALUES ('leer', '2026-06-10', -99900000, 'konto-giro', 'Aufwand', 'manuell', 0)");
+    const { konten } = await dienste.budgetbedarf(HEUTE);
     const u = oeffnen();
     await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
+    const b = await abschnitt(t("neu.budgets.aufKonten"));
+    for (const k of konten) {
+      const z = zeilentext((await b.findByText(k.name)).closest("li")!);
+      expect(z).toContain(euro(k.summe));
+      expect(z).toContain(t("neu.budgets.kontostand", { betrag: euro(k.stand) }));
+      expect(z.includes(t("neu.budgets.esFehlen", { betrag: euro(k.fehlt) }))).toBe(k.fehlt > 0);
+    }
+    expect(konten.find((k) => k.kontoId === "konto-giro")!.fehlt).toBeGreaterThan(0);
+  });
+
+  it("Alle: jedes Budget mit Betrag, Beginn und Konto; antippen öffnet sein Blatt mit dem Stift", async () => {
+    spielstand();
+    await dienste.budgetErstellen({ wofuer: { neu: "Ohlert" }, art: "monatlich", betrag: 5000, kontoId: "konto-giro", abMonat: "2026-08" });
+    const l = await dienste.budgetliste(HEUTE);
+    const u = oeffnen();
+    await u.click(await screen.findByRole("tab", { name: t("neu.seite.alle") }));
+    const panel = within(await screen.findByRole("tabpanel", { name: t("neu.seite.alle") }));
+    const ohlert = zeilentext(await panel.findByRole("button", { name: /^Ohlert/ }));
+    expect(ohlert).toContain(t("neu.budgets.beginnt", { monat: "August 2026" }));
+    expect(ohlert).toContain(euro(5000));
+    expect(panel.getAllByRole("listitem")).toHaveLength(l.monatlich.length + l.sammelnd.length);
+    await u.click(panel.getByRole("button", { name: /^Lebensmittel/ }));
+    expect(await (await blatt("Lebensmittel")).findByRole("button", { name: t("neu.bearbeiten", { name: "Lebensmittel" }) })).toBeInTheDocument();
+  });
+
+  it.each(["details", "alle"])("ohne Budget steht in %s dasselbe da wie im Stand", async (reiter) => {
+    const u = oeffnen();
+    await u.click(await screen.findByRole("tab", { name: t(`neu.seite.${reiter}`) }));
     await waitFor(() => expect(screen.getAllByText(t("neu.budgets.leer"))).toHaveLength(2));
   });
 });
