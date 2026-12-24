@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.0.0/); Versionierung [SemVer](https://semver.org/lang/de/).
 
+## [0.50.0-pre.2] — 2026-12-24
+
+Dieselbe App wie 0.50.0-pre.1, diesmal für macOS, Windows und Linux: die erste gab es nur für
+Linux, weil der Bau der beiden anderen nicht durchlief.
+
 ## [0.50.0-pre.1] — 2026-12-24
 
 Eine neue Oberfläche für Handy, Tablet und Rechner, vom Handy her gebaut. Die bisherige ist
