@@ -40,7 +40,7 @@
     "lib-fints": "git+https://github.com/Superheld/lib-fints.git#8a54aa14f7dd5ee98fb8d58a1088e5f1082187f2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-i18next": "^18.0.3"
+    "react-i18next": "^18.0.4"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.6",
