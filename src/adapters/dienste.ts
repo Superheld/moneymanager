@@ -158,10 +158,14 @@ import {
   ruecklageblattLaden,
   ruecklagendetailsLaden,
   ruecklagengeschichteLaden,
+  ruecklagenjahrLaden,
+  ruecklagenmonatLaden,
   ruecklagenformularLaden,
   ruecklagenseiteLaden,
   type Ruecklageblatt,
   type Ruecklagendetails,
+  type Ruecklagenjahr,
+  type Ruecklagenmonat,
   type Ruecklagenereignis,
   type Ruecklagenformular,
   type Ruecklagenseite,
@@ -1001,7 +1005,17 @@ export function ruecklagenseite(heute: string): Promise<Ruecklagenseite> {
   return ruecklagenseiteLaden(RUECKLAGEN_DEPS, heute);
 }
 
-/** Rücklagen, Details: je Art, alle zusammen über sechs Monate, und was diesen Monat eingegangen ist. */
+/** Rücklagen, Details: ein Jahr nach Monaten, was am Ende jedes Monats zurückgelegt war. */
+export function ruecklagenjahr(jahr: number, heute: string): Promise<Ruecklagenjahr> {
+  return ruecklagenjahrLaden(RUECKLAGEN_DEPS, jahr, heute);
+}
+
+/** Ein Monat: was je Rücklage dazukam und herausging; im laufenden auch, was noch aussteht. */
+export function ruecklagenmonat(monat: string, heute: string): Promise<Ruecklagenmonat> {
+  return ruecklagenmonatLaden(RUECKLAGEN_DEPS, monat, heute);
+}
+
+/** Rücklagen, Alle: jede nach ihrer Art, und wie oft schon eine gebraucht wurde. */
 export function ruecklagendetails(heute: string): Promise<Ruecklagendetails> {
   return ruecklagendetailsLaden(RUECKLAGEN_DEPS, heute);
 }

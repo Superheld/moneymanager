@@ -1,4 +1,4 @@
-// Die Seiten der Rücklagen: Stand, Details, das Blatt einer Rücklage und
+// Die Seiten der Rücklagen: Stand, Details, Alle, das Blatt einer Rücklage und
 // was das Formular „Neue Rücklage" anbietet. Je Seite ein Aufruf, und er trägt nur, was dort steht.
 //
 // Keine Zahl entsteht hier: Stand, Raten, Verlauf, Deckung und Fluss kommen aus denselben
@@ -11,6 +11,7 @@ import {
   istAktiv,
   istAltbestand,
   istRuecklagenkonto,
+  monateZwischen,
   monatsRuecklageIm,
   parseIso,
   realerKontostand,
@@ -27,6 +28,8 @@ import {
   zielreihe,
   zyklen,
   type Cent,
+  type Fortschreibungsmonat,
+  type IstBuchung,
   type Ruecklage,
   type Ruecklagenentnahme,
   type Ruecklagenrate,
@@ -35,7 +38,8 @@ import {
 } from "../../core";
 import { belegZuBuchung } from "../buchung/belegZuBuchung";
 import { buchungsname } from "../buchung/buchungszeile";
-import { getrageneZeilen, type GetrageneZeilen } from "../getrageneZeilen";
+import { kurzzeile, type Kurzzeile } from "../buchung/kurzzeile";
+import { getrageneZeilen, jeBuchung, type GetrageneZeilen } from "../getrageneZeilen";
 import { eindeutigeNamen } from "../kategorien/kategorienamen";
 import { anspruchsbestandLaden, uebertragAnspruecheAus, type BudgetanspruchDeps } from "../kontobelegung";
 import type { BelegeNachBuchung, RuecklagenAusbuchung, VertragRepository, ZahlungskontoRepository, ZahlungsregelRepository } from "../ports";
@@ -176,8 +180,150 @@ export async function ruecklagenseiteLaden(deps: RuecklagenseitenDeps, heute: st
   };
 }
 
-// ── Details: je Art, und alle zusammen ───────────────────────────────────────────────
+// ── Details: ein Jahr und einer seiner Monate ────────────────────────────────────────
 
+export interface Ruecklagenjahr {
+  /** Gab es nie eine Rücklage? */
+  readonly leer: boolean;
+  readonly jahr: number;
+  readonly davor: boolean;
+  readonly danach: boolean;
+  /** Was in dem Jahr dazukam; im laufenden bis heute, in einem kommenden nach Plan. */
+  readonly zurueckgelegt: Cent;
+  /** Dasselbe je Monat, gerechnet ab dem ersten Monat, in dem überhaupt etwas dazukam. */
+  readonly schnitt: Cent;
+  /** Nur im laufenden Jahr: die beiden Summen gehen bis heute. */
+  readonly bisHeute?: true;
+  /** Zwölf, Januar zuerst: was am Monatsende zurückgelegt war. `kommt`: nach Plan, ohne neue Ausgaben. */
+  readonly monate: readonly { readonly monat: string; readonly stand: Cent; readonly kommt?: true }[];
+}
+
+/** So weit reicht der Blick nach vorn, wie bei den Verträgen. */
+const JAHRE_VORAUS = 1;
+
+function jahrPruefen(jahr: number, heute: string): void {
+  if (!Number.isInteger(jahr) || jahr < 1900 || jahr > Number(heute.slice(0, 4)) + JAHRE_VORAUS) throw new Error(`Ungültiges Jahr: ${jahr}`);
+}
+
+/** Jede Rücklage Monat für Monat, auch die beendeten in ihrer Zeit; kommende Monate nach Plan. */
+function fortgeschrieben(b: Bestand, heute: string, von: string, bis: string): readonly { readonly r: Ruecklage; readonly monate: readonly Fortschreibungsmonat[] }[] {
+  const { ruecklagen, beendete } = b.ruecklagenbestand;
+  return [...ruecklagen, ...beendete].map((r) => ({ r, monate: ruecklagenFortschreibung(r, b.bestand.abschluesse ?? [], entnahmenBis(b, r, heute), von, bis) }));
+}
+
+export async function ruecklagenjahrLaden(deps: RuecklagenseitenDeps, jahr: number, heute: string): Promise<Ruecklagenjahr> {
+  jahrPruefen(jahr, heute);
+  const { b } = await laden(deps);
+  const dieser = monatVon(heute);
+  const dieses = Number(heute.slice(0, 4));
+  const alle = fortgeschrieben(b, heute, `${jahr}-01`, `${jahr}-12`).flatMap((x) => x.monate);
+  const monate = Array.from({ length: 12 }, (_, i) => {
+    const monat = `${jahr}-${String(i + 1).padStart(2, "0")}`;
+    const stand = summe(alle.filter((m) => m.monat === monat), (m) => Math.max(0, m.rest));
+    return { monat, stand, ...(monat > dieser ? { kommt: true as const } : {}) };
+  });
+  const davor = fortgeschrieben(b, heute, "0001-01", `${jahr - 1}-12`).some((x) => x.monate.length > 0);
+  const letzter = jahr === dieses ? dieser : `${jahr}-12`;
+  const gezaehlt = alle.filter((m) => m.monat <= letzter);
+  const zurueckgelegt = summe(gezaehlt, (m) => m.zufuehrung);
+  // Der Betrag eines Monats ist am Ersten des nächsten da. Im allerersten kommt deshalb noch nichts
+  // dazu; mitgezählt drückte er den Schnitt.
+  const erster = davor ? `${jahr}-01` : gezaehlt.filter((m) => m.zufuehrung > 0).map((m) => m.monat).sort()[0];
+  return {
+    leer: b.ruecklagenbestand.ruecklagen.length + b.ruecklagenbestand.beendete.length === 0,
+    jahr,
+    davor,
+    danach: jahr < dieses + JAHRE_VORAUS,
+    zurueckgelegt,
+    schnitt: erster ? Math.round(zurueckgelegt / (monateZwischen(`${erster}-01`, `${letzter}-01`) + 1)) : 0,
+    ...(jahr === dieses ? { bisHeute: true as const } : {}),
+    monate,
+  };
+}
+
+/** Eine Rücklage in einem Monat. Was am Anfang da war + `dazu` − `ausgegeben` − `abgeschlossen` = Stand am Ende. */
+export interface Ruecklagenmonatsposten extends Omit<Ruecklagenverlaufsmonat, "monat" | "danach"> {
+  readonly id: string;
+  readonly name: string;
+  /** Was am Monatsende da war, heute im laufenden. Nie negativ; das Minus steht in `imMinus`. */
+  readonly stand: Cent;
+  readonly imMinus: Cent;
+  /** Es gibt sie nicht mehr, also auch kein Blatt. */
+  readonly beendet?: true;
+  /** Was sie in dem Monat getragen hat, neueste zuerst. */
+  readonly buchungen: readonly Kurzzeile[];
+}
+
+export interface Ruecklagenmonat {
+  /** Ihre Stände ergeben die Säule des Monats. */
+  readonly ruecklagen: readonly Ruecklagenmonatsposten[];
+  /** Nur im laufenden Monat, bis heute; `offen` ist, was von `vorgesehen` noch nicht eingegangen ist. */
+  readonly fluss?: Monatsfluss & { readonly offen: Cent };
+}
+
+interface Monatsfluss {
+  /** Was zurückgelegt werden soll. */
+  readonly vorgesehen: Cent;
+  /** Was auf den Konten dafür eingegangen ist. */
+  readonly eingegangen: Cent;
+}
+
+async function monatsfluss(deps: RuecklagenseitenDeps, { b, konten }: Awaited<ReturnType<typeof laden>>, heute: string): Promise<Monatsfluss> {
+  const fluss = ruecklagenfluss(b.sicht.buchungen, konten, b.ruecklagenbestand.ruecklagen, await deps.regelRepo.alle(), `${monatVon(heute)}-01`, tagNach(heute));
+  return { vorgesehen: fluss.bedarf, eingegangen: fluss.ist };
+}
+
+/** Was sie in dem Monat getragen hat, in denselben Fenstern, in denen ihr Verbrauch zählt. */
+function getragenIm(b: Bestand, r: Ruecklage, monat: string, heute: string) {
+  const zs = zyklen(r, b.bestand.abschluesse ?? []);
+  const imZyklus = ({ datum }: IstBuchung) => zs.some((z) => z.entnahmenAb && datum >= z.entnahmenAb && (!z.ende || datum <= z.ende));
+  return getrageneBuchungen(b.sicht, r.id, `${monat}-01`, tagNach(heute)).filter((p) => monatVon(p.buchung.datum) === monat && imZyklus(p.buchung));
+}
+
+export async function ruecklagenmonatLaden(deps: RuecklagenseitenDeps, monat: string, heute: string): Promise<Ruecklagenmonat> {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monat)) throw new Error(`Ungültiger Monat: ${monat}`);
+  jahrPruefen(Number(monat.slice(0, 4)), heute);
+  const [l, ausbuchungen] = await Promise.all([laden(deps), deps.ruecklagenRepo.ausbuchungen()]);
+  const { b } = l;
+  const beendet = new Set(b.ruecklagenbestand.beendete.map((r) => r.id));
+  const ausgebucht = geschichteAus(b, ausbuchungen).filter((z) => !z.abschluss && monatVon(z.datum) === monat);
+  const zeilen = fortgeschrieben(b, heute, monat, monat).flatMap(({ r, monate: [m] }) => {
+    // Nach ihrem Ende läuft die Reihe einer beendeten mit lauter Nullen weiter.
+    if (!m || (beendet.has(r.id) && !m.uebertrag && !m.zufuehrung && !m.verbraucht && m.abgeschlossen === undefined)) return [];
+    return [{ r, m, alt: m.abgeschlossen === undefined ? [] : ausgebucht.filter((z) => z.ruecklageId === r.id) }];
+  });
+  const getragen = zeilen.map(({ r, alt }) => [
+    ...jeBuchung(getragenIm(b, r, monat, heute)),
+    ...alt.flatMap(({ buchung, ausgabe }) => (buchung ? [{ buchung, betrag: ausgabe }] : [])),
+  ]);
+  const belege = belegZuBuchung(await deps.umsatzRepo.zuBuchungen(getragen.flat().map((g) => g.buchung.id)));
+  const namen = new Map(b.sicht.kategorien.map((k) => [k.id, k.name]));
+  const fluss = monat === monatVon(heute) ? await monatsfluss(deps, l, heute) : undefined;
+  return {
+    ruecklagen: zeilen.map(({ r, m, alt }, i) => {
+      // Bei einer von früher steht das Ausgegebene an ihrer Ausbuchung, nicht im Verbrauch.
+      const altweg = summe(alt, (z) => z.ausgabe);
+      return {
+        id: r.id,
+        name: r.bezeichnung,
+        stand: Math.max(0, m.rest),
+        imMinus: Math.max(0, -m.rest),
+        ...verlaufsmonat(r, { ...m, verbraucht: m.verbraucht + altweg, ...(m.abgeschlossen === undefined ? {} : { abgeschlossen: m.abgeschlossen - altweg }) }),
+        ...(beendet.has(r.id) ? { beendet: true as const } : {}),
+        buchungen: getragen[i]!.map((g) => ({ ...kurzzeile(g.buchung, belege.get(g.buchung.id), namen), betrag: -g.betrag })),
+      };
+    }),
+    ...(fluss ? { fluss: { ...fluss, offen: Math.max(0, fluss.vorgesehen - fluss.eingegangen) } } : {}),
+  };
+}
+
+// ── Alle: je Art ─────────────────────────────────────────────────────────────────────
+
+
+/**
+ * Die Seite „Alle" zeigt davon `gruppen` und `geschichte`. `zusammen` und `monat` liest nur noch
+ * eine App von vor der Jahresansicht; solange die mit diesem Server spricht, bleibt die Form.
+ */
 export interface Ruecklagendetails {
   /** Je Art, was es davon gibt; eine Art ohne Rücklage fehlt. */
   readonly gruppen: readonly { readonly art: Ruecklagenart; readonly ruecklagen: readonly Ruecklagenposten[] }[];
@@ -186,8 +332,8 @@ export interface Ruecklagendetails {
    * der letzte Monat ist der laufende bis heute.
    */
   readonly zusammen: readonly { readonly monat: string; readonly stand: Cent }[];
-  /** Diesen Monat bis heute: was zurückgelegt werden soll, und was auf den Konten dafür eingegangen ist. */
-  readonly monat: { readonly vorgesehen: Cent; readonly eingegangen: Cent };
+  /** Diesen Monat bis heute. */
+  readonly monat: Monatsfluss;
   /** So viele Zeilen hat die Geschichte (`ruecklagengeschichteLaden`). */
   readonly geschichte: number;
 }
@@ -195,21 +341,18 @@ export interface Ruecklagendetails {
 const ARTEN: readonly Ruecklagenart[] = ["ziel", "frei", "wertverlust", "ausbuchen"];
 
 export async function ruecklagendetailsLaden(deps: RuecklagenseitenDeps, heute: string): Promise<Ruecklagendetails> {
-  const [{ b, konten, kontoNamen }, regeln, ausbuchungen] = await Promise.all([laden(deps), deps.regelRepo.alle(), deps.ruecklagenRepo.ausbuchungen()]);
-  const { ruecklagen, beendete } = b.ruecklagenbestand;
-  const alle = ruecklagen.map((r) => posten(b, r, kontoNamen, heute));
+  const [l, ausbuchungen] = await Promise.all([laden(deps), deps.ruecklagenRepo.ausbuchungen()]);
+  const { b, kontoNamen } = l;
+  const alle = b.ruecklagenbestand.ruecklagen.map((r) => posten(b, r, kontoNamen, heute));
   const { vonMonat, bisMonat } = verlaufsfenster(heute, VERLAUF_MONATE);
   const je = new Map<string, Cent>();
-  for (const r of [...ruecklagen, ...beendete]) {
-    for (const m of ruecklagenFortschreibung(r, b.bestand.abschluesse ?? [], entnahmenBis(b, r, heute), vonMonat, bisMonat)) {
-      je.set(m.monat, (je.get(m.monat) ?? 0) + Math.max(0, m.rest));
-    }
+  for (const { monate } of fortgeschrieben(b, heute, vonMonat, bisMonat)) {
+    for (const m of monate) je.set(m.monat, (je.get(m.monat) ?? 0) + Math.max(0, m.rest));
   }
-  const fluss = ruecklagenfluss(b.sicht.buchungen, konten, ruecklagen, regeln, `${bisMonat}-01`, tagNach(heute));
   return {
     gruppen: ARTEN.map((art) => ({ art, ruecklagen: alle.filter((r) => r.art === art) })).filter((g) => g.ruecklagen.length > 0),
     zusammen: [...je].map(([monat, stand]) => ({ monat, stand })).sort((x, y) => x.monat.localeCompare(y.monat)),
-    monat: { vorgesehen: fluss.bedarf, eingegangen: fluss.ist },
+    monat: await monatsfluss(deps, l, heute),
     geschichte: geschichteAus(b, ausbuchungen).length,
   };
 }
@@ -268,6 +411,15 @@ export interface Ruecklagenverlaufsmonat {
   /** Nur im Monat, in dem sie abgeschlossen wurde: was dabei herausging (negativ: ein Minus). */
   readonly abgeschlossen?: Cent;
   readonly danach: Cent;
+}
+
+function verlaufsmonat(r: Ruecklage, m: Fortschreibungsmonat): Omit<Ruecklagenverlaufsmonat, "monat" | "danach"> {
+  return {
+    ...(r.anfangsbestand && m.monat === monatVon(r.beginn) && m.uebertrag > 0 ? { schonDa: m.uebertrag } : {}),
+    dazu: m.zufuehrung,
+    ausgegeben: m.verbraucht,
+    ...(m.abgeschlossen ? { abgeschlossen: m.abgeschlossen } : {}),
+  };
 }
 
 /** Die Buchungen sind alle, die sie seit ihrem Beginn getragen hat. */
@@ -378,14 +530,7 @@ export async function ruecklageblattLaden(deps: RuecklagenseitenDeps, ruecklageI
           },
         }
       : {}),
-    verlauf: verlauf.map((m) => ({
-      monat: m.monat,
-      ...(r.anfangsbestand && m.monat === beginn && m.uebertrag > 0 ? { schonDa: m.uebertrag } : {}),
-      dazu: m.zufuehrung,
-      ausgegeben: m.verbraucht,
-      ...(m.abgeschlossen ? { abgeschlossen: m.abgeschlossen } : {}),
-      danach: m.rest,
-    })),
+    verlauf: verlauf.map((m) => ({ monat: m.monat, ...verlaufsmonat(r, m), danach: m.rest })),
     wartend,
     ...zeilen,
   };

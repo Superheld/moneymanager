@@ -164,6 +164,8 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   budgetwahl: () => [HEUTE],
   budgetannahme: () => ["kat-lebensmittel", HEUTE],
   ruecklagenseite: () => [HEUTE],
+  ruecklagenjahr: () => [2026, HEUTE],
+  ruecklagenmonat: () => ["2026-05", HEUTE],
   ruecklagendetails: () => [HEUTE],
   ruecklageblatt: () => ["rue-fall-reise", { ab: 0, anzahl: RUECKLAGENSEITE_HOECHSTENS }, HEUTE],
   ruecklagenformular: () => [],

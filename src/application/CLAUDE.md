@@ -106,7 +106,8 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `budgetblatt` | ebenda | ein Budget: Stand, Buchungen des Monats, Verlauf, Beträge |
 | `budgetwahl`, `budgetannahme` | ebenda | das Formular „Neues Budget": was zur Wahl steht, und was sich aus einer Kategorie annehmen lässt |
 | `ruecklagenseite` | `ruecklagen/ruecklagenseiten.ts` | jede Rücklage mit Stand, Ziel und was fehlt, die zwei Summen, was auf eine Zuordnung wartet |
-| `ruecklagendetails` | ebenda | die Rücklagen je Art, alle zusammen über sechs Monate, was diesen Monat eingegangen ist |
+| `ruecklagenjahr`, `ruecklagenmonat` | ebenda | was am Ende jedes Monats eines Jahres zurückgelegt war, kommende nach Plan; ein Monat je Rücklage mit ihren Buchungen, im laufenden auch, was noch aussteht |
+| `ruecklagendetails` | ebenda | die Rücklagen je Art (Seite „Alle“); `zusammen` und `monat` liest nur noch eine ältere App |
 | `ruecklageblatt` | ebenda | eine Rücklage: Stand, was wartet, Buchungen seit dem Beginn, Verlauf, Beträge oder Ziele |
 | `ruecklagenformular` | ebenda | das Formular „Neue Rücklage": Konten und Kategorien zur Wahl |
 | `ruecklagengeschichte` | ebenda | jedes Mal, dass eine Rücklage gebraucht oder abgeschlossen wurde, erst auf Nachfrage |

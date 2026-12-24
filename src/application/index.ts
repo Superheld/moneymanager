@@ -401,8 +401,12 @@ export {
   type Ruecklagendetails,
   type Ruecklagenereignis,
   type Ruecklagenformular,
+  type Ruecklagenjahr,
+  type Ruecklagenmonat,
+  type Ruecklagenmonatsposten,
   type Ruecklagenposten,
   type Ruecklagenseite,
+  type Ruecklagenverlaufsmonat,
   type Wartende,
 } from "./ruecklagen/ruecklagenseiten";
 export type { NeueRuecklage, Ruecklagenaenderung } from "./ruecklagen/ruecklageAendern";

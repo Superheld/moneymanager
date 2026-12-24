@@ -19,6 +19,10 @@ Doppelte, und die Zeilen einer eingelesenen Datei.
 **Neu:** Je Konto steht, **was wirklich frei ist**: der Stand ohne das Zurückgelegte, ohne
 offene Verträge und ohne offene Budgets bis zum Monatsende.
 
+**Neu:** **Rücklagen über ein ganzes Jahr:** was am Ende jedes Monats zurückgelegt war und nach Plan
+sein wird; antippen zeigt je Rücklage, was dazukam und wofür sie gebraucht wurde. Alle Rücklagen
+stehen auf einer eigenen Seite.
+
 **Geändert:** **Buchungen, die von der Bank kamen, lassen sich nicht mehr löschen**, und ein
 Konto mit solchen Buchungen lässt sich nur stilllegen. Was du von Hand eingetragen hast,
 bleibt löschbar; was aus einer Datei kam, geht zurück zu den eingelesenen Zeilen.

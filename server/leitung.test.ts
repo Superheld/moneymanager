@@ -197,6 +197,8 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
       ["budgetwahl", [heute]],
       ["budgetannahme", ["kat-schule-lernen", heute]],
       ["ruecklagenseite", [heute]],
+      ["ruecklagenjahr", [Number(heute.slice(0, 4)), heute]],
+      ["ruecklagenmonat", [heute.slice(0, 7), heute]],
       ["ruecklagendetails", [heute]],
       ["ruecklageblatt", ["rue-fall-reise", { ab: 0, anzahl: 5 }, heute]],
       ["ruecklagenformular", []],

@@ -21,14 +21,14 @@ export interface GetrageneZeilen {
   readonly uebrige: { readonly treffer: number; readonly ab: number; readonly zeilen: readonly Kurzzeile[] };
 }
 
-interface Getragen {
+export interface Getragen {
   readonly buchung: IstBuchung;
   /** Was die Buchung hier verbraucht; negativ bei einer Erstattung. */
   readonly betrag: Cent;
 }
 
 /** Eine Zeile je Buchung, neueste zuerst: zwei Teile derselben Buchung können hier zusammenkommen. */
-function jeBuchung(posten: readonly Verbrauchsposten[]): Getragen[] {
+export function jeBuchung(posten: readonly Verbrauchsposten[]): Getragen[] {
   const je = new Map<string, Getragen>();
   for (const p of posten) je.set(p.buchung.id, { buchung: p.buchung, betrag: (je.get(p.buchung.id)?.betrag ?? 0) + p.betrag });
   return [...je.values()].reverse();
