@@ -218,10 +218,14 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   ruecklagendetails: () => [HEUTE],
   ruecklageblatt: () => ["rue-fall-reise", { ab: 0, anzahl: RUECKLAGENSEITE_HOECHSTENS }, HEUTE],
   ruecklagenformular: () => [],
+  ruecklagengeschichte: () => [],
+  zuordenbareBuchungen: () => ["rue-fall-teleskop", ""],
   vorsorgeueberblick: () => [HEUTE],
   vorsorgedetails: () => [HEUTE],
   vermoegensstand: () => [HEUTE],
-  vermoegensdetails: () => [HEUTE],
+  vermoegensdetails: () => [],
+  // Über zwölf Monate; „jahre" wächst mit dem Zeitraum, um eine Zeile je Jahr.
+  vermoegensverlauf: () => ["12", HEUTE],
   vermoegensblatt: () => ["schuld", "schuld-ratenkredit", HEUTE],
   vermoegenswahl: () => ["schuld-ratenkredit", HEUTE],
   depotblatt: () => ["depot-1", HEUTE],
@@ -233,6 +237,7 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   // Eine Seite, die schon im kurzen Bestand voll ist (wie `VERTRAGSSEITE`).
   vertragsblatt: () => [VERTRAG, VERTRAGSSEITE, HEUTE],
   vertragswahl: () => [HEUTE],
+  vertragsregel: () => [VERTRAG],
   vertragsannahme: () => ["Steenbeck", null, HEUTE],
   // Der Kategorienbaum allein, für die Auswahlfelder des Kontoauszugs (seit Leitung 10).
   kategorienliste: () => [],
@@ -254,6 +259,9 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   gegenbeinkandidaten: (k) => [k.entwurf.id, "konto-tagesgeld"],
   paarungskandidaten: (k) => [k.buchung.id],
   buchungshistorie: (k) => [k.buchung],
+  buchungsbearbeitung: (k) => [k.buchung.id],
+  buchungsverlauf: (k) => [k.buchung.id],
+  eintragskonten: () => [],
   letztesKonto: () => [],
 };
 

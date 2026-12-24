@@ -13,8 +13,10 @@ import { ImportBereich } from "./adapters/ui/review/ImportBereich";
 import { TrainingBereich } from "./adapters/ui/training/TrainingBereich";
 import { EinstellungenProvider } from "./adapters/ui/bausteine/EinstellungenProvider";
 import { useExperimente } from "./adapters/ui/bausteine/einstellungenKontext";
+import { beiSperrfrist } from "./adapters/ui/bausteine/sperrfrist";
 import { useOberflaeche } from "./adapters/ui/bausteine/oberflaechenwahl";
 import { AlterBesuch } from "./adapters/ui/neu/AlterBesuch";
+import { TrainingBesuch } from "./adapters/ui/neu/TrainingBesuch";
 import { useOrt } from "./adapters/ui/neu/bausteine/verlauf";
 import { NeueOberflaeche } from "./adapters/ui/neu/NeueOberflaeche";
 import { Fehlergrenze } from "./adapters/ui/bausteine/Fehlergrenze";
@@ -195,6 +197,10 @@ export default function App() {
     })();
   }, []);
 
+  // Wer die Frist in den Einstellungen ändert, bekommt sie sofort und nicht erst nach dem
+  // nächsten Entsperren.
+  useEffect(() => beiSperrfrist(setMinuten), []);
+
   useZeitsperre(stand.art === "offen" ? minuten : 0, sperren);
 
   if (startfehler) throw startfehler;
@@ -281,6 +287,16 @@ function Arbeitsflaeche({
   // Serverstörung und Zeitsperre gelten für beide, und keine der beiden kennt sie.
   const neu = useOberflaeche() === "neu";
   const ort = useOrt();
+  // Der Schalter steht in den Einstellungen; ist er aus, führt auch „Vorwärts" nicht mehr hin.
+  if (neu && ort.training && experimente.training) {
+    return (
+      <TrainingBesuch>
+        <Fehlergrenze ruecksetzenBei="training">
+          <TrainingBereich />
+        </Fehlergrenze>
+      </TrainingBesuch>
+    );
+  }
   if (neu && !ort.alt) return <NeueOberflaeche sperren={sperren} onAlterScreen={setScreen} />;
   const alte = (
     <>

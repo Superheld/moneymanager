@@ -3,14 +3,14 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Standbudget, Standkonto } from "../../../../application";
+import type { EinrichtungsschrittId, Standbudget, Standkonto } from "../../../../application";
 import { uebersichtsstand } from "../../../dienstzugang";
 import { useDatum } from "../../bausteine/einstellungenKontext";
 import { Hinweis } from "../bausteine/Bedienung";
 import { BuchungBlatt, type Buchungswahl } from "../bausteine/BuchungBlatt";
 import { HAENGT_AN_ALLEM, useFrisch } from "../bausteine/frisch";
 import { BalkenZeile, Block, Liste, Zeile } from "../bausteine/Liste";
-import { useRahmen } from "../bausteine/rahmenKontext";
+import { useRahmen, type BereichId } from "../bausteine/rahmenKontext";
 import { Betrag, GrosseZahl } from "../bausteine/Zahlen";
 import { heute } from "../bausteine/zeit";
 import { Geladenes } from "../bausteine/Zustaende";
@@ -18,6 +18,16 @@ import { BudgetBlatt } from "../budgets/BudgetBlatt";
 import { Freigabehinweis } from "../fints/Freigabehinweis";
 import { useKontoDazu } from "../fints/KontoDazu";
 import { KommtBlock, Zuletztliste } from "./Geldzeilen";
+
+/** Wo man sagt, was der App noch fehlt. */
+const FEHLT_IN: Readonly<Record<EinrichtungsschrittId, BereichId>> = {
+  konto: "konten",
+  buchungen: "konten",
+  kategorien: "aufgaben",
+  vertraege: "vertraege",
+  budgets: "budgets",
+  ruecklagen: "ruecklagen",
+};
 
 export function UebersichtStand() {
   const { t } = useTranslation();
@@ -42,6 +52,7 @@ export function UebersichtStand() {
               />
               <Freigabehinweis />
               {s.aufgaben > 0 && <Hinweis onKlick={() => oeffnen("aufgaben")}>{t("neu.uebersicht.aufgaben", { count: s.aufgaben })}</Hinweis>}
+              {s.fehlt && <Hinweis onKlick={() => oeffnen(FEHLT_IN[s.fehlt!])}>{t("neu.uebersicht.fehlt.titel", { was: t(`neu.uebersicht.fehlt.${s.fehlt}`) })}</Hinweis>}
               <Block titel={t("neu.uebersicht.zuletzt")}>
                 <Zuletztliste zeilen={s.zuletzt} onWahl={setOffen} />
               </Block>

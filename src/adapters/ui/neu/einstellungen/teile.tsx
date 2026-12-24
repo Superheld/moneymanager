@@ -1,11 +1,9 @@
 // Was die drei Seiten der Einstellungen gleich brauchen: in welcher Betriebsart die App läuft,
 // ob dieses Gerät den Server verwalten darf, und die Wahl aus wenigen Werten.
 
-import { useTranslation } from "react-i18next";
 import { fensterBetrieb, serverBetrieb, verwaltungIch, vorschauBetrieb } from "../../../dienstzugang";
 import { Blatt } from "../bausteine/Blatt";
 import { Liste, Zeile } from "../bausteine/Liste";
-import { useRahmen } from "../bausteine/rahmenKontext";
 import { Klage, useSchreiben } from "../bausteine/Schreiben";
 
 /**
@@ -23,13 +21,6 @@ export function betriebsart(): Betriebsart {
 
 /** Ob der Server diesem Gerät die Verwaltung erlaubt. Nur fragen, wenn mit ihm gearbeitet wird. */
 export const darfVerwalten = async (): Promise<boolean> => (await verwaltungIch()).rechte.includes("verwalten");
-
-/** Eine Zeile, die in die alte Oberfläche führt. */
-export function AltZeile({ name, klein, screen }: { name: string; klein?: string; screen?: "kontenverwaltung" }) {
-  const { t } = useTranslation();
-  const { altOeffnen } = useRahmen();
-  return <Zeile name={name} klein={klein} weiter={t("neu.oeffnen")} onKlick={() => altOeffnen("einstellungen", screen)} />;
-}
 
 /** Eine von wenigen Möglichkeiten: antippen wählt, speichert und schliesst. */
 export function Wahlblatt({

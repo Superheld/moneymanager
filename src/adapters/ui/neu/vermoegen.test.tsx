@@ -236,14 +236,21 @@ describe("Depot", () => {
 });
 
 describe("Details", () => {
-  it("zeigen sechs Monate und die Papiere; weiter zurück geht es in der alten Oberfläche", async () => {
+  it("zeigen den Verlauf, auch über Jahre, woraus jede Säule besteht, und die Papiere", async () => {
     spielstand();
+    const jahre = await dienste.vermoegensverlauf("jahre", HEUTE);
     const u = oeffnen();
     await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
     expect(await screen.findByText("Sammelanlage Breit")).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: v("verlauf", { symbol: "€" }) })).getAllByRole("listitem")).toHaveLength(6);
-    await u.click(await zeile(v("lang")));
-    expect(alterScreen).toHaveBeenCalledWith("vermoegen");
+    const saeulen = () => screen.findByRole("group", { name: v("verlauf", { symbol: "€" }) });
+    expect(within(await saeulen()).getAllByRole("button")).toHaveLength(6);
+    await u.click(screen.getByRole("button", { name: v("spanne.jahre") }));
+    await waitFor(async () => expect(within(await saeulen()).getAllByRole("button")).toHaveLength(jahre.length));
+    await u.click(within(await saeulen()).getByRole("button", { name: new RegExp(`^${v("endeJahr", { jahr: "2025" })}`) }));
+    const block = (await screen.findByRole("heading", { name: v("endeJahr", { jahr: "2025" }) })).closest("section")!;
+    const soll = jahre.find((j) => j.id === "2025")!;
+    expect(glatt(block.textContent)).toContain(v("alles") + euro(soll.netto));
+    expect(glatt(block.textContent)).toContain(v("konten") + euro(soll.konten));
   });
 });
 

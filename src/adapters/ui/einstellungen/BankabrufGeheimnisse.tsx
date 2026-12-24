@@ -4,7 +4,7 @@
 //
 // **Der Wert geht genau einmal hin und kommt nie zurück.** Die Oberfläche kennt nur „hinterlegt
 // seit …“ oder „fehlt“; ein Wert steht in KEINEM State dieser Komponente, sondern im
-// Eingabefeld des Dialogs, und der Dialog gibt ihn mit dem Senden frei: das Feld wird
+// Eingabefeld des Dialogs (`bausteine/Passwortdialog`), und der gibt ihn mit dem Senden frei: das Feld wird
 // geleert, ob das Senden gelang oder nicht, und mit dem Dialog verschwindet der Zustand. Das
 // Feld ist ein Passwortfeld ohne Autofill, damit weder der Browser noch ein Passwortmanager
 // den Wert behält.
@@ -24,10 +24,10 @@ import {
   verwaltungProduktnummerSetzen,
   type VerwaltungGeheimnisse,
 } from "../../dienstzugang";
-import { Button, FormField, Pill } from "../bausteine";
+import { Button, Pill } from "../bausteine";
 import { Stapel } from "../bausteine/Anordnung";
 import { fehlerNachricht, useDatum } from "../bausteine/einstellungenKontext";
-import { Modal } from "../bausteine/Modal";
+import { Passwortdialog } from "../bausteine/Passwortdialog";
 
 interface Zugang {
   readonly id: string;
@@ -166,104 +166,21 @@ export function BankabrufGeheimnisse() {
       )}
 
       {handlung && (
-        <GeheimnisDialog
-          handlung={handlung}
-          onClose={() => setHandlung(null)}
-          onErledigt={(neu) => {
-            setAuskunft({ produktnummerSeit: neu.produktnummerSeit ?? null, pins: Array.isArray(neu.pins) ? neu.pins : [] });
-            setMeldung(handlung.erledigt);
-            setHandlung(null);
+        <Passwortdialog
+          frage={{
+            titel: handlung.titel,
+            text: handlung.text,
+            geheimnis: { feld: handlung.wertFeld },
+            ausfuehren: async (passwort, wert) => {
+              const neu = await handlung.ausfuehren(wert, passwort);
+              setAuskunft({ produktnummerSeit: neu.produktnummerSeit ?? null, pins: Array.isArray(neu.pins) ? neu.pins : [] });
+              setMeldung(handlung.erledigt);
+            },
           }}
+          onClose={() => setHandlung(null)}
+          onErledigt={async () => setHandlung(null)}
         />
       )}
     </Stapel>
-  );
-}
-
-/**
- * Wert und Server-Passwort in EINEM Dialog. Beide Felder sind lokaler Zustand dieses
- * Dialogs: sie werden nach dem Senden geleert (auch bei einem Fehler, damit nichts in einem
- * Feld stehen bleibt, das gleich wieder offen ist) und verschwinden mit dem Dialog.
- */
-function GeheimnisDialog({
-  handlung,
-  onClose,
-  onErledigt,
-}: {
-  handlung: Handlung;
-  onClose: () => void;
-  onErledigt: (neu: VerwaltungGeheimnisse) => void;
-}) {
-  const { t } = useTranslation();
-  const [wert, setWert] = useState("");
-  const [passwort, setPasswort] = useState("");
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [laeuft, setLaeuft] = useState(false);
-  const braucheWert = handlung.wertFeld !== undefined;
-
-  async function senden() {
-    setFehler(null);
-    setLaeuft(true);
-    const gesendet = { wert, passwort };
-    setWert("");
-    setPasswort("");
-    try {
-      onErledigt(await handlung.ausfuehren(gesendet.wert, gesendet.passwort));
-    } catch (e) {
-      setFehler(fehlerNachricht(t, e));
-      setLaeuft(false);
-    }
-  }
-
-  return (
-    <Modal
-      title={handlung.titel}
-      onClose={() => !laeuft && onClose()}
-      footer={
-        <>
-          <Button variant="link" onClick={onClose} disabled={laeuft}>
-            {t("verwaltung.abbrechen")}
-          </Button>
-          <Button variant="primary" onClick={senden} disabled={laeuft || passwort === "" || (braucheWert && wert === "")}>
-            {laeuft ? t("verwaltung.pruefeLaeuft") : t("verwaltung.bestaetigen")}
-          </Button>
-        </>
-      }
-    >
-      <Stapel abstand={3}>
-        <p className="muted" style={{ margin: 0 }}>
-          {handlung.text}
-        </p>
-        {braucheWert && (
-          <FormField label={handlung.wertFeld!}>
-            <input
-              className="field"
-              type="password"
-              value={wert}
-              onChange={(e) => setWert(e.target.value)}
-              autoComplete="new-password"
-              autoCapitalize="off"
-              spellCheck={false}
-              data-erstes-feld
-            />
-          </FormField>
-        )}
-        <FormField label={t("verwaltung.passwort")}>
-          <input
-            className="field"
-            type="password"
-            value={passwort}
-            onChange={(e) => setPasswort(e.target.value)}
-            autoComplete="new-password"
-            data-erstes-feld={braucheWert ? undefined : true}
-          />
-        </FormField>
-        {fehler && (
-          <div role="alert" className="err">
-            {fehler}
-          </div>
-        )}
-      </Stapel>
-    </Modal>
   );
 }

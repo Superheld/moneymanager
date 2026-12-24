@@ -81,7 +81,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 `konten/`, `kategorieAnlegen` in `kategorien/`, `personAnlegen` in `stammdaten/`).
 
 **Die Seiten der neuen Oberfläche: je Seite EIN Aufruf, und er trägt nur, was dort steht**
-(seit 2026-12-23, geprüft in `src/adapters/analyseseiten.test.ts`, `src/adapters/bankseiten.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/einstellungsseiten.test.ts`, `src/adapters/kontoseiten.test.ts`, `src/adapters/ruecklagenseiten.test.ts`, `src/adapters/vermoegensseiten.test.ts`, `src/adapters/vertragsseiten.test.ts` und `src/adapters/vorsorgeseiten.test.ts`):
+(seit 2026-12-23, geprüft in `src/adapters/analyseseiten.test.ts`, `src/adapters/bankseiten.test.ts`, `src/adapters/buchungspflege.test.ts`, `src/adapters/budgetseiten.test.ts`, `src/adapters/einstellungsseiten.test.ts`, `src/adapters/kontoseiten.test.ts`, `src/adapters/ruecklagenseiten.test.ts`, `src/adapters/vermoegensseiten.test.ts`, `src/adapters/vertragsseiten.test.ts` und `src/adapters/vorsorgeseiten.test.ts`):
 
 | Aufruf | Use-Case | zeigt |
 |---|---|---|
@@ -97,6 +97,9 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `geldausblick` | `geldwochensicht.ts` | alle Wochen der Liquiditätsvorschau, ein Konto oder alle für den Alltag zusammen |
 | `aufgaben` | `aufgabensicht.ts` | „Zu erledigen": Buchungen zum Ansehen, Doppelte, und wie viele Zeilen aus einer Datei warten |
 | `buchungsblatt` | `buchungsblatt.ts` | eine Buchung mit Budget, Vertrag und weiteren vom selben Empfänger |
+| `buchungsbearbeitung` | `buchungsbearbeitung.ts` | was sich an einer Buchung ändern lässt und was dafür zur Wahl steht, erst auf Nachfrage |
+| `buchungsverlauf` | ebenda | was an ihr geändert wurde, und ob es sich zurücknehmen lässt |
+| `eintragskonten` | ebenda | die Konten, auf denen man von Hand einträgt |
 | `budgetsstand` | `budgets/budgetseiten.ts` | beide Arten von Budgets, die zwei Summen, Vorschläge |
 | `budgetdetails` | ebenda | die Budgets eines Monats, alle monatlichen zusammen über sechs Monate |
 | `budgetblatt` | ebenda | ein Budget: Stand, Buchungen des Monats, Verlauf, Beträge |
@@ -105,10 +108,13 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `ruecklagendetails` | ebenda | die Rücklagen je Art, alle zusammen über sechs Monate, was diesen Monat eingegangen ist |
 | `ruecklageblatt` | ebenda | eine Rücklage: Stand, was wartet, Buchungen seit dem Beginn, Verlauf, Beträge oder Ziele |
 | `ruecklagenformular` | ebenda | das Formular „Neue Rücklage": Konten und Kategorien zur Wahl |
+| `ruecklagengeschichte` | ebenda | jedes Mal, dass eine Rücklage gebraucht oder abgeschlossen wurde, erst auf Nachfrage |
+| `zuordenbareBuchungen` | `ruecklagen/ruecklagensuche.ts` | Buchungen, die sich einer Rücklage zuordnen lassen, höchstens acht zum Suchtext |
 | `vorsorgeueberblick` | `vorsorge/vorsorgeseiten.ts` | reicht es, was ist da, was kommt je Monat dazu, und die Rechnung dahinter mit ihren Annahmen |
 | `vorsorgedetails` | ebenda | jeder Posten, der zählt, jeder Vertrag, der einzahlt, sechs Monatsstände |
 | `vermoegensstand` | `vermoegen/vermoegensseiten.ts` | was bleibt, Besitz und Schulden, und jede Zeile, aus der die Summen bestehen |
-| `vermoegensdetails` | ebenda | sechs Monatsstände, die Papiere je Depot |
+| `vermoegensdetails` | ebenda | die Papiere je Depot |
+| `vermoegensverlauf` | ebenda | was an jedem Monats- oder Jahresende blieb, und woraus |
 | `vermoegensblatt`, `depotblatt` | ebenda | ein Vermögenswert, eine Schuld mit allem Eingetragenen; ein Depot |
 | `vermoegenswahl` | ebenda | die Formulare: Verträge und Vermögenswerte zur Wahl |
 | `vorsorgewahl` | ebenda | jedes Depot, Konto und jeder Vermögenswert, und ob es zur Vorsorge zählt |
@@ -116,7 +122,8 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `vertragsjahr`, `vertragsmonat` | ebenda | ein Jahr nach Monaten; die Zahlungen eines Monats, erst wenn er gewählt ist |
 | `vertragsuebersicht` | ebenda | alle Verträge mit Turnus, letzter und nächster Buchung |
 | `vertragsblatt` | ebenda | ein Vertrag: Angaben, Buchungen seitenweise, die letzten Zahlungen |
-| `vertragswahl`, `vertragsannahme` | ebenda | das Formular „Neuer Vertrag": was zur Wahl steht, und was die Buchungen über einen Namen sagen |
+| `vertragsregel` | `vertraege/vertragsregel.ts` | woran die Buchungen eines Vertrags zu erkennen sind |
+| `vertragswahl`, `vertragsannahme` | `vertraege/vertragsseiten.ts` | das Formular „Neuer Vertrag": was zur Wahl steht, und was die Buchungen über einen Namen sagen |
 | `kontoangaben` | `konten/kontoAendern.ts` | die Maske „Konto ändern": ein Konto und die Personen zur Wahl; geschrieben wird mit `kontoAendern` |
 | `kontoabgleich` | `buchung/abgleichsicht.ts` | der Abgleich eines Kontos, die jüngsten zwölf Stichtage und Lücken |
 | `entwuerfe` | `entwuerfe.ts` | was eine Datei brachte und noch nicht verbucht ist, seitenweise; dieselbe Auswahl wie die Inbox |

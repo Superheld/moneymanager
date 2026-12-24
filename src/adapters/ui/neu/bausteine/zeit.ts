@@ -5,10 +5,16 @@ import { useMemo } from "react";
 import { toIso } from "../../../../application";
 import { useEinstellungen } from "../../bausteine/einstellungenKontext";
 
+const tag = (n: Date) => toIso({ y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() });
+
 /** Der heutige Tag dieses Geräts, ISO. */
 export function heute(): string {
-  const n = new Date();
-  return toIso({ y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() });
+  return tag(new Date());
+}
+
+/** Der Tag eines gespeicherten Zeitpunkts (UTC) auf diesem Gerät. */
+export function tagVon(zeitpunkt: string): string {
+  return tag(new Date(zeitpunkt));
 }
 
 /** Der Monat davor oder danach, „YYYY-MM". */

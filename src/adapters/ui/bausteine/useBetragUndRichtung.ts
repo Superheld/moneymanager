@@ -21,7 +21,8 @@
 import { useState } from "react";
 import type { Charakter } from "../../../application";
 import type { Geld } from "./einstellungenKontext";
-import { betragsHoehe, richtungVon, vorzeichenAbspalten, type Richtung } from "./Richtungswahl";
+import { betragsHoehe, richtungVon } from "./Richtungswahl";
+import { vorzeichenAbspalten, type Richtung } from "./vorzeichen";
 
 export function useBetragUndRichtung(startBetrag: number | undefined, geld: Geld) {
   const [betrag, setBetrag] = useState(startBetrag == null ? "" : betragsHoehe(startBetrag, geld));

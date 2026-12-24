@@ -117,7 +117,7 @@ Sechs Dinge, die man wissen muss:
 offen ist, wirkt es nicht — der Schlüssel liegt dann im selben Speicher. Das ist Fall D
 aus dem Bedrohungsmodell und bleibt Sache von CSP und Capabilities.
 
-Die **Zeitsperre** (Einstellungen → Verschlüsselung, Vorgabe 15 Minuten, abschaltbar)
+Die **Zeitsperre** (in den Einstellungen, Vorgabe 15 Minuten, abschaltbar; eine Änderung gilt sofort)
 deckt den Fall ab, den weder Dateirechte noch Verschlüsselung erreichen: jemand setzt
 sich an den entsperrten Rechner. Aus demselben Grund ist der Wiederherstellungscode dort
 nur gegen die Passphrase einzusehen — läge er offen, wäre die Sperre umsonst.

@@ -91,7 +91,7 @@ export async function splitAufheben(ledger: LedgerPort, buchung: IstBuchung): Pr
  * Positiv = noch offen, negativ = zu viel verteilt. Rechnet in Beträgen OHNE Vorzeichen,
  * weil die Eingabe positiv ist.
  */
-export function offenerRest(buchung: IstBuchung, eingaben: readonly AufteilungEingabe[]): number {
+export function offenerRest(buchung: Pick<IstBuchung, "betrag">, eingaben: readonly AufteilungEingabe[]): number {
   const verteilt = eingaben.reduce((s, e) => s + (Number.isFinite(e.betrag) ? e.betrag : 0), 0);
   return Math.abs(buchung.betrag) - verteilt;
 }

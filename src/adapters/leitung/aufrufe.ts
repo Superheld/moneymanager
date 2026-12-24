@@ -213,22 +213,32 @@ export const ERLAUBT: readonly string[] = [
   "budgetannahme",
   "budgetErstellen",
   "budgetAendern",
-  // Rücklagen: Stand, je Art, eine Rücklage, was das Formular anbietet; die beiden letzten schreiben.
+  // Rücklagen: Stand, je Art, eine Rücklage, was das Formular anbietet, die Geschichte, was sich
+  // zuordnen lässt; die übrigen schreiben.
   "ruecklagenseite",
   "ruecklagendetails",
   "ruecklageblatt",
   "ruecklagenformular",
+  "ruecklagengeschichte",
+  "zuordenbareBuchungen",
   "ruecklageErstellen",
   "ruecklageAendern",
+  "ersatzErstellen",
+  "ersatzAendern",
+  "ruecklageKategorieAendern",
+  "ruecklageFormAendern",
+  "ruecklageAlsSparziel",
+  "altruecklageAusbuchen",
   // Vorsorge: Stand mit der Rechnung dahinter, Details; die beiden letzten schreiben.
   "vorsorgeueberblick",
   "vorsorgedetails",
   "vorsorgeAendern",
   "vorsorgeAnnahmeLoeschen",
-  // Vermögen: Stand, Details, das Blatt eines Eintrags und eines Depots, was zur Wahl steht;
+  // Vermögen: Stand, Details, der Verlauf, das Blatt eines Eintrags und eines Depots, was zur Wahl steht;
   // die letzten sechs schreiben.
   "vermoegensstand",
   "vermoegensdetails",
+  "vermoegensverlauf",
   "vermoegensblatt",
   "vermoegenswahl",
   "depotblatt",
@@ -240,7 +250,7 @@ export const ERLAUBT: readonly string[] = [
   "depotAngabenAendern",
   "vorsorgeZaehlt",
   // Verträge: Stand, ein Jahr und einer seiner Monate, alle Verträge, einer, und was das
-  // Formular annimmt; die letzten drei schreiben.
+  // Formular annimmt, woran seine Buchungen zu erkennen sind; die letzten drei schreiben.
   "vertragsstand",
   "vertragsjahr",
   "vertragsmonat",
@@ -248,8 +258,10 @@ export const ERLAUBT: readonly string[] = [
   "vertragsblatt",
   "vertragswahl",
   "vertragsannahme",
+  "vertragsregel",
   "vertragErstellen",
   "vertragAendern",
+  "vertragsregelAendern",
   // Was der Kontoauszug nachfragt, statt aus einer mitgeschickten Sicht selbst zu rechnen
   // (seit Leitung 3): das Gebuchte eines Kontos seitenweise, der Vergleich eines Verdachts.
   "kontoauszug",
@@ -292,6 +304,17 @@ export const ERLAUBT: readonly string[] = [
   "paarungLoesen",
   "buchungshistorie",
   "buchungZuruecksetzen",
+  // Das Buchungsblatt der neuen Oberfläche: hinein Kennung und Änderung, nie eine ganze Buchung.
+  "buchungsbearbeitung",
+  "buchungsverlauf",
+  "eintragskonten",
+  "buchungAendern",
+  "buchungAufteilen",
+  "buchungsaufteilungAufheben",
+  "buchungUmbuchen",
+  "umbuchungLoesen",
+  "buchungEntfernen",
+  "buchungsaenderungenZuruecknehmen",
   "appStarten",
   "letztesKonto",
   "letztesKontoMerken",

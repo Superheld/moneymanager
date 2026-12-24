@@ -227,6 +227,10 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
     await dienste.vertragserkennungSpeichern({ ...regel, merkmale: [{ art: "empfaenger", muster: "Niemand" }] });
     expect(await zuordnung("q-0")).toBeUndefined();
   },
+  async vertragsregelAendern() {
+    await dienste.vertragsregelAendern(ids.quellmann, { merkmale: [{ art: "empfaenger", muster: "Niemand" }] });
+    expect(await zuordnung("q-0")).toBeUndefined();
+  },
   async vertraegeSammelZuordnen() {
     await dienste.vertragZuordnenVonHand("q-0", null);
     await dienste.vertraegeSammelZuordnen(["q-0"], { art: "automatik" });
@@ -260,6 +264,34 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
     await dienste.buchungZuruecksetzen(await buchung("q-0"));
     expect((await buchung("q-0")).betrag).toBe(-2390);
     expect((await zuordnung("q-0"))?.vertragId).toBe(ids.quellmann);
+  },
+  async buchungAendern() {
+    await dienste.buchungAendern("q-0", { betrag: -9990 });
+    expect(await zuordnung("q-0")).toBeUndefined();
+  },
+  async buchungsaenderungenZuruecknehmen() {
+    await dienste.buchungAendern("q-0", { betrag: -9990 });
+    await dienste.buchungsaenderungenZuruecknehmen("q-0");
+    expect((await zuordnung("q-0"))?.vertragId).toBe(ids.quellmann);
+  },
+  async buchungAufteilen() {
+    await dienste.buchungAufteilen("q-0", TEILE);
+  },
+  async buchungsaufteilungAufheben() {
+    await dienste.buchungAufteilen("q-0", TEILE);
+    await dienste.buchungsaufteilungAufheben("q-0");
+  },
+  async buchungUmbuchen() {
+    await dienste.umbuchungLoesen("ab-0");
+    await dienste.buchungUmbuchen("ab-0", { buchungId: "zu-0" });
+    expect((await zuordnung("ab-0"))?.vertragId).toBe(ids.sparrate);
+  },
+  async umbuchungLoesen() {
+    await dienste.umbuchungLoesen("zu-0");
+    expect(await zuordnung("ab-0")).toBeUndefined();
+  },
+  async buchungEntfernen() {
+    await dienste.buchungEntfernen("q-0");
   },
   async buchungLoeschen() {
     await dienste.buchungLoeschen("q-0");
@@ -411,6 +443,7 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   kontoStilllegen: "Ändert nur, ob das Konto geführt wird; Buchungen bleiben.",
   kontoWiederaufnehmen: "Wie kontoStilllegen.",
   ruecklageAusbuchen: "Setzt an der Buchung nur, ob sie gegen ein Budget zählt.",
+  altruecklageAusbuchen: "Wie ruecklageAusbuchen.",
   ...Object.fromEntries([
     "budgetLoeschen", "budgetBetragLoeschen", "budgetAnlegen", "budgetErstellen", "budgetAendern", "budgetvorschlagVerwerfen", "regionSetzen",
     "experimentSetzen", "personAnlegen", "bereichskontenSetzen", "kategorieAnlegen", "standardkategorienAnlegen",
@@ -419,7 +452,8 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
     "vermoegenswertErstellen", "vermoegenswertAngabenAendern", "schuldErstellen", "schuldAngabenAendern", "depotAngabenAendern", "vorsorgeZaehlt",
     "vermoegenswertAendern", "vermoegenswertFuehren", "vermoegenswertLoeschen", "wertEintragen", "wertEntfernen",
     "schuldAnlegen", "schuldAendern", "schuldFuehren", "schuldLoeschen", "restschuldEintragen", "restschuldEntfernen",
-    "uebertragvorschlagVerwerfen", "ruecklageAnlegen", "ruecklageAktualisieren", "ruecklageErstellen", "ruecklageAendern", "ruecklageRateLoeschen",
+    "uebertragvorschlagVerwerfen", "ruecklageAnlegen", "ruecklageAktualisieren", "ruecklageErstellen", "ruecklageAendern", "ersatzErstellen", "ersatzAendern", "ruecklageKategorieAendern", "ruecklageFormAendern", "ruecklageAlsSparziel",
+    "ruecklageRateLoeschen",
     "ruecklageZuordnen", "ruecklageAbschliessen", "ruecklageLoeschen", "modellTrainieren", "herkunftUmschalten",
     "wortSperren", "wortFreigeben", "grundausstattungZurueck", "letztesKontoMerken",
   ].map((n) => [n, "Berührt weder Buchung, Beleg, Vertrag noch Erkennung."])),

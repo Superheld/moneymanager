@@ -423,6 +423,95 @@ describe("Ändern", () => {
   });
 });
 
+describe("Was seltener wechselt", () => {
+  const alles = () => zeilen("SELECT * FROM ruecklage WHERE id NOT IN ('rue-fall-lager', 'rue-fall-fernseher', 'rue-fall-kueche') ORDER BY id");
+
+  it("ein Ersatz trägt dasselbe wie aus der alten Maske, und seine Buchung ihren Namen", async () => {
+    buche("kauf", "2025-06-10", -60000, "kat-haushalt");
+    const id = await dienste.ersatzErstellen({ name: "Werkbank", kontoId: "konto-tagesgeld", sache: { wert: 60000, am: "2025-06-10", haelt: 60, buchungId: "kauf" } }, HEUTE);
+    const alt = await dienste.ruecklageAnlegen({ bezeichnung: "Werkbank", gruppe: "wertverlust", beginn: HEUTE, kontoId: "konto-tagesgeld", kaufDatum: "2025-06-10", kaufPreis: 60000, nutzungsdauerMonate: 60 });
+    const ohne = (x: string) => zeile(x).map((z) => z.filter((w) => w !== x && w !== "kauf" && w !== null));
+    expect(ohne(id)).toEqual(ohne(alt.id));
+    expect(await blatt(id)).toMatchObject({ art: "wertverlust", stand: 12000, wertverlust: { wert: 60000, am: "2025-06-10", haelt: 60, buchung: { id: "kauf", name: "Name kauf" } } });
+    await expect(dienste.ersatzErstellen({ name: "Zwei", sache: { wert: 1, am: "2025-06-10", haelt: 60, buchungId: "kauf" } }, HEUTE)).rejects.toThrow("ruecklage.kaufbuchungVergeben");
+  });
+
+  it.each<[string, () => Promise<unknown>, string]>([
+    ["ohne Dauer", () => dienste.ersatzErstellen({ name: "X", sache: { wert: 100, am: "2025-01-01", haelt: 0 } }, HEUTE), "ruecklage.kaufUnvollstaendig"],
+    ["ohne Namen", () => dienste.ersatzErstellen({ name: " ", sache: { wert: 100, am: "2025-01-01", haelt: 5 } }, HEUTE), "bezeichnung.fehlt"],
+    ["auf ein stillgelegtes Konto", () => dienste.ersatzErstellen({ name: "X", kontoId: "konto-alt", sache: { wert: 100, am: "2025-01-01", haelt: 5 } }, HEUTE), "konto.waehlen"],
+    ["Kategorie mit Budget", () => dienste.ruecklageKategorieAendern("rue-fall-lager", "kat-lebensmittel", HEUTE), "ruecklage.kategorieHatBudget"],
+    ["Kategorie an einem Ersatz", () => dienste.ruecklageKategorieAendern("rue-fall-fernseher", "kat-sport", HEUTE), "kategorie.waehlen"],
+    ["ausbuchen, was abgeschlossen wird", () => dienste.altruecklageAusbuchen("rue-fall-lager", { datum: HEUTE, betrag: 100 }), "ruecklage.abschliessenStattAusbuchen"],
+    ["kein Altbestand", () => dienste.ruecklageAlsSparziel("rue-fall-lager", HEUTE), "ruecklage.keinAltbestand"],
+  ])("weist ab: %s", async (_name, tun, code) => {
+    const vorher = bestand();
+    await expect(tun()).rejects.toThrow(code);
+    expect(bestand()).toBe(vorher);
+  });
+
+  it("die Kategorie lösen lässt Betrag, Name und Konto, wie sie sind; nachgetragen gilt sie ab heute", async () => {
+    const [vorher, davor] = [await blatt("rue-fall-lager"), alles()];
+    await dienste.ruecklageKategorieAendern("rue-fall-lager", null, HEUTE);
+    expect(await blatt("rue-fall-lager")).toMatchObject({ name: vorher.name, kontoId: vorher.kontoId, betraege: vorher.betraege, jeMonat: vorher.jeMonat });
+    expect((await blatt("rue-fall-lager")).kategorie).toBeUndefined();
+    await dienste.ruecklageKategorieAendern("rue-fall-lager", "kat-elektronik", HEUTE);
+    expect(zeilen("SELECT kategorie_id, findet_ab FROM ruecklage WHERE id = 'rue-fall-lager'")).toEqual([["kat-elektronik", HEUTE]]);
+    expect(alles()).toEqual(davor);
+  });
+
+  it("Ziel und fester Betrag wechseln seit dem Beginn, das Angesparte bleibt; mit geändertem Ziel geht es nicht mehr", async () => {
+    const id = await dienste.ruecklageErstellen(neu({ seit: "2026-01", angespart: 10000 }));
+    expect((await blatt(id)).umstellbar).toBe(true);
+    const form = { ziel: 70000, bis: "2027-01" };
+    await dienste.ruecklageFormAendern(id, form, HEUTE);
+    expect(await blatt(id)).toMatchObject({ art: "ziel", bis: "2027-01", ziel: { betrag: 70000 }, stand: ruecklagenplan({ form, seit: "2026-01", angespart: 10000 }, HEUTE)!.heute });
+    // Die festen Beträge von vorher ruhen; zurück gälten sie wieder, deshalb bietet es niemand an.
+    expect((await blatt(id)).umstellbar).toBeUndefined();
+    const reise = await dienste.ruecklageErstellen(neu({ form, seit: "2026-01" }));
+    await dienste.ruecklageAendern(reise, { ziel: { cent: 80000, bis: "2027-01", abMonat: "2026-06" } });
+    expect((await blatt(reise)).umstellbar).toBeUndefined();
+    await expect(dienste.ruecklageFormAendern(reise, { jeMonat: 100 }, HEUTE)).rejects.toThrow("ruecklage.zielGeaendert");
+  });
+
+  it("vom Ziel zum festen Betrag gilt er seit dem Beginn", async () => {
+    const id = await dienste.ruecklageErstellen(neu({ form: { ziel: 120000, bis: "2027-01" }, seit: "2026-01" }));
+    await dienste.ruecklageFormAendern(id, { jeMonat: 5000 }, HEUTE);
+    expect(await blatt(id)).toMatchObject({ art: "frei", jeMonat: 5000, stand: 25000 });
+    expect(reihe(id)).toEqual([["2026-01", 5000]]);
+  });
+
+  it("wie jede andere geführt behält die von früher ihren Stand", async () => {
+    const vorher = await blatt("rue-fall-kueche");
+    await dienste.ruecklageAlsSparziel("rue-fall-kueche", HEUTE);
+    expect(await blatt("rue-fall-kueche")).toMatchObject({ art: "ziel", stand: vorher.stand, jeMonat: vorher.jeMonat });
+  });
+
+  it("zur Wahl steht nur, was sich zuordnen lässt; zugeordnet steht es bei ihr und nicht mehr zur Wahl", async () => {
+    buche("ohne", "2026-06-10", -100, "kat-sport");
+    db.run("UPDATE ist_buchung SET kategorie_id = NULL WHERE id = 'ohne'");
+    buche("alt", "2020-01-01", -100, "kat-sport");
+    buche("neu", "2026-06-10", -12345, "kat-sport");
+    const wahl = (suche: string) => dienste.zuordenbareBuchungen("rue-fall-teleskop", suche);
+    expect(await wahl("ohne")).toEqual([]);
+    expect(await wahl("alt 2020")).toEqual([]);
+    expect(await wahl("name 123,45")).toMatchObject([{ buchungId: "neu", kategorieId: "kat-sport", betrag: -12345 }]);
+    expect(await wahl("")).toHaveLength(8);
+    await dienste.ruecklageZuordnen({ istbuchungId: "neu", kategorieId: "kat-sport", ruecklageId: "rue-fall-teleskop" });
+    expect(await wahl("name 123,45")).toEqual([]);
+    expect((await blatt("rue-fall-teleskop")).uebrige.zeilen.map((z) => z.id)).toContain("neu");
+    expect(await dienste.zuordenbareBuchungen("rue-fall-kueche", "")).toEqual([]);
+  });
+
+  it("die Geschichte ist die der alten Seite, und die Details zählen sie", async () => {
+    const [jetzt, alt] = [await dienste.ruecklagengeschichte(), (await dienste.ruecklagen(HEUTE)).geschichte];
+    expect(jetzt.map((e) => [e.id, e.name, e.ausgegeben, e.angespart ?? null, e.ungedeckt ?? 0, e.frei ?? 0, !!e.beendet, e.buchung?.name ?? ""]))
+      .toEqual(alt.map((z) => [z.id, z.bezeichnung, z.ausgabe, z.angespart, z.ungedeckt ?? 0, z.frei ?? 0, z.beendet, z.buchungsname]));
+    expect(jetzt.length).toBeGreaterThan(2);
+    expect((await dienste.ruecklagendetails(HEUTE)).geschichte).toBe(jetzt.length);
+  });
+});
+
 describe("Jeder Aufruf liest jede grosse Tabelle höchstens einmal ganz", () => {
   const ganz = (tabelle: string) => abfragen.filter((s) => new RegExp(`FROM ${tabelle}\\b`).test(s) && !/\bWHERE\b/.test(s)).length;
   it.each<[string, () => Promise<unknown>, number]>([
@@ -430,6 +519,7 @@ describe("Jeder Aufruf liest jede grosse Tabelle höchstens einmal ganz", () => 
     ["ruecklagendetails", () => dienste.ruecklagendetails(HEUTE), 1],
     ["ruecklageblatt", () => blatt("rue-fall-lager"), 1],
     ["ruecklagenformular", () => dienste.ruecklagenformular(), 0],
+    ["ruecklagengeschichte", () => dienste.ruecklagengeschichte(), 1],
   ])("%s", async (_name, aufruf, buchungen) => {
     await aufruf();
     expect([ganz("ist_buchung"), ganz("umsatz_roh")]).toEqual([buchungen, 0]);

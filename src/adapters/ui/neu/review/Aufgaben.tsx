@@ -13,6 +13,7 @@ import { useSeitenweise } from "../../bausteine/useSeitenweise";
 import { Abhakliste } from "../bausteine/Abhakliste";
 import { BuchungBlatt, type Buchungswahl } from "../bausteine/BuchungBlatt";
 import { useBuchungsname } from "../bausteine/Buchungszeile";
+import { DoppelteBlatt } from "../bausteine/DoppelteBlatt";
 import { HAENGT_AN_ALLEM, inSeiten, useFrisch } from "../bausteine/frisch";
 import { Knopf, Knopfreihe } from "../bausteine/Knopf";
 import { Block, Liste, Zeile } from "../bausteine/Liste";
@@ -22,7 +23,6 @@ import { Betrag } from "../bausteine/Zahlen";
 import { Fehlgeschlagen, Laedt, Leer } from "../bausteine/Zustaende";
 import { AbrufBlatt } from "../fints/AbrufBlatt";
 import { DateiEinlesen } from "../import/DateiEinlesen";
-import { DoppelteBlatt } from "./DoppelteBlatt";
 import { Eingelesen } from "./Eingelesen";
 
 /** Die Sicht als Liste, die seitenweise wächst: geblättert wird nur in den Buchungen. */
@@ -119,7 +119,7 @@ function Doppelte({ doppelte }: { doppelte: Aufgabensicht["doppelte"] }) {
         ))}
       </Liste>
       {rest > 0 && <p className="n-leise">{t("neu.aufgaben.doppeltRest", { count: rest })}</p>}
-      {offen && <DoppelteBlatt paar={offen} onSchliessen={() => setOffen(null)} />}
+      {offen && <DoppelteBlatt ids={offen.zeilen.map((z) => z.id)} onSchliessen={() => setOffen(null)} />}
     </Block>
   );
 }

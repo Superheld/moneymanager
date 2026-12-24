@@ -1,6 +1,7 @@
 // Rücklagen, Details: je Art getrennt, wann es geschafft ist und was je Monat dazukommt; darunter
 // alle zusammen über sechs Monate, und ob das Geld diesen Monat wirklich auf die Konten kam. Die
-// letzte Säule ist der Stand von heute und damit die Summe der Listen.
+// letzte Säule ist der Stand von heute und damit die Summe der Listen. Am Ende, zugeklappt, was
+// schon abgeschlossen ist.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,6 +14,7 @@ import { Saeulen } from "../bausteine/Saeulen";
 import { Betrag } from "../bausteine/Zahlen";
 import { heute, useMonat } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
+import { Geschichte } from "./Geschichte";
 import { RuecklageBlatt, type RuecklageAngabe } from "./RuecklageBlatt";
 import { alsSatz, Standwert } from "./teile";
 
@@ -23,7 +25,12 @@ export function RuecklagenDetails() {
   return (
     <>
       <Geladenes stand={stand} onNochmal={nochmal}>
-        {(d) => (d.gruppen.length === 0 ? <Leer titel={t("neu.ruecklagen.leer")}>{t("neu.ruecklagen.leerText")}</Leer> : <Inhalt d={d} onOeffnen={setOffen} />)}
+        {(d) => (
+          <>
+            {d.gruppen.length === 0 ? <Leer titel={t("neu.ruecklagen.leer")}>{t("neu.ruecklagen.leerText")}</Leer> : <Inhalt d={d} onOeffnen={setOffen} />}
+            <Geschichte anzahl={d.geschichte} />
+          </>
+        )}
       </Geladenes>
       {offen && <RuecklageBlatt ruecklage={offen} onSchliessen={() => setOffen(null)} />}
     </>

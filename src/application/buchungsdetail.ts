@@ -297,8 +297,8 @@ async function entwurfsbestand(deps: BuchungsdetailDeps, entwurf: Umsatz, umfeld
  * den Bestand (`ledgerVerdacht` mit `nurFuer`). Ob die Buchungen der übrigen Belege noch
  * stehen, fragt das Ledger, ohne sie zu laden.
  */
-async function buchungsverdacht(
-  deps: BuchungsdetailDeps,
+export async function buchungsverdacht(
+  deps: { readonly ledger: BuchungenVorhanden },
   istId: string,
   umfeld: readonly Umsatz[],
   freigegeben: ReadonlySet<string>,

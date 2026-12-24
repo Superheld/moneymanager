@@ -383,6 +383,12 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   ),
   ruecklageErstellen: direkt(() => dienste.ruecklageErstellen({ name: "Ohlert", form: { ziel: 60000, bis: "2026-12" }, seit: "2026-03", angespart: 10000, kontoId: "konto-tagesgeld" })),
   ruecklageAendern: direkt(() => dienste.ruecklageAendern("rue-fall-lager", { name: "Lager", jeMonat: { cent: 4000, abMonat: "2026-06" }, kontoId: null })),
+  ersatzErstellen: direkt(() => dienste.ersatzErstellen({ name: "Werkbank", sache: { wert: 60000, am: "2025-06-01", haelt: 60 } }, HEUTE)),
+  ersatzAendern: direkt(() => dienste.ersatzAendern("rue-fall-fernseher", { sache: { wert: 90000, am: "2024-06-15", haelt: 48 } }, HEUTE)),
+  ruecklageKategorieAendern: direkt(() => dienste.ruecklageKategorieAendern("rue-fall-lager", null, HEUTE)),
+  ruecklageFormAendern: direkt(() => dienste.ruecklageFormAendern("rue-fall-lager", { ziel: 60000, bis: "2027-01" }, HEUTE)),
+  ruecklageAlsSparziel: direkt(() => dienste.ruecklageAlsSparziel("rue-fall-kueche", HEUTE)),
+  altruecklageAusbuchen: fall(async () => gebuchtMitBeleg(2), (kauf) => dienste.altruecklageAusbuchen("rue-fall-kueche", { datum: HEUTE, buchungId: kauf })),
   ruecklageRateLoeschen: fall(
     async () => db.run("INSERT INTO ruecklage_rate (ruecklage_id, ab_monat, betrag) VALUES ('rue-fall-lager', '2026-05', 4000)"),
     () => dienste.ruecklageRateLoeschen("rue-fall-lager", "2026-05"),
@@ -410,6 +416,7 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     async () => (await dienste.vertragserkennungen()).find((e) => e.vertragId === "vertrag-internet")!,
     (regel) => dienste.vertragserkennungSpeichern({ ...regel, merkmale: [{ art: "empfaenger", muster: "Niemand" }] }),
   ),
+  vertragsregelAendern: direkt(() => dienste.vertragsregelAendern("vertrag-internet", { merkmale: [{ art: "empfaenger", muster: "Niemand" }] })),
   importUebernehmen: direkt(() => dienste.importUebernehmen({
     quelle: "csv", zeitpunkt: `${HEUTE}T10:00:00`, konten: [{ quelleKey: "giro", kontoId: "konto-giro" }],
     rohUmsaetze: [{ buchungstag: "2026-06-12", betrag: -2390, waehrung: "EUR", gegenpartei: "Kesselmann", verwendungszweck: "", kontoName: "giro", quelle: "csv" }],
@@ -548,6 +555,33 @@ const FAELLE: Readonly<Record<string, Fall>> = {
       return buchung(b.id);
     },
     (b) => dienste.buchungZuruecksetzen(b),
+  ),
+  buchungAendern: direkt(() => dienste.buchungAendern(gebuchtMitBeleg(), { kontoId: "konto-kk", kategorieId: "kat-steuern" })),
+  buchungAufteilen: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungAufteilen(b.id, [
+    { betrag: Math.abs(b.betrag) - 100, kategorieId: "kat-steuern" },
+    { betrag: 100, kategorieId: "kat-haushalt" },
+  ])),
+  buchungsaufteilungAufheben: fall(
+    async () => {
+      const b = await buchung(gebuchtMitBeleg());
+      await dienste.buchungAufteilen(b.id, [{ betrag: Math.abs(b.betrag) - 100, kategorieId: "kat-steuern" }, { betrag: 100, kategorieId: "kat-haushalt" }]);
+      return b.id;
+    },
+    (id) => dienste.buchungsaufteilungAufheben(id),
+  ),
+  buchungUmbuchen: fall(
+    () => dienste.buchungErfassen({ kontoId: "konto-bar", datum: "2026-06-04", betrag: -1500, charakter: "Aufwand" }),
+    (b) => dienste.buchungUmbuchen(b.id, { kontoId: "konto-sparen" }),
+  ),
+  umbuchungLoesen: direkt(() => dienste.umbuchungLoesen("buchung-0007")),
+  buchungEntfernen: direkt(() => dienste.buchungEntfernen(gebuchtMitBeleg())),
+  buchungsaenderungenZuruecknehmen: fall(
+    async () => {
+      const b = await dienste.buchungErfassen({ kontoId: "konto-bar", datum: "2026-06-04", betrag: -1500, charakter: "Aufwand" });
+      await dienste.buchungAendern(b.id, { betrag: -9990 });
+      return b.id;
+    },
+    (id) => dienste.buchungsaenderungenZuruecknehmen(id),
   ),
   appStarten: { aufruf: () => dienste.appStarten(), ohneWirkung: true },
   letztesKontoMerken: direkt(() => dienste.letztesKontoMerken("konto-kk")),

@@ -185,10 +185,12 @@ import { kontobelegungLaden, type Belegungssicht } from "../application/kontobel
 import {
   ruecklageblattLaden,
   ruecklagendetailsLaden,
+  ruecklagengeschichteLaden,
   ruecklagenformularLaden,
   ruecklagenseiteLaden,
   type Ruecklageblatt,
   type Ruecklagendetails,
+  type Ruecklagenereignis,
   type Ruecklagenformular,
   type Ruecklagenseite,
 } from "../application/ruecklagen/ruecklagenseiten";
@@ -198,6 +200,19 @@ import {
   type NeueRuecklage,
   type Ruecklagenaenderung,
 } from "../application/ruecklagen/ruecklageAendern";
+import {
+  altruecklageAusbuchen as altruecklageAusbuchenUseCase,
+  ersatzAendern as ersatzAendernUseCase,
+  ersatzErstellen as ersatzErstellenUseCase,
+  ruecklageAlsSparziel as ruecklageAlsSparzielUseCase,
+  ruecklageFormAendern as ruecklageFormAendernUseCase,
+  ruecklageKategorieAendern as ruecklageKategorieAendernUseCase,
+  type Ausbuchung,
+  type Ersatzaenderung,
+  type NeuerErsatz,
+} from "../application/ruecklagen/ruecklageUmstellen";
+import type { Ruecklagenform } from "../application/ruecklagen/ruecklagenform";
+import { zuordenbareLaden, type Zuordenbar } from "../application/ruecklagen/ruecklagensuche";
 import { geldJeKontoLaden, type GeldJeKonto } from "../application/ruecklagen/geldJeKonto";
 import {
   uebertragvorschlaegeLaden,
@@ -244,13 +259,16 @@ import {
   vermoegensblattLaden,
   vermoegensdetailsLaden,
   vermoegensstandLaden,
+  vermoegensverlaufLaden,
   vermoegenswahlLaden,
   vorsorgewahlLaden,
   type Depotblatt,
   type Eintragsart,
   type Vermoegensblatt,
   type Vermoegensdetails,
+  type Vermoegensspanne,
   type Vermoegensstand,
+  type Vermoegensstufe,
   type Vermoegenswahl,
   type Vorsorgewahlposten,
 } from "../application/vermoegen/vermoegensseiten";
@@ -347,6 +365,25 @@ import {
 import { geldausblickLaden, kontowochenLaden, type Geldausblick, type Kontoausblick } from "../application/geldwochensicht";
 import { aufgabenLaden, type Aufgabensicht } from "../application/aufgabensicht";
 import { buchungsblattLaden, type Buchungsblatt } from "../application/buchungsblatt";
+import {
+  buchungsbearbeitungLaden,
+  buchungsverlaufLaden,
+  eintragskontenLaden,
+  type Benannt,
+  type Buchungsbearbeitung,
+  type Buchungsverlauf,
+} from "../application/buchungsbearbeitung";
+import {
+  buchungAendern as buchungAendernUseCase,
+  buchungAufteilen as buchungAufteilenUseCase,
+  buchungEntfernen as buchungEntfernenUseCase,
+  buchungUmbuchen as buchungUmbuchenUseCase,
+  buchungsaenderungenZuruecknehmen as buchungsaenderungenZuruecknehmenUseCase,
+  buchungsaufteilungAufheben as buchungsaufteilungAufhebenUseCase,
+  umbuchungLoesen as umbuchungLoesenUseCase,
+  type Buchungsaenderung,
+  type Gegenseite,
+} from "../application/buchung/buchungPflege";
 import { buchungsdetailLaden, type Buchungsdetail, type Buchungsdetailfrage } from "../application/buchungsdetail";
 import {
   gegenbeinkandidatenLaden,
@@ -417,6 +454,12 @@ import {
   type NeuerVertrag,
   type Vertragsaenderung,
 } from "../application/vertraege/vertragPflege";
+import {
+  vertragsregelAendern as vertragsregelAendernUseCase,
+  vertragsregelLaden,
+  type Regelaenderung,
+  type Vertragsregel,
+} from "../application/vertraege/vertragsregel";
 import {
   vertragsannahmeLaden,
   vertragsblattLaden,
@@ -1037,8 +1080,13 @@ export function vermoegensstand(heute: string): Promise<Vermoegensstand> {
 }
 
 /** Vermögen, Details: sechs Monate und die Papiere in den Depots. */
-export function vermoegensdetails(heute: string): Promise<Vermoegensdetails> {
-  return vermoegensdetailsLaden(VORSORGE_DEPS, heute);
+export function vermoegensdetails(): Promise<Vermoegensdetails> {
+  return vermoegensdetailsLaden(VORSORGE_DEPS);
+}
+
+/** Vermögen, Details: was an jedem Monats- oder Jahresende blieb, und woraus. */
+export function vermoegensverlauf(spanne: Vermoegensspanne, heute: string): Promise<readonly Vermoegensstufe[]> {
+  return vermoegensverlaufLaden(VORSORGE_DEPS, spanne, heute);
 }
 
 export function vermoegensblatt(art: Eintragsart, id: string, heute: string): Promise<Vermoegensblatt | null> {
@@ -1234,6 +1282,46 @@ export function ruecklageErstellen(neu: NeueRuecklage): Promise<string> {
 /** Name, Konto, Betrag (ab einem Monat) oder Ziel ändern; was nicht genannt ist, bleibt. */
 export function ruecklageAendern(ruecklageId: string, aenderung: Ruecklagenaenderung): Promise<void> {
   return ruecklageAendernUseCase(RUECKLAGEN_DEPS, ruecklageId, aenderung);
+}
+
+/** Jedes Mal, dass eine Rücklage gebraucht oder abgeschlossen wurde, auch die inzwischen erledigten. */
+export function ruecklagengeschichte(): Promise<readonly Ruecklagenereignis[]> {
+  return ruecklagengeschichteLaden(RUECKLAGEN_DEPS);
+}
+
+/** Buchungen, die sich dieser Rücklage zuordnen lassen und zum Suchtext passen. */
+export function zuordenbareBuchungen(ruecklageId: string, suche: string): Promise<readonly Zuordenbar[]> {
+  return zuordenbareLaden(RUECKLAGEN_DEPS, ruecklageId, suche);
+}
+
+/** Eine Rücklage für den Ersatz einer Sache anlegen; gibt die Kennung zurück. */
+export function ersatzErstellen(neu: NeuerErsatz, heute: string): Promise<string> {
+  return ersatzErstellenUseCase(RUECKLAGEN_DEPS, neu, heute);
+}
+
+/** Name, Konto oder die Sache selbst; was nicht genannt ist, bleibt. */
+export function ersatzAendern(ruecklageId: string, aenderung: Ersatzaenderung, heute: string): Promise<void> {
+  return ersatzAendernUseCase(RUECKLAGEN_DEPS, ruecklageId, aenderung, heute);
+}
+
+/** `null`: keine Kategorie mehr. */
+export function ruecklageKategorieAendern(ruecklageId: string, kategorieId: string | null, heute: string): Promise<void> {
+  return ruecklageKategorieAendernUseCase(RUECKLAGEN_DEPS, ruecklageId, kategorieId, heute);
+}
+
+/** Vom Ziel zum festen Betrag oder umgekehrt, seit ihrem Beginn. */
+export function ruecklageFormAendern(ruecklageId: string, form: Ruecklagenform, heute: string): Promise<void> {
+  return ruecklageFormAendernUseCase(RUECKLAGEN_DEPS, ruecklageId, form, heute);
+}
+
+/** Eine von früher ab heute wie jede andere führen. */
+export function ruecklageAlsSparziel(ruecklageId: string, heute: string): Promise<void> {
+  return ruecklageAlsSparzielUseCase(RUECKLAGEN_DEPS, ruecklageId, heute);
+}
+
+/** Eine von früher ausbuchen; die Buchung dazu zählt dann in kein Budget. */
+export function altruecklageAusbuchen(ruecklageId: string, ausbuchung: Ausbuchung): Promise<void> {
+  return gemeldet((m) => altruecklageAusbuchenUseCase({ ruecklagenRepo: sqliteRuecklagenRepository, ledger: m.ledger }, ruecklageId, ausbuchung));
 }
 
 export function ruecklageAnlegen(eingabe: RuecklagenEingabe) {
@@ -1674,6 +1762,16 @@ export function vertragErstellen(neu: NeuerVertrag, heute: string): Promise<stri
 /** Einen Vertrag ändern oder beenden; was nicht genannt ist, bleibt. */
 export function vertragAendern(vertragId: string, aenderung: Vertragsaenderung, heute: string): Promise<void> {
   return danachPflegen(() => vertragAendernUseCase(VERTRAG_DEPS, vertragId, aenderung, heute));
+}
+
+/** Woran die App die Buchungen dieses Vertrags erkennt. */
+export function vertragsregel(vertragId: string): Promise<Vertragsregel> {
+  return vertragsregelLaden(VERTRAG_DEPS, vertragId);
+}
+
+/** Merkmale oder Grenzen ändern; die Buchungen ordnet die App danach neu zu, ausser den von Hand zugeordneten. */
+export function vertragsregelAendern(vertragId: string, aenderung: Regelaenderung): Promise<void> {
+  return danachPflegen(() => vertragsregelAendernUseCase(VERTRAG_DEPS, vertragId, aenderung));
 }
 
 export function vertragsvorschlagIgnorieren(schluessel: string) {
@@ -2234,7 +2332,7 @@ export function aufgaben(seite: Seitenwahl): Promise<Aufgabensicht> {
 
 /** Eine Buchung mit Budget, Vertrag und weiteren vom selben Empfänger; `null`, wenn sie weg ist. */
 export function buchungsblatt(istId: string, heute: string): Promise<Buchungsblatt | null> {
-  return buchungsblattLaden(BUDGETZEILEN_DEPS, istId, heute);
+  return buchungsblattLaden({ ...BUDGETZEILEN_DEPS, freigabeRepo: sqliteDublettenfreigabeRepository }, istId, heute);
 }
 
 /** Das Gebuchte eines Kontos, neueste zuerst, gefiltert über das ganze Register — eine Seite davon. */
@@ -2380,20 +2478,81 @@ export function herkunftslaeufe(kontoId: string, zugangId: string | undefined, s
  * der ganze Bestand, aus dem er sich die Zeile selbst heraussuchte (seit Leitung 4).
  */
 export function buchungsdetail(frage: Buchungsdetailfrage): Promise<Buchungsdetail> {
-  return buchungsdetailLaden({
-    kontoRepo: sqliteZahlungskontoRepository,
-    kategorieRepo: sqliteKategorieRepository,
-    umsatzRepo: sqliteUmsatzRepository,
-    laufRepo: sqliteImportLaufRepository,
-    ledger: sqliteLedgerRepository,
-    vertragRepo: sqliteVertragRepository,
-    zuordnungRepo: sqliteVertragszuordnungRepository,
-    freigabeRepo: sqliteDublettenfreigabeRepository,
-    budgetRepo: sqliteBudgetRepository,
-    ruecklagenRepo: sqliteRuecklagenRepository,
-    ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
-    kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
-  }, frage);
+  return buchungsdetailLaden(BUCHUNGSDETAIL_DEPS, frage);
+}
+
+const BUCHUNGSDETAIL_DEPS = {
+  kontoRepo: sqliteZahlungskontoRepository,
+  kategorieRepo: sqliteKategorieRepository,
+  umsatzRepo: sqliteUmsatzRepository,
+  laufRepo: sqliteImportLaufRepository,
+  ledger: sqliteLedgerRepository,
+  vertragRepo: sqliteVertragRepository,
+  zuordnungRepo: sqliteVertragszuordnungRepository,
+  freigabeRepo: sqliteDublettenfreigabeRepository,
+  budgetRepo: sqliteBudgetRepository,
+  ruecklagenRepo: sqliteRuecklagenRepository,
+  ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
+  kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
+};
+
+/** Was sich an einer Buchung ändern lässt, und was dafür zur Wahl steht; `null`, wenn sie weg ist. */
+export function buchungsbearbeitung(istId: string): Promise<Buchungsbearbeitung | null> {
+  return buchungsbearbeitungLaden(BUCHUNGSDETAIL_DEPS, istId);
+}
+
+/** Was an einer Buchung geändert wurde, und ob es sich zurücknehmen lässt. */
+export function buchungsverlauf(istId: string): Promise<Buchungsverlauf> {
+  return buchungsverlaufLaden(
+    { ledger: sqliteLedgerRepository, journal: sqliteJournalRepository, kontoRepo: sqliteZahlungskontoRepository, kategorieRepo: sqliteKategorieRepository },
+    istId,
+  );
+}
+
+/** Die Konten, auf denen man von Hand einträgt. */
+export function eintragskonten(): Promise<readonly Benannt[]> {
+  return eintragskontenLaden(sqliteZahlungskontoRepository, onlineKonten);
+}
+
+/** Konten an einer Bank, frisch gelesen: ein Blatt kann seit Minuten offen sein. */
+async function onlineKonten(): Promise<ReadonlySet<string>> {
+  return new Set((await sqliteKontozuordnungRepository.alle()).map((z) => z.zahlungskontoId));
+}
+
+// Die Schreibwege des Buchungsblatts: hinein kommen Kennung und Änderung, gelesen wird frisch.
+
+export function buchungAendern(istId: string, aenderung: Buchungsaenderung): Promise<void> {
+  return danachGezieltPflegen((m) => buchungAendernUseCase(
+    { ledger: m.ledger, umsatzRepo: m.umsatzRepo, kategorieRepo: sqliteKategorieRepository, kontoRepo: sqliteZahlungskontoRepository, onlineKonten },
+    istId,
+    aenderung,
+  ));
+}
+
+export function buchungAufteilen(istId: string, teile: Parameters<typeof buchungAufteilenUseCase>[2]): Promise<void> {
+  return danachGezieltPflegen((m) => buchungAufteilenUseCase(m.ledger, istId, teile));
+}
+
+export function buchungsaufteilungAufheben(istId: string): Promise<void> {
+  return danachGezieltPflegen((m) => buchungsaufteilungAufhebenUseCase(m.ledger, istId));
+}
+
+/** Macht aus einer Buchung eine Umbuchung, mit einer vorhandenen oder einer neuen Gegenseite. */
+export function buchungUmbuchen(istId: string, mit: Gegenseite): Promise<void> {
+  return danachGezieltPflegen((m) => buchungUmbuchenUseCase({ ledger: m.ledger, onlineKonten }, istId, mit));
+}
+
+export function umbuchungLoesen(istId: string): Promise<void> {
+  return danachGezieltPflegen((m) => umbuchungLoesenUseCase(m.ledger, istId));
+}
+
+/** Löscht oder verwirft, je nach Herkunft; `nurDiese` lässt die andere Seite einer Umbuchung stehen. */
+export function buchungEntfernen(istId: string, nurDiese?: boolean): Promise<void> {
+  return danachGezieltPflegen((m) => buchungEntfernenUseCase({ ledger: m.ledger, umsatzRepo: m.umsatzRepo, laufRepo: sqliteImportLaufRepository }, istId, nurDiese));
+}
+
+export function buchungsaenderungenZuruecknehmen(istId: string): Promise<void> {
+  return danachGezieltPflegen((m) => buchungsaenderungenZuruecknehmenUseCase(m.ledger, sqliteJournalRepository, istId));
 }
 
 /** Wo die Gegenseite eines Entwurfs stecken kann, der eine Umschichtung werden soll. */

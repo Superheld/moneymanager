@@ -7,7 +7,7 @@
 // Es sind dieselben Funktionen wie auf den Seiten Konto, Budgets, Verträge und „Zu erledigen";
 // dass die Zahlen dort gleich sind, prüft `adapters/kontoseiten.test.ts` am Spielstand.
 
-import type { Cent } from "../core";
+import { einrichtungsstand, type Cent, type EinrichtungsschrittId } from "../core";
 import { aufgabenAus, type AufgabenDeps } from "./aufgabensicht";
 import { inboxzeilen } from "./inboxsicht";
 import { belegZuBuchung } from "./buchung/belegZuBuchung";
@@ -50,6 +50,8 @@ export interface Uebersichtsstand {
   readonly frei: Cent;
   /** Wie viel unter „Zu erledigen" steht. */
   readonly aufgaben: number;
+  /** Was die App als Nächstes wissen muss, damit die Zahlen stimmen; fehlt, wenn nichts mehr fehlt. */
+  readonly fehlt?: EinrichtungsschrittId;
   /** Die jüngsten Buchungen über alle Konten, neueste zuerst, höchstens `ERSTER_BLICK`. */
   readonly zuletzt: readonly Geldzeile[];
   /** Was bis `bis` noch kommt: die nächsten `ERSTER_BLICK` Zeilen, die Summen über alle. */
@@ -73,6 +75,14 @@ export async function uebersichtsstandLaden(deps: UebersichtsstandDeps, heute: s
     inboxzeilen(deps).then((z) => z.length),
     depotwertJeKontoLaden(deps),
   ]);
+  const { naechster } = einrichtungsstand({
+    kontenAnzahl: bestand.konten.length,
+    buchungen: bestand.buchungen,
+    regeln: bestand.regeln,
+    budgets: bestand.budgets,
+    ruecklagenAnzahl: bestand.ruecklagenbestand.ruecklagen.length,
+    heute,
+  });
   const frei = freiJeKontoAus(bestand, heute);
   const belege = belegZuBuchung(umsaetze);
   const { monate, zeilen } = kommtNochAus(bestand, belege, heute);
@@ -89,6 +99,7 @@ export async function uebersichtsstandLaden(deps: UebersichtsstandDeps, heute: s
     bis: frei.bis,
     frei: frei.summe.frei,
     aufgaben: aufgabenAus({ buchungen: bestand.buchungen, umsaetze, freigaben, entwuerfe }).anzahl,
+    ...(naechster ? { fehlt: naechster.id } : {}),
     zuletzt: zuletztGebucht(bestand, belege, heute),
     kommt: { ...monate[0], zeilen: zeilen.slice(0, Math.min(ERSTER_BLICK, monate[0].anzahl)), danach: monate[1].anzahl },
     konten: frei.konten.map((k): Standkonto => {

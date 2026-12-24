@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { betrifft, VERTRAGSSEITE_HOECHSTENS, type Kurzzeile, type Vertragsblatt } from "../../../../application";
-import { vertragsblatt, vertragZuordnenVonHand, zuordnungsvorschlaege } from "../../../dienstzugang";
+import { vertragsblatt, vertragskategorieUebertragen, vertragZuordnenVonHand, zuordnungsvorschlaege } from "../../../dienstzugang";
 import { useAenderung } from "../../bausteine/aenderungen";
 import { useDatum, useGeld } from "../../bausteine/einstellungenKontext";
 import { useSeitenweise } from "../../bausteine/useSeitenweise";
@@ -20,13 +20,14 @@ import { Buchungszeile, useBuchungsname } from "../bausteine/Buchungszeile";
 import { HAENGT_AN_ALLEM, inSeiten, useFrisch } from "../bausteine/frisch";
 import { Knopf, Knopfreihe } from "../bausteine/Knopf";
 import { Block, Liste, Zeile } from "../bausteine/Liste";
-import { useRahmen } from "../bausteine/rahmenKontext";
+import { Rueckfrage } from "../bausteine/Rueckfrage";
 import { Saeulen } from "../bausteine/Saeulen";
 import { Klage } from "../bausteine/Schreiben";
 import { WeitereZeilen } from "../bausteine/WeitereZeilen";
 import { Betrag, GrosseZahl } from "../bausteine/Zahlen";
 import { heute, useMonat } from "../bausteine/zeit";
 import { Fehlgeschlagen, Geladenes, Laedt } from "../bausteine/Zustaende";
+import { ErkennungBlatt } from "./Erkennungsregel";
 import { useAntwort, useKontosatz, type VertragAngabe } from "./teile";
 import { VertragAendern, VertragBeenden } from "./VertragAendern";
 
@@ -54,7 +55,7 @@ export function VertragBlatt({ vertrag, onSchliessen }: { vertrag: VertragAngabe
     if (betrifft(m, HAENGT_AN_ALLEM)) void liste.neuLaden();
   });
   const [buchung, setBuchung] = useState<Buchungswahl | null>(null);
-  const [offen, setOffen] = useState<"aendern" | "beenden" | null>(null);
+  const [offen, setOffen] = useState<"aendern" | "beenden" | "erkennung" | "kategorie" | null>(null);
   const oeffnen = (z: Kurzzeile) => setBuchung({ id: z.id, name: z.name });
   const s = liste.stand;
   const v = s?.blatt;
@@ -96,10 +97,35 @@ export function VertragBlatt({ vertrag, onSchliessen }: { vertrag: VertragAngabe
           <Aufklapper text={t("neu.vertraege.fehltEine")}>
             <Passende id={v.id} />
           </Aufklapper>
+          <Aufklapper>
+            <Liste>
+              {v.art === "umbuchung" ? (
+                <Zeile name={t("neu.vertraege.erkennung")} klein={t("neu.vertraege.erkennungUmbuchung")} />
+              ) : (
+                <Zeile name={t("neu.vertraege.erkennung")} weiter={t("neu.ansehen")} onKlick={() => setOffen("erkennung")} />
+              )}
+              {v.kategorie && v.art !== "umbuchung" && s.treffer + v.ansehen.treffer > 0 && (
+                <Zeile name={t("neu.vertraege.uebertragen.titel")} klein={v.kategorie.name} weiter={t("neu.aendern")} onKlick={() => setOffen("kategorie")} />
+              )}
+            </Liste>
+          </Aufklapper>
         </>
       )}
       {buchung && <BuchungBlatt buchung={buchung} ausVertrag={vertrag.id} onSchliessen={() => setBuchung(null)} />}
       {offen === "aendern" && v && <VertragAendern v={v} onSchliessen={() => setOffen(null)} onEntfernt={onSchliessen} />}
+      {offen === "erkennung" && <ErkennungBlatt vertrag={vertrag} onSchliessen={() => setOffen(null)} />}
+      {offen === "kategorie" && s && v?.kategorie && (
+        <Rueckfrage
+          titel={t("neu.vertraege.uebertragen.frage", { name: v.kategorie.name })}
+          knopf={t("neu.vertraege.uebertragen.knopf")}
+          onTun={() => vertragskategorieUebertragen(v.id)}
+          onFertig={() => setOffen(null)}
+          onSchliessen={() => setOffen(null)}
+        >
+          <p>{t("neu.vertraege.uebertragen.folge", { count: s.treffer + v.ansehen.treffer })}</p>
+          <p>{t("neu.vertraege.uebertragen.bleibt")}</p>
+        </Rueckfrage>
+      )}
       {offen === "beenden" && v && <VertragBeenden v={v} onFertig={() => setOffen(null)} onSchliessen={() => setOffen(null)} />}
     </Blatt>
   );
@@ -137,6 +163,8 @@ function Angaben({ v }: { v: Vertragsblatt }) {
         />
       )}
       {v.ende && <Zeile name={t(v.beendet ? "neu.vertraege.beendetSeit" : "neu.vertraege.laeuftBis")} wert={datum.mitJahr(v.ende)} />}
+      {v.nummer && <Zeile name={t("neu.vertraege.nummer")} wert={v.nummer} />}
+      {v.notizen && <Zeile name={t("neu.vertraege.notizen")} klein={v.notizen} />}
     </Liste>
   );
 }
@@ -162,24 +190,18 @@ const PASSENDE = 5;
 /** Was nach Betrag und Termin dazugehören könnte und noch zu keinem Vertrag gehört. Geholt erst beim Aufklappen. */
 function Passende({ id }: { id: string }) {
   const { t } = useTranslation();
-  const { altOeffnen } = useRahmen();
   const { stand, nochmal } = useFrisch(() => zuordnungsvorschlaege(id, { ab: 0, anzahl: PASSENDE }), id, HAENGT_AN_ALLEM);
   const giltTipp = useNachruecken((stand.wert?.zeilen ?? []).map((z) => z.buchung.id).join(" "));
   return (
-    <>
-      <Geladenes stand={stand} onNochmal={nochmal}>
-        {(s) => (
-          <Liste leer={t("neu.vertraege.nichtsPassendes")}>
-            {s.zeilen.map((z) => (
-              <Passend key={z.buchung.id} vertragId={id} buchung={z.buchung} name={z.gegenpartei || z.verwendungszweck || (z.buchung.notiz ?? "")} giltTipp={giltTipp} />
-            ))}
-          </Liste>
-        )}
-      </Geladenes>
-      <Liste>
-        <Zeile name={t("neu.vertraege.erkennung")} klein={t("neu.buchung.inDerAlten")} weiter={t("neu.oeffnen")} onKlick={() => altOeffnen("vertraege")} />
-      </Liste>
-    </>
+    <Geladenes stand={stand} onNochmal={nochmal}>
+      {(s) => (
+        <Liste leer={t("neu.vertraege.nichtsPassendes")}>
+          {s.zeilen.map((z) => (
+            <Passend key={z.buchung.id} vertragId={id} buchung={z.buchung} name={z.gegenpartei || z.verwendungszweck || (z.buchung.notiz ?? "")} giltTipp={giltTipp} />
+          ))}
+        </Liste>
+      )}
+    </Geladenes>
   );
 }
 

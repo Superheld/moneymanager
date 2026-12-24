@@ -1,17 +1,17 @@
 // Einstellungen, App: wie sie spricht, wie sie sich sperrt, welche Fassung läuft.
 //
-// **Passphrase und Wiederherstellungscode haben hier keine Maske.** Sie bleiben an der einen
-// Stelle, die sie prüft (alte Oberfläche, Verschlüsselung); von hier führt nur der Weg dorthin.
+// Passphrase und Wiederherstellungscode stehen in einem eigenen Blatt (`Verschluesselung.tsx`).
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { REGIONEN, waehrungNachCode, waehrungssymbol } from "../../../../application";
 import { ZEITSPERRE_STUFEN } from "../../../../application/einstellungen";
 import { APP_IST_VORAB, APP_VERSION } from "../../../../version";
-import { fensterAbmelden, zeitsperre, zeitsperreSetzen } from "../../../dienstzugang";
+import { fensterAbmelden, zeitsperre } from "../../../dienstzugang";
 import { useRegionUmschalter } from "../../bausteine/einstellungenKontext";
 import { oberflaecheNeuLaden } from "../../bausteine/neuladen";
 import { oberflaecheWaehlen } from "../../bausteine/oberflaechenwahl";
+import { sperrfristSetzen } from "../../bausteine/sperrfrist";
 import { Aufklapper } from "../bausteine/Bedienung";
 import { useFrisch } from "../bausteine/frisch";
 import { Knopf } from "../bausteine/Knopf";
@@ -19,11 +19,15 @@ import { Block, Liste, Zeile } from "../bausteine/Liste";
 import { useRahmen } from "../bausteine/rahmenKontext";
 import { Rueckfrage } from "../bausteine/Rueckfrage";
 import { Aktualisierung } from "./Aktualisierung";
-import { AltZeile, betriebsart, Wahlblatt } from "./teile";
+import { Personen } from "./Personen";
+import { betriebsart, Wahlblatt } from "./teile";
+import { Unfertiges } from "./Unfertiges";
+import { Verschluesselung } from "./Verschluesselung";
 
 export function EinstellungenApp() {
   const { t } = useTranslation();
   const art = betriebsart();
+  const [offen, setOffen] = useState<"personen" | "unfertiges" | null>(null);
   return (
     <>
       <Liste>
@@ -46,10 +50,12 @@ export function EinstellungenApp() {
       </Knopf>
       <Aufklapper>
         <Liste>
-          <AltZeile name={t("neu.einstellungen.personen")} />
-          <AltZeile name={t("neu.einstellungen.unfertiges")} klein={t("neu.einstellungen.unfertigesText")} />
+          <Zeile name={t("neu.einstellungen.personen")} weiter={t("neu.oeffnen")} onKlick={() => setOffen("personen")} />
+          <Zeile name={t("neu.einstellungen.unfertiges")} klein={t("neu.einstellungen.unfertigesText")} weiter={t("neu.oeffnen")} onKlick={() => setOffen("unfertiges")} />
         </Liste>
       </Aufklapper>
+      {offen === "personen" && <Personen onSchliessen={() => setOffen(null)} />}
+      {offen === "unfertiges" && <Unfertiges onSchliessen={() => setOffen(null)} />}
     </>
   );
 }
@@ -67,36 +73,36 @@ function Region() {
   );
 }
 
-/** Die Sperre der Desktop-App: wann von selbst, sofort, und der Weg zur Passphrase. */
+/** Die Sperre der Desktop-App: wann von selbst, sofort, und die Passphrase. */
 function Sperre() {
   const { t } = useTranslation();
   const { sperren } = useRahmen();
   // Kein Schreibweg meldet sie (sie gehört dem Rechner, nicht dem Bestand): nach dem Setzen von Hand.
   const { stand, nochmal } = useFrisch(zeitsperre, "zeitsperre", {});
   const [offen, setOffen] = useState(false);
+  const [passphrase, setPassphrase] = useState(false);
   const text = (m: number) => (m === 0 ? t("neu.einstellungen.nie") : t("neu.einstellungen.minuten", { count: m }));
   return (
     <Block titel={t("neu.einstellungen.sperre")}>
       <Liste>
-        {/* Die App liest die Frist beim Entsperren (`App.tsx`); bis dahin gilt die alte. */}
         <Zeile
           name={t("neu.einstellungen.sperrtNach")}
-          klein={t("neu.einstellungen.sperrtNachText")}
           wert={stand.wert === null ? undefined : text(stand.wert)}
           onKlick={() => setOffen(true)}
         />
-        <AltZeile name={t("neu.einstellungen.passphrase")} />
+        <Zeile name={t("neu.einstellungen.passphrase")} weiter={t("neu.oeffnen")} onKlick={() => setPassphrase(true)} />
       </Liste>
       <Knopf zweit onKlick={sperren}>
         {t("neu.einstellungen.jetztSperren")}
       </Knopf>
+      {passphrase && <Verschluesselung onSchliessen={() => setPassphrase(false)} />}
       {offen && stand.wert !== null && (
         <Wahlblatt
           titel={t("neu.einstellungen.sperrtNach")}
           gewaehlt={String(stand.wert)}
           optionen={ZEITSPERRE_STUFEN.map((m) => ({ wert: String(m), text: text(m) }))}
           onWahl={async (m) => {
-            await zeitsperreSetzen(Number(m));
+            await sperrfristSetzen(Number(m));
             nochmal();
           }}
           onSchliessen={() => setOffen(false)}

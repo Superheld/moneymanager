@@ -75,8 +75,19 @@ steht es nie da. Eine Liste, die mit dem Bestand wächst, nimmt `useSeitenweise`
 
 Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
 
-- **Eine Kategorie setzt nur `kategorieSetzen`** (Kennung und Kategorie, hakt mit ab). Keine
-  Seite schickt eine ganze Buchung zurück: sie kann seit Minuten offen sein.
+- **Keine Seite schickt eine ganze Buchung zurück**, sie kann seit Minuten offen sein. Die Kategorie
+  allein setzt `kategorieSetzen` (hakt mit ab), alles andere geht über die Aufrufe aus
+  `application/buchung/buchungPflege.ts`: Kennung und Änderung. Nie `buchungBearbeiten` und die
+  übrigen Aufrufe der alten Maske.
+- **Das Blatt einer Buchung hat drei Tiefen.** Ansehen, Kategorie (Tipp auf ihre Zeile) und Abhaken
+  stehen offen da; der Stift ändert, was an der Buchung selbst steht; alles Seltene liegt hinter dem
+  EINEN Aufklapper (`BuchungMehr`) und wird erst dort geholt. Neues kommt in den Aufklapper, nicht
+  daneben.
+- **Was feststeht, steht als Zeile da, nicht als gesperrtes Feld**, mit dem Grund darunter: Tag und
+  Betrag von der Bank, der Betrag einer Umbuchung oder einer aufgeteilten Buchung.
+- **Beim Aufteilen bekommt der erste Teil den Rest.** So geht die Summe immer auf.
+- **Von Hand eingetragen wird nur auf Konten ohne Bankzugang** (`eintragskonten`). Bares von der Bank
+  geht über das Blatt der abgerufenen Zeile: „War nur eine Umbuchung".
 - **Rückt eine Liste nach, gilt einen Augenblick lang kein Tipp** (`useNachruecken`, `bausteine/Abhakliste.tsx`): der
   zweite eines Doppeltipps hakte sonst eine Buchung ab, die niemand gesehen hat.
 - **Das Blatt eines Budgets reicht der Rahmen herein** (`useRahmen().BudgetBlatt`): das Blatt
@@ -101,9 +112,19 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   (`zielaenderungsplan`, dieselbe Rechnung wie danach), auch, was es für heute heisst, wenn ein
   vergangener Monat gewählt ist, und welche spätere Änderung wegfällt. Vorbelegt ist das Ziel, das
   heute gilt. Nur bei einer, die noch ausgebucht wird (`ziele` ist leer), gilt es seit dem Beginn.
-- **In die alte Oberfläche führen bei den Rücklagen**: der Ersatz einer Sache (anlegen, Wert und
-  Haltbarkeit ändern), Kategorie und Art ändern, das Ausbuchen, und eine Buchung einer Rücklage
-  ohne Kategorie zuordnen.
+- **Rücklagen: der Ersatz einer Sache hat sein eigenes Formular** (`ruecklagen/Ersatz.tsx`). Gefragt
+  sind Wert, Tag und Haltbarkeit, die Buchung des Kaufs füllt die ersten beiden. Ohne neue Angaben
+  zur Sache wird beim Speichern nichts neu gerechnet.
+- **Rücklagen: was seltener wechselt, hat je ein kleines Blatt** (`ruecklagen/Umstellen.tsx`):
+  Kategorie, Ziel oder fester Betrag, das Ausbuchen einer von früher. Ziel und fester Betrag
+  wechseln seit dem Beginn; angeboten wird es nur, solange sich das Ziel nicht ab einem Monat
+  geändert hat (`umstellbar`).
+- **Rücklagen: zugeordnet wird auch von der Rücklage aus** (`ruecklagen/Zuordnen.tsx`), aber nur, was
+  noch niemand zugeordnet hat; eine Entscheidung ändert man an der Buchung.
+- **Verträge: die Erkennung zeigt ihre Treffer vor dem Speichern** (`vertraege/Erkennungsregel.tsx`).
+  Gespeichert ordnet sie den ganzen Bestand neu zu, ausser dem von Hand Zugeordneten. Eine Umbuchung
+  hat keine: die App erkennt sie an Konten, Betrag und Tag.
+- **Der Weg zum ersten Konto führt in den Bereich Konten**, von überall gleich.
 - **Budgets, Details:** die sechs Säulen enden mit dem gezeigten Monat, nicht mit dem laufenden.
   Die letzte ist so immer die Summe der Liste darüber.
 - **Vorsorge: was je Monat dazukommt, fragt niemand ab**, es steht in den Verträgen; was
@@ -123,12 +144,15 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   gehört. Wieder dazugenommen bekommt es `vorsorge`, auch wenn es vorher `investment` war.
 - **Die Säulen eines Eintrags sind seine letzten sechs Beträge, nicht sechs Monate**: dazwischen
   hat niemand etwas gesagt. Deshalb steht das Jahr dabei.
-- **In die alte Oberfläche führt beim Vermögen** nur der Verlauf über mehrere Jahre.
+- **Vermögen, Details:** der Verlauf beginnt mit dem ersten Tag, zu dem es irgendetwas gibt. Ein Haus,
+  das erst später eingetragen ist, fehlt davor; deshalb steht unter den Säulen, woraus jede besteht.
 - **Die Übersicht zeigt zuerst, was passiert ist und was noch kommt**, dann Konten und Budgets:
   das ist der erste Blick des Eigentümers. Was noch kommt, steht in `Liste` mit `geplant`
   (gestrichelt, ohne Fläche); eine Umbuchung zwischen eigenen Konten ist EINE Zeile ohne
   Vorzeichen und zählt in keine Summe. Die Summen „offen" stehen nicht mehr als Karten da: die
   Verträge stecken in den Abgängen, die Budgets stehen Zeile für Zeile darunter.
+- **Was der App noch fehlt, ist EINE Zeile**, der nächste Schritt der Einrichtung (`fehlt`), und sie
+  steht nur da, solange etwas fehlt.
 - **In den Details stehen zwei Rechnungen untereinander.** „Bis heute" und „Voraussichtlich
   am …" kommen aus einer Antwort (`monatsplan`): Verträge mit dem Betrag, der wirklich abging,
   und eine Buchung mit einem Tag nach heute erst unter „noch". Die Säulen der Monate davor
@@ -137,13 +161,21 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   Desktop-App allein, die Desktop-App am Server, das Fenster, die Vorschau. Was in einer nicht
   geht, steht dort nicht, auch nicht gesperrt. Ob ein Gerät den Server verwalten darf, sagt der
   Server (`darfVerwalten`); gefragt wird nur, wenn mit ihm gearbeitet wird.
-- **Einstellungen: kein Geheimnis bekommt hier eine Maske.** Passphrase, Wiederherstellungscode,
-  die PIN am Server, Produktnummer, Token eines Agenten und die Freigabe von Geräten bleiben an ihrer einen
-  Stelle in der alten Oberfläche (`AltZeile`). Einzige Ausnahme ist das Server-Passwort bei der
-  Ausfuhr, im gemeinsamen `ui/bausteine/Passwortdialog`. Fällt die alte Oberfläche weg, ziehen
-  diese Masken vorher um, mit ihren Prüfungen und Tests.
-- **In die alte Oberfläche führen bei den Einstellungen ausserdem**: Personen, Unfertiges
-  (Experimente), eine Kategorie löschen, Kategorien exportieren und einlesen.
+- **Einstellungen: ein Geheimnis lebt nur mit seinem Blatt.** Passphrase, Wiederherstellungscode
+  und das Token eines Agenten stehen im Zustand des Blatts, das sie zeigt oder fragt, nie auf der
+  Seite: die bleibt stehen, wenn jemand weitergeht. Das Server-Passwort, die PIN und die
+  Produktnummer fragt nur der gemeinsame `ui/bausteine/Passwortdialog`, je Aktion neu; PIN und
+  Produktnummer leeren dabei beide Felder mit dem Senden. Das Token eines Agenten wird ausserhalb
+  von `Geladenes` gezeichnet, sonst nähme ein gescheitertes Neuladen der Liste es mit. Von einer
+  Störung in Rust zeigt die Verschlüsselung nie den Text.
+- **Einstellungen: das Blatt bleibt offen, solange der Bestand neu verschlüsselt wird**; der neue
+  Code kommt erst mit der Antwort.
+- **Einstellungen: ein Gerät sperren fragt nach, ein Verwalter verlangt das Passwort.** Ein
+  wartendes Gerät steht ohne Code in der Liste, den liest man am neuen Gerät ab.
+- **Eine geänderte Sperrfrist gilt sofort** (`ui/bausteine/sperrfrist.ts`): sie wird nur dort
+  gesetzt, weil die Sperre in `App.tsx` läuft und die Frist sonst erst beim Entsperren läse.
+- **Das Training öffnet sich aus „Unfertiges ausprobieren“** (`TrainingBesuch.tsx`, `training` am
+  `Ort`), ohne die alte Oberfläche. Seinen Inhalt reicht `App.tsx` herein.
 - **PIN und TAN leben nur in `fints/Bankfrage.tsx`**, solange die Sitzung läuft, und jede Sitzung
   läuft über `useBankfrage().fuehren`: sie schwärzt PIN und TAN in dem, was die Bank antwortet,
   und wer das Blatt schliesst, beantwortet keine Frage mehr. Eine Maske, die `bankAbrufen` oder
@@ -169,8 +201,6 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   voraussichtliches Ende steht im Ausblick mit der Zahl und den Worten der Übersicht.
 - **Analyse: mehr als sonst ist keine Warnung.** Der Strich im Balken (`marke`) zeigt den Schnitt,
   gefärbt wird nichts. Im laufenden Monat steht kein „weniger": er ist noch nicht zu Ende.
-- **In die alte Oberfläche führt bei der Analyse** eine Zeile unter den Ausgaben: Bericht,
-  Planrechnung, Depot, Befunde, Einnahmen je Kategorie, Ausblick über zwölf Monate, Reichweite.
 
 ## Die vier Formen
 
@@ -207,7 +237,7 @@ das Konto. Was darunter steht, bleibt dabei an seiner Stelle im Baum.
   wechseln reicht nicht: ein Formular darin behielte die Werte der vorigen Sache.
 - **Ein geändertes Formular fragt vorher** (`Rueckfrage` aus `Formular`), auch bei der
   Navigation. Geändert ist, was jemand angefasst hat (`angefasst.ts`); ein eigenes Feld in einem
-  Formular ruft deshalb `useAngefasst()`. Escape, „Schließen" und „Zurück" fragen nicht, wie am
+  Formular ruft deshalb `useAngefasst()`, und was in einem Blatt darüber gewählt wird, meldet `Beruehrt`. Escape, „Schließen" und „Zurück" fragen nicht, wie am
   Handy.
 - **Ein `Knopf`, der an Ort und Stelle etwas tut, sagt das mit `amOrt`** (abhaken, mehr laden).
   Ohne die Angabe macht das offene Blatt für ihn Platz. So herum, weil eine vergessene Angabe
@@ -248,7 +278,9 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | Säulen je Monat | `Saeulen`: bis sechs mit Zahlen; antippbar mit `onWahl`, bei mehr als sechs immer |
 | Einzelposten unter einer Summe; eine Zeile unter einer anderen | `Zeile` mit `posten`; mit `tiefe` |
 | eine Buchung als Zeile, und ihr Blatt | `Buchungszeile`, `BuchungBlatt` (Kennung und Name genügen) |
-| eine Kategorie wählen | `Kategorienblatt`, die naheliegenden: `naheliegende` (`Kategorienwahl`) |
+| zwei Buchungen vergleichen, die womöglich dieselbe sind | `DoppelteBlatt` |
+| eine Kategorie wählen | `Kategorienblatt`, die naheliegenden: `naheliegende`; in einem Formular: `Kategorienfeld` (`Kategorienwahl`) |
+| ein Betrag, der ab- oder zufloss | `useBetrag` mit `BetragMitRichtung` (`Buchungsfelder`); im Feld steht nie ein Vorzeichen |
 | etwas, das an oder aus ist | `Schalterzeile` (`Liste`): die ganze Zeile schaltet, sofort |
 | etwas ansehen oder ändern | `Blatt`; Ändern aus dem Ansehen: ein `Blatt` IM `Blatt`; wechselt der Inhalt, mit `stelle` |
 | laden und nach einer Änderung neu laden | `useFrisch` (`frisch`) |
@@ -263,7 +295,7 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | farbige Zeile, die auf etwas zeigt | `Hinweis` (`Bedienung`) |
 | selten Gebrauchtes | `Aufklapper` (`Bedienung`) |
 | vor etwas, das sich nicht zurücknehmen lässt | `Rueckfrage` |
-| Formular | `Formular` mit `Textfeld`, `Betragsfeld`, `Prozentfeld`, `Wahlfeld`, `Datumfeld` (`Formular`) |
+| Formular | `Formular` mit `Textfeld`, `Geheimfeld` (nur Punkte), `Betragsfeld`, `Prozentfeld`, `Wahlfeld`, `Datumfeld` (`Formular`) |
 | einen Monat wählen: ab wann, seit wann; bis wann | `Monatsfeld`, `Zielmonatsfeld` (`Monatsfeld`) |
 | lädt, nichts da, hat nicht geklappt | `Geladenes` um `useNachladen`; einzeln `Laedt`, `Leer`, `Fehlgeschlagen` (`Zustaende`) |
 

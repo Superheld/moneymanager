@@ -1,8 +1,10 @@
 // Was mehrere Seiten der Rücklagen gleich zeigen.
 
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Ruecklagenposten } from "../../../../application";
+import type { Ruecklagenformular, Ruecklagenposten } from "../../../../application";
 import { useGeld } from "../../bausteine/einstellungenKontext";
+import { Wahlfeld } from "../bausteine/Formular";
 import { Betrag } from "../bausteine/Zahlen";
 import { useMonat } from "../bausteine/zeit";
 
@@ -37,3 +39,29 @@ export function useAusgegeben(): (r: Ruecklagenposten) => string | undefined {
 }
 
 export const alsSatz = (teile: readonly (string | false | 0 | null | undefined)[]) => teile.filter(Boolean).join(", ");
+
+/** Wo das Geld liegt; auf keinem Konto (leer) geht auch. */
+export function Kontofeld({ wert, konten, onAendern }: { wert: string; konten: Ruecklagenformular["konten"]; onAendern: (id: string) => void }) {
+  const { t } = useTranslation();
+  return (
+    <Wahlfeld
+      name={t("neu.ruecklagen.konto")}
+      wert={wert}
+      onAendern={onAendern}
+      optionen={[...konten.map((k) => ({ wert: k.id, text: k.name })), { wert: "", text: t("neu.ruecklagen.keinKonto") }]}
+    />
+  );
+}
+
+/** So lange nach dem letzten Buchstaben wird gesucht: jede Frage geht über die Leitung. */
+const PAUSE_MS = 250;
+
+/** Der Suchtext, sobald das Tippen eine Weile ruht. */
+export function useGefragt(suche: string): string {
+  const [gefragt, setGefragt] = useState("");
+  useEffect(() => {
+    const uhr = setTimeout(() => setGefragt(suche.trim()), PAUSE_MS);
+    return () => clearTimeout(uhr);
+  }, [suche]);
+  return gefragt;
+}

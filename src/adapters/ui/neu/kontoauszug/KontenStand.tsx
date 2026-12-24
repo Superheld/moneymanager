@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Abzugsposten, ErwarteterEingang, Kontoseite, Kontostandsicht } from "../../../../application";
-import { kontostand, letztesKontoMerken, vorschauBetrieb } from "../../../dienstzugang";
+import { kontostand, vorschauBetrieb } from "../../../dienstzugang";
 import { useDatum } from "../../bausteine/einstellungenKontext";
 import { Aufklapper, Hinweis } from "../bausteine/Bedienung";
 import { HAENGT_AM_GELD, useFrisch } from "../bausteine/frisch";
@@ -24,6 +24,7 @@ import { DateiEinlesen } from "../import/DateiEinlesen";
 import { KontoAendern } from "../konten/KontoAendern";
 import { KontoWeg } from "../konten/KontoWeg";
 import { AbgleichBlatt, useAbgleich } from "./AbgleichBlatt";
+import { BuchungEintragen } from "./BuchungEintragen";
 import { Kontowahl, useKontenliste } from "./Kontowahl";
 
 export function KontenStand() {
@@ -61,12 +62,7 @@ export function KontenStand() {
 function Konto({ sicht, k, onKontoDazu }: { sicht: Kontostandsicht; k: Kontoseite; onKontoDazu: () => void }) {
   const { t } = useTranslation();
   const datum = useDatum();
-  const { altOeffnen } = useRahmen();
-  // Die alte Oberfläche öffnet das zuletzt gewählte Konto; es soll dieses sein.
-  const dort = async () => {
-    await letztesKontoMerken(k.id).catch(() => undefined);
-    altOeffnen("konten");
-  };
+  const [eintragen, setEintragen] = useState(false);
   const [abrufen, setAbrufen] = useState(false);
   const bis = datum.ohneJahr(sicht.bis);
   // Geht nichts ab, wäre die Rechnung zweimal dieselbe Zahl.
@@ -90,7 +86,7 @@ function Konto({ sicht, k, onKontoDazu }: { sicht: Kontostandsicht; k: Kontoseit
       {k.erwartet.length > 0 && <Eingaenge bis={bis} erwartet={k.erwartet} konten={sicht.konten} />}
       {k.frei !== null && (
         <Knopfreihe>
-          <Knopf zweit onKlick={() => void dort()}>
+          <Knopf zweit onKlick={() => setEintragen(true)}>
             {t("neu.konten.eintragen")}
           </Knopf>
           {k.zugangId && !vorschauBetrieb() && (
@@ -100,6 +96,7 @@ function Konto({ sicht, k, onKontoDazu }: { sicht: Kontostandsicht; k: Kontoseit
           )}
         </Knopfreihe>
       )}
+      {eintragen && <BuchungEintragen kontoId={k.id} onSchliessen={() => setEintragen(false)} />}
       <Aufklapper>
         <Kontopflege k={k} onKontoDazu={onKontoDazu} />
       </Aufklapper>
