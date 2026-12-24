@@ -3,13 +3,15 @@
 
 import { useTranslation } from "react-i18next";
 import type { ExperimentId } from "../../../../application";
+import { serverBetrieb } from "../../../dienstzugang";
 import { useExperimentSchalter } from "../../bausteine/einstellungenKontext";
 import { Blatt } from "../bausteine/Blatt";
 import { Liste, Schalterzeile, Zeile } from "../bausteine/Liste";
 import { Klage, useSchreiben } from "../bausteine/Schreiben";
 import { gehe } from "../bausteine/verlauf";
 
-const SCHALTER: readonly ExperimentId[] = ["hanseatic", "training"];
+/** Der zweite Bankweg hängt an der Desktop-App (`fints/BankzugangNeu.tsx`): am Server schaltete er nichts. */
+const schalter = (): readonly ExperimentId[] => (serverBetrieb() ? ["training"] : ["hanseatic", "training"]);
 
 export function Unfertiges({ onSchliessen }: { onSchliessen: () => void }) {
   const { t } = useTranslation();
@@ -19,7 +21,7 @@ export function Unfertiges({ onSchliessen }: { onSchliessen: () => void }) {
     <Blatt titel={t("neu.einstellungen.unfertiges")} onSchliessen={onSchliessen}>
       <p>{t("neu.einstellungen.unfertigesWarnung")}</p>
       <Liste>
-        {SCHALTER.map((id) => (
+        {schalter().map((id) => (
           <Schalterzeile
             key={id}
             name={t(`neu.einstellungen.experiment.${id}`)}
