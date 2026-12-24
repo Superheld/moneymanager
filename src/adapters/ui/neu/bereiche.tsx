@@ -7,6 +7,7 @@ import { Ausblick } from "./analyse/Ausblick";
 import { Ausgaben } from "./analyse/Ausgaben";
 import { Verlauf } from "./analyse/Verlauf";
 import type { BereichId } from "./bausteine/rahmenKontext";
+import { BudgetsAlle } from "./budgets/BudgetsAlle";
 import { BudgetsDetails } from "./budgets/BudgetsDetails";
 import { BudgetsStand } from "./budgets/BudgetsStand";
 import { EinstellungenAgent } from "./einstellungen/EinstellungenAgent";
@@ -77,7 +78,7 @@ export const BEREICHE: readonly Bereichseintrag[] = [
       </>
     ),
     platz: "fuss",
-    seiten: [{ ...STAND, Seite: BudgetsStand }, { ...DETAILS, Seite: BudgetsDetails }],
+    seiten: [{ ...STAND, Seite: BudgetsStand }, { ...DETAILS, Seite: BudgetsDetails }, { ...ALLE, Seite: BudgetsAlle }],
   },
   {
     id: "ruecklagen",

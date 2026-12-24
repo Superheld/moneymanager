@@ -144,9 +144,13 @@ export const ERLAUBT: readonly string[] = [
   "ohneBudgetBlatt",
   "ausgabenverlauf",
   "geldausblick",
-  // Budgets: Stand, ein Monat, ein Budget, und was das Formular annimmt; die beiden letzten schreiben.
+  // Budgets: Stand, ein Jahr und einer seiner Monate, was auf den Konten sein muss, alle, eines,
+  // und was das Formular annimmt; die beiden letzten schreiben.
   "budgetsstand",
+  "budgetjahr",
   "budgetdetails",
+  "budgetbedarf",
+  "budgetliste",
   "budgetblatt",
   "budgetwahl",
   "budgetannahme",

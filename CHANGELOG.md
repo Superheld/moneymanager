@@ -19,6 +19,10 @@ Doppelte, und die Zeilen einer eingelesenen Datei.
 **Neu:** Je Konto steht, **was wirklich frei ist**: der Stand ohne das Zurückgelegte, ohne
 offene Verträge und ohne offene Budgets bis zum Monatsende.
 
+**Neu:** **Budgets über das ganze Jahr**, Monat für Monat, bis Ende des nächsten Jahres, getrennt in
+„Sammelt sich an“ und „Jeden Monat neu“. Dazu steht, wie viel dafür auf jedem Konto sein muss, und
+eine Seite zeigt alle Budgets.
+
 **Geändert:** **Buchungen, die von der Bank kamen, lassen sich nicht mehr löschen**, und ein
 Konto mit solchen Buchungen lässt sich nur stilllegen. Was du von Hand eingetragen hast,
 bleibt löschbar; was aus einer Datei kam, geht zurück zu den eingelesenen Zeilen.
