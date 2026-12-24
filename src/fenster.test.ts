@@ -36,6 +36,14 @@ describe("vite.fenster.config.ts", () => {
   });
 });
 
+describe("vite.config.ts", () => {
+  it("legt wie der Bau des Fensters keine Datei als data: ins CSS: die Desktop-App hat dieselbe CSP", async () => {
+    const app = await loadConfigFromFile({ command: "build", mode: "production" }, join(WURZEL, "vite.config.ts"));
+    expect(app!.config.build?.assetsInlineLimit).toBe(0);
+    expect(konfiguration.build?.assetsInlineLimit).toBe(0);
+  });
+});
+
 describe("der gebaute Fenster-Bündel", () => {
   let vorher: string | undefined;
   let vorherModus: string | undefined;
@@ -88,6 +96,17 @@ describe("der gebaute Fenster-Bündel", () => {
     expect(html).not.toMatch(/<script[^>]*>[^<\s]/);
     expect(html).toContain('rel="manifest" href="/manifest.webmanifest"');
     expect(html).toContain('rel="apple-touch-icon"');
+  });
+
+  it("trägt keine Schrift als data: im CSS — die CSP lässt sie nur als Datei zu", () => {
+    const css = dateien(AUSGABE).filter((d) => d.endsWith(".css"));
+    expect(css.length).toBeGreaterThan(0);
+    for (const d of css) expect(readFileSync(join(AUSGABE, d), "utf8"), d).not.toMatch(/data:(font|application)/);
+  });
+
+  it("nennt ihr Symbol selbst, sonst sucht der Browser ein favicon.ico", () => {
+    const href = /rel="icon"[^>]*href="\/([^"]+)"/.exec(readFileSync(join(AUSGABE, "index.html"), "utf8"))?.[1];
+    expect(dateien(AUSGABE)).toContain(href);
   });
 
   it("das Manifest: eigenständig dargestellt, Symbole vorhanden, Farben aus den Tokens, kein Dienst im Hintergrund", () => {
