@@ -3,10 +3,12 @@
 Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.0.0/); Versionierung [SemVer](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [0.50.0-pre.1] — 2026-12-24
 
 Eine neue Oberfläche für Handy, Tablet und Rechner, vom Handy her gebaut. Die bisherige ist
-weg, und mit ihr einige Auswertungen (unten). An den Daten ändert der Wechsel nichts.
+weg, und mit ihr einige Auswertungen (unten). An den Daten ändert der Wechsel nichts. Sechs
+Migrationen (97 bis 102): neue Spalten für Budgets, Verträge und Rücklagen und ein Index, der
+Bestand bleibt, wie er ist.
 
 **Neu:** **Eine Oberfläche für alle Geräte.** Am Handy steht die Navigation unten und eine
 Sache öffnet sich als Blatt von unten; am Tablet und am Rechner stehen zwei Seiten
@@ -29,6 +31,15 @@ stehen auf einer eigenen Seite.
 **Neu:** **Budgets über das ganze Jahr**, Monat für Monat, bis Ende des nächsten Jahres, getrennt in
 „Sammelt sich an“ und „Jeden Monat neu“. Dazu steht, wie viel dafür auf jedem Konto sein muss, und
 eine Seite zeigt alle Budgets.
+
+**Neu:** Ein **Budget** darf in der Vergangenheit beginnen und schon **Angespartes mitbringen**, und
+seine Art lässt sich ab einem Monat wechseln. Was davor war, bleibt.
+
+**Neu:** Das **Ziel einer Rücklage** und ihr Endmonat lassen sich ab einem Monat ändern, ohne die
+Monate davor umzurechnen.
+
+**Behoben:** Wechselt der **Turnus eines Vertrags**, zählt der neue ab dem gewählten Tag. Bisher
+Gezahltes bleibt richtig stehen.
 
 **Geändert:** **Buchungen, die von der Bank kamen, lassen sich nicht mehr löschen**, und ein
 Konto mit solchen Buchungen lässt sich nur stilllegen. Was du von Hand eingetragen hast,
