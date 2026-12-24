@@ -134,7 +134,7 @@ describe("Stand", () => {
     expect(await screen.findByText(t("neu.vertraege.leer"))).toBeInTheDocument();
     await u.click(await screen.findByRole("button", { name: t("neu.vertraege.neu") }));
     await u.click(await (await blatt(t("neu.vertraege.neu"))).findByRole("button", { name: t("neu.konten.leerKnopf") }));
-    expect(await screen.findByRole("heading", { level: 1, name: t("neu.bereich.konten") })).toBeInTheDocument();
+    expect(await blatt(t("neu.konto.neu"))).toBeTruthy();
   });
 
   it.each([

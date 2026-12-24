@@ -229,6 +229,7 @@ export {
 export {
   abgleichLaden,
   type Abgleichzeile,
+  type Kontoabgleich,
   type Ankerpunkt,
   type AbgleichDeps,
 } from "./buchung/abgleichsicht";
@@ -280,6 +281,7 @@ export {
   type Vorschlagsbegruendung,
   type Weggelegtseite,
 } from "./inboxsicht";
+export { ENTWURFSSEITE_HOECHSTENS, type Entwurfsauswahl, type Entwurfsseite, type Entwurfszeile } from "./entwuerfe";
 export {
   freigabeSchluessel,
   freigegebenePaare,
@@ -513,7 +515,9 @@ export {
   type Kontostand,
 } from "./stammdatensichten";
 export { personAnlegen, type PersonEingabe } from "./stammdaten/stammdatenAnlegen";
+export { typAusName } from "./konten/typAusName";
 export { kontoAnlegen, type KontoEingabe } from "./konten/kontoAnlegen";
+export type { Kontoaenderung, Kontoangaben } from "./konten/kontoAendern";
 export { bereichskonten, type Bereichskonto, type Kontenbereich } from "./konten/kontenbereich";
 export { kategorieAnlegen, type KategorieEingabe } from "./kategorien/kategorieAnlegen";
 export type { Kategorieaenderung } from "./kategorien/kategorieAendern";
@@ -534,7 +538,8 @@ export type { Formatwahl, Kontozuordnung } from "./fints/bankzugangPort";
 export type { Bankzugangspruefung } from "./fints/bankzugangPruefen";
 export type { AbrufBefund, Abrufergebnis, DepotBefund } from "./abrufAusfuehren";
 export type { Abrufstand, Zugangsstand } from "./fints/abrufstand";
-export type { Bankzugangsaenderung, Bankzugangszeile, Tanwahl } from "./fints/bankzugangsseite";
+export type { Bankkontenwahl, Bankkontouebernahme, GemeldetesKonto } from "./fints/bankkontenUebernehmen";
+export type { Bankverbindung, Bankzugangsaenderung, Bankzugangszeile, Tanwahl } from "./fints/bankzugangsseite";
 export type { Anspruchsart, Belegungshinweis, Belegungssicht } from "./kontobelegung";
 export { freiJeKontoLaden, type FreiJeKontoDeps } from "./freiJeKonto";
 // Die Seiten der neuen Oberfläche: Übersicht, Konto, „Zu erledigen", eine Buchung.

@@ -4,6 +4,7 @@
 // raten wir aus dem Namen (Finanzguru: „Girokonto", „Tagesgeldkonto", „Kreditkarte …").
 // Nicht-IBAN-Schlüssel (z. B. FG-internes „Bargeld") tragen keine iban.
 
+import { typAusName } from "../konten/typAusName";
 import { ibanGueltig, normalisiereIban, type Kontotyp, type Zahlungskonto } from "../../core";
 import type { RohUmsatz } from "./rohUmsatz";
 
@@ -20,13 +21,8 @@ export interface KontoMatch {
   readonly neu?: { readonly bezeichnung: string; readonly typ: Kontotyp; readonly iban?: string };
 }
 
-export function typAusName(name: string | undefined): Kontotyp {
-  const n = (name ?? "").toLowerCase();
-  if (n.includes("kreditkarte") || n.includes("credit")) return "Kreditkarte";
-  if (n.includes("tagesgeld")) return "Tagesgeld";
-  if (n.includes("bargeld") || n.includes("kasse")) return "Bargeld";
-  return "Giro";
-}
+// Beim Konto zu Hause (die Maske „Neues Konto" rät damit auch); hier weiter zu haben.
+export { typAusName };
 
 /**
  * Schlüssel, unter dem die Umsätze einer Quelle einem Konto zugeordnet werden.

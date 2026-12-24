@@ -6,9 +6,9 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Abzugsposten, ErwarteterEingang, Kontoseite, Kontostandsicht } from "../../../../application";
-import { kontostand, letztesKontoMerken } from "../../../dienstzugang";
+import { kontostand, vorschauBetrieb } from "../../../dienstzugang";
 import { useDatum } from "../../bausteine/einstellungenKontext";
-import { Aufklapper } from "../bausteine/Bedienung";
+import { Aufklapper, Hinweis } from "../bausteine/Bedienung";
 import { HAENGT_AM_GELD, useFrisch } from "../bausteine/frisch";
 import { Knopf, Knopfreihe } from "../bausteine/Knopf";
 import { Block, Liste, Zeile } from "../bausteine/Liste";
@@ -16,12 +16,21 @@ import { useRahmen } from "../bausteine/rahmenKontext";
 import { Betrag, GrosseZahl } from "../bausteine/Zahlen";
 import { heute } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
+import { AbrufBlatt } from "../fints/AbrufBlatt";
+import { BankzugangNeu } from "../fints/BankzugangNeu";
+import { Freigabehinweis } from "../fints/Freigabehinweis";
+import { useKontoDazu } from "../fints/KontoDazu";
+import { DateiEinlesen } from "../import/DateiEinlesen";
+import { KontoAendern } from "../konten/KontoAendern";
+import { KontoWeg } from "../konten/KontoWeg";
+import { AbgleichBlatt, useAbgleich } from "./AbgleichBlatt";
 import { BuchungEintragen } from "./BuchungEintragen";
 import { Kontowahl, useKontenliste } from "./Kontowahl";
 
 export function KontenStand() {
   const { t } = useTranslation();
-  const { angabe, altOeffnen } = useRahmen();
+  const { angabe } = useRahmen();
+  const dazu = useKontoDazu();
   const { konten, merken } = useKontenliste();
   const { stand, nochmal } = useFrisch(() => kontostand(angabe ?? null, heute()), angabe ?? "", HAENGT_AM_GELD);
   const sicht = stand.wert;
@@ -37,30 +46,24 @@ export function KontenStand() {
       <Geladenes stand={stand} onNochmal={nochmal}>
         {(s) =>
           s.konto ? (
-            <Konto sicht={s} k={s.konto} />
+            <Konto key={s.konto.id} sicht={s} k={s.konto} onKontoDazu={dazu.oeffnen} />
           ) : s.konten.length > 0 ? (
             <Leer titel={t("neu.konten.weg")} />
           ) : (
-            <Leer titel={t("neu.konten.leer")} aktion={<Knopf onKlick={() => altOeffnen("konten", "kontenverwaltung")}>{t("neu.konten.leerKnopf")}</Knopf>}>
-              {t("neu.konten.leerText")}
-            </Leer>
+            dazu.leer
           )
         }
       </Geladenes>
+      {dazu.blatt}
     </>
   );
 }
 
-function Konto({ sicht, k }: { sicht: Kontostandsicht; k: Kontoseite }) {
+function Konto({ sicht, k, onKontoDazu }: { sicht: Kontostandsicht; k: Kontoseite; onKontoDazu: () => void }) {
   const { t } = useTranslation();
   const datum = useDatum();
-  const { altOeffnen } = useRahmen();
   const [eintragen, setEintragen] = useState(false);
-  // Die alte Oberfläche öffnet das zuletzt gewählte Konto; es soll dieses sein.
-  const dort = async () => {
-    await letztesKontoMerken(k.id).catch(() => undefined);
-    altOeffnen("konten");
-  };
+  const [abrufen, setAbrufen] = useState(false);
   const bis = datum.ohneJahr(sicht.bis);
   // Geht nichts ab, wäre die Rechnung zweimal dieselbe Zahl.
   const verplant = k.gruppen.length > 0 || k.unterwegs !== 0;
@@ -77,24 +80,82 @@ function Konto({ sicht, k }: { sicht: Kontostandsicht; k: Kontoseite }) {
           unter={t(k.frei >= 0 ? (k.liquide ? "neu.konten.nichtVerplant" : "neu.konten.nichtImAlltag") : verplant ? "neu.konten.verplant" : "neu.konten.minus")}
         />
       )}
-      {k.frei !== null && verplant &&<Rechnung k={k} frei={k.frei} konten={sicht.konten} />}
+      {k.zugangId && <Freigabehinweis nurZugang={k.zugangId} />}
+      {!k.depot && k.frei !== null && <Abweichung kontoId={k.id} />}
+      {k.frei !== null && verplant && <Rechnung k={k} frei={k.frei} konten={sicht.konten} />}
       {k.erwartet.length > 0 && <Eingaenge bis={bis} erwartet={k.erwartet} konten={sicht.konten} />}
       {k.frei !== null && (
         <Knopfreihe>
           <Knopf zweit onKlick={() => setEintragen(true)}>
             {t("neu.konten.eintragen")}
           </Knopf>
-          <Knopf zweit onKlick={() => void dort()}>
-            {t("neu.konten.abrufen")}
-          </Knopf>
+          {k.zugangId && !vorschauBetrieb() && (
+            <Knopf zweit onKlick={() => setAbrufen(true)}>
+              {t("neu.bank.abrufen")}
+            </Knopf>
+          )}
         </Knopfreihe>
       )}
       {eintragen && <BuchungEintragen kontoId={k.id} onSchliessen={() => setEintragen(false)} />}
       <Aufklapper>
-        <Liste>
-          <Zeile name={t("neu.konten.aendern")} weiter={t("neu.oeffnen")} onKlick={() => altOeffnen("konten", "kontenverwaltung")} />
-        </Liste>
+        <Kontopflege k={k} onKontoDazu={onKontoDazu} />
       </Aufklapper>
+      {abrufen && k.zugangId && <AbrufBlatt zugangId={k.zugangId} onSchliessen={() => setAbrufen(false)} />}
+    </>
+  );
+}
+
+/** Die Bank (oder wer gezählt hat) nennt einen anderen Stand: dann stimmt jede Zahl darüber nicht. */
+function Abweichung({ kontoId }: { kontoId: string }) {
+  const { t } = useTranslation();
+  const { stand } = useAbgleich(kontoId);
+  const [offen, setOffen] = useState(false);
+  const a = stand.wert?.a;
+  return (
+    <>
+      {a?.abweichung ? (
+        <Hinweis onKlick={() => setOffen(true)}>
+          {t(a.juengster?.herkunft === "bank" ? "neu.abgleich.hinweisBank" : "neu.abgleich.hinweisHand")} <Betrag cent={a.abweichung} vorzeichen />
+        </Hinweis>
+      ) : null}
+      {offen && <AbgleichBlatt kontoId={kontoId} onSchliessen={() => setOffen(false)} />}
+    </>
+  );
+}
+
+/** Was man an einem Konto selten tut. */
+function Kontopflege({ k, onKontoDazu }: { k: Kontoseite; onKontoDazu: () => void }) {
+  const { t } = useTranslation();
+  const { oeffnen } = useRahmen();
+  const [offen, setOffen] = useState<"aendern" | "abgleich" | "bank" | "datei" | "weg" | null>(null);
+  const zu = () => setOffen(null);
+  const still = k.frei === null;
+  const zeile = (name: string, onKlick: () => void) => <Zeile name={t(name)} weiter={t("neu.oeffnen")} onKlick={onKlick} />;
+  return (
+    <>
+      <Liste>
+        {zeile("neu.konto.aendern", () => setOffen("aendern"))}
+        {!k.depot && zeile("neu.abgleich.titel", () => setOffen("abgleich"))}
+        {!still && !k.zugangId && zeile("neu.bank.verbinden", () => setOffen("bank"))}
+        {!still && zeile("neu.einlesen.titel", () => setOffen("datei"))}
+        {zeile(still ? "neu.konto.wegStillZeile" : "neu.konto.wegZeile", () => setOffen("weg"))}
+        {zeile("neu.konto.neu", onKontoDazu)}
+      </Liste>
+      {offen === "aendern" && <KontoAendern kontoId={k.id} onSchliessen={zu} />}
+      {offen === "abgleich" && <AbgleichBlatt kontoId={k.id} onSchliessen={zu} />}
+      {offen === "bank" && <BankzugangNeu onSchliessen={zu} />}
+      {offen === "datei" && <DateiEinlesen onSchliessen={zu} />}
+      {offen === "weg" && (
+        <KontoWeg
+          konto={{ id: k.id, name: k.name, stillgelegt: still }}
+          onSchliessen={zu}
+          onGeloescht={() => {
+            zu();
+            // Ohne Angabe zeigt die Seite das erste Konto, statt zu sagen, dass es dieses nicht mehr gibt.
+            oeffnen("konten", { seite: "stand" });
+          }}
+        />
+      )}
     </>
   );
 }

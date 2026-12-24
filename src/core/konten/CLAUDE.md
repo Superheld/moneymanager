@@ -208,6 +208,9 @@ oben verhindern das Löschen, ein Budget oder eine Rücklage verliert nur einen 
 in einen Topf zu werfen liesse den Dialog behaupten, man müsse sie erst wegräumen — und wer
 das tut, hat umsonst gearbeitet.
 
+In der neuen Oberfläche ist es dasselbe Blatt (`ui/neu/konten/KontoWeg.tsx`), mit derselben
+Abfolge.
+
 **Stilllegen steht zusätzlich im Bearbeiten-Dialog**, als Zeile „Zustand" neben der
 Verbindung. Der Schalter dort schreibt SOFORT und nicht beim Speichern: `kontoAnlegen` fasst
 `aktiv` nicht an, ein Feld, das erst beim Speichern wirkt, hätte also keinen Weg in den

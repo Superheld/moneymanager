@@ -16,6 +16,11 @@ Drei Namen weichen ab, weil die Rangfolge sie schon vergeben hat: „Zu erledige
 `neu/review/`, „Konten" nach `neu/kontoauszug/` (beide zeigen, was über dem Konto liegt, und
 stehen auf der Stufe der Sichten), die Vorsorge nach `neu/vorsorge/` (zählt als `vermoegen`).
 
+Was mehrere Sichten vom Konto und von der Bank zeigen, liegt unter ihnen, mit dem Rang der
+Sache: `neu/konten/` (anlegen, ändern, stilllegen, löschen), `neu/import/` (Datei einlesen),
+`neu/fints/` (Bank verbinden, prüfen, abrufen). Konten, Übersicht, „Zu erledigen" und
+Einstellungen öffnen dieselben Blätter.
+
 Dazu gelten vier Grenzen, geprüft unter „Die neue Oberfläche":
 
 - **Die alte kennt die neue nicht**, und **die neue nimmt von der alten nur
@@ -171,8 +176,22 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   gesetzt, weil die Sperre in `App.tsx` läuft und die Frist sonst erst beim Entsperren läse.
 - **Das Training öffnet sich aus „Unfertiges ausprobieren“** (`TrainingBesuch.tsx`, `training` am
   `Ort`), ohne die alte Oberfläche. Seinen Inhalt reicht `App.tsx` herein.
-- **In die alte Oberfläche führt bei den Einstellungen** nur noch, einen Bankzugang anzulegen oder
-  zu prüfen.
+- **PIN und TAN leben nur in `fints/Bankfrage.tsx`**, solange die Sitzung läuft, und jede Sitzung
+  läuft über `useBankfrage().fuehren`: sie schwärzt PIN und TAN in dem, was die Bank antwortet,
+  und wer das Blatt schliesst, beantwortet keine Frage mehr. Eine Maske, die `bankAbrufen` oder
+  `bankzugangPruefen` daran vorbei ruft, zeigte beides womöglich an.
+- **Der Bankzugang wird unmittelbar vor der Sitzung frisch geholt**, nicht aus der Seite genommen:
+  Abruf und Prüfung schreiben ihn mit neuen Bankparametern zurück.
+- **Wofür ein Konto da ist, wird gefragt und nie vorbelegt** (`konten/Wofuerfeld.tsx`), beim Anlegen,
+  beim Übernehmen von der Bank und aus einer Datei. Geraten zählte jedes neue Konto still zum
+  Alltagsgeld. Die Art dagegen ist ein Etikett und folgt dem Namen.
+- **Der Stand der Bank wird nie zum Anfangsbestand**, er zählte die abgerufenen Buchungen doppelt.
+  Nach dem ersten Abruf zeigt die Kontoseite den Unterschied und führt zum Angleichen.
+- **Das Blatt zum leeren Anfang steht neben der Abfrage der Seite** (`useKontoDazu`), nicht in
+  ihrem leeren Zustand: mit dem ersten Konto ist der weg, und das Blatt verschwände mitten im Abruf.
+- **Eine Zeile aus einer Datei zählt erst, wenn sie verbucht ist**, eine von der Bank sofort. Beide
+  stehen in „Zu erledigen", in getrennten Blöcken, und beide zählen in der Zahl daneben. Viele
+  Zeilen auf einmal fasst die Suche zusammen statt Kästchen; das setzt nur die Kategorie.
 - **Hell oder dunkel hat keinen Schalter**, die Zeile sagt nur, dass die App dem Gerät folgt
   (`../CLAUDE.md`, „Farben nur über Tokens").
 - **Analyse: zwei Rechnungen, zwei Wörter.** „Ausgegeben" (Seite Ausgaben) ist, was gebucht ist,
@@ -270,6 +289,7 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | unter einer Liste, die seitenweise kommt | `WeitereZeilen` |
 | heute, ein Monatsname, der Monat davor | `heute`, `useMonat`, `monatVersetzt` (`zeit`) |
 | Knopf | `Knopf`, `Knopfreihe`, `Rundknopf` (`Knopf`) |
+| noch kein Konto: der Knopf und das Blatt dahinter | `useKontoDazu` (`neu/fints/KontoDazu`) |
 | filtern, einen Zeitraum wählen; ein Konto wählen | `Wahlknoepfe`; `Sachwahl`, die ab fünf zur Liste wird (`Bedienung`) |
 | Monat oder Jahr blättern | `Blaettern` (`Bedienung`) |
 | farbige Zeile, die auf etwas zeigt | `Hinweis` (`Bedienung`) |

@@ -37,7 +37,7 @@ import {
   type Kontostandsanker,
   type Zahlungskonto,
 } from "../../core";
-import type { KontostandsankerRepository, LedgerPort, ZahlungskontoRepository } from "../ports";
+import type { BuchungenNachKonto, KontostandsankerRepository, LedgerPort, ZahlungskontoRepository } from "../ports";
 import type { Kontozuordnung } from "../fints/bankzugangPort";
 
 /** Ein Stichtag mit beiden Zahlen nebeneinander. */
@@ -131,5 +131,54 @@ function abgleichZeile(
     // Handlung an, die nichts tut.
     anfangsbestandVorschlag:
       juengster && abweichung !== 0 ? anfangsbestandAusAnker([...buchungen], juengster) : undefined,
+  };
+}
+
+/** So viele Stichtage und Lücken trägt die Antwort; ein täglicher Abruf legt jeden Tag einen dazu. */
+const STICHTAGE_HOECHSTENS = 12;
+
+/** Der Abgleich EINES Kontos in der neuen Oberfläche: dieselbe Rechnung, die jüngsten Stichtage. */
+export interface Kontoabgleich {
+  readonly kontoId: string;
+  readonly name: string;
+  readonly online: boolean;
+  readonly gerechnet: Cent;
+  readonly anfangsbestand: Cent;
+  readonly juengster?: Pick<Kontostandsanker, "datum" | "betrag" | "herkunft">;
+  readonly abweichung?: Cent;
+  readonly anfangsbestandVorschlag?: Cent;
+  /** Neueste zuerst. */
+  readonly stichtage: readonly { readonly datum: string; readonly herkunft: Kontostandsanker["herkunft"]; readonly gemeldet: Cent; readonly gerechnet: Cent; readonly abweichung: Cent }[];
+  /** Zwischen welchen Stichtagen Buchungen fehlen oder zu viel sind, neueste zuerst; `luecken` zählt alle. */
+  readonly fenster: readonly Abweichungsfenster[];
+  readonly luecken: number;
+}
+
+export async function kontoabgleichLaden(
+  deps: Omit<AbgleichDeps, "ledger"> & { readonly ledger: BuchungenNachKonto },
+  kontoId: string,
+): Promise<Kontoabgleich | null> {
+  const [konten, buchungen, anker, zuordnungen] = await Promise.all([
+    deps.kontoRepo.alle(),
+    deps.ledger.nachKonto(kontoId),
+    deps.ankerRepo.alle(),
+    deps.kontozuordnungen(),
+  ]);
+  const konto = konten.find((k) => k.id === kontoId);
+  if (!konto) return null;
+  const z = abgleichZeile(konto, buchungen, anker, zuordnungen.some((x) => x.zahlungskontoId === kontoId));
+  const juengste = <T>(liste: readonly T[]) => [...liste].reverse().slice(0, STICHTAGE_HOECHSTENS);
+  return {
+    kontoId,
+    name: konto.bezeichnung,
+    online: z.online,
+    gerechnet: z.gerechnet,
+    anfangsbestand: z.anfangsbestand,
+    ...(z.juengster ? { juengster: { datum: z.juengster.datum, betrag: z.juengster.betrag, herkunft: z.juengster.herkunft } } : {}),
+    ...(z.abweichung !== undefined ? { abweichung: z.abweichung } : {}),
+    ...(z.anfangsbestandVorschlag !== undefined ? { anfangsbestandVorschlag: z.anfangsbestandVorschlag } : {}),
+    stichtage: juengste(z.punkte).map((p) => ({ datum: p.anker.datum, herkunft: p.anker.herkunft, gemeldet: p.anker.betrag, gerechnet: p.gerechnet, abweichung: p.abweichung })),
+    fenster: juengste(z.fenster),
+    luecken: z.fenster.length,
   };
 }

@@ -49,6 +49,9 @@ export const ERLAUBT: readonly string[] = [
   "kategorienliste",
   "personAnlegen",
   "kontoAnlegen",
+  // Ein Konto in der neuen Oberfläche: seine Angaben, geändert mit Kennung und Änderung.
+  "kontoAendern",
+  "kontoangaben",
   "bereichskontenLaden",
   "bereichskontenSetzen",
   "kategorieAnlegen",
@@ -64,6 +67,10 @@ export const ERLAUBT: readonly string[] = [
   // Die Bankzugänge der neuen Oberfläche: nur Namen und Tage, geändert mit Kennung und Änderung.
   "bankzugangAendern",
   "bankzugangsseite",
+  // Was mit den gemeldeten Konten geschieht: nur Schlüssel, IBAN und Namen.
+  "bankkontenwahl",
+  "bankkontenUebernehmen",
+  "umsatzformatSetzen",
   // Die Tagessicherungen: wie viele und von welchen Tagen, kein Name und kein Pfad.
   "sicherungsstand",
   "kontozuordnungen",
@@ -151,6 +158,12 @@ export const ERLAUBT: readonly string[] = [
   "weggelegte",
   "inboxVerbuchen",
   "inboxRestVerwerfen",
+  // Dasselbe in der neuen Oberfläche: eine gekürzte Seite, geschrieben mit Kennungen oder Filter.
+  "entwuerfe",
+  "entwuerfeVerbuchen",
+  "entwuerfeZuordnen",
+  "entwuerfeWeglegen",
+  "entwurfZurueckholen",
   "umsatzSpeichern",
   "umsaetzeSammelKategorisieren",
   "umsaetzeSammelVerwerfen",
@@ -264,6 +277,7 @@ export const ERLAUBT: readonly string[] = [
   "kategorieSetzen",
   "buchungenLoeschen",
   "abgleich",
+  "kontoabgleich",
   // Die Herkunft der Zeilen eines Kontos, seitenweise (seit Leitung 3).
   "herkunftszeilen",
   "herkunftslaeufe",

@@ -75,6 +75,7 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   personAnlegen: weg("keine", "stammdaten"),
   personLoeschen: weg("keine", "stammdaten", "konten", "vertraege"),
   kontoAnlegen: weg("keine", "konten"),
+  kontoAendern: weg("keine", "konten"),
   bereichskontenSetzen: weg("keine", "konten", "einstellungen"),
   kategorieAnlegen: weg("keine", "kategorien"),
   kategorieAendern: weg("keine", "kategorien"),
@@ -89,6 +90,8 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   // Bankzugänge
   bankzugangSpeichern: weg("keine", "fints"),
   bankzugangAendern: weg("keine", "fints"),
+  bankkontenUebernehmen: weg("keine", "konten", "fints"),
+  umsatzformatSetzen: weg("keine", "fints"),
   bankzugangLoeschen: weg("keine", "fints", "import"),
   kontozuordnungSpeichern: weg("keine", "fints"),
   kontozuordnungLoeschen: weg("keine", "fints"),
@@ -154,6 +157,10 @@ export const SCHREIBWEGE: Readonly<Record<string, Schreibweg>> = {
   umsaetzeBuchen: weg("mitschrift", "import"),
   inboxVerbuchen: weg("mitschrift", "import"),
   inboxRestVerwerfen: weg("mitschrift", "import"),
+  entwuerfeVerbuchen: weg("mitschrift", "import"),
+  entwuerfeZuordnen: weg("mitschrift", "import"),
+  entwuerfeWeglegen: weg("mitschrift", "import"),
+  entwurfZurueckholen: weg("mitschrift", "import"),
   // Erkennen
   modellTrainieren: weg("keine", "klassifikator"),
   herkunftUmschalten: weg("keine", "klassifikator", "einstellungen"),

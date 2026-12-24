@@ -280,10 +280,11 @@ describe("Übersicht", () => {
     expect(zeileDepot).not.toContain(t("neu.uebersicht.davonFrei"));
   });
 
-  it("sagt ohne Konto, was fehlt, und führt dorthin; ohne Aufgaben fehlt der Hinweis", async () => {
+  it("sagt ohne Konto, was fehlt, und führt gleich zum Anlegen; ohne Aufgaben fehlt der Hinweis", async () => {
     const u = oeffnen("uebersicht");
-    await u.click(await screen.findByRole("button", { name: t("neu.uebersicht.leerKnopf") }));
-    expect(await screen.findByRole("heading", { level: 1, name: t("neu.bereich.konten") })).toBeInTheDocument();
+    await u.click(await screen.findByRole("button", { name: t("neu.konten.leerKnopf") }));
+    expect(await screen.findByRole("dialog", { name: t("neu.konto.neu") })).toBeInTheDocument();
+    expect(alterScreen).not.toHaveBeenCalled();
   });
 
   it("nennt, was der App noch fehlt, in einer Zeile, und führt dorthin; fehlt nichts, fehlt die Zeile", async () => {
@@ -399,14 +400,6 @@ describe("Konten, Stand", () => {
   it("ohne Konto steht da, was hierher gehört", async () => {
     oeffnen("konten");
     expect(await screen.findByText(t("neu.konten.leer"))).toBeInTheDocument();
-  });
-
-  it("führt zum Abrufen in die alte Oberfläche, auf dasselbe Konto", async () => {
-    spielstand();
-    const u = oeffnen("konten", "konto-tagesgeld");
-    await u.click(await screen.findByRole("button", { name: t("neu.konten.abrufen") }));
-    await waitFor(() => expect(alterScreen).toHaveBeenCalledWith("konten"));
-    expect(await dienste.letztesKonto()).toBe("konto-tagesgeld");
   });
 });
 

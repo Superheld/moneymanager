@@ -212,7 +212,9 @@ describe("Was dasselbe meint, ist dieselbe Zahl", () => {
     doppeltBuchen();
     const liste = await dienste.aufgaben(SEITE);
     expect(liste.doppelte.treffer).toBeGreaterThan(0);
-    expect(liste.anzahl).toBe(liste.buchungen.treffer + liste.doppelte.treffer);
+    expect(liste.anzahl).toBe(liste.buchungen.treffer + liste.doppelte.treffer + liste.entwuerfe);
+    // Was eine Datei brachte, wartet auch: ohne es stünde „Alles erledigt" über unverbuchten Zeilen.
+    expect(liste.entwuerfe).toBeGreaterThan(0);
     expect((await dienste.uebersichtsstand(HEUTE)).aufgaben).toBe(liste.anzahl);
   });
 

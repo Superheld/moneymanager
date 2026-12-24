@@ -22,6 +22,7 @@ import { WeitereZeilen } from "../bausteine/WeitereZeilen";
 import { Betrag } from "../bausteine/Zahlen";
 import { heute, monatVersetzt, useMonat } from "../bausteine/zeit";
 import { Fehlgeschlagen, Geladenes, Laedt, Leer } from "../bausteine/Zustaende";
+import { useKontoDazu } from "../fints/KontoDazu";
 import { Kontowahl, useKontenliste } from "./Kontowahl";
 
 const ARTEN = ["alle", "ausgaben", "einnahmen", "umbuchung"] as const satisfies readonly Monatsfilter["art"][];
@@ -34,6 +35,7 @@ export function KontenBuchungen() {
   const { angabe } = useRahmen();
   const nebeneinander = zweispaltig(useForm());
   const { konten, merken } = useKontenliste();
+  const dazu = useKontoDazu();
   const [versuch, setVersuch] = useState(0);
   // Nur wenn der Stand die Liste nicht schon gebracht hat (`Kontowahl.tsx`).
   const eigene = useNachladen(konten ? null : () => kontostand(angabe ?? null, heute()), [konten === null, versuch]);
@@ -42,7 +44,16 @@ export function KontenBuchungen() {
   }, [eigene.wert]);
   if (!konten) return eigene.laedt || eigene.wert ? <Laedt /> : <Fehlgeschlagen onNochmal={() => setVersuch(versuch + 1)} />;
   const konto = konten.find((k) => k.id === angabe) ?? konten[0];
-  if (!konto) return <Leer titel={t("neu.konten.leer")}>{t("neu.konten.leerText")}</Leer>;
+  if (!konto) {
+    // In zwei Spalten steht der Knopf schon links.
+    if (nebeneinander) return <Leer titel={t("neu.konten.keineBuchungen")} />;
+    return (
+      <>
+        {dazu.leer}
+        {dazu.blatt}
+      </>
+    );
+  }
   return (
     <>
       {/* In zwei Spalten wählt man links; hier steht dann, wessen Buchungen es sind. */}
