@@ -104,84 +104,29 @@ async function ergebnis(antwort: Response): Promise<unknown> {
 }
 
 const heute = "2026-12-06";
-/** Die Notiz vor dem Fall „Notiz aus der Sammelbearbeitung", zum Zurücksetzen. */
-let urNotiz: string | undefined;
-
-/** Der Filter des Kontoauszugs, wie ihn die Oberfläche ohne Eingabe schickt. */
-const AUSZUG_FILTER: Parameters<typeof dienste.kontoauszug>[1] = { suche: "", art: "alle", kategorie: "alle", nurDubletten: false, waehrung: { code: "EUR", skala: 2 }, locale: "de-DE" };
+/** Eine Buchung des Bestands, für die Werte vor einer Änderung. */
+const buchung = async (id: string) => (await dienste.buchungsbestand()).buchungen.find((b) => b.id === id)!;
 
 describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
   const LESEND: [string, unknown[]][] = [
-    ["uebersicht", [heute]],
-    ["budgetbereich", [heute]],
-    ["budgetuebersicht", [heute]],
-    ["einrichtung", [heute]],
-    ["konten", []],
-    // Seit Leitung 10 fragt der Kontoauszug Vormerkungen und Depot des gewählten Kontos und
-    // den Kategorienbaum eigens nach, statt sie in `konten` für alle mitzubekommen.
-    ["kontodetail", ["konto-giro"]],
     ["kategorienliste", []],
-    ["ruecklagen", [heute]],
     ["stammdaten", []],
-    ["vertraege", [heute]],
-    ["vermoegen", [heute]],
-    ["kontobelegung", [heute]],
-    // Seit Leitung 4 fragt der Buchungsdialog für EINE Zeile, und die Gegenseiten einer
-    // Umbuchung, wenn er sie zeigt. Die Ids vergibt der Spielstand fortlaufend.
-    ["buchungsdetail", [{ istId: "buchung-0001" }]],
-    ["buchungsdetail", [{ umsatzId: "umsatz-001" }]],
-    ["gegenbeinkandidaten", ["umsatz-001", "konto-tagesgeld"]],
-    ["paarungskandidaten", ["buchung-0001"]],
     ["einstellungen", []],
-    ["depots", []],
-    // Was die Oberfläche seit Leitung 2 nachfragt, statt es aus einer mitgeschickten Sicht
-    // zu rechnen (Übersicht, Budgets, Rücklagen).
-    ["budgetmonat", ["2026-10-28"]],
-    ["budgetverlauf", ["budget-freizeit", heute]],
-    ["budgetzeilen", ["budget-freizeit", "2026-11-01", "2026-11-30"]],
-    ["ruecklageVerlauf", ["rue-fall-reise", heute]],
-    ["ruecklagezeilen", ["rue-fall-reise", "2026-11-01", "2026-11-30"]],
+    ["paarungskandidaten", ["buchung-0001"]],
     ["abschlussvorschau", ["rue-fall-reise", heute]],
     ["buchungswahl", ["rue-fall-kueche"]],
     ["kaufsuche", ["0", undefined, undefined]],
-    // Und seit Leitung 3 der Kontoauszug und die Herkunft der Zeilen, je Konto und seitenweise.
-    ["kontoauszug", ["konto-giro", AUSZUG_FILTER, { ab: 0, anzahl: 100 }, heute]],
-    ["kontoauszug", ["konto-giro", { ...AUSZUG_FILTER, suche: "a", art: "ausgaben" }, { ab: 100, anzahl: 50 }, heute]],
-    // Seit Leitung 9 einzelne Zeilen davon, nach einer Änderung, die nur sie betrifft.
-    // Seit Leitung 11 unter dem Filter des Bildschirms, samt Kopf und Stelle je Zeile.
-    ["kontoauszugzeilen", ["konto-giro", ["buchung-0001", "buchung-0002"], AUSZUG_FILTER, heute]],
-    ["herkunftszeilen", ["konto-giro", { status: "alle" }, { ab: 0, anzahl: 100 }]],
-    ["herkunftslaeufe", ["konto-giro", undefined, { ab: 0, anzahl: 50 }]],
     // Der Spielstand hat keinen Verdacht zwischen zwei gebuchten Zeilen; geprüft wird hier
     // nur der Weg. Was die Antwort trägt, prüft `application/kontensichten.test.ts`.
     ["dublettenvergleich", ["konto-giro-unbekannt"]],
-    // Und seit Leitung 5 die Analyse, je Register mit Zeitraum oder Auswahl.
-    ["analysekopf", [heute]],
-    ["analyseverlauf", ["12", heute]],
     ["analysekosten", ["24", heute]],
-    ["analyseaufschluesselung", ["2026-11-01", "2026-11-01"]],
-    ["analysebuchungen", ["kat-lebensmittel", "2026-01-01", "2026-12-01"]],
-    ["analysekategorien", ["jahr", heute]],
-    ["analyseausblick", [heute]],
-    ["analyseplanrechnung", [heute]],
-    ["analysebefunde", ["12", heute]],
-    ["analyseungeplant", [null, "2026-01-01", "2026-12-01"]],
-    ["analysebericht", ["monat", null, heute]],
-    ["depotentwicklung", ["alles", heute]],
-    // Und seit Leitung 6 die Verträge, je für einen Vertrag oder eine Regel.
-    ["vertragszahlungen", ["vertrag-miete", { ab: 0, anzahl: 10 }]],
     ["zuordnungsvorschlaege", ["vertrag-miete", { ab: 0, anzahl: 10 }]],
     ["erkennungsprobe", [{ vertragId: "entwurf", merkmale: [{ art: "empfaenger", muster: "*" }] }]],
     ["merkmalsvorschlag", ["vertrag-miete"]],
-    // Und seit Leitung 7 die Review-Inbox: eine Seite mit Verdacht und Begründung je Zeile,
-    // der Rückweg, der jüngste Belegtag eines Kontos.
-    ["inbox", [{ kontoId: "alle", status: "alle", suche: "" }, { ab: 0, anzahl: 100 }]],
-    ["inbox", [{ kontoId: "konto-giro", status: "fertig", suche: "e" }, { ab: 1, anzahl: 1 }]],
     ["weggelegte", [{ ab: 0, anzahl: 100 }]],
-    ["letzterBelegtag", ["konto-giro"]],
-    // Und seit Leitung 8 die Werkbank des Trainings: Zahlen über das Material, eine Seite der
-    // Wörter (auch gefiltert und sortiert), das Modell ohne Gewichte, die Läufe, der Abgleich.
-    // Die Zeilen hinter einem Verwechslungspaar hängen an einem Training; eigener Test unten.
+    // Die Werkbank des Trainings: Zahlen über das Material, eine Seite der Wörter (auch
+    // gefiltert und sortiert), das Modell ohne Gewichte, die Läufe, der Abgleich. Die Zeilen
+    // hinter einem Verwechslungspaar hängen an einem Training; eigener Test unten.
     ["merkmalskonfiguration", []],
     ["trainingsdaten", [{ ausschluesse: [], herkuenfte: ["empGanz", "vwz"] }]],
     ["wortbestand", [{ suche: "", zustand: "", herkunft: "", mitStandard: false }, null, { ab: 0, anzahl: 50 }]],
@@ -200,7 +145,7 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     // Ein Lesen meldet keine Änderung.
     expect(aenderung).toBeNull();
     // Nicht leer: der Vergleich zweier leerer Ergebnisse bewiese nichts.
-    if (["konten", "stammdaten", "kontoauszug", "kontoauszugzeilen", "herkunftszeilen", "buchungsdetail", "analyseverlauf", "analysebefunde", "analyseausblick", "vertragszahlungen", "erkennungsprobe", "inbox", "wortbestand", "merkmalskonfiguration"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
+    if (["stammdaten", "kategorienliste", "analysekosten", "erkennungsprobe", "wortbestand", "merkmalskonfiguration"].includes(name)) expect(JSON.stringify(direkt).length).toBeGreaterThan(500);
   });
 
   it("ein Training über die Leitung, dann die Zeilen hinter seinem häufigsten Paar — dieselben wie direkt", async () => {
@@ -222,16 +167,72 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     expect(fremd.status).toBe(422);
   });
 
-  it("buchungLaden liefert die Buchung hinter einer Zeile der Monatskarten — dieselbe wie direkt", async () => {
+  it("die Seiten der Oberfläche antworten über die Leitung wie im Prozess", async () => {
     const token = await angemeldetesGeraet();
-    const daten = await dienste.uebersicht(heute);
-    const istId = daten.ergebnisse.flatMap((e) => e.zeilen.flatMap((z) => z.posten.flatMap((p) => (p.istId ? [p.istId] : []))))[0];
-    expect(istId, "der Spielstand nennt in den Monatskarten keine Buchung").toBeDefined();
-    const antwort = await aufruf(token, "buchungLaden", [istId]);
-    expect(antwort.status).toBe(200);
-    const ueberNetz = await ergebnis(antwort);
-    expect(ueberNetz).toEqual(await dienste.buchungLaden(istId!));
-    expect(ueberNetz).toMatchObject({ id: istId });
+    const konto = (await dienste.kontostand(null, heute)).konto!.id;
+    const filter = { suche: "", art: "alle", waehrung: { code: "EUR", skala: 2 }, locale: "de-DE" };
+    const seite = { ab: 0, anzahl: 10 };
+    const lauf = (await dienste.kontolaeufe("konto-giro", seite)).zeilen[0].id;
+    const aufrufe: [string, unknown[]][] = [
+      ["uebersichtsstand", [heute]],
+      ["kommtNoch", [seite, heute]],
+      ["monatsplan", [heute]],
+      ["kontostand", [null, heute]],
+      ["kontomonat", [konto, heute.slice(0, 7), filter, seite, heute]],
+      ["kontosuche", [konto, { ...filter, suche: "e" }, seite]],
+      ["kontolaeufe", ["konto-giro", seite]],
+      ["kontolauf", ["konto-giro", lauf, seite]],
+      ["kontowochen", [konto, heute]],
+      ["ausgabenmonat", [heute.slice(0, 7), heute]],
+      ["ausgabenblatt", [null, heute.slice(0, 7), seite, heute]],
+      ["ohneBudget", [heute.slice(0, 7), heute]],
+      ["ohneBudgetBlatt", [null, heute.slice(0, 7), seite, heute]],
+      ["ausgabenverlauf", ["jahre", heute]],
+      ["geldausblick", [null, heute]],
+      ["aufgaben", [seite, heute]],
+      ["buchungsblatt", ["buchung-0001", heute]],
+      ["budgetsstand", [heute]],
+      ["budgetjahr", [Number(heute.slice(0, 4)), heute]],
+      ["budgetdetails", [heute.slice(0, 7), heute]],
+      ["budgetbedarf", [heute]],
+      ["budgetliste", [heute]],
+      ["budgetblatt", ["budget-lebensmittel", { ab: 0, anzahl: 5 }, heute]],
+      ["budgetwahl", [heute]],
+      ["budgetannahme", ["kat-schule-lernen", heute]],
+      ["ruecklagenseite", [heute]],
+      ["ruecklagenjahr", [Number(heute.slice(0, 4)), heute]],
+      ["ruecklagenmonat", [heute.slice(0, 7), heute]],
+      ["ruecklagendetails", [heute]],
+      ["ruecklageblatt", ["rue-fall-reise", { ab: 0, anzahl: 5 }, heute]],
+      ["ruecklagenformular", []],
+      ["ruecklagengeschichte", []],
+      ["zuordenbareBuchungen", ["rue-fall-teleskop", ""]],
+      ["vorsorgeueberblick", [heute]],
+      ["vorsorgedetails", [heute]],
+      ["vermoegensstand", [heute]],
+      ["vermoegensdetails", []],
+      ["vermoegensverlauf", ["jahre", heute]],
+      ["vermoegensblatt", ["vermoegenswert", "gegenstand-fahrzeug", heute]],
+      ["vermoegenswahl", [null, heute]],
+      ["depotblatt", ["depot-1", heute]],
+      ["depotverlauf", ["depot-1", "jahre", heute]],
+      ["vorsorgewahl", [heute]],
+      ["vertragsstand", [heute]],
+      ["vertragsjahr", [Number(heute.slice(0, 4)), heute]],
+      ["vertragsmonat", [heute.slice(0, 7), heute]],
+      ["vertragsuebersicht", [heute]],
+      ["vertragsblatt", ["vertrag-miete", { ab: 0, anzahl: 5 }, heute]],
+      ["vertragswahl", [heute]],
+      ["vertragsregel", ["vertrag-miete"]],
+      ["vertragsannahme", ["Steenbeck", null, heute]],
+    ];
+    for (const [name, argumente] of aufrufe) {
+      const antwort = await aufruf(token, name, argumente);
+      expect(antwort.status, name).toBe(200);
+      const direkt = await (Reflect.apply(Reflect.get(dienste, name), undefined, argumente) as Promise<unknown>);
+      expect(direkt, name).not.toBeNull();
+      expect(await ergebnis(antwort), name).toEqual(direkt);
+    }
   });
 
   it("ein schreibender Aufruf ist danach lesend sichtbar", async () => {
@@ -265,30 +266,42 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
       zurueck: async (): Promise<void> => void (await dienste.pruefmarkerSetzen("buchung-0001", false)),
     },
     {
-      fall: "Notiz aus der Sammelbearbeitung (nur die Zeile)",
-      name: "buchungenSammelbearbeiten",
-      argumente: async (): Promise<unknown[]> => [[(await dienste.buchungLaden("buchung-0002"))!], { notiz: "Brunnmeier Probe" }, (await dienste.kategorienliste())],
+      fall: "Mehrere abhaken (nur die Zeilen)",
+      name: "buchungenAbhaken",
+      argumente: async (): Promise<unknown[]> => {
+        for (const id of ["buchung-0001", "buchung-0002"]) await dienste.pruefmarkerSetzen(id, true);
+        return [["buchung-0001", "buchung-0002"]];
+      },
+      zurueck: async (): Promise<void> => undefined,
+    },
+    {
+      fall: "Kategorie zuordnen (Summen über Buchungen)",
+      name: "kategorieSetzen",
+      argumente: async (): Promise<unknown[]> => [["buchung-0002"], "kat-steuern"],
       zurueck: async (): Promise<void> => {
-        const vorher = (await dienste.buchungLaden("buchung-0002"))!;
-        await dienste.buchungBearbeiten(vorher, { datum: vorher.datum, betrag: vorher.betrag, charakter: vorher.charakter, kategorieId: vorher.kategorieId, notiz: urNotiz });
+        await dienste.kategorieSetzen(["buchung-0002"], null);
       },
     },
     {
-      fall: "Betrag im Buchungsdialog (Saldo und Reihenfolge)",
-      name: "buchungBearbeiten",
+      fall: "Notiz ändern (nur die Zeile)",
+      name: "buchungAendern",
+      argumente: async (): Promise<unknown[]> => ["buchung-0002", { notiz: "Brunnmeier Probe" }],
+      zurueck: async (): Promise<void> => dienste.buchungAendern("buchung-0002", { notiz: "" }),
+    },
+    {
+      fall: "Betrag ändern (Saldo und Reihenfolge)",
+      name: "buchungAendern",
       argumente: async (): Promise<unknown[]> => {
-        const b = (await dienste.buchungLaden("buchung-0003"))!;
-        return [b, { datum: b.datum, betrag: b.betrag - 100, charakter: b.charakter, kategorieId: b.kategorieId, notiz: b.notiz }];
+        // Auf einem Konto an der Bank steht der Betrag fest.
+        await laufend.db.execute("DELETE FROM bankkonto_zuordnung");
+        return ["buchung-0003", { betrag: (await buchung("buchung-0003")).betrag - 100 }];
       },
-      zurueck: async (): Promise<void> => {
-        const b = (await dienste.buchungLaden("buchung-0003"))!;
-        await dienste.buchungBearbeiten(b, { datum: b.datum, betrag: b.betrag + 100, charakter: b.charakter, kategorieId: b.kategorieId, notiz: b.notiz });
-      },
+      zurueck: async (): Promise<void> => dienste.buchungAendern("buchung-0003", { betrag: (await buchung("buchung-0003")).betrag + 100 }),
     },
   ])("$fall: dieselbe Meldung über die Leitung wie im Prozess", async ({ name, argumente, zurueck }) => {
     const token = await angemeldetesGeraet();
     await dienste.pruefmarkerSetzen("buchung-0001", false);
-    urNotiz = (await dienste.buchungLaden("buchung-0002"))!.notiz;
+    await dienste.buchungAendern("buchung-0002", { notiz: "" });
 
     const versprechen = Reflect.apply(Reflect.get(dienste, name), undefined, await argumente()) as Promise<unknown>;
     await versprechen;
@@ -339,11 +352,11 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     expect(protokoll.join("\n")).not.toMatch(/Vibora|person-zeitprobe|Bearer|mm_geraet/);
   });
 
-  it("Argumente mit Set, Map und undefined kommen an (buchungenLoeschen mit gesperrten Ids)", async () => {
+  it("Argumente mit Set, Map und undefined kommen an", async () => {
     const token = await angemeldetesGeraet();
-    // Ohne Buchungen ist das Löschen ein No-op — es geht um die Kodierung des Sets im Argument.
-    const antwort = await aufruf(token, "buchungenLoeschen", [[], new Set(["a", "b"])]);
-    expect(antwort.status).toBe(200);
+    // Kein Aufruf nimmt heute ein Set oder eine Map; `stammdaten` übergeht, was es nicht kennt.
+    // Es geht um die Kodierung: was der Server nicht lesen kann, ist eine 400.
+    expect((await aufruf(token, "stammdaten", [new Set(["a", "b"]), new Map([["a", 1]]), undefined])).status).toBe(200);
   });
 
   it("ein Domänenfehler kommt als derselbe Fehler an (422, Code und Werte)", async () => {
@@ -362,8 +375,8 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
 
   it("ein Fehler im Programm kommt als allgemeiner Fehler, ohne Text aus dem Bestand und ohne Stacktrace", async () => {
     const token = await angemeldetesGeraet();
-    // Ein Stichtag, der kein Text ist: der Use-Case scheitert irgendwo tief mit einem TypeError.
-    const antwort = await aufruf(token, "uebersicht", [null]);
+    // Eine Seite, die keine ist: der Use-Case scheitert irgendwo tief mit einem TypeError.
+    const antwort = await aufruf(token, "kommtNoch", [null, "2026-12-06"]);
     expect(antwort.status).toBe(500);
     const text = await antwort.text();
     expect(text).toBe('{"fehler":{"$mm":"fehler"}}');
@@ -371,7 +384,7 @@ describe("Der Beweis: derselbe Aufruf, über das Netz und im Prozess", () => {
     expect(zurueck).toBeInstanceOf(Error);
     expect(zurueck).not.toBeInstanceOf(FachlicherFehler);
     // Der Text bleibt im Protokoll des Servers, aber ohne Stacktrace.
-    expect(protokoll.some((z) => z.includes("Aufruf uebersicht gescheitert"))).toBe(true);
+    expect(protokoll.some((z) => z.includes("Aufruf kommtNoch gescheitert"))).toBe(true);
     expect(protokoll.join("\n")).not.toMatch(/\n\s+at /);
   });
 });
@@ -420,22 +433,21 @@ describe("Ablehnungen", () => {
     for (const version of ["99", "0", "abc", "-1", null]) {
       const a = await senden("/api/aufruf/einstellungen", { token, version, koerper: kodieren([]) });
       expect(a.status, String(version)).toBe(426);
-      expect(await a.json()).toMatchObject({ leitung: LEITUNG_VERSION, angenommen: [LEITUNG_VERSION, LEITUNG_VERSION - 1] });
+      expect(await a.json()).toMatchObject({ leitung: LEITUNG_VERSION, angenommen: [LEITUNG_VERSION] });
     }
     // Und beim Anmelden ebenso.
     const b = await senden("/api/anmelden", { version: "99", koerper: JSON.stringify({ geraetename: "x" }) });
     expect(b.status).toBe(426);
   });
 
-  it("Version 11 wird noch verstanden, 10 abgewiesen, und der Client liest daraus: die App ist zu alt", async () => {
-    expect(LEITUNG_VERSION).toBe(12);
+  it("jede ältere Version wird abgewiesen, und der Client liest daraus: die App ist zu alt", async () => {
+    expect(LEITUNG_VERSION).toBe(14);
     const token = await angemeldetesGeraet();
-    expect((await senden("/api/aufruf/konten", { token, version: "11", koerper: kodieren([]) })).status).toBe(200);
-    for (const alt of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]) {
-      const a = await senden("/api/aufruf/konten", { token, version: alt, koerper: kodieren([]) });
+    for (const alt of Array.from({ length: 13 }, (_, i) => String(i + 1))) {
+      const a = await senden("/api/aufruf/stammdaten", { token, version: alt, koerper: kodieren([]) });
       expect(a.status, alt).toBe(426);
       const koerper = await a.text();
-      expect(JSON.parse(koerper)).toMatchObject({ leitung: 12, angenommen: [12, 11], erhalten: Number(alt) });
+      expect(JSON.parse(koerper)).toMatchObject({ leitung: 14, angenommen: [14], erhalten: Number(alt) });
       expect(versionsfehler(koerper).art).toBe("appZuAlt");
     }
   });
@@ -443,13 +455,13 @@ describe("Ablehnungen", () => {
   it("zu grosser Körper: 413, mit Content-Length und ohne (gestückelt)", async () => {
     const token = await angemeldetesGeraet();
     const gross = kodieren(["x".repeat(MAX_KOERPER_TEST + 10)]);
-    const a = await senden("/api/aufruf/einrichtung", { token, koerper: gross });
+    const a = await senden("/api/aufruf/stammdaten", { token, koerper: gross });
     expect(a.status).toBe(413);
 
     // Ohne Content-Length: der Server zählt mit und bricht ab.
     const status = await new Promise<number>((erfuellt, abgelehnt) => {
       const r = request(
-        url("/api/aufruf/einrichtung"),
+        url("/api/aufruf/stammdaten"),
         {
           method: "POST",
           headers: { authorization: `Bearer ${token}`, [KOPF_LEITUNG]: String(LEITUNG_VERSION), "content-type": "application/json", "transfer-encoding": "chunked" },
@@ -526,7 +538,7 @@ describe("Ablehnungen", () => {
   });
 
   it("CORS: die Vorabfrage (OPTIONS) auf /api/* nennt Methode und Köpfe, ohne Token und ohne Körper", async () => {
-    for (const pfad of ["/api/anmelden", "/api/aufruf/uebersicht", "/api/irgendwas"]) {
+    for (const pfad of ["/api/anmelden", "/api/aufruf/uebersichtsstand", "/api/irgendwas"]) {
       const a = await fetch(url(pfad), {
         method: "OPTIONS",
         headers: { origin: "tauri://localhost", "access-control-request-method": "POST", "access-control-request-headers": "authorization" },
@@ -540,7 +552,7 @@ describe("Ablehnungen", () => {
   });
 
   it("CORS: die Vorabfrage einer fremden Herkunft bekommt keinen CORS-Kopf; ausserhalb von /api gibt es keine", async () => {
-    const fremd = await fetch(url("/api/aufruf/uebersicht"), { method: "OPTIONS", headers: { origin: "https://fremd.example" } });
+    const fremd = await fetch(url("/api/aufruf/uebersichtsstand"), { method: "OPTIONS", headers: { origin: "https://fremd.example" } });
     expect(fremd.status).toBe(204);
     expect(CORS_KOEPFE(fremd)).toEqual([]);
     const health = await fetch(url("/health"), { headers: { origin: "tauri://localhost" } });
@@ -551,11 +563,11 @@ describe("Ablehnungen", () => {
     await laufend.herunterfahren();
     aktuelleKonfig = { ...konfig(), herkuenfte: ["http://localhost:1420"] };
     laufend = await starten(aktuelleKonfig);
-    const mit = await fetch(url("/api/aufruf/uebersicht"), { method: "OPTIONS", headers: { origin: "http://localhost:1420" } });
+    const mit = await fetch(url("/api/aufruf/uebersichtsstand"), { method: "OPTIONS", headers: { origin: "http://localhost:1420" } });
     expect(mit.headers.get("access-control-allow-origin")).toBe("http://localhost:1420");
-    const andere = await fetch(url("/api/aufruf/uebersicht"), { method: "OPTIONS", headers: { origin: "http://localhost:1421" } });
+    const andere = await fetch(url("/api/aufruf/uebersichtsstand"), { method: "OPTIONS", headers: { origin: "http://localhost:1421" } });
     expect(CORS_KOEPFE(andere)).toEqual([]);
-    const tauri = await fetch(url("/api/aufruf/uebersicht"), { method: "OPTIONS", headers: { origin: "tauri://localhost" } });
+    const tauri = await fetch(url("/api/aufruf/uebersichtsstand"), { method: "OPTIONS", headers: { origin: "tauri://localhost" } });
     expect(tauri.headers.get("access-control-allow-origin")).toBe("tauri://localhost");
   });
 

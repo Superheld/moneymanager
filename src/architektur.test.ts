@@ -255,33 +255,37 @@ const RANG: Readonly<Record<string, number>> = {
   analyse: 10,
   uebersicht: 10,
   einstellungen: 10,
-  // Die Review-Inbox: Belege prüfen, zuordnen und verbuchen. Sie öffnet den Buchungsdialog
+  // Die Review-Inbox: Belege prüfen, zuordnen und verbuchen. Sie öffnet eine Buchung
   // und fragt Dubletten, Umbuchungen und Verträge — eine Sicht über den Beleg, nicht der Beleg.
   // Nur in der Oberfläche; die Use-Cases dahinter gehören ihren Bereichen.
   review: 10,
-  // Der Kontoauszug („Buchungen", `ScreenId` `konten`): Buchungen eines Kontos mit
+  // Der Kontoauszug (im Bereich „Konten"): Buchungen eines Kontos mit
   // Einordnung, Dubletten, Verträgen, Vormerkungen und Depot. Er zeigt das Konto, ist aber
   // nicht das Konto — eine Sicht über alles, was auf ihm geschieht. Nur in der Oberfläche.
   kontoauszug: 10,
-  // Die Kontenverwaltung zeigt Konten UND Bankzugänge auf einem Bildschirm, und beim Anlegen
-  // eines Kontos wird der Bankzugang gewählt. Wer zusammensetzt, steht mindestens so hoch
-  // wie das Höchste, das er zeigt. Nur in der Oberfläche.
-  kontenverwaltung: 10,
 };
 
 /**
  * Ordner, die unter anderem Namen ein Bereich der Rangfolge SIND.
  *
- * - `training` heisst in der Oberfläche so, weil die Navigation den Bereich so nennt;
+ * - `training` heisst in der Oberfläche so, weil die Einstellungen ihn so nennen;
  *   fachlich ist es der Klassifikator wie in Kern und Anwendung, nicht der Kategorienbaum.
  * - `vorsorge` ist ein Teil von Vermögen: das Vorsorgevermögen ist das Nettovermögen, die
- *   Regeln stehen in `core/vermoegen/CLAUDE.md`, die Oberfläche im Vermögen-Screen. Die
+ *   Regeln stehen in `core/vermoegen/CLAUDE.md`, die Oberfläche in `ui/neu/vorsorge`. Die
  *   Ordner bleiben vorerst; für die Regel ist es ein Bereich, Bezüge untereinander sind frei.
  */
 const ABBILDUNG: Readonly<Record<string, string>> = { training: "klassifikator", vorsorge: "vermoegen" };
 
 /** Ordner, die bewusst KEIN Bereich sind: Primitive quer durch alles, geteilte Bausteine. */
 const KEIN_BEREICH: readonly string[] = ["basis", "bausteine"];
+
+/**
+ * Die Oberfläche liegt in `ui/neu/`, nach Bereichen gegliedert; daneben stehen das Training,
+ * die Zugangssperre und die gemeinsamen Bausteine. Für jede Regel hier ist `neu` deshalb kein
+ * eigener Bereich, sondern eine zweite Ebene: `ui/neu/budgets` IST `budgets`, mit seinem Rang und seinen Grenzen. Was direkt in `neu/`
+ * liegt, ist der Rahmen und zählt wie eine Datei direkt in `ui/`.
+ */
+const NEU = "neu";
 
 /** Die Schichten, die nach Bereichen gegliedert sind. */
 const SCHICHTEN_MIT_BEREICHEN: readonly string[] = ["core", "application", "adapters/ui"];
@@ -294,6 +298,7 @@ function bereich(datei: string): string | undefined {
   const s = schicht(datei);
   if (!SCHICHTEN_MIT_BEREICHEN.includes(s)) return undefined;
   const teile = relative(join(SRC, s), datei).split(/[\\/]/);
+  if (s === "adapters/ui" && teile[0] === NEU) teile.shift();
   return teile.length > 1 ? teile[0] : undefined;
 }
 
@@ -450,10 +455,10 @@ function bezuege(datei: string): string[] {
 /** Steht in der Datei ein i18n-Schlüssel aus dem Namensraum `bereich.`? In jeder Form. */
 function schluesselAus(datei: string, namensraum: string): string[] {
   const quelle = readFileSync(datei, "utf8");
-  return [...quelle.matchAll(new RegExp(`["'\`](${namensraum}\\.[\\w.]+)`, "g"))].map((m) => m[1]);
+  return [...quelle.matchAll(new RegExp(`["'\`]((?:${NEU}\\.)?${namensraum}\\.[\\w.]+)`, "g"))].map((m) => m[1]);
 }
 
-const UI_BAUSTEINE = join(SRC, "adapters", "ui", "bausteine");
+const UI_BAUSTEINE = [join(SRC, "adapters", "ui", "bausteine"), join(SRC, "adapters", "ui", NEU, "bausteine")];
 
 /** Die Bereiche der Oberfläche, die eine Datei aus `bausteine/` direkt importieren — gemessen. */
 function nutzerBereiche(baustein: string): Set<string> {
@@ -488,7 +493,7 @@ describe("Modulgrenzen", () => {
       if (!dienstNamen.some((n) => dienstHerkunft(n).some((h) => bereich(h) === g.kenntNicht))) {
         blind.push(`keine Funktion in dienste führt auf ${g.kenntNicht} zurück`);
       }
-      const bausteine = DATEIEN.filter((d) => dirname(d) === UI_BAUSTEINE);
+      const bausteine = DATEIEN.filter((d) => UI_BAUSTEINE.includes(dirname(d)));
       if (!bausteine.some((b) => nutzerBereiche(b).has(g.bereich))) blind.push(`kein Baustein wird von ${g.bereich} benutzt`);
       const ui = DATEIEN.filter((d) => schicht(d) === "adapters/ui" && bereich(d) === g.kenntNicht);
       if (!ui.some((d) => schluesselAus(d, g.kenntNicht).length > 0)) blind.push(`kein Schlüssel ${g.kenntNicht}.… gefunden`);
@@ -514,7 +519,7 @@ describe("Modulgrenzen", () => {
   it("ein Baustein trägt keinen Bereich in einen anderen", () => {
     const verstoesse: string[] = [];
     for (const g of MODULGRENZEN) {
-      for (const b of DATEIEN.filter((d) => dirname(d) === UI_BAUSTEINE)) {
+      for (const b of DATEIEN.filter((d) => UI_BAUSTEINE.includes(dirname(d)))) {
         if (!nutzerBereiche(b).has(g.bereich)) continue;
         for (const k of schluesselAus(b, g.kenntNicht)) verstoesse.push(`${pfadname(b)} → ${k}`);
         for (const z of bezuege(b)) if (bereich(z) === g.kenntNicht) verstoesse.push(`${pfadname(b)} → ${pfadname(z)}`);
@@ -568,12 +573,13 @@ function rangverstoesse(): Bereichsbezug[] {
   return bereichsbezuege().filter((b) => RANG[b.auf] >= RANG[b.von]);
 }
 
-/** Die Ordner direkt unter den Schichten mit Bereichen, als `schicht/ordner`. */
+/** Die Ordner direkt unter den Schichten mit Bereichen, als `schicht/ordner`; `neu` zählt nicht selbst, seine Ordner schon. */
 function bereichsordner(): string[] {
-  return SCHICHTEN_MIT_BEREICHEN.flatMap((s) =>
+  return [...SCHICHTEN_MIT_BEREICHEN, `adapters/ui/${NEU}`].flatMap((s) =>
     readdirSync(join(SRC, s))
       .filter((e) => statSync(join(SRC, s, e)).isDirectory())
-      .map((e) => `${s}/${e}`),
+      .map((e) => `${s}/${e}`)
+      .filter((o) => o !== `adapters/ui/${NEU}`),
   );
 }
 
@@ -643,6 +649,52 @@ describe("Rangfolge der Bereiche", () => {
       }
     }
     expect(falsch).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Der Rahmen in `ui/neu/` und was daneben steht
+// ---------------------------------------------------------------------------
+//
+// Alles oben gilt in `ui/neu/` mit (siehe `NEU`). Dazu kommt: das Training und die
+// Zugangssperre stehen für sich. Sie teilen mit den Bereichen allein die Bausteine in
+// `ui/bausteine/`; das Training öffnet `App.tsx`.
+
+const UI = join(SRC, "adapters", "ui");
+const IN_NEU = DATEIEN.filter((d) => d.startsWith(join(UI, NEU) + sep));
+const liegtIn = (ziel: string, ...ordner: string[]) => ziel.startsWith(join(...ordner) + sep);
+
+describe("Der Rahmen der Oberfläche", () => {
+  it("sieht überhaupt etwas — Rahmen, Bausteine und ihr Bezug auf die geteilten", () => {
+    expect(IN_NEU.map(pfadname)).toContain("adapters/ui/neu/bereiche.tsx");
+    expect(IN_NEU.some((d) => bereich(d) === "bausteine")).toBe(true);
+    expect(IN_NEU.flatMap((d) => importe(d)).some((i) => liegtIn(i.ziel, UI, "bausteine"))).toBe(true);
+  });
+
+  it("Bausteine, Training und Zugang kennen `neu/` nicht", () => {
+    const verstoesse = DATEIEN.filter((d) => liegtIn(d, UI) && !IN_NEU.includes(d)).flatMap((d) =>
+      importe(d).filter((i) => liegtIn(i.ziel, UI, NEU)).map((i) => `${pfadname(d)} → ${pfadname(i.ziel)}`),
+    );
+    expect(verstoesse).toEqual([]);
+  });
+
+  it("`neu/` nimmt von dort nur die Bausteine", () => {
+    const verstoesse = IN_NEU.flatMap((d) =>
+      importe(d)
+        .filter((i) => liegtIn(i.ziel, UI) && !liegtIn(i.ziel, UI, NEU) && !liegtIn(i.ziel, UI, "bausteine"))
+        .map((i) => `${pfadname(d)} → ${pfadname(i.ziel)}`),
+    );
+    expect(verstoesse).toEqual([]);
+  });
+
+  // Der Rahmen kennt über die Registrierung jeden Bereich und hat selbst keinen Rang: ein
+  // Bereich, der ihn importierte, erreichte darüber alle anderen, und die Rangfolge sähe es
+  // nicht. Was er vom Rahmen braucht, steht in `neu/bausteine/rahmenKontext.ts`.
+  it("kein Bereich und kein Baustein kennt den Rahmen", () => {
+    const verstoesse = IN_NEU.filter((d) => bereich(d) !== undefined).flatMap((d) =>
+      importe(d).filter((i) => dirname(i.ziel) === join(UI, NEU)).map((i) => `${pfadname(d)} → ${pfadname(i.ziel)}`),
+    );
+    expect(verstoesse).toEqual([]);
   });
 });
 
@@ -805,84 +857,67 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
   // Konstanten und Aufzählungen: was eine Maske anbietet, ein Diagramm durchläuft, eine
   // Einstellung voreinstellt.
   konstanten: [
-    "ABRUF_QUELLEN",
-    "BUCHUNGSLISTE_HOECHSTENS",
-    "ENTWURF_VERTRAG_ID",
+    "AUFGABENSEITE_HOECHSTENS",
+    "AUSGABENSEITE_HOECHSTENS",
+    "BUDGETSEITE_HOECHSTENS",
+    "ENTWURFSSEITE_HOECHSTENS",
     "EXPERIMENTE_AUS",
     "KONTOKLASSEN",
     "KONTOTYPEN",
-    "KOSTENZEILEN",
-    "MERKMALSARTEN",
     "MERKMALSHERKUENFTE",
+    "HERKUNFTSSEITE_HOECHSTENS",
+    "KOMMT_SEITE_HOECHSTENS",
+    "MONATSSEITE_HOECHSTENS",
     "REGIONEN",
-    "RHYTHMUS_MONATE",
+    "RUECKLAGENSEITE_HOECHSTENS",
     "STANDARD_EINSTELLUNGEN",
     "VERBINDLICHKEITSARTEN",
+    "VERTRAGSSEITE_HOECHSTENS",
     "VERMOEGENSARTEN",
-    "VORSCHAU_TAGE",
     "MAX_VORSCHLAG_TAGE",
     "MINDESTLAENGE",
     "ZEITSPERRE_STUFEN",
+    "VERLAUFSSPANNEN",
+    "VERMOEGENSSPANNEN",
   ],
   // Der Fehler mit fachlichem Schlüssel: die Oberfläche erkennt ihn und übersetzt ihn.
   fehler: ["FachlicherFehler"],
   // Einen Wert umformen: Geld, Währung, Datum, ein Wort, einen Namen gegen ein Muster.
   umformen: [
-    "anbieterSchluessel",
     "geldFormatieren",
     "geldFormatierenMitSymbol",
-    "herkunftVon",
     "minorZuMajor",
-    "musterTrifft",
     "parseBetrag",
     "quelleKeyFuer",
     "toIso",
     "typAusName",
-    "vorzeichenbehaftet",
     "waehrungNachCode",
     "waehrungssymbol",
     "wortVon",
   ],
-  // Einen Datensatz befragen oder fortschreiben, den der Bildschirm zeigt — oder zwei, die
-  // er nebeneinander hat. Die Belege EINER Buchung zählen dazu (`nachRang`).
+  // Einen Datensatz befragen, den der Bildschirm zeigt, oder einen vorbelegen.
   datensatz: [
-    "alsDuplikat",
-    "hatZiel",
-    "istAktiv",
-    "istAltbestand",
-    "istGeteilt",
     "istLoeschbar",
-    "kannVorfall",
-    "kategorisieren",
-    "klasseVorschlag",
-    "monatsRuecklage",
-    "nachRang",
-    "speicherzeitraumTage",
-    "verwerfen",
-    "zurueckholen",
-    "zuruecksetzen",
+    "vermoegensartVorschlag",
+    "schuldartVorschlag",
   ],
-  // In den Stammdaten nachschlagen oder aus ihnen anbieten. Konten und Kategorien wachsen
-  // nicht mit der Zeit; warum `waehlbareKonten` hier steht, sagt `application/index.ts`.
-  stammdaten: ["hauptkategorie", "waehlbareKonten"],
   // Eine Vorschau auf das, was der Nutzer gerade eingibt oder als Datei hereinreicht — der
   // Import liest seine Datei, bevor irgendetwas davon im Bestand steht.
   vorschau: [
-    "erkennungsentwurf",
     "fremdkategorienInDatei",
     "kontoMatchVorschlag",
+    "mitRegelaenderung",
     "offenerRest",
+    "ruecklagenplan",
     "vorbelegteZuordnung",
     "waehleAdapter",
     "wertverlustVorschau",
+    "zielaenderungsplan",
   ],
-  // Was nur ansteht und nicht anwächst: die Vormerkungen sind, was die Bank noch nicht
-  // gebucht hat, keine Geschichte.
-  ansteht: ["vormerkungslast"],
   // Eine Änderungsmeldung gegen das halten, wovon ein Teil des Bildschirms abhängt
   // (`application/aenderungsmeldung.ts`): entscheidet nur, OB er neu fragt — gerechnet wird
   // dabei nichts aus dem Bestand, die Meldung kam fertig vom Ort der Daten.
-  meldung: ["betrifft", "buchungslisteBetroffen"],
+  meldung: ["betrifft"],
 };
 
 const ANWENDUNG = join(SRC, "application");
@@ -932,6 +967,22 @@ function wertimporte(): { namen: Map<string, string[]>; ohneListe: string[] } {
   }
   return { namen, ohneListe };
 }
+
+// `Budget.art` sagt, womit ein Budget BEGONNEN hat; was in einem Monat gilt, beantwortet
+// `artIm`. Ein `b.art === "monatlich"` übersetzt der Compiler ohne Murren und stimmt für jedes
+// Budget, das nie gewechselt hat: der Fehler fiele erst an dem ersten auf, das es tut.
+describe("Die Art eines Budgets", () => {
+  // Wo der Anfang wirklich gemeint ist: die Regel selbst und die Rechnung über die Phasen.
+  const ERLAUBT = ["core/budgets/budget.ts", "core/budgets/uebertrag.ts"];
+  const LIEST_ART = /\b(?:b|budget|vorhanden|neu)\.art\s*[!=]==/g;
+
+  it("Kern und Anwendung fragen `artIm`, nie das Feld", () => {
+    const stellen = DATEIEN.filter((d) => ["core", "application"].includes(schicht(d))).filter((d) => /Budget\b/.test(readFileSync(d, "utf8")) && !ERLAUBT.includes(pfadname(d)));
+    expect(stellen.length).toBeGreaterThan(10);
+    const treffer = stellen.flatMap((d) => [...ohneKommentare(readFileSync(d, "utf8")).matchAll(LIEST_ART)].map((t) => `${pfadname(d)}: ${t[0]}`));
+    expect(treffer).toEqual([]);
+  });
+});
 
 describe("Die Oberfläche zeigt nur an", () => {
   const { namen, ohneListe } = wertimporte();

@@ -23,8 +23,8 @@
 // aus dem sie liest, ob die erzeugte Buchung noch steht. In `buchung/` läge sie zu hoch:
 // die Bankzugänge (`ui/fints/`, unter der Buchung) zeigen dieselbe Herkunft je Abruf.
 
-import type { Zahlungskonto } from "../core";
-import type { ImportLauf, Umsatz } from "./import";
+import type { Cent, Zahlungskonto } from "../core";
+import { ABRUF_QUELLEN, type ImportLauf, type Umsatz } from "./import";
 import type {
   ImportLaufRepository,
   LedgerPort,
@@ -32,16 +32,6 @@ import type {
   ZahlungskontoRepository,
 } from "./ports";
 import { seitePruefen, type Seitenwahl } from "./seitenwahl";
-
-/** Was ein Lauf FÜR DIESES KONTO gebracht hat — nicht insgesamt. */
-export interface Laufbefund {
-  readonly lauf: ImportLauf;
-  /** Zeilen dieses Kontos aus diesem Lauf. */
-  readonly zeilen: number;
-  readonly verbucht: number;
-  readonly weggelegt: number;
-  readonly offen: number;
-}
 
 /** Eine Rohzeile mit dem, was aus ihr geworden ist. */
 export interface Herkunftszeile {
@@ -83,13 +73,6 @@ export interface Herkunftsseite {
   readonly treffer: number;
   /** Welche Quellen dieses Konto überhaupt gespeist haben — nur die stehen zur Wahl. */
   readonly quellen: readonly string[];
-}
-
-/** Ein Ausschnitt der Importe eines Kontos, neueste zuerst. */
-export interface Laufseite {
-  readonly laeufe: readonly Laufbefund[];
-  /** Wie viele Importe es für dieses Konto (unter diesem Zugang) gibt — über alle Seiten. */
-  readonly treffer: number;
 }
 
 export interface HerkunftDeps {
@@ -152,26 +135,6 @@ export async function herkunftszeilenLaden(
 }
 
 /**
- * Die Importe EINES Kontos mit dem, was jeder für dieses Konto gebracht hat — unter einem
- * Bankzugang nur die über IHN gelaufenen. Seitenweise wie die Zeilen: jeder Abruf ist ein
- * Lauf, und ein Zugang, der täglich abruft, bringt jedes Jahr Hunderte.
- */
-export async function herkunftslaeufeLaden(
-  deps: Pick<HerkunftDeps, "umsatzRepo" | "laufRepo">,
-  kontoId: string,
-  zugangId: string | undefined,
-  seite: Seitenwahl,
-): Promise<Laufseite> {
-  seitePruefen(seite);
-  const [umsaetze, laeufe] = await Promise.all([deps.umsatzRepo.alle(), deps.laufRepo.alle()]);
-  const laufJeId = new Map(laeufe.map((l) => [l.id, l]));
-  const alle = laufbefunde(eigeneZeilen(umsaetze, kontoId), laufJeId).filter(
-    (l) => !zugangId || l.lauf.zugangId === zugangId,
-  );
-  return { laeufe: alle.slice(seite.ab, seite.ab + seite.anzahl), treffer: alle.length };
-}
-
-/**
  * Die Rohzeilen eines Kontos, neueste zuerst: wer hier hereinschaut, sucht meistens etwas
  * Jüngeres. Bei gleichem Tag entscheidet die Id, damit die Reihenfolge zwischen zwei
  * Aufrufen stabil bleibt — sonst rutschte beim Nachladen eine Zeile über die Seitengrenze.
@@ -182,26 +145,109 @@ function eigeneZeilen(umsaetze: readonly Umsatz[], kontoId: string): Umsatz[] {
     .sort((a, b) => b.buchungstag.localeCompare(a.buchungstag) || b.id.localeCompare(a.id));
 }
 
-function laufbefunde(
-  umsaetze: readonly Umsatz[],
-  laufJeId: ReadonlyMap<string, ImportLauf>,
-): Laufbefund[] {
-  const zaehler = new Map<string, { zeilen: number; verbucht: number; weggelegt: number; offen: number }>();
-  for (const u of umsaetze) {
-    const z = zaehler.get(u.laufId) ?? { zeilen: 0, verbucht: 0, weggelegt: 0, offen: 0 };
-    z.zeilen++;
-    if (u.status === "verbucht") z.verbucht++;
-    else if (u.status === "neu") z.offen++;
-    else z.weggelegt++; // verworfen und duplikat: beides „liegt da, zählt nicht mit"
-    zaehler.set(u.laufId, z);
-  }
+// ── Das Blatt der Oberfläche ───────────────────────────────────────────────────
+//
+// Dieselben Zeilen und Läufe, gekürzt auf das, was dort steht: die Zeile oben trägt jeden Beleg
+// mit allen Bankfeldern. Die Frage ist „fehlt eine Buchung?", und dafür zählen zwei Dinge, die
+// `herkunftslaeufeLaden` nicht sagt: ob abgerufen wurde, auch wenn nichts Neues kam, und ob die
+// Bank ihre Antwort gekappt hat.
 
-  return [...zaehler]
-    .flatMap(([laufId, z]) => {
-      const lauf = laufJeId.get(laufId);
-      // Ein Lauf ohne Protokoll ist eine Altlast, kein Fehler — er wird übergangen statt
-      // mit einem leeren Platzhalter angezeigt.
-      return lauf ? [{ lauf, ...z }] : [];
-    })
-    .sort((a, b) => b.lauf.zeitpunkt.localeCompare(a.lauf.zeitpunkt));
+/** So viele Zeilen gibt eine Seite höchstens her, bei beiden Listen. */
+export const HERKUNFTSSEITE_HOECHSTENS = 25;
+
+/** Ein Verwendungszweck kann mehrere Zeilen lang sein; als Name steht sein Anfang. */
+const NAME_ZEICHEN = 80;
+
+/** Ein Abruf oder eine Datei. */
+export interface Kontolauf {
+  readonly id: string;
+  /** ISO-Zeitpunkt (UTC). */
+  readonly zeitpunkt: string;
+  readonly vonDerBank: boolean;
+  readonly datei?: string;
+  /** Neue Zeilen für dieses Konto. 0 heisst: alles war schon da. */
+  readonly neue: number;
+  /** Davon steht so viel nicht auf dem Konto: weggelegt, doppelt, gelöscht oder noch nicht verbucht. */
+  readonly ohneBuchung: number;
+  /** Die Bank hat nicht alles geschickt. */
+  readonly gekappt?: true;
+}
+
+/** Neueste zuerst. */
+export interface Kontolaeufe {
+  readonly treffer: number;
+  readonly zeilen: readonly Kontolauf[];
+}
+
+export async function kontolaeufeLaden(deps: Omit<HerkunftDeps, "kontoRepo">, kontoId: string, seite: Seitenwahl): Promise<Kontolaeufe> {
+  seitePruefen(seite, HERKUNFTSSEITE_HOECHSTENS);
+  const [umsaetze, laeufe, buchungen] = await Promise.all([deps.umsatzRepo.alle(), deps.laufRepo.alle(), deps.ledger.alle()]);
+  const gebuchteIds = new Set(buchungen.map((b) => b.id));
+  const jeLauf = new Map<string, { neue: number; ohneBuchung: number }>();
+  for (const u of umsaetze) {
+    if (u.zahlungskontoId !== kontoId) continue;
+    const z = jeLauf.get(u.laufId) ?? { neue: 0, ohneBuchung: 0 };
+    z.neue++;
+    if (standVon(u, !!u.istbuchungId && gebuchteIds.has(u.istbuchungId)) !== "gebucht") z.ohneBuchung++;
+    jeLauf.set(u.laufId, z);
+  }
+  // Ein Abruf nennt sein Konto auch dann, wenn er nichts Neues brachte; eine Datei nennt keines.
+  const alle = laeufe
+    .filter((l) => jeLauf.has(l.id) || l.zahlungskontoId === kontoId)
+    .sort((a, b) => b.zeitpunkt.localeCompare(a.zeitpunkt) || b.id.localeCompare(a.id));
+  return {
+    treffer: alle.length,
+    zeilen: alle.slice(seite.ab, seite.ab + seite.anzahl).map((l) => ({
+      id: l.id,
+      zeitpunkt: l.zeitpunkt,
+      vonDerBank: ABRUF_QUELLEN.has(l.quelle),
+      ...(l.dateiname ? { datei: l.dateiname } : {}),
+      ...(jeLauf.get(l.id) ?? { neue: 0, ohneBuchung: 0 }),
+      ...(l.abgeschnitten ? { gekappt: true as const } : {}),
+    })),
+  };
+}
+
+/** Was aus einer Zeile wurde. `geloescht`: verbucht, aber die Buchung steht nicht mehr da. */
+export type Zeilenstand = "gebucht" | "geloescht" | "offen" | "weggelegt" | "doppelt";
+
+function standVon(u: Umsatz, gebucht: boolean): Zeilenstand {
+  if (u.status === "verbucht") return gebucht ? "gebucht" : "geloescht";
+  return u.status === "neu" ? "offen" : u.status === "duplikat" ? "doppelt" : "weggelegt";
+}
+
+/** Eine Zeile, wie sie hereinkam. */
+export interface Laufzeile {
+  readonly id: string;
+  /** Die Buchung daraus, solange es sie gibt. */
+  readonly istId?: string;
+  readonly datum: string;
+  /** Empfänger, sonst Verwendungszweck. */
+  readonly name: string;
+  readonly betrag: Cent;
+  readonly stand: Zeilenstand;
+}
+
+export interface Laufinhalt {
+  readonly treffer: number;
+  readonly zeilen: readonly Laufzeile[];
+}
+
+/** Was ein Abruf oder eine Datei für dieses Konto Neues brachte. `null`, wenn es das Konto nicht gibt. */
+export async function kontolaufLaden(deps: HerkunftDeps, kontoId: string, laufId: string, seite: Seitenwahl): Promise<Laufinhalt | null> {
+  seitePruefen(seite, HERKUNFTSSEITE_HOECHSTENS);
+  const s = await herkunftszeilenLaden(deps, kontoId, { laufId, status: "alle" }, seite);
+  return (
+    s && {
+      treffer: s.treffer,
+      zeilen: s.zeilen.map(({ umsatz: u, gebucht }): Laufzeile => ({
+        id: u.id,
+        ...(gebucht ? { istId: u.istbuchungId } : {}),
+        datum: u.buchungstag,
+        name: u.gegenpartei || u.verwendungszweck.slice(0, NAME_ZEICHEN),
+        betrag: u.betrag,
+        stand: standVon(u, gebucht),
+      })),
+    }
+  );
 }

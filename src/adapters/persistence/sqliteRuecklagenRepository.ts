@@ -1,12 +1,14 @@
 // SQLite-Implementierung des RuecklagenRepository-Ports.
 //
-// Zwei Tabellen, EIN Aggregat — wie beim Budget: `ruecklage` trägt, was sich nicht datiert
-// ändert, `ruecklage_rate` die Reihe der freien Raten (seit Migration 79). Anders als beim
-// Budget schreibt `speichern` die Reihe NICHT mit; warum, steht am Port.
+// Drei Tabellen, EIN Aggregat — wie beim Budget: `ruecklage` trägt, was sich nicht datiert
+// ändert, `ruecklage_rate` die Reihe der freien Raten (seit Migration 79),
+// `ruecklage_zielaenderung` die Änderungen des Ziels (seit 102). `speichern` schreibt die
+// Zieländerungen mit, die Raten NICHT; warum, steht am Port.
 
-import type { Cent, Ruecklage, Ruecklagenrate } from "../../core";
+import type { Cent, Ruecklage, Ruecklagenrate, Zielaenderung } from "../../core";
 import type { RuecklagenAusbuchung, RuecklagenRepository } from "../../application/ports";
 import { getDb } from "./db";
+import { inTransaktion } from "./transaktion";
 
 interface Zeile {
   id: string;
@@ -34,6 +36,13 @@ interface Ratenzeile {
   betrag: number;
 }
 
+interface Zielzeile {
+  ruecklage_id: string;
+  ab_monat: string;
+  ziel: number;
+  bis_monat: string;
+}
+
 interface AusbuchungsZeile {
   id: string;
   ruecklage_id: string;
@@ -59,7 +68,7 @@ const SPALTEN =
  * ohnehin leer. `raten` ist immer eine Liste, auch eine leere: das Repository weiss, dass
  * es keine gibt, und sagt es — `undefined` hiesse „nicht gelesen".
  */
-function ausZeile(z: Zeile, raten: readonly Ruecklagenrate[]): Ruecklage {
+function ausZeile(z: Zeile, raten: readonly Ruecklagenrate[], zielaenderungen?: readonly Zielaenderung[]): Ruecklage {
   return {
     id: z.id,
     bezeichnung: z.bezeichnung,
@@ -74,6 +83,7 @@ function ausZeile(z: Zeile, raten: readonly Ruecklagenrate[]): Ruecklage {
     gruppe: z.gruppe === "wertverlust" ? "wertverlust" : "sparrate",
     ...(z.anfangsbestand ? { anfangsbestand: z.anfangsbestand as Cent } : {}),
     raten,
+    ...(zielaenderungen ? { zielaenderungen } : {}),
     // Nur vollständig — eine halbe Angabe (nur von Hand in der Datei möglich) zeigte einen
     // Wertverlust, den niemand so angegeben hat.
     ...(z.kauf_datum && z.kauf_preis != null && z.nutzungsdauer_monate != null
@@ -90,15 +100,23 @@ function ausZeile(z: Zeile, raten: readonly Ruecklagenrate[]): Ruecklage {
 }
 
 /**
- * Liest die Rücklagen der Auswahl samt ihrer Reihe. Beide Tabellen in einem Rutsch und
+ * Liest die Rücklagen der Auswahl samt ihren Reihen. Alle Tabellen in einem Rutsch und
  * dann zusammengesetzt, wie beim Budget: eine Abfrage je Rücklage wäre N+1.
  */
 async function lesen(bedingung: string, ordnung: string): Promise<Ruecklage[]> {
   const db = await getDb();
-  const [zeilen, raten] = await Promise.all([
+  const [zeilen, raten, ziele] = await Promise.all([
     db.select<Zeile[]>(`SELECT ${SPALTEN} FROM ruecklage WHERE ${bedingung} ORDER BY ${ordnung}`),
     db.select<Ratenzeile[]>("SELECT ruecklage_id, ab_monat, betrag FROM ruecklage_rate ORDER BY ruecklage_id, ab_monat"),
+    db.select<Zielzeile[]>("SELECT ruecklage_id, ab_monat, ziel, bis_monat FROM ruecklage_zielaenderung ORDER BY ruecklage_id, ab_monat"),
   ]);
+  const zieleZu = new Map<string, Zielaenderung[]>();
+  for (const x of ziele) {
+    const eintrag: Zielaenderung = { abMonat: x.ab_monat, ziel: x.ziel as Cent, bis: x.bis_monat };
+    const liste = zieleZu.get(x.ruecklage_id);
+    if (liste) liste.push(eintrag);
+    else zieleZu.set(x.ruecklage_id, [eintrag]);
+  }
   const jeRuecklage = new Map<string, Ruecklagenrate[]>();
   for (const r of raten) {
     const eintrag: Ruecklagenrate = { abMonat: r.ab_monat, betrag: r.betrag as Cent };
@@ -118,7 +136,7 @@ async function lesen(bedingung: string, ordnung: string): Promise<Ruecklage[]> {
       stehengeblieben.map((z) => z.id),
     );
   }
-  return zeilen.filter((z) => z.art !== "fortlaufend").map((z) => ausZeile(z, jeRuecklage.get(z.id) ?? []));
+  return zeilen.filter((z) => z.art !== "fortlaufend").map((z) => ausZeile(z, jeRuecklage.get(z.id) ?? [], zieleZu.get(z.id)));
 }
 
 export const sqliteRuecklagenRepository: RuecklagenRepository = {
@@ -133,8 +151,7 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
     return lesen("beendet_am IS NOT NULL", "beendet_am DESC, bezeichnung");
   },
   async speichern(r: Ruecklage) {
-    const db = await getDb();
-    // Die Reihe bleibt unberührt. Die Platzhalter stehen im Text aufsteigend und jeder
+    // Die Reihe der Raten bleibt unberührt. Die Platzhalter stehen im Text aufsteigend und jeder
     // Wert einmal je Platzhalter: die Naht zur Shell bindet der Reihe nach
     // (`src-tauri/src/datenbank.rs`), und ob ein wiederholter Platzhalter dort denselben
     // Wert bekommt, prüft kein Test hier.
@@ -144,8 +161,8 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
     //
     // Kauf und Nutzungsdauer (Migration 82) schreibt jedes Speichern mit: wer die
     // Rücklage weiterreicht (`{ ...r, beginn }` beim Abschliessen), reicht sie mit.
-    await db.execute(
-      `INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, findet_ab,
+    const satz = {
+      sql: `INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, rate, beginn, kategorie_id, konto_id, beendet_am, findet_ab,
                               kauf_datum, kauf_preis, nutzungsdauer_monate, gruppe, anfangsbestand, kauf_buchung_id)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,COALESCE($14,'sparrate'),$16,$17)
        ON CONFLICT(id) DO UPDATE SET bezeichnung = excluded.bezeichnung,
@@ -157,7 +174,7 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
          findet_ab = excluded.findet_ab,
          gruppe = COALESCE($15, ruecklage.gruppe), anfangsbestand = excluded.anfangsbestand,
          kauf_buchung_id = excluded.kauf_buchung_id`,
-      [
+      werte: [
         r.id, r.bezeichnung, r.ziel ?? null, r.fristMonate ?? null, r.rate ?? null, r.beginn,
         r.kategorieId ?? null, r.kontoId ?? null, r.beendetAm ?? null, r.findetAb ?? null,
         r.kauf?.datum ?? null, r.kauf?.preis ?? null, r.kauf?.nutzungsdauerMonate ?? null,
@@ -168,7 +185,16 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
         // Die Kauf-Buchung (Migration 89) gehört zu den Kaufangaben und geht mit ihnen.
         r.kauf?.buchungId ?? null,
       ],
-    );
+    };
+    // In EINER Transaktion: Ziel und Reihe zusammen sagen, was in einem Monat gilt.
+    await inTransaktion(await getDb(), [
+      satz,
+      ...(r.zielaenderungen ? [{ sql: "DELETE FROM ruecklage_zielaenderung WHERE ruecklage_id = $1", werte: [r.id] }] : []),
+      ...(r.zielaenderungen ?? []).map((a) => ({
+        sql: "INSERT INTO ruecklage_zielaenderung (ruecklage_id, ab_monat, ziel, bis_monat) VALUES ($1,$2,$3,$4)",
+        werte: [r.id, a.abMonat, a.ziel, a.bis],
+      })),
+    ]);
   },
   async rateSpeichern(ruecklageId: string, rate: Ruecklagenrate) {
     const db = await getDb();
@@ -184,11 +210,12 @@ export const sqliteRuecklagenRepository: RuecklagenRepository = {
   },
   async loeschen(id: string) {
     const db = await getDb();
-    // Reihe und Zuordnungen hängen per CASCADE daran. Im Test sind Fremdschlüssel aber AUS
+    // Reihen und Zuordnungen hängen per CASCADE daran. Im Test sind Fremdschlüssel aber AUS
     // (`persistence/CLAUDE.md`), und eine verwaiste Zeile wäre dort unsichtbar — deshalb
     // ausdrücklich zuerst, wie beim Budget. Die Ausbuchungen bleiben dem CASCADE
     // überlassen, so wie bisher.
     await db.execute("DELETE FROM ruecklage_rate WHERE ruecklage_id = $1", [id]);
+    await db.execute("DELETE FROM ruecklage_zielaenderung WHERE ruecklage_id = $1", [id]);
     await db.execute("DELETE FROM ruecklage_zuordnung WHERE ruecklage_id = $1", [id]);
     await db.execute("DELETE FROM ruecklage WHERE id = $1", [id]);
   },

@@ -455,10 +455,12 @@ describe("2 · Wörter — der Bestand", () => {
     await nutzer.click(within(inhalt).getByRole("button", { name: /Wort sperren/ }));
     await waitFor(() => expect(screen.getAllByText("aaatestwort").length).toBeGreaterThan(0));
 
-    const zeile = screen.getAllByText("aaatestwort")[0].closest("tr")!;
-    await nutzer.click(within(zeile).getByRole("button", { name: "zulassen" }));
-
     await waitFor(async () => {
+      // Nach dem Sperren lädt die Liste neu, und eine gemerkte Zeile kann dabei ersetzt werden;
+      // der Klick ginge dann ins Leere. Gesucht wird deshalb jedes Mal die, die gerade dasteht.
+      const zeile = screen.queryAllByText("aaatestwort")[0]?.closest("tr");
+      const knopf = zeile && within(zeile).queryByRole("button", { name: "zulassen" });
+      if (knopf) await nutzer.click(knopf);
       expect((await merkmalRepo.ausschluesseLesen()).map((a) => a.wort)).not.toContain("aaatestwort");
     });
   });

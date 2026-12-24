@@ -1,19 +1,16 @@
 // Wem ein Klick in einer klickbaren Tabellenzeile gehört — der Zeile oder etwas darin.
 //
-// Eine Zeile, die als Ganzes etwas öffnet (`DataTable` mit `onRowClick`, die
-// `Aufklapptabelle` mit `onZeile`), hört auf JEDEN Klick, der bei ihr ankommt. Zwei Arten
+// Eine Zeile, die als Ganzes etwas öffnet (`DataTable` mit `onRowClick`),
+// hört auf JEDEN Klick, der bei ihr ankommt. Zwei Arten
 // davon sind nicht für sie gemeint, und beide sehen im Handler zuerst gleich aus:
 //
 //   • Der Klick auf ein Bedienteil IN der Zeile (Bearbeiten, Löschen, eine Auswahl). Ohne
 //     die Regel öffnete „Löschen" nebenbei auch, was die Zeile öffnet.
 //   • Der Klick, der gar nicht in der Zeile lag. Ein Dialog, der aus einer Zelle aufgeht
-//     (der Kategorie-Wähler im Kontoauszug), hängt per Portal am `body` — aber React
+//     (die Auswahl einer Kategorie), hängt per Portal am `body` — aber React
 //     reicht seine Ereignisse den KOMPONENTENBAUM hinauf, nicht das Dokument, und damit
 //     bis zur Zeile. Ohne die Prüfung öffnete die Wahl einer Kategorie nebenbei die
-//     ganze Buchung.
-//
-// Eine Datei für beide Tabellen, weil die Regel bis dahin nur an einer stand: die
-// `DataTable` kannte den ersten Fall, die `Aufklapptabelle` keinen von beiden.
+//     ganze Zeile.
 
 import type { SyntheticEvent } from "react";
 
@@ -23,7 +20,7 @@ const BEDIENTEIL = "button, a, input, select, textarea, label, [role=button], [r
 export function klickGehoertZeile(e: SyntheticEvent<HTMLElement>): boolean {
   const zeile = e.currentTarget;
   if (!(e.target instanceof Element) || !zeile.contains(e.target)) return false;
-  // Die Zeile kann selbst ein Bedienteil sein (`role="button"` in der Aufklapptabelle) —
+  // Die Zeile kann selbst ein Bedienteil sein (`role="button"`) —
   // gemeint ist nur eines UNTER ihr.
   const teil = e.target.closest(BEDIENTEIL);
   return !teil || teil === zeile || !zeile.contains(teil);

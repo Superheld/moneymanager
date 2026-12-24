@@ -14,8 +14,9 @@
 //   • **Ziel mit Frist ODER Rate**, nie beides. Die Rate ist eine Reihe mit dem Monat, ab
 //     dem sie gilt — wie der Budgetbetrag: eine Änderung schreibt die Vergangenheit nicht um.
 
-import { FachlicherFehler, freieRate, hatZiel, istAltbestand, istCent, wertverlustplan, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagengruppe } from "../../core";
+import { FachlicherFehler, freieRate, hatZiel, istAltbestand, istCent, laufendeZielaenderungen, monatPlus, ruecklagengruppe, wertverlustplan, zielIm, type Cent, type Kaufangabe, type Ruecklage, type Ruecklagengruppe } from "../../core";
 import type { BudgetRepository, LedgerPort, RuecklagenAusbuchung, RuecklagenRepository } from "../ports";
+import { mitNeuemZiel } from "./ruecklagenform";
 
 /**
  * Darf an dieser Kategorie eine Rücklage hängen? Nicht an der eines Budgets, gleich welcher Art:
@@ -48,6 +49,11 @@ export interface RuecklagenEingabe {
    * Anlegen gilt die Rate ab dem Beginn; dort wird er nicht gelesen.
    */
   rateAb?: string;
+  /**
+   * Ab welchem Monat (`YYYY-MM`) ein GEÄNDERTES Ziel oder eine geänderte Frist gilt
+   * (`zielFortfuehren`). Fehlt er, gelten sie seit dem Beginn. Beim Anlegen nicht gelesen.
+   */
+  zielAb?: string;
   beginn: string; // ISO
   /** Pflicht beim Anlegen und beim Speichern (Kopf der Datei). */
   kategorieId?: string;
@@ -75,6 +81,12 @@ export interface RuecklagenEingabe {
    * (`kaufbuchungPruefen`, `zustaendigkeit`). An einer Sparrate fällt sie weg.
    */
   kaufBuchungId?: string;
+  /**
+   * Nur beim ANLEGEN einer Sparrate: was am Beginn schon da ist. Es kostet keinen Monat
+   * (`Ruecklage.anfangsbestand`); `ziel` ist dann nur, was die Raten noch bringen sollen.
+   * Beim Bearbeiten bleibt der gespeicherte.
+   */
+  anfangsbestand?: Cent;
   /**
    * Der Altbestand (ohne Kategorie, ohne Fundfenster) wird auf ausdrücklichen Wunsch ein
    * Sparziel ohne Kategorie: das Speichern setzt `findetAb` auf `heute`. Nur beim
@@ -227,8 +239,10 @@ export async function ruecklageAnlegen(
   const gebaut = baue(e, crypto.randomUUID(), w.plan);
   await kaufbuchungPruefen(repo, ledger, w.kauf?.buchungId, undefined);
   await kategoriePruefen(budgetRepo, gebaut.kategorieId);
+  if (e.anfangsbestand != null && (!istCent(e.anfangsbestand) || e.anfangsbestand < 0)) throw new FachlicherFehler("ruecklage.angespartUngueltig");
   const r: Ruecklage = {
     ...gebaut,
+    ...(w.gruppe === "sparrate" && e.anfangsbestand ? { anfangsbestand: e.anfangsbestand } : {}),
     rate: undefined,
     kauf: w.kauf,
     gruppe: w.gruppe,
@@ -241,9 +255,41 @@ export async function ruecklageAnlegen(
 }
 
 /**
+ * Das Ziel beim Bearbeiten: was davon seit dem Beginn gilt und was ab einem Monat.
+ *
+ * Eine Änderung mit `zielAb` lässt die Monate davor, wie sie sind (`mitNeuemZiel`). Ohne ihn —
+ * ein Gerät der Leitung 12, eine Rücklage zum Ausbuchen — gilt das Ziel wie früher seit dem
+ * Beginn. Ein neuer Beginn und ein Wechsel der Form oder Art rechnen ohnehin alles neu, dann ebenso.
+ *
+ * **Hat sich das Ziel schon einmal ab einem Monat geändert, geht nur noch der erste Weg.** Ein
+ * anderer Beginn, ein fester Betrag, ein Wertverlust oder ein Ziel seit dem Beginn schrieben die
+ * Monate um, die die Reihe gerade festhält; das wird abgewiesen statt still getan.
+ */
+function zielFortfuehren(vorher: Ruecklage | undefined, neu: Ruecklage, zielAb: string | undefined): Ruecklage {
+  if (!vorher) return neu;
+  const beginn = neu.beginn.slice(0, 7);
+  const alterBeginn = vorher.beginn.slice(0, 7);
+  const reihe = vorher.zielaenderungen ?? [];
+  const bleibt: Ruecklage = { ...neu, ...(reihe.length > 0 ? { zielaenderungen: reihe } : {}) };
+  const gleicheForm = beginn === alterBeginn && [neu, vorher].every((r) => ruecklagengruppe(r) === "sparrate" && hatZiel(r));
+
+  if (gleicheForm && zielAb !== undefined && !istAltbestand(vorher)) {
+    const ab = zielAb > beginn ? zielAb : beginn;
+    const alt: Ruecklage = { ...bleibt, ziel: vorher.ziel, fristMonate: vorher.fristMonate };
+    const vorgabe = { ziel: (neu.anfangsbestand ?? 0) + (neu.ziel as Cent), bis: monatPlus(beginn, neu.fristMonate as number) };
+    const gilt = zielIm(alt, ab);
+    return gilt.ziel === vorgabe.ziel && gilt.bis === vorgabe.bis ? alt : mitNeuemZiel(alt, ab, vorgabe);
+  }
+  const betroffen = laufendeZielaenderungen(vorher).length > 0 || reihe.some((a) => a.abMonat > beginn);
+  const unveraendert = gleicheForm && neu.ziel === vorher.ziel && neu.fristMonate === vorher.fristMonate;
+  if (betroffen && !unveraendert) throw new FachlicherFehler("ruecklage.zielGeaendert");
+  return bleibt;
+}
+
+/**
  * Aktualisiert eine Rücklage (ID erhalten).
  *
- * Drei Dinge trägt die Eingabe nicht, und sie dürfen beim Bearbeiten nicht verloren gehen:
+ * Vier Dinge trägt die Eingabe nicht, und sie dürfen beim Bearbeiten nicht verloren gehen:
  *
  *   • `art` und `findetAb` kommen von der gespeicherten Rücklage. Ohne sie fiele ein
  *     gesetztes Fundfenster beim ersten Speichern auf leer, und die Rücklage fände
@@ -255,6 +301,7 @@ export async function ruecklageAnlegen(
  *     Eine Rücklage ohne Reihe (vor Migration 80, oder nie mit Rate) bekommt ihre erste
  *     Zeile ab dem Monat des Beginns. `rate` bleibt danach leer: zwei Stellen für
  *     dieselbe Zahl wären zwei Wahrheiten.
+ *   • Die Änderungen des Ziels sind auch eine Reihe (`zielFortfuehren`).
  */
 export async function ruecklageAktualisieren(
   repo: RuecklagenRepository,
@@ -267,7 +314,8 @@ export async function ruecklageAktualisieren(
   const vorher = (await repo.alle()).find((r) => r.id === ruecklageId);
   // Ein Wertverlust wird bei JEDEM Speichern auf seinen Beginn neu gerechnet: Anfangsbestand,
   // Ziel und Frist folgen aus Wert, Stichtag und Haltbarkeit. Wer auf Sparrate stellt,
-  // verliert den Anfangsbestand — er gehörte der Sache, nicht der Rate.
+  // verliert den Anfangsbestand — er gehörte der Sache, nicht der Rate. Der einer Sparrate ist
+  // eingetragen und bleibt: ein Speichern, das ihn nicht nennt, nähme ihn sonst still weg.
   const w = planFuer(e, e.gruppe ?? vorher?.gruppe ?? "sparrate");
   const gebaut = baue(e, ruecklageId, w.plan);
   await kaufbuchungPruefen(repo, ledger, w.kauf?.buchungId, vorher);
@@ -294,14 +342,20 @@ export async function ruecklageAktualisieren(
       );
     }
   }
-  const r: Ruecklage = {
-    ...gebaut,
-    rate: undefined,
-    kauf: w.kauf,
-    gruppe: w.gruppe,
-    findetAb,
-    raten,
-  };
+  const mitgebracht = w.gruppe === "sparrate" && vorher && ruecklagengruppe(vorher) === "sparrate" ? vorher.anfangsbestand : undefined;
+  const r = zielFortfuehren(
+    vorher,
+    {
+      ...gebaut,
+      ...(mitgebracht ? { anfangsbestand: mitgebracht } : {}),
+      rate: undefined,
+      kauf: w.kauf,
+      gruppe: w.gruppe,
+      findetAb,
+      raten,
+    },
+    e.zielAb,
+  );
   await repo.speichern(r);
   for (const x of raten) {
     if (!reihe.some((y) => y.abMonat === x.abMonat && y.betrag === x.betrag)) await repo.rateSpeichern(ruecklageId, x);

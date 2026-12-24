@@ -1,7 +1,7 @@
 // Die Review-Inbox fragt nach — seit 2026-12-07 bekommt sie eine Seite mit Dublettenverdacht
 // und Begründung je Zeile (`inbox`), den Rückweg seitenweise (`weggelegte`), und schreibt
-// über die ganze Inbox (`inboxVerbuchen`, `inboxRestVerwerfen`). Das Anlegen eines
-// Online-Kontos fragt je Konto nach dem jüngsten Belegtag (`letzterBelegtag`).
+// über die ganze Inbox (`inboxVerbuchen`, `inboxRestVerwerfen`). Wer ein Konto
+// mit der Bank verbindet, braucht je Konto den jüngsten Belegtag (`letzterBelegtagLaden`).
 //
 // Die Zusicherung, gegen den erfundenen Spielstand und einen eigenen erfundenen Stapel
 // darüber — wie `vertraegeNachfragen.test.ts`: **dasselbe wie vorher.** Die Referenz rechnet
@@ -29,7 +29,8 @@ import { ABRUF_QUELLEN, type Umsatz } from "../application/import";
 import { stapelVerdacht } from "../application/dubletten/dublettensicht";
 import { vorschlagsbefundFuer } from "../application/klassifikator/vorschlag";
 import { kategorisierungsquellen } from "../application/klassifikator/kategorisierungsquellen";
-import type { Inboxfilter, Inboxzeile } from "../application/inboxsicht";
+import { letzterBelegtagLaden } from "../application/import/letzterBelegtag";
+import { inboxLaden, type Inboxfilter, type Inboxzeile } from "../application/inboxsicht";
 import type { Seitenwahl } from "../application/seitenwahl";
 
 const halter = vi.hoisted(() => {
@@ -40,6 +41,24 @@ vi.mock("./persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
 /** Fester Stichtag, wie im Wächter über den Spielstand (`seed.test.ts`). */
 const STICHTAG = new Date(2026, 5, 15);
+
+/** Die Seite der Inbox, aus der `entwuerfe` seine gekürzte macht — mit der Kette für die Begründung. */
+const inbox = (filter: Inboxfilter, seite: Seitenwahl) =>
+  inboxLaden(
+    {
+      umsatzRepo: sqliteUmsatzRepository,
+      laufRepo: sqliteImportLaufRepository,
+      kette: {
+        kategorieRepo: sqliteKategorieRepository,
+        vertragRepo: sqliteVertragRepository,
+        erkennungRepo: sqliteVertragserkennungRepository,
+        klassifikatorRepo: sqliteKlassifikatorRepository,
+        merkmalRepo: sqliteMerkmalskonfigurationRepository,
+      },
+    },
+    filter,
+    seite,
+  );
 
 const OHNE_FILTER: Inboxfilter = { kontoId: "alle", status: "alle", suche: "" };
 
@@ -193,7 +212,7 @@ beforeAll(async () => {
   const require = createRequire(import.meta.url);
   SQL = await initSqlJs({ locateFile: () => require.resolve("sql.js/dist/sql-wasm.wasm") });
 });
-/** Ein frischer Spielstand — je Test, und für einen Vergleich zweier Schreibwege zweimal. */
+/** Ein frischer Spielstand je Test. */
 function spielstand() {
   const db = new SQL.Database();
   for (const m of MIGRATIONS) for (const sql of m.sql) db.run(sql);
@@ -212,7 +231,7 @@ async function belegstand() {
 /** Prüft die Inbox für einen Filter Seite an Seite gegen die Referenz. */
 async function gleich(filter: Inboxfilter, anzahl: number) {
   const alt = await alteInbox(filter);
-  const { zeilen, seiten } = await alleSeiten((seite) => dienste.inbox(filter, seite), anzahl);
+  const { zeilen, seiten } = await alleSeiten((seite) => inbox(filter, seite), anzahl);
   expect(zeilen.map(vergleichbar), JSON.stringify(filter)).toEqual(alt.zeilen);
   for (const s of seiten) {
     expect(s.treffer).toBe(alt.zeilen.length);
@@ -289,21 +308,19 @@ describe("Dasselbe wie vorher", () => {
     expect(neu.fertig).toBe(alt.fertig);
   });
 
-  it("Verbuchen bucht die ganze Inbox — wie vorher `umsaetzeBuchen` mit der geladenen Liste", async () => {
-    // Vorher: der Bildschirm schickte jede Zeile der Inbox mit.
+  it("Verbuchen bucht, was in der ganzen Inbox eine Kategorie trägt, und nichts sonst", async () => {
     await stapelAnlegen();
     const alt = await alteInbox(OHNE_FILTER);
-    const ergebnisAlt = await dienste.umsaetzeBuchen(alt.zeilen.map((z) => z.umsatz));
-    const standAlt = await belegstand();
+    const vorher = await belegstand();
+    const mitKategorie = new Set(alt.zeilen.filter((z) => z.umsatz.vorschlag).map((z) => z.umsatz.id));
 
-    // Jetzt, auf einem frischen Stand: die Inbox wählt selbst.
-    spielstand();
-    await stapelAnlegen();
     const ergebnis = await dienste.inboxVerbuchen();
 
-    expect(ergebnis).toEqual(ergebnisAlt);
     expect(ergebnis.verbucht).toBeGreaterThan(40);
-    expect(await belegstand()).toEqual(standAlt);
+    expect(ergebnis.verbucht).toBe(mitKategorie.size);
+    const nachher = await belegstand();
+    expect(nachher.filter((u) => mitKategorie.has(u.id)).every((u) => u.status === "verbucht" && u.gebucht)).toBe(true);
+    expect(nachher.filter((u) => !mitKategorie.has(u.id))).toEqual(vorher.filter((u) => !mitKategorie.has(u.id)));
   });
 
   it("der jüngste Belegtag je Konto ist der aus allen Belegen — gleich welcher Status", async () => {
@@ -316,14 +333,14 @@ describe("Dasselbe wie vorher", () => {
         .map((u) => u.buchungstag)
         .sort()
         .pop();
-      expect(await dienste.letzterBelegtag(kontoId), kontoId).toBe(alt);
+      expect(await letzterBelegtagLaden(sqliteUmsatzRepository, kontoId), kontoId).toBe(alt);
     }
   });
 
   it("weist eine unsinnige Seitenwahl und einen Filter ohne Form ab", async () => {
-    await expect(dienste.inbox(OHNE_FILTER, { ab: -1, anzahl: 5 })).rejects.toThrow();
+    await expect(inbox(OHNE_FILTER, { ab: -1, anzahl: 5 })).rejects.toThrow();
     await expect(dienste.weggelegte({ ab: 0, anzahl: 0 })).rejects.toThrow();
-    await expect(dienste.inbox({ ...OHNE_FILTER, status: "irgendwas" as "alle" }, { ab: 0, anzahl: 5 })).rejects.toThrow();
+    await expect(inbox({ ...OHNE_FILTER, status: "irgendwas" as "alle" }, { ab: 0, anzahl: 5 })).rejects.toThrow();
     await expect(dienste.inboxRestVerwerfen({ kontoId: 3 } as unknown as Inboxfilter)).rejects.toThrow();
   });
 });

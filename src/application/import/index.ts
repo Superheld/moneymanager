@@ -10,5 +10,4 @@ export * from "./kontoMatch";
 export * from "./fremdkategorien";
 export * from "./umsaetzeUebernehmen";
 export * from "./umsaetzeSammelbearbeiten";
-export * from "./bankzeileVerwerfen";
 export * from "./letzterBelegtag";

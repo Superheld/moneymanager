@@ -182,7 +182,7 @@ lesen"). Drei Regeln, damit sie dasselbe ergeben wie das volle Lesen mit Filter:
   `ix_ist_buchung_transfer` dazu (Migration 97); ohne ihn gibt es keinen Weg dorthin ausser
   über das ganze Ledger.
 
-Geprüft in `src/adapters/kontoauszugGezielt.test.ts` gegen `alle()` mit Filter.
+Geprüft in `src/adapters/buchungsdetailGezielt.test.ts` gegen `alle()` mit Filter.
 
 ## Was an der VERBINDUNG hängt, hängt nicht an der Datei
 
@@ -241,6 +241,10 @@ aussen wie Fehler aus:
 - **JSON mit sortierten Schlüsseln** (`alsText`). Ohne das Sortieren schlägt der Vergleich
   „hat sich etwas geändert" bei jedem Speichern an, weil `SELECT *` die Spalten in
   Tabellenreihenfolge liefert und ein Objektliteral in seiner eigenen. Gemessen.
+
+**Mehrere Buchungen auf einmal: `speichernViele`**, eine Transaktion über alle. `speichern` und
+`speichernViele` nehmen dieselben Anweisungen (`speicherAnweisungen`), damit das Journal bei
+beiden gleich aussieht.
 
 Buchung und Aufteilungen werden **in einer Transaktion** geschrieben. Bräche es zwischen
 einzelnen Statements ab, stünde die Buchung ohne ihre Teile da, und Σ Teile ≠ Betrag — eine

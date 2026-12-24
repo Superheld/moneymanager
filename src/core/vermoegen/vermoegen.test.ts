@@ -6,8 +6,9 @@ import { describe, expect, it } from "vitest";
 import type { IstBuchung } from "../buchung/istbuchung";
 import type { Zahlungskonto } from "../konten/konto";
 import {
+  schuldartVorschlag,
+  vermoegensartVorschlag,
   beobachtungAm,
-  ersteBeobachtung,
   juengsteBeobachtung,
   nettovermoegen,
   nettovermoegenVerlauf,
@@ -252,12 +253,21 @@ describe("nettovermoegenVerlauf", () => {
   });
 });
 
-describe("ersteBeobachtung", () => {
-  it("findet den frühesten Stichtag über Werte und Restschulden", () => {
-    expect(ersteBeobachtung([wert("2025-03-01", 1)], [stand("2024-11-30", 1)])).toBe("2024-11-30");
-  });
+describe("Die Art aus dem Namen", () => {
+  it.each([
+    ["Lebensversicherung", "versicherung"],
+    ["Autoversicherung", "versicherung"],
+    ["Mein Auto", "fahrzeug"],
+    ["Wohnwagen", "fahrzeug"],
+    ["Ferienwohnung", "immobilie"],
+    ["Haushaltsgeräte", "sonstiges"],
+    ["Goldmünzen", "sonstiges"],
+  ])("%s ist %s", (name, art) => expect(vermoegensartVorschlag(name)).toBe(art));
 
-  it("kennt ohne Beobachtung keinen", () => {
-    expect(ersteBeobachtung([], [])).toBeUndefined();
-  });
+  it.each([
+    ["Hypothek", "immobilienkredit"],
+    ["Autokredit", "ratenkredit"],
+    ["Geld von den Eltern", "privat"],
+    ["Offenes", "sonstiges"],
+  ])("die Schuld %s ist %s", (name, art) => expect(schuldartVorschlag(name)).toBe(art));
 });

@@ -86,6 +86,7 @@ const ERWARTETE_TABELLEN = [
   "bankkonto_zuordnung", "bankzugang", // v26 — Bankzugang für den FinTS-Direktabruf
   "buchung_journal", // v53 — was mit einer Buchung geschah, nicht nur ihr letzter Stand
   "budget",
+  "budget_artwechsel",
   "budget_betrag",
   "depot", "depotposition", "depotwert", // v38 — Depots: Beobachtungen statt Buchungen
   "dubletten_freigabe", // v34 — „kein Duplikat", von Hand festgehalten
@@ -100,7 +101,9 @@ const ERWARTETE_TABELLEN = [
   // v65 — aus dem Inventar wurden Rücklagen: Ziel und Frist optional, freie Rate
   "ruecklage", "ruecklage_ausbuchung",
   // v79 — eine Rücklage: die Reihe der freien Raten und die ausdrückliche Zuordnung
-  "ruecklage_rate", "ruecklage_zuordnung",
+  "ruecklage_rate",
+  "ruecklage_zielaenderung", // v102 — Ziel und Endmonat ab einem Monat geändert
+  "ruecklage_zuordnung",
   "server_geheimnis", // v94 — was nur der Server haelt (Passwort-Hash, spaeter DK-Nummer und PINs); die App legt die Tabelle an und benutzt sie nicht
   "server_zeitplan", "server_zeitplan_zugang", // v96 — Zeitplan des täglichen Abrufs und sein Zustand je Zugang; die App legt die Tabellen an und benutzt sie nicht
   "trainingslauf", // v75 — jedes Training mit Konfiguration, Kennzahlen, Vorhersagen
@@ -959,6 +962,75 @@ describe("Migration 95 — Passkeys und Eingang eines Geräts", () => {
     db.run("INSERT INTO geraet_passkey (id, geraet_id, oeffentlicher_schluessel, angelegt_am) VALUES ('c1', 'g1', 'k', '2026-12-06T00:00:00.000Z')");
     expect(() => db.run("INSERT INTO geraet_passkey (id, geraet_id, oeffentlicher_schluessel, angelegt_am) VALUES ('c1', 'g1', 'k', 'x')")).toThrow();
     expect(db.exec("PRAGMA foreign_key_check")).toEqual([]);
+    db.close();
+  });
+});
+
+describe("Migration 99 — einen Vertrag behalten", () => {
+  it("legt eine leere Spalte an: über keinen bestehenden Vertrag ist entschieden", () => {
+    const db = new SQL.Database();
+    apply(db, 0, 98);
+    db.run("INSERT INTO vertrag (id, anbieter, beginn, verlaengerung) VALUES ('v1', 'Ohlert', '2025-01-01', 'automatisch')");
+    apply(db, 98, 99);
+    expect(db.exec("SELECT id, anbieter, behalten_zum FROM vertrag")[0].values).toEqual([["v1", "Ohlert", null]]);
+    db.close();
+  });
+});
+
+describe("Migration 100 — der Tag, an dem der Turnus gewechselt hat", () => {
+  it("legt eine leere Spalte an: an keinem bestehenden Vertrag ist ein Wechsel bekannt", () => {
+    const db = new SQL.Database();
+    apply(db, 0, 99);
+    db.run("INSERT INTO vertrag (id, anbieter, beginn, verlaengerung) VALUES ('v1', 'Ohlert', '2025-01-01', 'automatisch')");
+    apply(db, 99, 100);
+    expect(db.exec("SELECT id, anbieter, turnus_seit FROM vertrag")[0].values).toEqual([["v1", "Ohlert", null]]);
+    db.close();
+  });
+});
+
+describe("Migration 101 — nach dem Behalten fragt niemand mehr", () => {
+  it("nimmt nur die Spalte weg, auch wo etwas darin stand; der Vertrag bleibt", () => {
+    const db = new SQL.Database();
+    apply(db, 0, 100);
+    db.run("INSERT INTO vertrag (id, anbieter, beginn, verlaengerung, ende, turnus_seit, behalten_zum) VALUES ('v1', 'Ohlert', '2025-01-01', 'automatisch', '2026-12-31', '2026-02-01', '2027-01-01')");
+    const vorher = spalten(db, "vertrag");
+    apply(db, 100, 101);
+    expect(spalten(db, "vertrag")).toEqual(vorher.filter((s) => s !== "behalten_zum"));
+    expect(db.exec("SELECT id, anbieter, ende, turnus_seit FROM vertrag")[0].values).toEqual([["v1", "Ohlert", "2026-12-31", "2026-02-01"]]);
+    db.close();
+  });
+});
+
+describe("Migration 102 — das Ziel einer Rücklage darf sich ab einem Monat ändern", () => {
+  const zeilen = (db: Database, sql: string) => db.exec(sql)[0]?.values ?? [];
+  function vor102(): Database {
+    const db = new SQL.Database();
+    apply(db, 0, 101);
+    db.run("INSERT INTO ruecklage (id, bezeichnung, ziel, frist_monate, beginn, findet_ab, anfangsbestand) VALUES ('r-ziel','Tellwick',120000,12,'2026-01-01','2026-01-01',5000), ('r-frei','Ombrast',NULL,NULL,'2026-02-01','2026-02-01',NULL)");
+    db.run("INSERT INTO ruecklage_rate (ruecklage_id, ab_monat, betrag) VALUES ('r-frei','2026-02',5000)");
+    return db;
+  }
+
+  it("lässt jede Rücklage, wie sie ist, und beginnt leer", () => {
+    const db = vor102();
+    const stand = () => ["ruecklage", "ruecklage_rate", "ruecklage_ausbuchung"].map((t) => zeilen(db, `SELECT * FROM ${t} ORDER BY 1`));
+    const vorher = stand();
+    apply(db, 101, 102);
+    expect(stand()).toEqual(vorher);
+    expect(zeilen(db, "SELECT COUNT(*) FROM ruecklage_zielaenderung")).toEqual([[0]]);
+    db.close();
+  });
+
+  it("nimmt je Monat ein Ziel über null an, und geht mit der Rücklage", () => {
+    const db = vor102();
+    apply(db, 101, 102);
+    db.run("PRAGMA foreign_keys = ON");
+    db.run("INSERT INTO ruecklage_zielaenderung VALUES ('r-ziel','2026-07',180000,'2027-01')");
+    for (const schlecht of ["('r-ziel','2026-07',1,'2027-01')", "('r-ziel','2026-08',0,'2027-01')", "('r-fehlt','2026-08',1,'2027-01')"]) {
+      expect(() => db.run(`INSERT INTO ruecklage_zielaenderung VALUES ${schlecht}`), schlecht).toThrow();
+    }
+    db.run("DELETE FROM ruecklage WHERE id = 'r-ziel'");
+    expect(zeilen(db, "SELECT COUNT(*) FROM ruecklage_zielaenderung")).toEqual([[0]]);
     db.close();
   });
 });
@@ -2696,6 +2768,42 @@ describe("Migration 90 — das Budget mit Übertrag ist wieder ein Budget", () =
     apply(db, 89, 90);
     expect(zeilen(db, "SELECT id, art, findet_ab FROM ruecklage")).toEqual([["r-normal", "abschliessend", null]]);
     expect(zeilen(db, "SELECT COUNT(*) FROM budget")).toEqual([[0]]);
+    db.close();
+  });
+});
+
+describe("Migration 98 — die Art eines Budgets darf wechseln", () => {
+  const zeilen = (db: Database, sql: string) => db.exec(sql)[0]?.values ?? [];
+  function vor98(): Database {
+    const db = new SQL.Database();
+    apply(db, 0, 97);
+    db.run("INSERT INTO kategorie (id, name, default_charakter) VALUES ('kat-a','Tellwick','Aufwand'), ('kat-b','Ombrast','Aufwand')");
+    db.run("INSERT INTO budget (id, kategorie_id, art, start, bezeichnung, traegt_ab) VALUES ('b-monat','kat-a','monatlich','2026-01-01',NULL,NULL), ('b-sammelt','kat-b','uebertrag','2026-02-17','Hofseite','2026-02-17')");
+    db.run("INSERT INTO budget_betrag (budget_id, ab_monat, betrag) VALUES ('b-monat','2026-01',30000), ('b-sammelt','2026-02',5000), ('b-sammelt','2026-04',6000)");
+    return db;
+  }
+
+  it("lässt jedes Budget, wie es ist: nichts mitgebracht, nie gewechselt", () => {
+    const db = vor98();
+    const stand = () => [zeilen(db, "SELECT id, kategorie_id, konto_id, art, start, bezeichnung, traegt_ab FROM budget ORDER BY id"), zeilen(db, "SELECT * FROM budget_betrag ORDER BY 1, 2")];
+    const vorher = stand();
+    apply(db, 97, 98);
+    expect(stand()).toEqual(vorher);
+    expect(zeilen(db, "SELECT DISTINCT anfangsbestand FROM budget")).toEqual([[null]]);
+    expect(zeilen(db, "SELECT COUNT(*) FROM budget_artwechsel")).toEqual([[0]]);
+    db.close();
+  });
+
+  it("nimmt nur die beiden Arten an, eine je Monat, und geht mit dem Budget", () => {
+    const db = vor98();
+    apply(db, 97, 98);
+    db.run("PRAGMA foreign_keys = ON");
+    db.run("INSERT INTO budget_artwechsel VALUES ('b-monat','2026-06','uebertrag')");
+    expect(() => db.run("INSERT INTO budget_artwechsel VALUES ('b-monat','2026-06','monatlich')")).toThrow();
+    expect(() => db.run("INSERT INTO budget_artwechsel VALUES ('b-monat','2026-07','aufbauend')")).toThrow();
+    expect(() => db.run("INSERT INTO budget_artwechsel VALUES ('b-fehlt','2026-07','monatlich')")).toThrow();
+    db.run("DELETE FROM budget WHERE id = 'b-monat'");
+    expect(zeilen(db, "SELECT COUNT(*) FROM budget_artwechsel")).toEqual([[0]]);
     db.close();
   });
 });

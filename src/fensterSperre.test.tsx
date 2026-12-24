@@ -20,7 +20,7 @@ const halter = vi.hoisted(() => {
 vi.mock("./adapters/persistence/db", () => ({ getDb: async () => halter.lesen() }));
 
 import * as dienste from "./adapters/dienste";
-import { betriebSetzen, fensterSperren, letztesKonto as letztesKontoStatisch } from "./adapters/dienstzugang";
+import { betriebSetzen, fensterSperren, experimente as experimenteStatisch } from "./adapters/dienstzugang";
 import { frischeDb, pluginApi, sqlLaden } from "./testwerkzeug/harness";
 import { leitungsattrappe } from "./testwerkzeug/leitungsattrappe";
 import App from "./App";
@@ -130,7 +130,7 @@ function credentials(ersatz: Partial<{ create: unknown; get: unknown }> = {}) {
   return c as { create: typeof create; get: typeof get };
 }
 
-const inDerApp = () => waitFor(() => expect(screen.getAllByText(i18n.t("shell.gruppeUeberblick")).length).toBeGreaterThan(0));
+const inDerApp = () => screen.findByRole("navigation", { name: i18n.t("neu.bereiche") });
 
 describe("Einrichten: „Face ID für dieses Gerät einrichten“", () => {
   it("zeigt die Einrichtung samt Erklärung, ruft den Browser mit Bytes und entsperrt danach", async () => {
@@ -145,7 +145,7 @@ describe("Einrichten: „Face ID für dieses Gerät einrichten“", () => {
     expect(i18n.t("fenster.sperre.einrichtenText")).toMatch(/Face ID, Touch ID oder Gerätecode/);
     // Nichts geschieht von selbst: ohne Druck gab es keine Abfrage.
     expect(c.create).not.toHaveBeenCalled();
-    expect(screen.queryByText(i18n.t("shell.gruppeUeberblick"))).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
 
     await nutzer.click(screen.getByRole("button", { name: i18n.t("fenster.sperre.einrichten") }));
     await inDerApp();
@@ -175,7 +175,7 @@ describe("Einrichten: „Face ID für dieses Gerät einrichten“", () => {
     render(<App />);
     await nutzer.click(await screen.findByRole("button", { name: i18n.t("fenster.sperre.einrichten") }));
     expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t("fenster.sperre.fehler.abgebrochen"));
-    expect(screen.queryByText(i18n.t("shell.gruppeUeberblick"))).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
     expect(screen.getByRole("button", { name: i18n.t("fenster.sperre.einrichten") })).toBeEnabled();
   });
 
@@ -197,7 +197,7 @@ describe("Entsperren", () => {
 
     expect(await screen.findByRole("button", { name: i18n.t("fenster.sperre.entsperren") })).toBeInTheDocument();
     // Die App selbst ist nicht gezeichnet, und der Server hat keine Daten geliefert.
-    expect(screen.queryByText(i18n.t("shell.gruppeUeberblick"))).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
     expect(c.get).not.toHaveBeenCalled();
 
     await nutzer.click(screen.getByRole("button", { name: i18n.t("fenster.sperre.entsperren") }));
@@ -226,7 +226,7 @@ describe("Entsperren", () => {
     render(<App />);
     await nutzer.click(await screen.findByRole("button", { name: i18n.t("fenster.sperre.entsperren") }));
     expect(await screen.findByRole("alert")).toHaveTextContent(i18n.t("fenster.sperre.fehler.abgelehnt"));
-    expect(screen.queryByText(i18n.t("shell.gruppeUeberblick"))).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
   });
 
   it("nach zu vielen Fehlversuchen sagt der Bildschirm, wie lange noch", async () => {
@@ -261,10 +261,10 @@ describe("Wieder gesperrt", () => {
     await inDerApp();
 
     s.stand = "gesperrt"; // die Sitzung ist abgelaufen
-    const { letztesKonto } = await import("./adapters/dienstzugang");
-    await letztesKonto().catch(() => {});
+    const { experimente } = await import("./adapters/dienstzugang");
+    await experimente().catch(() => {});
     expect(await screen.findByRole("button", { name: i18n.t("fenster.sperre.entsperren") })).toBeInTheDocument();
-    expect(screen.queryByText(i18n.t("shell.gruppeUeberblick"))).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
     // Kein „Server nicht erreichbar“: der Server ist da, er will nur die Bestätigung.
     expect(screen.queryByText(i18n.t("server.stoerung.titel"))).toBeNull();
   });
@@ -274,8 +274,8 @@ describe("Wieder gesperrt", () => {
     render(<App />);
     await inDerApp();
     s.stand = "einrichten";
-    const { letztesKonto } = await import("./adapters/dienstzugang");
-    await letztesKonto().catch(() => {});
+    const { experimente } = await import("./adapters/dienstzugang");
+    await experimente().catch(() => {});
     expect(await screen.findByText(i18n.t("fenster.sperre.einrichtenTitel"))).toBeInTheDocument();
   });
 
@@ -297,7 +297,7 @@ describe("Wieder gesperrt", () => {
     hintergrund(true);
 
     expect(await screen.findByRole("button", { name: i18n.t("fenster.sperre.entsperren") })).toBeInTheDocument();
-    expect(screen.queryByText(i18n.t("shell.gruppeUeberblick"))).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
     await waitFor(() => expect(posts(s.netz)).toContain("passkey/sperren"));
   });
 
@@ -311,7 +311,7 @@ describe("Wieder gesperrt", () => {
     uhr.mockReturnValue(jetzt + 60 * 1000);
     hintergrund(true);
     expect(screen.queryByRole("button", { name: i18n.t("fenster.sperre.entsperren") })).toBeNull();
-    expect(screen.getAllByText(i18n.t("shell.gruppeUeberblick")).length).toBeGreaterThan(0);
+    expect(screen.getByRole("navigation")).toBeInTheDocument();
     expect(posts(s.netz)).not.toContain("passkey/sperren");
   });
 });
@@ -380,7 +380,7 @@ describe("Jeder Start fragt nach dem Passkey: die Sitzung lebt nur im Speicher",
     // Der Server hält die Sitzung noch, aber diese Seite kennt ihr Token nicht mehr.
     expect(s.stand).toBe("entsperrt");
     expect(await screen.findByRole("button", { name: i18n.t("fenster.sperre.entsperren") })).toBeInTheDocument();
-    expect(screen.queryByText(i18n.t("shell.gruppeUeberblick"))).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
     setzen({ art: "lokal" });
   });
 
@@ -394,7 +394,7 @@ describe("Jeder Start fragt nach dem Passkey: die Sitzung lebt nur im Speicher",
 
     await fensterSperren();
     s.koepfe.length = 0;
-    await letztesKontoStatisch().catch(() => {});
+    await experimenteStatisch().catch(() => {});
     const aufrufe = s.koepfe.filter((k) => k.pfad.startsWith("/api/aufruf/"));
     expect(aufrufe.length).toBeGreaterThan(0);
     expect(aufrufe[aufrufe.length - 1]!.sitzung).toBeNull();

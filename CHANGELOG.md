@@ -3,6 +3,68 @@
 Alle nennenswerten Änderungen an Moneymanager. Format angelehnt an
 [Keep a Changelog](https://keepachangelog.com/de/1.0.0/); Versionierung [SemVer](https://semver.org/lang/de/).
 
+## [0.50.0-pre.1] — 2026-12-24
+
+Eine neue Oberfläche für Handy, Tablet und Rechner, vom Handy her gebaut. Die bisherige ist
+weg, und mit ihr einige Auswertungen (unten). An den Daten ändert der Wechsel nichts. Sechs
+Migrationen (97 bis 102): neue Spalten für Budgets, Verträge und Rücklagen und ein Index, der
+Bestand bleibt, wie er ist.
+
+**Neu:** **Eine Oberfläche für alle Geräte.** Am Handy steht die Navigation unten und eine
+Sache öffnet sich als Blatt von unten; am Tablet und am Rechner stehen zwei Seiten
+nebeneinander, und das Blatt daneben. Die Bereiche: Übersicht, Verträge, Budgets, Rücklagen,
+Vorsorge, Zu erledigen, Konten, Vermögen, Analyse, Einstellungen.
+
+**Neu:** **Zu erledigen** sammelt, was eine Antwort braucht: Buchungen zum Ansehen, vielleicht
+Doppelte, und die Zeilen einer eingelesenen Datei.
+
+**Neu:** Verträge, Budgets und Rücklagen haben eine eigene Seite **„Alle“**, und ein geöffnetes Blatt
+schliesst oben mit einem X.
+
+**Neu:** Je Konto steht, **was wirklich frei ist**: der Stand ohne das Zurückgelegte, ohne
+offene Verträge und ohne offene Budgets bis zum Monatsende.
+
+**Neu:** **Rücklagen über ein ganzes Jahr:** was am Ende jedes Monats zurückgelegt war und nach Plan
+sein wird; antippen zeigt je Rücklage, was dazukam und wofür sie gebraucht wurde. Alle Rücklagen
+stehen auf einer eigenen Seite.
+
+**Neu:** **Budgets über das ganze Jahr**, Monat für Monat, bis Ende des nächsten Jahres, getrennt in
+„Sammelt sich an“ und „Jeden Monat neu“. Dazu steht, wie viel dafür auf jedem Konto sein muss, und
+eine Seite zeigt alle Budgets.
+
+**Neu:** Ein **Budget** darf in der Vergangenheit beginnen und schon **Angespartes mitbringen**, und
+seine Art lässt sich ab einem Monat wechseln. Was davor war, bleibt.
+
+**Neu:** Das **Ziel einer Rücklage** und ihr Endmonat lassen sich ab einem Monat ändern, ohne die
+Monate davor umzurechnen.
+
+**Behoben:** Wechselt der **Turnus eines Vertrags**, zählt der neue ab dem gewählten Tag. Bisher
+Gezahltes bleibt richtig stehen.
+
+**Geändert:** **Buchungen, die von der Bank kamen, lassen sich nicht mehr löschen**, und ein
+Konto mit solchen Buchungen lässt sich nur stilllegen. Was du von Hand eingetragen hast,
+bleibt löschbar; was aus einer Datei kam, geht zurück zu den eingelesenen Zeilen.
+Tag und Betrag solcher Buchungen stehen fest, auch wenn das Konto keinen Bankzugang mehr hat, und
+eine eingelesene Zeile, die auch die Bank gemeldet hat, lässt sich nicht weglegen.
+
+**Geändert:** **Was die Bank meldet, wird immer gebucht.** Lag dieselbe Zahlung schon aus einer Datei
+da und wartete, bucht der Abruf sie jetzt mit, einmal. Vorher fehlte sie im Kontostand, bis du sie
+bestätigt hattest.
+
+**Behoben:** Eine getrennte Umbuchung, die danach eine Kategorie bekommt oder aufgeteilt wird,
+**zählt jetzt als Ausgabe oder Einnahme**. Vorher blieb sie in den Budgets unsichtbar.
+
+**Entfernt:** Der **Bericht**, die **Planrechnung**, die **Auffälligkeiten**, die **Reichweite**
+(„Wie lange reicht es ohne Einnahmen?“) und der **Ausblick über zwölf Monate** der Analyse.
+Geblieben sind Ausgaben, Verlauf und die nächsten Wochen.
+
+**Entfernt:** **Mehrere Buchungen auf einmal bearbeiten** oder löschen. Abhaken geht weiter für
+alle gezeigten zugleich, und eine Kategorie für alle Zeilen, die eine Suche in einer
+eingelesenen Datei findet.
+
+**Geändert:** Server und Geräte müssen **zusammen aktualisiert** werden: eine ältere App meldet am
+neuen Server „App zu alt“.
+
 ## [0.31.0-pre.8] — 2026-12-06
 
 Der Server: die App kann statt mit dem Bestand auf diesem Rechner mit einem auf einem

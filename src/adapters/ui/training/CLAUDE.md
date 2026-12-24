@@ -4,8 +4,8 @@ Gilt für den Bereich Training und das Messen der Kategorie-Erkennung. Was über
 
 ## Das Training ist eine Werkbank, kein Bereich
 
-Seit 2026-08-31 hinter `experiment.training` und deshalb ab Werk **nicht in der
-Navigation**. Die Erkennung läuft trotzdem: ausgeliefert wird ein fertiges Modell, und
+Seit 2026-08-31 hinter `experiment.training` und **nicht in der Navigation**: sie öffnet sich
+aus den Einstellungen („Unfertiges ausprobieren“). Die Erkennung läuft trotzdem: ausgeliefert wird ein fertiges Modell, und
 wer nur seine Zahlungen kategorisiert haben will, hat mit dem Bereich nichts zu tun. Wer
 ihn einschaltet, greift in die Merkmale ein, trainiert neu und misst.
 

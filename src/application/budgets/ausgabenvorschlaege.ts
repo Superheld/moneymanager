@@ -28,74 +28,50 @@
 // nicht Erfasste übersieht und der Rahmen dann zu hoch ausfiele.
 
 import { ausgabenvorschlaege as berechnen, vertragskandidaten } from "../../core";
-import type { Ausgabenvorschlaege, Ruecklage } from "../../core";
+import type { Ausgabenvorschlaege, Budget, IstBuchung, Kategorie, Ruecklage } from "../../core";
 import { spurenAus } from "../buchung/zahlungsspuren";
-import type {
-  BudgetRepository,
-  KategorieRepository,
-  LedgerPort,
-  UmsatzRepository,
-  VertragszuordnungRepository,
-} from "../ports";
+import type { Umsatz } from "../import/umsatz";
 
-export interface AusgabenvorschlagDeps {
-  readonly ledger: LedgerPort;
-  readonly umsatzRepo: UmsatzRepository;
-  readonly kategorieRepo: KategorieRepository;
-  readonly budgetRepo: BudgetRepository;
-  /** Die erfassten Buchung↔Vertrag-Verknüpfungen; ohne sie zählen nur die Kandidaten. */
-  readonly zuordnungRepo?: VertragszuordnungRepository;
+/** Der schon gelesene Bestand hinter den Vorschlägen — für Seiten, die ihn ohnehin in der Hand haben. */
+export interface Vorschlagsbestand {
+  readonly buchungen: readonly IstBuchung[];
+  readonly umsaetze: readonly Umsatz[];
+  readonly kategorien: readonly Kategorie[];
+  readonly budgets: readonly Budget[];
+  /** Die Buchungen mit einer erfassten Zuordnung zu einem Vertrag. */
+  readonly zugeordnet: Iterable<string>;
+  readonly ruecklagen: readonly Pick<Ruecklage, "kategorieId">[];
 }
 
-/**
- * Beide Listen für Hauptkategorien, an denen noch nichts hängt.
- *
- * `bisMonat` ist „YYYY-MM" — der letzte Monat des Auswertungsfensters. `heute` braucht
- * nur die Vertragserkennung, um laufende von beendeten Verträgen zu trennen.
- */
-export async function ausgabenvorschlaegeLaden(
-  deps: AusgabenvorschlagDeps,
-  bisMonat: string,
-  heute: string,
-  /**
-   * Die Anteile, die eine Rücklage trägt oder die auf eine Zuordnung warten
-   * (`gebundeneAnteile`) — sie zählen in keinen Vorschlag.
-   */
-  vonRuecklagen: ReadonlySet<string> = new Set(),
-  /**
-   * Die laufenden Rücklagen: an ihrer Kategorie wird nichts vorgeschlagen — weder ein
-   * Budget (dort lässt die App keines neu anlegen) noch eine zweite Rücklage.
-   */
-  ruecklagen: readonly Pick<Ruecklage, "kategorieId">[] = [],
-): Promise<Ausgabenvorschlaege> {
-  const [buchungen, umsaetze, kategorien, budgets] = await Promise.all([
-    deps.ledger.alle(),
-    deps.umsatzRepo.alle(),
-    deps.kategorieRepo.alle(),
-    deps.budgetRepo.alle(),
-  ]);
-
+/** Was eine Zahlung aus einem Vertrag ist, erfasst oder nur erkannt (siehe Kopf). */
+export function vertraglichGebunden(e: Pick<Vorschlagsbestand, "buchungen" | "umsaetze" | "zugeordnet">, heute: string): Set<string> {
   const vertraglich = new Set(
-    vertragskandidaten(spurenAus(buchungen, umsaetze), heute).flatMap((k) => k.buchungIds),
+    vertragskandidaten(spurenAus(e.buchungen, e.umsaetze), heute).flatMap((k) => k.buchungIds),
   );
   // Dazu, was ausdrücklich an einem Vertrag hängt — auch wenn die Wiederkehr-Erkennung
   // es nicht als Kandidat sieht (zu wenige Zahlungen, zu unregelmäßig, von Hand gesetzt).
-  for (const z of (await deps.zuordnungRepo?.alle()) ?? []) {
-    if (z.vertragId) vertraglich.add(z.istbuchungId);
-  }
+  for (const id of e.zugeordnet) vertraglich.add(id);
+  return vertraglich;
+}
 
+export function ausgabenvorschlaegeAus(
+  e: Vorschlagsbestand,
+  bisMonat: string,
+  heute: string,
+  vonRuecklagen: ReadonlySet<string>,
+): Ausgabenvorschlaege {
   // Ein Budget auf einer UNTERkategorie deckt ihre Hauptkategorie mit ab: sonst schlüge
   // die Karte „Lebenshaltung" vor, während schon ein Budget auf „Lebensmittel" läuft,
   // und die beiden Rahmen zählten dieselben Buchungen doppelt. Für eine Rücklage gilt
   // dasselbe.
-  const byId = new Map(kategorien.map((k) => [k.id, k]));
+  const byId = new Map(e.kategorien.map((k) => [k.id, k]));
   const belegt = new Set<string>();
-  for (const kategorieId of [...budgets.map((b) => b.kategorieId), ...ruecklagen.flatMap((r) => (r.kategorieId ? [r.kategorieId] : []))]) {
+  for (const kategorieId of [...e.budgets.map((b) => b.kategorieId), ...e.ruecklagen.flatMap((r) => (r.kategorieId ? [r.kategorieId] : []))]) {
     const k = byId.get(kategorieId);
     belegt.add(k?.elternId ?? kategorieId);
   }
 
-  return berechnen(buchungen, kategorien, bisMonat, vertraglich, belegt, {}, vonRuecklagen);
+  return berechnen(e.buchungen, e.kategorien, bisMonat, vertraglichGebunden(e, heute), belegt, {}, vonRuecklagen);
 }
 
 /**

@@ -51,6 +51,8 @@ function startbildschirm(): Plugin {
     name: "mm-startbildschirm",
     transformIndexHtml: () => [
       { tag: "link", attrs: { rel: "manifest", href: "/manifest.webmanifest" }, injectTo: "head" },
+      // Ohne die Zeile fragt der Browser nach `/favicon.ico`, das es nicht gibt.
+      { tag: "link", attrs: { rel: "icon", type: "image/png", href: "/icons/icon-256.png" }, injectTo: "head" },
       { tag: "link", attrs: { rel: "apple-touch-icon", href: "/icons/icon-512.png" }, injectTo: "head" },
       { tag: "meta", attrs: { name: "theme-color", content: AKZENT }, injectTo: "head" },
       { tag: "meta", attrs: { name: "mobile-web-app-capable", content: "yes" }, injectTo: "head" },
@@ -72,5 +74,6 @@ export default defineConfig({
   // Das `public/` der App gehört nicht dazu. Die Bankenliste (das einzige darin) legt das Image
   // daneben (`Dockerfile.server`): der Server prüft damit seine Bank-Endpunkte, das Fenster sucht darin.
   publicDir: false,
-  build: { outDir: "dist-fenster", emptyOutDir: true },
+  // Keine Datei als `data:` ins CSS: eine Schrift sperrt die CSP dort (`vite.config.ts`).
+  build: { outDir: "dist-fenster", emptyOutDir: true, assetsInlineLimit: 0 },
 });

@@ -22,7 +22,8 @@
 import { addMonate, addTage, parseIso, toIso } from "../basis/datum";
 import type { Cent } from "../basis/geld";
 import type { Fortschreibungsmonat } from "../fortschreibung";
-import { hatGeschichte, ruecklagengruppe, type Ruecklage, type Ruecklagenrate, type Ruecklagenzyklus } from "./ruecklage";
+import { hatGeschichte, ruecklagengruppe, zielGesamt, zielmonat, type Ruecklage, type Ruecklagenrate, type Ruecklagenzyklus } from "./ruecklage";
+import { laufendeZielaenderungen, monatsabstand, zielDaVor, zielratenBis, type Zielaenderung, type Zielangaben } from "./zielplan";
 
 /**
  * Eine Ausgabe, die eine Rücklage trägt — vorzeichenbehaftet wie die Buchung (Abfluss
@@ -59,6 +60,8 @@ export interface Zyklus {
   readonly entnahmenAb?: string;
   readonly ziel?: Cent;
   readonly fristMonate?: number;
+  /** Die Änderungen von Ziel und Endmonat in diesem Zyklus (`zielplan.ts`). */
+  readonly zielaenderungen?: readonly Zielaenderung[];
   /** Die freien Raten; leer bei einem Zyklus mit Ziel. */
   readonly raten: readonly Ruecklagenrate[];
   /**
@@ -87,6 +90,14 @@ function zyklusHatZiel(z: Pick<Zyklus, "ziel" | "fristMonate">): boolean {
   return (z.ziel ?? 0) > 0 && (z.fristMonate ?? 0) > 0;
 }
 
+const angabenVon = (z: Zyklus): Zielangaben => ({
+  beginn: monatVon(z.beginn as string),
+  ziel: z.ziel as Cent,
+  fristMonate: z.fristMonate as number,
+  anfang: z.anfang,
+  aenderungen: z.zielaenderungen,
+});
+
 /**
  * Die freien Raten des LAUFENDEN Zyklus. Solange die Reihe leer ist — bis die freie Rate
  * aus `rate` überführt ist —, gilt `rate` ab dem Monat von `beginn`. Genau das rechnet
@@ -105,7 +116,9 @@ function laufendeRaten(r: Ruecklage): readonly Ruecklagenrate[] {
  * Ein abgeschlossener Zyklus nimmt Ziel, Frist und Rate aus dem, was der Abschluss
  * festgehalten hat (`Ruecklagenzyklus`). Fehlt dort die Rate bei einem freien Zyklus,
  * kommt sie aus der Reihe der Rücklage — die schreibt keine Änderung rückwirkend um, und
- * deshalb braucht ein künftiger Abschluss sie nicht mehr festzuhalten.
+ * deshalb braucht ein künftiger Abschluss sie nicht mehr festzuhalten. Ebenso die Änderungen
+ * des Ziels: eine gehört dem Zyklus, in dessen Monaten sie gilt; die Rate des Abschlussmonats
+ * gehört schon dem nächsten.
  *
  * Beispiel: Ziel 1200 in 12 Monaten ab 01.01., abgeschlossen am 15.07. → Zyklus 1 mit
  * Raten Januar bis Juni; Zyklus 2 ab 15.07., offen.
@@ -118,7 +131,7 @@ export function zyklen(r: Ruecklage, abschluesse: readonly Ruecklagenzyklus[]): 
   const raus: Zyklus[] = [];
   let letztesEnde: string | undefined;
   for (const a of eigene) {
-    raus.push(abgeschlossenerZyklus(a, r.raten ?? [], letztesEnde));
+    raus.push(abgeschlossenerZyklus(a, r.raten ?? [], letztesEnde, r.zielaenderungen));
     letztesEnde = a.datum;
   }
 
@@ -130,6 +143,7 @@ export function zyklen(r: Ruecklage, abschluesse: readonly Ruecklagenzyklus[]): 
       entnahmenAb: letztesEnde ? spaeter(r.beginn, tagDanach(letztesEnde)) : r.beginn,
       ziel: mitZiel ? r.ziel : undefined,
       fristMonate: mitZiel ? r.fristMonate : undefined,
+      ...(mitZiel && r.zielaenderungen?.length ? { zielaenderungen: laufendeZielaenderungen(r) } : {}),
       raten: laufendeRaten(r),
       ...(r.anfangsbestand ? { anfang: r.anfangsbestand } : {}),
     });
@@ -146,6 +160,7 @@ export function abgeschlossenerZyklus(
   a: Ruecklagenzyklus,
   reihe: readonly Ruecklagenrate[] = [],
   letztesEnde?: string,
+  zielaenderungen: readonly Zielaenderung[] = [],
 ): Zyklus {
   const bekannt = hatGeschichte(a);
   const mitZiel = zyklusHatZiel({ ziel: a.zyklusZiel, fristMonate: a.zyklusFrist });
@@ -164,6 +179,9 @@ export function abgeschlossenerZyklus(
       : undefined,
     ziel: mitZiel ? a.zyklusZiel : undefined,
     fristMonate: mitZiel ? a.zyklusFrist : undefined,
+    ...(bekannt && mitZiel && zielaenderungen.length > 0
+      ? { zielaenderungen: zielaenderungen.filter((x) => x.abMonat > monatVon(a.zyklusBeginn as string) && x.abMonat < monatVon(a.datum)) }
+      : {}),
     raten,
     ...(bekannt && a.zyklusAnfang ? { anfang: a.zyklusAnfang } : {}),
     abschlussId: a.id,
@@ -193,8 +211,7 @@ export function rateDerReihe(raten: readonly Ruecklagenrate[], monat: string): C
  * Was der Zyklus bis einschliesslich `monat` (`YYYY-MM`) zurückgelegt hat — der laufende
  * Monat zählt mit, wie heute `budgetRahmen`.
  *
- * Mit Ziel anteilig AUS DEM ZIEL und auf das Ziel gedeckelt, wie `sollRuecklage`: als
- * gerundete Rate mal Monate fehlte am Ende der Frist ein Rest. Frei aufsummiert über die
+ * Mit Ziel nach `zielratenBis`, wie `sollRuecklage`. Frei aufsummiert über die
  * Reihe, nicht multipliziert, wie `budgetRahmen`: sonst rechnete eine geänderte Rate
  * rückwirkend in jeden Monat davor.
  *
@@ -209,20 +226,10 @@ export function ratenBis(z: Zyklus, monat: string): Cent {
   const bis = letzter && letzter < monat ? letzter : monat;
   const erster = monatVon(z.beginn);
   if (bis < erster) return anfang;
-  if (zyklusHatZiel(z)) {
-    const ziel = z.ziel as Cent;
-    const n = Math.max(0, monatsAbstand(erster, bis) + 1);
-    return anfang + Math.min(Math.round((ziel * n) / (z.fristMonate as number)), ziel);
-  }
+  if (zyklusHatZiel(z)) return anfang + zielratenBis(angabenVon(z), bis);
   let summe = anfang;
   for (let m = erster; m <= bis; m = monatVerschoben(m, 1)) summe += rateDerReihe(z.raten, m);
   return summe;
-}
-
-function monatsAbstand(von: string, bis: string): number {
-  const [vj, vm] = von.split("-").map(Number);
-  const [bj, bm] = bis.split("-").map(Number);
-  return bj * 12 + bm - (vj * 12 + vm);
 }
 
 /**
@@ -237,20 +244,23 @@ export function rateIm(z: Zyklus, monat: string): Cent {
  * Hat der Zyklus sein Ziel schon VOR `monat` voll zurückgelegt? Dann ist seine Rate in
  * diesem Monat null, und zwar aus diesem Grund — nicht, weil er noch nicht begonnen hat.
  * Gemessen an den Raten, nicht am Stand: eine Entnahme nimmt dem Zyklus Geld, aber sie
- * lässt ihn nicht wieder zurücklegen. Ohne Ziel (freie Rate) nie.
+ * lässt ihn nicht wieder zurücklegen. Ohne Ziel (freie Rate) nie. Gefragt ist das Ziel, das in
+ * `monat` gilt: ein später erhöhtes ändert daran nichts.
  *
  * Beispiel: 1200 in 12 Monaten ab Januar → im Dezember noch nicht (die letzte Rate
  * steht in diesem Monat), ab dem Januar danach ja.
  */
 export function zielErreichtVor(z: Zyklus, monat: string): boolean {
   if (!z.beginn || !zyklusHatZiel(z)) return false;
-  return ratenBis(z, monatVerschoben(monat, -1)) >= (z.anfang ?? 0) + (z.ziel as Cent);
+  // Nach dem Abschluss wächst nichts mehr: dann zählt der Stand am Ende.
+  const letzter = letzterRatenmonat(z);
+  return zielDaVor(angabenVon(z), letzter && letzter < monat ? monatVerschoben(letzter, 1) : monat);
 }
 
 /**
  * Die Rate, mit der eine Rücklage einen Monat PLANT: bei einer freien Rate der Betrag der
  * Reihe in diesem Monat — auch vor dem Beginn, wie `betragImMonat` beim aufbauenden Budget,
- * dessen Planzeile im Monatsausblick sie übernommen hat —, mit Ziel die Rate des laufenden
+ * dessen Planzeile im Ausblick sie übernommen hat —, mit Ziel die Rate des laufenden
  * Zyklus.
  */
 export function planrateIm(r: Ruecklage, monat: string): Cent {
@@ -567,6 +577,25 @@ export function abschlussstaende(
   return raus;
 }
 
+/**
+ * Womit ein neuer Zyklus beginnt: mit dem neuen Ziel und der Frist, die zuletzt galt. Hat sich
+ * das Ziel nie geändert, sind das `ziel` und `fristMonate`, wie sie dastehen.
+ */
+function neuesZielFuer(r: Ruecklage, neuesZiel: Cent | undefined): Pick<Ruecklage, "ziel" | "fristMonate"> {
+  const bis = zielmonat(r);
+  if (!bis || laufendeZielaenderungen(r).length === 0) return { ziel: neuesZiel ?? r.ziel, fristMonate: r.fristMonate };
+  return { ziel: neuesZiel ?? zielGesamt(r), fristMonate: monatsabstand(monatVon(r.beginn), bis) };
+}
+
+/**
+ * Was am Ersten von `monat` im laufenden Zyklus zurückgelegt ist, der Anfangsbestand
+ * eingeschlossen; Ausgaben zählen nicht. So viel bleibt, wenn ab `monat` ein anderes Ziel gilt.
+ */
+export function zurueckgelegtVor(r: Ruecklage, monat: string): Cent {
+  const laufend = zyklen(r, []).find((z) => !z.ende);
+  return laufend ? ratenBis(laufend, monatVerschoben(monat, -1)) : 0;
+}
+
 export interface Abschluss {
   /** Was festzuhalten ist — ohne ID, die vergibt der Aufrufer (der Kern würfelt nicht). */
   readonly abschluss: Omit<Ruecklagenzyklus, "id" | "bezeichnung" | "kategorieId" | "istbuchungId">;
@@ -615,6 +644,9 @@ export function abschliessen(
   const laufend = zyklen(r, abschluesse).find((z) => !z.ende);
   const { raten, entnahmen: weg, stand } = laufend ? abschlussstand(laufend, entnahmen, am) : { raten: 0, entnahmen: 0, stand: 0 };
   const mitReihe = (r.raten?.length ?? 0) > 0;
+  // Eine Änderung ab dem Abschlussmonat hat hier keine Rate mehr; im neuen Zyklus gälte sie
+  // für ein Ziel, für das sie niemand eingetragen hat.
+  const reihe = r.zielaenderungen ? { zielaenderungen: r.zielaenderungen.filter((a) => a.abMonat < monatVon(am)) } : {};
   return {
     abschluss: {
       ruecklageId: r.id,
@@ -631,8 +663,8 @@ export function abschliessen(
     // bekommt ihre eigene.
     ruecklage:
       folge === "neu"
-        ? { ...r, beginn: am, ziel: neuesZiel ?? r.ziel, anfangsbestand: undefined, kauf: r.kauf ? { ...r.kauf, buchungId: undefined } : undefined }
-        : { ...r, beendetAm: am },
+        ? { ...r, beginn: am, ...neuesZielFuer(r, neuesZiel), ...reihe, anfangsbestand: undefined, kauf: r.kauf ? { ...r.kauf, buchungId: undefined } : undefined }
+        : { ...r, ...reihe, beendetAm: am },
     raten,
     entnahmen: weg,
     rest: Math.max(0, stand),

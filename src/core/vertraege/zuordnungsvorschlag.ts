@@ -27,10 +27,10 @@ import type { Vertragszuordnung } from "./vertragZuordnung";
 /**
  * Wie weit der Betrag einer Buchung von dem der Regel abweichen darf, relativ.
  *
- * Derselbe Wert und dieselbe Begründung wie `BETRAGS_TOLERANZ` im Monatsausblick:
+ * Derselbe Wert und dieselbe Begründung wie `BETRAGS_TOLERANZ` im Ausblick:
  * geplante Beträge veralten — die Miete wird angehoben, die Regel bleibt stehen —, und
  * nach oben begrenzt die Toleranz die Verwechslung zweier Posten derselben Kategorie.
- * Eigene Konstante und kein Import: der Monatsausblick paart damit selbsttätig, hier
+ * Eigene Konstante und kein Import: der Ausblick paart damit selbsttätig, hier
  * wird nur vorgeschlagen, und wer die eine Grenze verschiebt, hat über die andere damit
  * noch nichts entschieden.
  */

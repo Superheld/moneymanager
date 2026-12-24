@@ -59,7 +59,7 @@ import { realerKontostand, type IstBuchung } from "./buchung/istbuchung";
 import { erledigteFaelligkeiten, offeneFaelligkeiten } from "./vertraege/offeneFaelligkeiten";
 import type { Vertragserkennung } from "./vertraege/vertragZuordnung";
 import type { Zahlungsregel } from "./basis/zahlungsregel";
-import { betragImMonat, budgetStand, type Budget } from "./budgets/budget";
+import { artIm, betragImMonat, budgetStand, type Budget } from "./budgets/budget";
 import type { Zustaendigkeitssicht } from "./zustaendigkeit";
 import { istAktiv, type Zahlungskonto } from "./konten/konto";
 
@@ -200,7 +200,7 @@ function budgetlast(
   heute: string,
 ): (datum: string) => Cent {
   if (!sicht) return () => 0;
-  const eigene = sicht.budgets.filter((b: Budget) => b.kontoId === kontoId && b.art === "monatlich");
+  const eigene = sicht.budgets.filter((b: Budget) => b.kontoId === kontoId);
   if (eigene.length === 0) return () => 0;
 
   const heuteYmd = parseIso(heute);
@@ -220,6 +220,7 @@ function budgetlast(
 
     let summe = 0;
     for (const b of eigene) {
+      if (artIm(b, monat) !== "monatlich") continue;
       summe += laufend
         ? Math.max(0, budgetStand(sicht, b, heute).rest)
         : betragImMonat(b, monat);
@@ -231,7 +232,7 @@ function budgetlast(
 }
 
 /** Der niedrigste Punkt einer Reihe von Tagesständen. */
-function befund(punkte: readonly Ereignis[]): Verlaufsbefund {
+export function befund(punkte: readonly Ereignis[]): Verlaufsbefund {
   let tiefstand = punkte[0]?.betrag ?? 0;
   let tiefstandAm = punkte[0]?.datum ?? "";
   let minusAb: string | undefined;

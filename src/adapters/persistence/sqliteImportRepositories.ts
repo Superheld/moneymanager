@@ -77,7 +77,7 @@ export const sqliteImportLaufRepository: ImportLaufRepository & LaeufeNachId = {
   },
   /**
    * Nur diese Läufe — der Kontoauszug fragt, welche seiner Belege aus einem Bankabruf kamen,
-   * der Buchungsdialog nach dem Lauf einer Zeile. Über den Primärschlüssel; vorher kam jeder
+   * das Buchungsblatt nach dem Lauf einer Zeile. Über den Primärschlüssel; vorher kam jeder
    * Lauf des Bestands, und mit jedem Abruf kommt einer dazu.
    */
   async nachIds(ids) {
@@ -618,7 +618,7 @@ export const sqliteUmsatzRepository: UmsatzRepository & BelegeNachBuchung & Bele
     return zuUmsaetze(zeilen);
   },
   /**
-   * Dasselbe für einzelne Buchungen — für den Buchungsdialog. Die Liste ist kurz (eine
+   * Dasselbe für einzelne Buchungen — für das Buchungsblatt. Die Liste ist kurz (eine
    * Buchung); in Stücke geteilt wäre die Reihenfolge über die Stücke hinweg verloren.
    */
   async umfeldDerBuchungen(istbuchungIds) {

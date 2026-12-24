@@ -2940,4 +2940,75 @@ export const MIGRATIONS: Migration[] = [
       `CREATE INDEX IF NOT EXISTS ix_ist_buchung_transfer ON ist_buchung (transfer_id) WHERE transfer_id IS NOT NULL`,
     ],
   },
+  {
+    version: 98, // Budgets: die Art darf ab einem Monat wechseln, und ein Budget mit Uebertrag bringt Angespartes mit
+    sql: [
+      // Beim Anlegen schon angespart (`Budget.anfangsbestand`), wie `ruecklage.anfangsbestand`
+      // (v88). Leer an jedem bestehenden Budget: keines hat etwas mitgebracht, also rechnet
+      // jedes wie vorher.
+      `ALTER TABLE budget ADD COLUMN anfangsbestand INTEGER`,
+      // Die WECHSEL der Art, je mit dem Monat, ab dem sie gelten - eine Reihe wie
+      // `budget_betrag`. `budget.art` bleibt und sagt, womit das Budget begonnen hat; eine
+      // Reihe, die auch den Anfang truege, stuende daneben und koennte widersprechen. Deshalb
+      // gibt es hier nichts zu ueberfuehren: kein Budget hat bisher gewechselt, die leere
+      // Tabelle IST der Bestand.
+      `CREATE TABLE IF NOT EXISTS budget_artwechsel (
+         budget_id TEXT NOT NULL REFERENCES budget(id) ON DELETE CASCADE,
+         ab_monat TEXT NOT NULL,
+         art TEXT NOT NULL CHECK (art IN ('monatlich', 'uebertrag')),
+         PRIMARY KEY (budget_id, ab_monat)
+       )`,
+    ],
+  },
+  {
+    version: 99, // Vertrag behalten: der Kuendigungstermin, fuer den entschieden ist - nur das Schema
+    sql: [
+      // Wer einen Vertrag vor dem Kuendigungstermin bewusst behaelt, soll dazu nicht weiter
+      // erinnert werden, zum naechsten Termin aber wieder (`wirdBehalten` in
+      // `core/vertraege/vertrag.ts`). Deshalb der Termin selbst und kein Ja/Nein: ein
+      // Schalter bliebe stehen und verschwiege auch den naechsten. Leer heisst „noch nicht
+      // entschieden" - genau das ist jeder bestehende Vertrag, zu ueberfuehren gibt es nichts.
+      `ALTER TABLE vertrag ADD COLUMN behalten_zum TEXT`,
+    ],
+  },
+  {
+    version: 100, // Vertrag: der Tag, an dem der Turnus zuletzt gewechselt hat - nur das Schema
+    sql: [
+      // Welche Faelligkeit eine Zahlung begleicht, wird am Datum gemessen. Nach einem Wechsel
+      // von monatlich auf jaehrlich sieht die letzte Monatsrate dort aus wie eine frueh bezahlte
+      // Jahresrate; erst dieser Tag trennt beide (`gebuchteFaelligkeiten`). Leer heisst „kein
+      // Wechsel bekannt" - jeder bestehende Vertrag, zu ueberfuehren gibt es nichts.
+      `ALTER TABLE vertrag ADD COLUMN turnus_seit TEXT`,
+    ],
+  },
+  {
+    version: 101, // Vertrag behalten: die Spalte aus v99 wieder weg
+    sql: [
+      // Nach Kuendigen oder Behalten fragt die App nicht mehr: ein Vertrag gilt als behalten, bis
+      // ihn jemand beendet (`vertrag.ende`). Was hier stand, war nur die Antwort auf diese Frage;
+      // ohne sie sagt der Termin nichts mehr, zu ueberfuehren ist deshalb nichts. Ausgeliefert
+      // war die Spalte in keiner Fassung.
+      `ALTER TABLE vertrag DROP COLUMN behalten_zum`,
+    ],
+  },
+  {
+    version: 102, // Ruecklagen: Ziel und Endmonat duerfen sich ab einem Monat aendern - nur das Schema
+    sql: [
+      // Die AENDERUNGEN, je mit dem Monat, ab dem sie gelten - eine Reihe wie
+      // `budget_artwechsel` (v98). `ruecklage.ziel` und `frist_monate` bleiben und sagen, womit
+      // der laufende Zyklus begonnen hat; truege die Reihe auch den Anfang, stuende er zweimal
+      // da. Zu ueberfuehren ist nichts: bisher galt ein geaendertes Ziel seit dem Beginn und
+      // steht deshalb schon als Anfang da, die leere Tabelle IST der Bestand.
+      //
+      // `ziel` ist hier das GANZE Ziel, den Anfangsbestand eingeschlossen, und `bis_monat` ein
+      // Monat statt einer Zahl von Monaten: beides so, wie es eingetragen wurde.
+      `CREATE TABLE IF NOT EXISTS ruecklage_zielaenderung (
+         ruecklage_id TEXT NOT NULL REFERENCES ruecklage(id) ON DELETE CASCADE,
+         ab_monat TEXT NOT NULL,
+         ziel INTEGER NOT NULL CHECK (ziel > 0),
+         bis_monat TEXT NOT NULL,
+         PRIMARY KEY (ruecklage_id, ab_monat)
+       )`,
+    ],
+  },
 ];

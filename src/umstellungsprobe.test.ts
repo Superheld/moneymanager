@@ -13,8 +13,7 @@
 //     (Plan, Ist, Entnahme, Status), die drei Stufen, die Hochrechnung und die
 //     Überleitung;
 //   • die Einordnung jedes Anteils jeder Buchung;
-//   • Kontobelegung und Deckung an mehreren Stichtagen, dazu der Stand jedes Budgets;
-//   • der Monatsausblick.
+//   • Kontobelegung und Deckung an mehreren Stichtagen, dazu der Stand jedes Budgets.
 //
 // Die Bestände: der Spielstand (vier Rücklagen und ein aufbauendes Budget an derselben
 // Kategorie — der härteste Fall, den die App von selbst erzeugt) und zwei eigens gebaute.
@@ -70,7 +69,6 @@ import initSqlJs, { type Database, type SqlJsStatic } from "sql.js";
 import {
   budgetStand,
   ergebnisbasis,
-  monatsAusblicke,
   monatsErgebnis,
   realerKontostand,
   uebertragEntnahmenAus,
@@ -311,17 +309,6 @@ function rechnen(b: Bestand, f: Fenster): unknown {
         const rest = uebertragStand(budget, getragen.get(id) ?? [], am);
         return { am, id, rahmen, verbraucht: rahmen - rest, rest };
       }),
-    ),
-    ausblick: monatsAusblicke(
-      {
-        regeln: b.regeln,
-        budgets: b.budgets,
-        ist: b.ist,
-        kategorien: b.kategorien,
-        vertragsBuchungen: sicht.vertragsBuchungen,
-        heute: b.heute,
-      },
-      4,
     ),
   };
   return JSON.parse(
@@ -605,10 +592,14 @@ beforeAll(async () => {
  *   • 89 — die Kauf-Buchung eines Wertverlusts und ihre Spalte am Abschluss, beide leer.
  *   • 87 — die Art der Rücklage (Wertverlust oder Sparrate) als Spalte. Ihr UPDATE trifft
  *     hier nichts: die Kaufangaben schreibt der Spielstand erst danach, samt der Art.
+ *   • 98 — was ein Budget beim Start mitbrachte und die Wechsel seiner Art, beides leer.
+ *   • 102 — die Änderungen am Ziel einer Rücklage, leer.
+ *   • 99 — für welchen Kündigungstermin ein Vertrag behalten wird, leer.
+ *   • 100 — der Tag, an dem ein Vertrag den Turnus gewechselt hat, leer.
  *   • 85/86 — das Vertragsende statt des gespeicherten Status. Der Spielstand schreibt
  *     keinen Status mehr; die Probe rechnet über keinen gekündigten Vertrag.
  */
-const NUR_SCHEMA_DANACH = new Set([82, 83, 84, 85, 86, 87, 88, 89]);
+const NUR_SCHEMA_DANACH = new Set([82, 83, 84, 85, 86, 87, 88, 89, 98, 99, 100, 102]);
 
 function migrationen(db: Database, filter: (version: number) => boolean): void {
   for (const m of MIGRATIONS.filter((x) => filter(x.version))) for (const sql of m.sql) db.run(sql);
@@ -727,7 +718,13 @@ function migriert80(b: AltBestand, umstellung: string): AltBestand {
 }
 
 type Erwartung = Record<string, unknown>;
-const erwartung: Erwartung = JSON.parse(readFileSync(ERWARTUNG, "utf8"));
+/**
+ * Den Monatsausblick (`ausblick`) hält die Datei noch fest; seine Rechnung ist 2026-12-24 mit der
+ * alten Oberfläche weggefallen, und niemand kann ihn mehr dagegen halten.
+ */
+const erwartung: Erwartung = Object.fromEntries(
+  Object.entries(JSON.parse(readFileSync(ERWARTUNG, "utf8")) as Record<string, Record<string, unknown>>).map(([name, { ausblick: _weg, ...rest }]) => [name, rest]),
+);
 
 describe("Probe der Umstellung: vergangene Monate tragen dieselben Zahlen", () => {
   const faelle: [string, () => AltBestand, Fenster, string][] = [

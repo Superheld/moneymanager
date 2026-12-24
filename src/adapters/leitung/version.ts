@@ -113,8 +113,37 @@
 // Vertragsnummer und Notizen, die keine Maske kennt; ein unbekannter Vertrag wurde neu
 // angelegt und ist jetzt ein Fehler. Ein Gerät der Version 11 wird weiter verstanden: es
 // schickt ein geleertes Feld als `undefined` mit Schlüssel, und das leert wie bisher.
+//
+// Ebenfalls in Version 12, ohne sie zu heben: `budgetErstellen` nimmt `angespart` an und
+// `budgetAendern` `art`, `budgetblatt` nennt dazu `arten` und `nichtVor`. Alles kommt nur
+// dazu; wer es nicht schickt, bekommt dasselbe wie vorher. Eine 13 sperrte Geräte der Version
+// 11 aus, ohne dass sich für sie etwas geändert hat. Ein Server, der die Angaben noch nicht
+// kennt, überginge sie still — den gibt es nur auf Entwicklungsständen, denn Version 12 stand
+// bis hierher in keiner ausgelieferten Fassung.
+//
+// Und ebenso: `vertragAktualisieren` und `vertragAendern` nehmen als letztes Argument den
+// heutigen Tag. Fehlt er, merkt sich der Vertrag einen Wechsel des Turnus nicht, wie vorher.
+//
+// **Version 13 (2026-12-23): ein geändertes Ziel einer Rücklage gilt ab einem Monat.**
+// `ruecklageAendern` nimmt an `ziel` ein `abMonat`, `ruecklageAktualisieren` ein `zielAb`;
+// `ruecklageblatt` nennt die `ziele`, und eine Rücklage trägt `zielaenderungen`. Alles kommt nur
+// dazu, und trotzdem eine neue Version: ein Server der Version 12 überginge `abMonat` still und
+// rechnete die Monate davor um, das Gegenteil dessen, was das Formular gerade zugesagt hat. So
+// sagt das Gerät stattdessen, dass der Server zu alt ist.
+//
+// Ein Gerät der Version 12 wird weiter verstanden: ohne den Monat gilt sein Ziel seit dem Beginn,
+// wie sein Formular es sagt. Hat sich das Ziel schon ab einem Monat geändert, wird das abgewiesen.
+// Eines der Version 11 wird damit nicht mehr verstanden und meldet „App zu alt". Ein neuer
+// Aufrufname hätte das vermieden, aber nur fürs Schreiben: das Blatt eines Servers der Version 12
+// nennt keine `ziele`, und das neue Formular rechnet mit ihnen.
 
-export const LEITUNG_VERSION = 12;
+//
+// **Version 14 (2026-12-24): die Aufrufe der alten Oberfläche sind weg.** Sie ist gelöscht, und mit
+// ihr, was nur sie rief: die Kontoliste und der Kontoauszug, der Buchungsdialog, die Register der
+// Analyse, die Bereichssichten von Budgets, Rücklagen, Verträgen und Vermögen und ihre
+// Schreibwege mit ganzen Datensätzen. Die übrigen Aufrufe meinen dasselbe wie vorher.
+
+export const LEITUNG_VERSION = 14;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
@@ -180,8 +209,12 @@ export const KOPF_SITZUNG = "x-mm-sitzung";
  *   Antwort in zwei Formen zu senden, mit Umschlag und ohne, und `kontoauszugzeilen` mit und
  *   ohne Filter. Ein Gerät der Version 10 läse den Umschlag als Ergebnis und jede Ansicht
  *   bräche ab; es meldet „App zu alt". Version 10 stand in keiner ausgelieferten Fassung.
+ * - **14** (2026-12-24): die vorige Form zu bedienen hiesse, die Aufrufe der gelöschten
+ *   Oberfläche als zweiten Weg zu behalten. Ein Gerät der Version 13 zeigt ab Werk noch sie und
+ *   riefe Namen, die der Server nicht mehr kennt; es meldet stattdessen „App zu alt". Version 13
+ *   stand in keiner ausgelieferten Fassung.
  */
-const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14]);
 
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und — ausser oben — die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {

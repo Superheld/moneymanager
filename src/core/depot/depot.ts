@@ -154,35 +154,3 @@ export function wertAm(werte: readonly Depotwert[], stichtag: string): Depotwert
   return juengsterWert(werte.filter((w) => w.stichtag <= stichtag));
 }
 
-/** Die Veränderung des Gesamtwerts zwischen zwei Zeitpunkten. */
-export interface Wertentwicklung {
-  readonly von?: Depotwert;
-  readonly bis?: Depotwert;
-  readonly veraenderung?: Cent;
-  readonly anteil?: number;
-}
-
-/**
- * Wie sich ein Depot über einen Zeitraum entwickelt hat.
- *
- * Das ist eine reine Wertbetrachtung und ausdrücklich keine Rendite: Zukäufe und
- * Entnahmen im Zeitraum stecken mit drin und sind aus den Beständen allein nicht
- * herauszurechnen. Wer eine Rendite will, braucht die Bewegungen des Verrechnungskontos
- * — eine andere Frage, mit einer anderen Datenquelle.
- */
-export function wertentwicklung(
-  werte: readonly Depotwert[],
-  vonIso: string,
-  bisIso: string,
-): Wertentwicklung {
-  const von = wertAm(werte, vonIso);
-  const bis = wertAm(werte, bisIso);
-  if (!von || !bis) return { von, bis };
-  const veraenderung = bis.gesamtwert - von.gesamtwert;
-  return {
-    von,
-    bis,
-    veraenderung,
-    anteil: von.gesamtwert === 0 ? undefined : veraenderung / von.gesamtwert,
-  };
-}

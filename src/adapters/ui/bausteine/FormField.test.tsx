@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { FormField } from "./FormField";
-import { CategoryPicker } from "./CategoryPicker";
+import { Datumsfeld } from "./Datumsfeld";
 import { Kaestchen } from "./Kaestchen";
 
 describe("FormField", () => {
@@ -55,8 +55,8 @@ describe("FormField", () => {
    */
   it("zeigt bei einer eigenen Komponente nicht auf eine id, die es nicht gibt", () => {
     const { container } = render(
-      <FormField label="Kategorie">
-        <CategoryPicker kategorien={[]} value="" onChange={() => {}} />
+      <FormField label="Tag">
+        <Datumsfeld wert="" aufAenderung={() => {}} />
       </FormField>,
     );
     expect(container.querySelector("label")?.getAttribute("for")).toBeNull();

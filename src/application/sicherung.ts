@@ -50,3 +50,16 @@ export async function sicherungPflegen(
 
   return { angelegt, entfernt };
 }
+
+/** Was an Sicherungen da ist, als Tage: kein Pfad und kein Dateiname. */
+export interface Sicherungsstand {
+  readonly anzahl: number;
+  readonly neueste?: string;
+  readonly aelteste?: string;
+}
+
+/** Ohne Port gibt es an dieser Stelle keine Sicherungen: dann ist die Anzahl null. */
+export async function sicherungsstandLaden(port: SicherungPort | undefined): Promise<Sicherungsstand> {
+  const tage = port ? [...(await port.auflisten())].sort() : [];
+  return tage.length === 0 ? { anzahl: 0 } : { anzahl: tage.length, neueste: tage[tage.length - 1], aelteste: tage[0] };
+}

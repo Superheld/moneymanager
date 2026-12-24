@@ -64,7 +64,7 @@ function verbuchbar(u: Umsatz, auchOhneKategorie = false): boolean {
  * Kann `b` das Gegenbein von `a` sein? Gegenbetrag, ANDERES eigenes Konto, Buchungstag
  * höchstens `MAX_PAAR_TAGE` auseinander — Beine werden oft versetzt gebucht.
  *
- * Öffentlich, weil der Buchungsdialog dieselbe Frage stellt, bevor irgendetwas gebucht
+ * Öffentlich, weil das Buchungsblatt dieselbe Frage stellt, bevor irgendetwas gebucht
  * ist: wer eine Umbuchung von A nach B bestätigen will, während beide Beine noch
  * Entwürfe sind, braucht die Regel schon dort (`gegenbeinkandidatenLaden`). Zwei
  * Formulierungen derselben Regel wären die Sorte Doppelung, die irgendwann auseinanderläuft.

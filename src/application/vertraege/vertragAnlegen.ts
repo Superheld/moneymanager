@@ -2,7 +2,7 @@
 // waren das zwei Zeilen in zwei Tabellen (Vertrag und abgeleitete Zahlungsregel); die
 // Regel, die die Planung liest, wird seither aus dem Vertrag gebaut (`regelAusVertrag`).
 
-import { FachlicherFehler, regelAusVertrag } from "../../core";
+import { FachlicherFehler, regelAusVertrag, turnusSeitFuer } from "../../core";
 import type {
   Cent,
   Charakter,
@@ -94,11 +94,13 @@ export interface VertragErgebnis {
   regel: Zahlungsregel;
 }
 
-function zahlungAus(eingabe: VertragEingabe): Vertragszahlung {
+function zahlungAus(eingabe: VertragEingabe, bisher?: Vertragszahlung, heute?: string): Vertragszahlung {
   return {
     betrag: vorzeichenbehaftet(eingabe.betrag, eingabe.charakter),
     rhythmus: eingabe.rhythmus,
     ersteZahlung: eingabe.ersteZahlung || eingabe.beginn,
+    // Steht in keiner Maske: es folgt aus dem Wechsel selbst.
+    turnusSeit: turnusSeitFuer(bisher, eingabe.rhythmus, heute),
     charakter: eingabe.charakter,
     kontoId: eingabe.kontoId || undefined,
     // Nur bei einer Umschichtung. Bei Aufwand oder Ertrag verlässt das Geld den
@@ -124,7 +126,7 @@ function endeAus(eingabe: VertragEingabe): string | undefined {
 }
 
 /** Der ganze Vertrag aus einer geprüften Eingabe — für Anlegen und Ändern derselbe Weg. */
-function vertragAus(id: string, eingabe: VertragEingabe): Vertrag {
+function vertragAus(id: string, eingabe: VertragEingabe, bisher?: Vertrag, heute?: string): Vertrag {
   const anbieter = eingabe.anbieter.trim();
   if (!anbieter) throw new FachlicherFehler("anbieter.fehlt");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(eingabe.beginn)) throw new FachlicherFehler("beginn.ungueltig");
@@ -147,35 +149,7 @@ function vertragAus(id: string, eingabe: VertragEingabe): Vertrag {
     // auf ihn zeigt; die Planung liest dieselbe Kategorie über die gebaute Regel.
     kategorieId: eingabe.kategorieId || undefined,
     notizen: eingabe.notizen?.trim() || undefined,
-    zahlung: zahlungAus(eingabe),
-  };
-}
-
-/**
- * Die Eingabe, ergänzt um das, was sie nicht nennt und der Bestand trägt.
- *
- * Eine Maske, die ein Feld nicht kennt, darf es nicht löschen. Für „nicht genannt" gibt es
- * zwei Fälle:
- *   • Der Schlüssel FEHLT: jedes freiwillige Feld bleibt, wie es im Bestand steht.
- *   • Der Schlüssel steht da und trägt `undefined`: so schickt die Vertragsmaske ein
- *     geleertes Feld (Frist, Ende, Konto …), und es wird geleert. Nur Vertragsnummer und
- *     Notizen bleiben auch dann: sie sind Text, und Text leert man mit einem leeren Text.
- */
-function ergaenztAusBestand(eingabe: VertragEingabe, bisher: Vertrag): VertragEingabe {
-  return {
-    inhaberId: bisher.inhaberId,
-    mindestlaufzeitMonate: bisher.mindestlaufzeitMonate,
-    verlaengerungMonate: bisher.verlaengerungMonate,
-    art: bisher.art,
-    kuendigungsfristMonate: bisher.kuendigungsfristMonate,
-    ende: bisher.ende,
-    kategorieId: bisher.kategorieId,
-    kontoId: bisher.zahlung?.kontoId,
-    gegenkontoId: bisher.zahlung?.gegenkontoId,
-    ersteZahlung: bisher.zahlung?.ersteZahlung,
-    ...eingabe,
-    vertragsnummer: eingabe.vertragsnummer ?? bisher.vertragsnummer,
-    notizen: eingabe.notizen ?? bisher.notizen,
+    zahlung: zahlungAus(eingabe, bisher?.zahlung, heute),
   };
 }
 
@@ -208,24 +182,6 @@ export async function vertragAnlegen(
   zuordnung?: VertragZuordnungsDeps,
 ): Promise<VertragErgebnis> {
   return sichern(vertragRepo, vertragAus(crypto.randomUUID(), eingabe), eingabe, zuordnung);
-}
-
-/**
- * Aktualisiert einen bestehenden Vertrag samt seiner Zahlung (die Id bleibt). Was die
- * Eingabe nicht nennt, bleibt stehen (`ergaenztAusBestand`).
- *
- * Einen Vertrag, den es nicht mehr gibt, legt das Speichern nicht wieder an: ein zweites
- * Gerät kann ihn gelöscht haben, während die Maske offen stand.
- */
-export async function vertragAktualisieren(
-  vertragRepo: VertragRepository,
-  vertragId: string,
-  eingabe: VertragEingabe,
-  zuordnung?: VertragZuordnungsDeps,
-): Promise<VertragErgebnis> {
-  const bisher = (await vertragRepo.alle()).find((v) => v.id === vertragId);
-  if (!bisher) throw new FachlicherFehler("vertrag.unbekannt");
-  return sichern(vertragRepo, vertragAus(vertragId, ergaenztAusBestand(eingabe, bisher)), eingabe, zuordnung);
 }
 
 /** Löscht einen Vertrag samt seiner Zahlung und seiner Zuordnungen. */

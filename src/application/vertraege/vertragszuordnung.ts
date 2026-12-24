@@ -34,7 +34,6 @@ import {
   zuordnungAbgleich,
   type Cent,
   type Regelvorlage,
-  type Vertrag,
   type Vertragszuordnung,
   type Zuordnungsabgleich,
 } from "../../core";
@@ -202,74 +201,6 @@ export async function vertraegePflegen(deps: PflegeDeps): Promise<Pflegeergebnis
 }
 
 /**
- * Buchungs-ID → Anbietername des Vertrags, dem sie gehört.
- *
- * Die Zuordnung steht seit jeher an der Buchung, sichtbar war sie aber nur im
- * Buchungsdialog — man musste eine Zeile öffnen, um zu erfahren, ob sie zu einem Vertrag
- * gehört. In jeder Liste sah eine Vertragszahlung damit aus wie jede andere Ausgabe, und
- * die Frage „wovon ist das eigentlich der Vertrag" war nur einzeln zu beantworten.
- *
- * Der NAME und nicht bloss ein Ja/Nein: „gehört zu einem Vertrag" ist die uninteressante
- * Hälfte der Auskunft. Welcher, sagt in einer Liste alles — und es kostet dieselbe
- * Abfrage.
- *
- * Ausdrücklich NUR eindeutige Zuordnungen: eine Zeile mit `vertragId: null` ist die
- * Aussage „gehört zu keinem Vertrag" (siehe `Vertragszuordnung`) und trägt hier nichts.
- */
-export interface Vertragsbindung {
-  /** Buchungs-ID → Anbietername des Vertrags. */
-  readonly namen: ReadonlyMap<string, string>;
-  /** Buchungs-ID → Vertrags-ID. Dieselbe Menge, nur mit dem Schlüssel statt dem Namen. */
-  readonly vertragIds: ReadonlyMap<string, string>;
-}
-
-/**
- * Beide Sichten auf die Vertragszuordnung aus EINEM Laden.
- *
- * Zwei Karten, die verschieden zählen, was zu einem Vertrag gehört, wären zwei
- * Wahrheiten — deshalb entsteht die Menge hier einmal, und wer den Namen braucht und
- * wer den Schlüssel, nimmt sich seine Karte daraus.
- */
-export async function vertragsbindungLaden(
-  zuordnungRepo: VertragszuordnungRepository,
-  vertragRepo: VertragRepository,
-): Promise<Vertragsbindung> {
-  const [zuordnungen, vertraege] = await Promise.all([zuordnungRepo.alle(), vertragRepo.alle()]);
-  return vertragsbindung(zuordnungen, vertraege);
-}
-
-/**
- * Dasselbe aus schon geladenen Zuordnungen und Verträgen — für einen Leser, der beide
- * ohnehin braucht (der Kontoauszug für die Einordnung) und sie nicht zweimal lesen soll.
- */
-export function vertragsbindung(
-  zuordnungen: readonly Vertragszuordnung[],
-  vertraege: readonly Vertrag[],
-): Vertragsbindung {
-  const anbieter = new Map(vertraege.map((v) => [v.id, v.anbieter]));
-  const namen = new Map<string, string>();
-  const vertragIds = new Map<string, string>();
-  for (const z of zuordnungen) {
-    if (!z.vertragId) continue;
-    const name = anbieter.get(z.vertragId);
-    // Ein Verweis ins Leere wird ÜBERGANGEN und nicht als leere Pille gezeigt: eine
-    // Markierung ohne Namen behauptet etwas und sagt nichts. Er faellt damit auch aus
-    // der Auswertung — richtig so, denn der Vertrag dahinter existiert nicht mehr.
-    if (!name) continue;
-    namen.set(z.istbuchungId, name);
-    vertragIds.set(z.istbuchungId, z.vertragId);
-  }
-  return { namen, vertragIds };
-}
-
-export async function vertragsnamenLaden(
-  zuordnungRepo: VertragszuordnungRepository,
-  vertragRepo: VertragRepository,
-): Promise<ReadonlyMap<string, string>> {
-  return (await vertragsbindungLaden(zuordnungRepo, vertragRepo)).namen;
-}
-
-/**
  * Zuordnung von Hand setzen: diese Buchung gehört zu diesem Vertrag. `vertragId: null`
  * heißt „gehört ausdrücklich zu keinem Vertrag" — beides überlebt jeden Abgleich.
  */
@@ -281,51 +212,6 @@ export async function zuordnungVonHand(
   const z: Vertragszuordnung = { istbuchungId, vertragId, herkunft: "manuell" };
   await repo.speichern(z);
   return z;
-}
-
-/**
- * Wohin eine Sammelzuordnung zeigt.
- *
- * Drei Werte und nicht zwei, weil es drei Zustände gibt (siehe `src/core/vertraege/CLAUDE.md`, „Zuordnungen
- * stehen an der Buchung"): einem Vertrag zugeordnet, ausdrücklich KEINEM zugeordnet, und
- * noch nie entschieden. Der mittlere ist kein fehlender Wert — er ist die Aussage, ohne
- * die ein korrigierter Fehlgriff der Automatik beim nächsten Abgleich zurückkäme.
- *
- * Als getaggte Auswahl und nicht als `string | null | undefined`: dort meint `null`
- * bereits „keiner", und ein zweites Nichts danebenzustellen ist die Sorte Unterscheidung,
- * die beim Lesen kippt.
- */
-export type Sammelziel =
-  | { readonly art: "vertrag"; readonly vertragId: string }
-  | { readonly art: "keiner" }
-  | { readonly art: "automatik" };
-
-/**
- * Dieselbe Entscheidung für viele Buchungen auf einmal.
- *
- * Sie liegt hier und nicht in der Oberfläche, obwohl es eine Schleife ist: was für eine
- * Buchung gilt, gilt für dreissig — aber WELCHE der drei Aussagen ein Ziel bedeutet, ist
- * eine Entscheidung, und die gehört hinter einen Use-Case. In der Oberfläche stünde sie
- * beim nächsten Aufrufer neu erfunden da.
- *
- * Kein Abgleich hier drin: eine Handzuordnung rührt `zuordnungenAbgleichen` ohnehin nicht
- * an. `automatik` gibt die Buchung an die Regel zurück — die Pflege danach übernimmt der
- * Schreibweg (`adapters/dienste.ts`), wie bei jedem anderen Schreiben, das sie betrifft.
- */
-export async function zuordnungenVonHand(
-  repo: VertragszuordnungRepository,
-  istbuchungIds: readonly string[],
-  ziel: Sammelziel,
-): Promise<number> {
-  for (const id of istbuchungIds) {
-    if (ziel.art === "automatik") await repo.loeschen(id);
-    else await repo.speichern({
-      istbuchungId: id,
-      vertragId: ziel.art === "vertrag" ? ziel.vertragId : null,
-      herkunft: "manuell",
-    });
-  }
-  return istbuchungIds.length;
 }
 
 /**
@@ -486,6 +372,10 @@ export async function vertragszuordnungenAbraeumen(
 export async function vertragsBuchungenLaden(
   repo: VertragszuordnungRepository,
 ): Promise<Set<string>> {
-  const zuordnungen = await repo.alle();
+  return vertragsBuchungenAus(await repo.alle());
+}
+
+/** Dasselbe aus schon geladenen Zuordnungen. */
+export function vertragsBuchungenAus(zuordnungen: readonly Vertragszuordnung[]): Set<string> {
   return new Set(zuordnungen.filter((z) => z.vertragId).map((z) => z.istbuchungId));
 }

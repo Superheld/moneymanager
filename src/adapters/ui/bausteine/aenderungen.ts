@@ -3,8 +3,7 @@
 // Jeder Schreibaufruf bringt eine Änderungsmeldung mit (`application/aenderungsmeldung.ts`),
 // lokal wie über die Leitung; die Tür verteilt sie (`dienstzugang.ts`, `beiAenderung`). Ein
 // Bildschirm, der etwas zeigt, meldet sich hier an und entscheidet selbst, ob ihn die Meldung
-// betrifft (`betrifft`, `buchungslisteBetroffen`) und was er dann neu fragt — heute der
-// Kontoauszug (`nachMeldung` in `kontoauszug/KontenScreen.tsx`, mit `useSeitenweise.abgleichen`).
+// betrifft (`betrifft`) und was er dann neu fragt (`neu/bausteine/frisch.ts`).
 //
 // **Warum hier und nicht im Dialog, der geschrieben hat:** bis dahin sagte der Dialog dem
 // Bildschirm, was er vermutlich geändert hatte (`Buchungsaenderung`), und jeder Bildschirm,

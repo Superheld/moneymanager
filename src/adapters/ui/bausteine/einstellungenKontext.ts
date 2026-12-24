@@ -14,7 +14,6 @@
 
 import type { TFunction } from "i18next";
 import { createContext, useContext, useMemo } from "react";
-import { useTranslation } from "react-i18next";
 import { AdresseAbgelehnt, LeitungFehler, NichtImServerbetrieb, PasskeyFehler, VerwaltungFehler } from "../../dienstzugang";
 import {
   FachlicherFehler,
@@ -22,10 +21,10 @@ import {
   STANDARD_EINSTELLUNGEN,
   geldFormatieren,
   geldFormatierenMitSymbol,
+  minorZuMajor,
   parseBetrag,
   waehrungssymbol,
   type Cent,
-  type Charakter,
   type FormatOptionen,
   type ExperimentId,
   type Experimente,
@@ -95,6 +94,15 @@ export function useGeld() {
       /** Betrag inkl. Währungssymbol (Position je Locale). */
       formatMitSymbol: (cent: Cent, opt: Omit<FormatOptionen, "waehrung" | "locale"> = {}) =>
         geldFormatierenMitSymbol(cent, { waehrung, locale, ...opt }),
+      /**
+       * Auf ganze Einheiten gerundet, ohne Symbol: NUR für die Beschriftung in einem
+       * Diagramm, wo die genaue Zahl daneben steht. Eine Liste rundet nicht. Gerundet wird
+       * der Betrag ohne Vorzeichen; `Math.round` rundete −50,5 sonst anders als 50,5.
+       */
+      ganz: (cent: Cent) => {
+        const hoehe = Math.round(Math.abs(minorZuMajor(cent, waehrung)));
+        return (cent < 0 && hoehe > 0 ? "−" : "") + hoehe.toLocaleString(locale);
+      },
       /** Eingetippten Text → Minor Units (null bei leer/unparsebar). */
       parse: (text: string) => parseBetrag(text, waehrung),
     }),
@@ -201,12 +209,6 @@ export function useDatum(): {
  * einzeln durchzureichen.
  */
 export type Datum = ReturnType<typeof useDatum>;
-
-/** Enum-Label-Schicht: Charakter (gespeicherter Code) → übersetztes Anzeige-Label. */
-export function useCharakterLabel(): (c: Charakter) => string {
-  const { t } = useTranslation();
-  return (c: Charakter) => t(`charakter.${c}`);
-}
 
 /**
  * Übersetzt einen gefangenen Fehler in Anzeigetext: FachlicherFehler über seinen Code

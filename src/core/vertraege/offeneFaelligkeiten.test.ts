@@ -7,6 +7,7 @@ import type { Vormerkung } from "../konten/vormerkung";
 import {
   erledigteFaelligkeiten,
   offeneFaelligkeiten,
+  offeneZahlungen,
   ueberfaelligeFaelligkeit,
   vertragFuerVormerkung,
   vorschauAlleKonten,
@@ -381,5 +382,120 @@ describe("vorschauAlleKonten", () => {
       betrag: -80000,
       planRef: { quelleId: "v1", faelligkeit: "2026-06-10" },
     });
+  });
+});
+
+describe("vorschauAlleKonten — Vormerkungen", () => {
+  it("setzt die Vormerkung an die Stelle der Rate und behält deren Vertrag", () => {
+    const zeilen = vorschauAlleKonten({
+      konten: [konto()],
+      buchungen: [],
+      regeln: [regel({ bezeichnung: "Visselhövede", startdatum: "2026-01-15" })],
+      vormerkungen: [vormerkung({ gegenpartei: "Visselhövede Zentrale", datum: "2026-06-14", betrag: -81000 })],
+      erkennungen: [erkennung("v1", "Visselhövede*")],
+      heute: "2026-06-13",
+      tage: 20,
+    });
+    expect(zeilen).toEqual([
+      {
+        datum: "2026-06-14",
+        bezeichnung: "Visselhövede",
+        betrag: -81000,
+        charakter: "Aufwand",
+        kontoId: "k1",
+        planRef: { quelleId: "v1", faelligkeit: "2026-06-15" },
+        vorgemerkt: true,
+      },
+    ]);
+  });
+});
+
+describe("offeneZahlungen", () => {
+  const basis = { konten: [konto()], buchungen: [], heute: "2026-06-13" };
+
+  it("überspringt eine Rate, die vor ihrem Termin gebucht wurde", () => {
+    const { naechste, bisMonatsende } = offeneZahlungen({
+      ...basis,
+      regeln: [regel({ startdatum: "2026-01-15" })],
+      buchungen: [{ id: "z1", datum: "2026-06-12", betrag: -80000 }],
+      vertragJeBuchung: new Map([["z1", "v1"]]),
+    });
+    expect(naechste.get("v1")).toEqual({ datum: "2026-07-15", betrag: -80000 });
+    expect(bisMonatsende).toBe(0);
+  });
+
+  it("nennt eine überfällige Rate heute, mit ihrem eigentlichen Tag, und zählt sie zum Monat", () => {
+    const { naechste, bisMonatsende } = offeneZahlungen({ ...basis, regeln: [regel()] });
+    expect(naechste.get("v1")).toEqual({ datum: "2026-06-13", betrag: -80000, ueberfaelligSeit: "2026-06-10" });
+    expect(bisMonatsende).toBe(-80000);
+  });
+
+  it("nimmt Tag und Betrag der Bank, wenn die Rate vorgemerkt ist", () => {
+    const { naechste, bisMonatsende } = offeneZahlungen({
+      ...basis,
+      regeln: [regel({ startdatum: "2026-01-15" })],
+      vormerkungen: [vormerkung({ gegenpartei: "Dorfmark", datum: "2026-06-14", betrag: -81000 })],
+      erkennungen: [erkennung("v1", "Dorfmark*")],
+    });
+    expect(naechste.get("v1")).toEqual({ datum: "2026-06-14", betrag: -81000, vorgemerkt: true });
+    expect(bisMonatsende).toBe(-81000);
+  });
+
+  it("summiert bis zum Monatsletzten nur Aufwand: keine Einnahme, keine Umbuchung, nichts danach", () => {
+    const { naechste, bisMonatsende } = offeneZahlungen({
+      ...basis,
+      konten: [konto(), konto({ id: "k2" })],
+      regeln: [
+        regel({ id: "letzter", vertragId: "letzter", betrag: -1000, startdatum: "2026-06-30" }),
+        regel({ id: "danach", vertragId: "danach", betrag: -2000, startdatum: "2026-07-01" }),
+        regel({ id: "ein", vertragId: "ein", betrag: 4000, startdatum: "2026-01-20", charakter: "Ertrag" }),
+        regel({ id: "um", vertragId: "um", betrag: -8000, startdatum: "2026-01-20", charakter: "Umschichtung", gegenkontoId: "k2" }),
+      ],
+    });
+    expect(bisMonatsende).toBe(-1000);
+    expect(naechste.size).toBe(4);
+  });
+
+  it("eine auf morgen gebuchte Rate geht noch ab, und zwar einmal; morgen ist sie bezahlt", () => {
+    const am = (heute: string) =>
+      offeneZahlungen({
+        ...basis,
+        heute,
+        regeln: [regel({ betrag: -70000, startdatum: "2026-01-15" })],
+        buchungen: [{ id: "z1", datum: "2026-06-14", betrag: -70000 }, { id: "z2", datum: "2026-06-20", betrag: 500 }],
+        vertragJeBuchung: new Map([["z1", "v1"], ["z2", "v1"]]),
+      });
+    expect(am("2026-06-13").naechste.get("v1")).toEqual({ datum: "2026-06-14", betrag: -70000, gebucht: true });
+    // Die Erstattung danach senkt, was noch abgeht, ist aber keine nächste Zahlung.
+    expect(am("2026-06-13").bisMonatsende).toBe(-69500);
+    expect(am("2026-06-14").naechste.get("v1")).toEqual({ datum: "2026-07-15", betrag: -70000 });
+    expect(am("2026-06-14").bisMonatsende).toBe(500);
+  });
+
+  it("findet die nächste auch bei einem bezahlten Jahresvertrag und bei einem fernen Beginn", () => {
+    const { naechste } = offeneZahlungen({
+      ...basis,
+      regeln: [
+        regel({ id: "jahr", vertragId: "jahr", rhythmus: "jaehrlich", startdatum: "2025-06-20" }),
+        regel({ id: "fern", vertragId: "fern", startdatum: "2031-03-01" }),
+      ],
+      buchungen: [{ id: "z1", datum: "2026-06-12", betrag: -80000 }],
+      vertragJeBuchung: new Map([["z1", "jahr"]]),
+    });
+    expect(naechste.get("jahr")?.datum).toBe("2027-06-20");
+    expect(naechste.get("fern")?.datum).toBe("2031-03-01");
+  });
+
+  it("erwartet nichts nach dem Ende, ohne Konto und auf einem stillgelegten", () => {
+    const { naechste } = offeneZahlungen({
+      ...basis,
+      konten: [konto(), konto({ id: "still", aktiv: false })],
+      regeln: [
+        regel({ id: "beendet", vertragsende: "2026-05-31" }),
+        regel({ id: "ohne", kontoId: undefined }),
+        regel({ id: "still", kontoId: "still", startdatum: "2031-03-01" }),
+      ],
+    });
+    expect(naechste.size).toBe(0);
   });
 });

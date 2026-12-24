@@ -162,23 +162,6 @@ export interface Zahlungskonto {
 }
 
 /**
- * Summe der VERFÜGBAREN Kontostände — die liquiden Mittel, Startpunkt der
- * Liquiditätsprojektion.
- *
- * Konten jeder anderen Klasse bleiben draußen. Bis 2026-08-21
- * summierte diese Funktion alle Salden ohne Unterschied, und ein Depot zählte als
- * Bargeld.
- *
- * **Wer das ändert, muss die Buchungen mitnehmen.** `istMonatsverlauf` bildet aus dieser
- * Summe seinen Sockel und lässt Buchungen darüberlaufen; nimmt man den Sockel eines Kontos
- * heraus und seine Buchungen nicht, ergibt der Verlauf einen Saldo, den es nie gab. Beide
- * Seiten gehören zusammen — deshalb filtert `istMonatsverlauf` mit derselben Regel.
- */
-export function liquideMittel(konten: Zahlungskonto[]): Cent {
-  return konten.filter(istLiquide).reduce((s, k) => s + k.saldo, 0);
-}
-
-/**
  * Was auf den Konten EINER Klasse liegt, samt der Konten selbst.
  *
  * Steht beim Konto und nicht bei der Buchung, die den Stand ausrechnet

@@ -22,28 +22,16 @@
 // von JETZT, während die Karten oben den beim Öffnen zeigen. Das ist derselbe Abstand wie
 // zwischen zwei Bildschirmen, und nach jeder Änderung lädt die Übersicht ohnehin neu.
 
-import { empfaengerJeBuchung } from "./buchung/belegZuBuchung";
 import {
-  fruehesterMonat,
   ergebnisbasis,
-  istLiquide,
   monatsErgebnisse,
   staendeJeKlasse,
   vorschauAlleKonten,
-  type Kategorie,
   bilanzJeKlasse,
-  einrichtungsstand,
-  type Einrichtungsstand,
   type Klassenbilanz,
   type MonatsErgebnis,
   type Vorschauzeile,
 } from "../core";
-import {
-  begonneneUebertragstaende,
-  budgetstaende,
-  type Budgetstand,
-  type Uebertragstand,
-} from "./budgets/budgetsichten";
 import type { Zustaendigkeitssicht } from "../core";
 import { belegungssicht } from "./kontobelegung";
 import { vermoegensbestandLaden } from "./vermoegen/vermoegensichten";
@@ -54,7 +42,6 @@ import type {
   LedgerPort,
   RuecklagenRepository,
   RuecklagenzuordnungRepository,
-  UmsatzRepository,
   VertragserkennungRepository,
   VertragszuordnungRepository,
   VormerkungRepository,
@@ -63,15 +50,11 @@ import type {
 } from "./ports";
 import { alleRuecklagen, ruecklagenbestandLaden } from "./ruecklagen/ruecklagenbestand";
 
-/** Wie viele Monate der Rückblick der Budgetliste höchstens anbietet. */
-const MAX_MONATE_ZURUECK = 24;
-
 export interface UebersichtDeps {
   readonly ledger: LedgerPort;
   readonly kategorieRepo: KategorieRepository;
   readonly regelRepo: ZahlungsregelRepository;
   readonly budgetRepo: BudgetRepository;
-  readonly umsatzRepo: UmsatzRepository;
   readonly zuordnungRepo: VertragszuordnungRepository;
   readonly kontoRepo: ZahlungskontoRepository;
   readonly ruecklagenRepo: RuecklagenRepository;
@@ -100,38 +83,6 @@ export interface Uebersichtsdaten {
    * — im Monat, in dem sie fällig werden, mit dem ganzen Betrag (`nachFaelligkeit`).
    */
   readonly ergebnisse: readonly MonatsErgebnis[];
-  /** Die Stände der monatlichen Budgets im laufenden Monat, in Baumordnung. */
-  readonly staende: readonly Budgetstand[];
-  /** Die Budgets mit Übertrag im laufenden Monat, soweit sie begonnen haben. */
-  readonly uebertrag: readonly Uebertragstand[];
-  /** Kategorie-ID → Name. Der Kern gibt IDs heraus, die Oberfläche zeigt Namen. */
-  readonly kategorieNamen: ReadonlyMap<string, string>;
-  /**
-   * Buchungs-ID → Empfänger aus dem Import. Steht am Umsatz, nicht an der Buchung.
-   *
-   * NUR für die Buchungen, die in `ergebnisse` als Posten stehen — mehr fragen die Karten
-   * nicht nach. Bis 2026-12-06 stand hier jede Buchung des Bestands; im Server-Betrieb war
-   * das ein guter Teil dessen, was beim Öffnen über die Leitung ging. Beschränkt statt
-   * nachgeladen, weil die Namen mit den Karten zugleich dastehen sollen und die Menge der
-   * Posten klein ist: drei Monate, je Monat die Buchungen, die die Karten nennen.
-   */
-  readonly empfaenger: ReadonlyMap<string, string>;
-  /** Wählbare Monate für die Budgetliste, neuester zuerst („YYYY-MM"). */
-  readonly monate: readonly string[];
-  /**
-   * Gibt es überhaupt Plandaten (Verträge, Budgets)? Ohne sie zeigten die drei Karten
-   * Nullen, und das liest sich wie ein Datenfehler statt wie ein leerer Plan.
-   *
-   * Die Rücklagen zählen mit, weil ihre Raten eine Zeile bilden (Abschreibungen). Die
-   * Regel dahinter bleibt: was zu keiner Zeile führt, darf nicht darüber entscheiden, ob
-   * die Karten überhaupt erscheinen.
-   */
-  readonly hatPlandaten: boolean;
-  /**
-   * Gibt es überhaupt eine Buchung? Ganz ohne Buchung und ohne Plan sagt der Screen
-   * statt des Hinweises auf die Plan-Daten zuerst, woraus die Karten rechnen.
-   */
-  readonly hatBuchungen: boolean;
   /**
    * Was in den nächsten Tagen fällig wird, über alle Konten — und die Namen dazu.
    *
@@ -158,15 +109,6 @@ export interface Uebersichtsdaten {
    * gehört.
    */
   readonly vermoegen: readonly Klassenbilanz[];
-  /** Anspruchs-ID → Name der Rücklage bzw. der Budget-Kategorie. */
-  readonly anspruchNamen: ReadonlyMap<string, string>;
-  /**
-   * Was dem Haushalt noch fehlt, damit die Karten darüber stimmen (`core/einrichtung.ts`).
-   *
-   * Aus denselben geladenen Daten gerechnet wie alles andere hier — ein eigener Ladeweg
-   * könnte „keine Budgets" melden, während die Budgetliste daneben welche zeigt.
-   */
-  readonly einrichtung: Einrichtungsstand;
 }
 
 /**
@@ -183,13 +125,12 @@ export async function uebersichtLaden(
   heute: string,
 ): Promise<Uebersichtsdaten> {
   const bestand = vermoegensbestandLaden(deps.vorsorge);
-  const [buchungen, kategorien, regeln, budgets, umsaetze, zuordnungen, konten, rb, vorsorge, vormerkungen, erkennungen] =
+  const [buchungen, kategorien, regeln, budgets, zuordnungen, konten, rb, vorsorge, vormerkungen, erkennungen] =
     await Promise.all([
       deps.ledger.alle(),
       deps.kategorieRepo.alle(),
       deps.regelRepo.alle(),
       deps.budgetRepo.alle(),
-      deps.umsatzRepo.alle(),
       deps.zuordnungRepo.alle(),
       deps.kontoRepo.alle(),
       ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
@@ -218,9 +159,6 @@ export async function uebersichtLaden(
   const vertragJeBuchung = new Map<string, string>();
   for (const z of zuordnungen) if (z.vertragId) vertragJeBuchung.set(z.istbuchungId, z.vertragId);
   const vertragsBuchungen = new Set(vertragJeBuchung.keys());
-  const liquideIds = new Set(konten.filter(istLiquide).map((k) => k.id));
-  const liquideBuchungen = buchungen.filter((b) => liquideIds.has(b.kontoId));
-
   const sicht: Zustaendigkeitssicht = {
     buchungen,
     kategorien,
@@ -230,31 +168,19 @@ export async function uebersichtLaden(
     ruecklagenzuordnungen,
     ausbuchungen,
   };
-  const dieserMonat = heute.slice(0, 7);
   const belegung = belegungssicht({ konten, buchungen, ruecklagen, sicht }, heute);
 
   // NACH FÄLLIGKEIT (seit 2026-11-22): ein Quartalsvertrag steht im Monat seiner
   // Fälligkeit mit dem ganzen Betrag und in den beiden anderen nicht. Die Übersicht
-  // soll zeigen, was ansteht, damit man planen kann. Die Planrechnung der Analyse
-  // (`analysePlanrechnung`) fragt genauso, über zwölf Monate; was ein Monat anteilig
-  // kostet, steht in der Kostensicht und im Bericht.
+  // soll zeigen, was ansteht, damit man planen kann. Was ein Monat
+  // anteilig kostet, steht in der Kostensicht.
   const ergebnisse = monatsErgebnisse(
     ergebnisbasis({ regeln, budgets, ruecklagen, beendete, ausbuchungen, ruecklagenzuordnungen, ist: buchungen, kategorien, konten, vertragJeBuchung, heute, vorsorge, schulden }),
     3,
     { nachFaelligkeit: true },
   );
-  /** Die Buchungen, die die Karten als Posten nennen — nur für sie braucht es einen Empfänger. */
-  const genannt = new Set(ergebnisse.flatMap((e) => e.zeilen.flatMap((z) => z.posten.flatMap((p) => (p.istId ? [p.istId] : [])))));
-
   return {
     ergebnisse,
-    staende: budgetstaende(sicht, `${dieserMonat}-28`),
-    uebertrag: begonneneUebertragstaende(sicht, `${dieserMonat}-28`),
-    kategorieNamen: new Map(kategorien.map((k: Kategorie) => [k.id, k.name])),
-    empfaenger: new Map([...empfaengerJeBuchung(umsaetze)].filter(([id]) => genannt.has(id))),
-    monate: waehlbareMonate(fruehesterMonat(liquideBuchungen) ?? heute, dieserMonat),
-    hatPlandaten: regeln.length > 0 || budgets.length > 0 || ruecklagen.length > 0,
-    hatBuchungen: buchungen.length > 0,
     // Dieselbe Zuordnung wie für die Monatskarten entscheidet, welche Fälligkeit schon
     // gebucht ist — sie steht dann nicht noch einmal unter „Was noch kommt". Vormerkungen
     // stehen dort mit, als „vorgemerkt": die Stände dieser Übersicht kommen aus den
@@ -271,70 +197,5 @@ export async function uebersichtLaden(
     }),
     kontoNamen: new Map(konten.map((k) => [k.id, k.bezeichnung])),
     vermoegen: bilanzJeKlasse(staendeJeKlasse(konten, buchungen), belegung.jeKonto),
-    anspruchNamen: belegung.namen,
-    einrichtung: einrichtungsstand({
-      kontenAnzahl: konten.length,
-      buchungen,
-      regeln,
-      budgets,
-      ruecklagenAnzahl: ruecklagen.length,
-      heute,
-    }),
   };
-}
-
-/** Was `einrichtungLaden` braucht — dieselben Repositories wie die Übersicht, nur weniger. */
-export type EinrichtungDeps = Pick<UebersichtDeps, "ledger" | "kontoRepo" | "regelRepo" | "budgetRepo" | "ruecklagenRepo">;
-
-/**
- * Der Einrichtungsstand allein — für die Stellen AUSSERHALB der Übersicht, die wissen
- * müssen, was als Nächstes dran ist (das Ende des Imports).
- *
- * Dieselbe Kernfunktion mit denselben Eingaben wie in `uebersichtLaden`, nur ohne den
- * Rest der Übersicht. Ein eigener Ladeweg ist hier richtig, weil daneben keine Liste
- * steht, die aus anderen Daten etwas anderes sagen könnte; in der Übersicht selbst
- * bleibt der Stand Teil ihrer Sicht.
- */
-export async function einrichtungLaden(deps: EinrichtungDeps, heute: string): Promise<Einrichtungsstand> {
-  const [buchungen, konten, regeln, budgets, ruecklagen] = await Promise.all([
-    deps.ledger.alle(),
-    deps.kontoRepo.alle(),
-    deps.regelRepo.alle(),
-    deps.budgetRepo.alle(),
-    deps.ruecklagenRepo.alle(),
-  ]);
-  return einrichtungsstand({
-    kontenAnzahl: konten.length,
-    buchungen,
-    regeln,
-    budgets,
-    ruecklagenAnzahl: ruecklagen.length,
-    heute,
-  });
-}
-
-/**
- * Die Monate, die die Budgetliste anbietet: rückwärts vom laufenden bis dorthin, wo es
- * überhaupt Buchungen gibt — höchstens aber zwei Jahre. Eine Liste aller je gebuchten
- * Monate wäre bei mehrjährigem Bestand ein Dropdown mit sechzig Einträgen.
- *
- * Ausdrücklich nur nach HINTEN: ein Budget in der Zukunft hat keinen Verbrauch, es gäbe
- * nichts zu zeigen. Was kommt, steht in den Karten darüber.
- */
-export function waehlbareMonate(fruehestes: string, dieserMonat: string): string[] {
-  const grenze = fruehestes.slice(0, 7);
-  const liste: string[] = [];
-  for (let i = 0; i < MAX_MONATE_ZURUECK; i++) {
-    const m = monatMinus(dieserMonat, i);
-    liste.push(m);
-    if (m <= grenze) break;
-  }
-  return liste;
-}
-
-/** Der Monatsschlüssel `zurueck` Monate vor `von` („YYYY-MM"). */
-function monatMinus(von: string, zurueck: number): string {
-  const [j, m] = von.split("-").map(Number);
-  const gesamt = j * 12 + (m - 1) - zurueck;
-  return `${Math.floor(gesamt / 12)}-${String((gesamt % 12) + 1).padStart(2, "0")}`;
 }

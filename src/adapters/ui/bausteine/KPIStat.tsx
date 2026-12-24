@@ -1,7 +1,6 @@
 // KPIStat — eine Kennzahl mit Beschriftung und Meta-Zeile. `size="hero"` ist die eine
 // grosse Zahl eines Screens, `tile` die mittlere, `chip` die kleine Kachel mit Rahmen.
-// `tone` färbt den Wert; welcher Ton wann, entscheiden `geldTon`/`warnTon` (siehe
-// `geldFarbe.ts`), nicht der Aufrufer.
+// `tone` färbt den Wert; er gehört an eine Schwelle, nie an die blosse Höhe.
 //
 // Seit 2026-11-10 TypeScript statt `.jsx` mit handgeschriebener `.d.ts`. Base UI hat dafür
 // kein Gegenstück — eine Kennzahl ist Aussehen.

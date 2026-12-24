@@ -16,6 +16,7 @@
 // Vertragsbuchungen (`vertraege`) braucht. Rücklagen und Budgets lesen das Ergebnis.
 
 import {
+  artIm,
   istLiquide,
   kontobelegung,
   realerKontostand,
@@ -31,9 +32,10 @@ import {
   type IstBuchung,
   type Kontobelegung,
   type Ruecklage,
+  type Vertragszuordnung,
   type Zahlungskonto,
 } from "../core";
-import { vertragsBuchungenLaden } from "./vertraege/vertragszuordnung";
+import { vertragsBuchungenAus } from "./vertraege/vertragszuordnung";
 import type {
   BudgetRepository,
   KategorieRepository,
@@ -149,16 +151,20 @@ export async function anspruchsbestandLaden(deps: BudgetanspruchDeps): Promise<{
   budgets: readonly Budget[];
   /** Die Sicht dahinter — für den Verlauf einer Rücklage und ihre Buchungen je Monat. */
   sicht: Zustaendigkeitssicht;
+  /** Die laufenden und die beendeten Rücklagen für sich; die Sicht trägt sie zusammen. */
+  ruecklagenbestand: Ruecklagenbestand;
+  /** Die Zuordnungen zu Verträgen, aus denen `sicht.vertragsBuchungen` kommt. */
+  zuordnungen: readonly Vertragszuordnung[];
 }> {
-  const [buchungen, kategorien, budgets, vertragsBuchungen, rb] = await Promise.all([
+  const [buchungen, kategorien, budgets, zuordnungen, rb] = await Promise.all([
     deps.ledger.alle(),
     deps.kategorieRepo.alle(),
     deps.budgetRepo.alle(),
-    vertragsBuchungenLaden(deps.zuordnungRepo),
+    deps.zuordnungRepo.alle(),
     ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
   ]);
-  const sicht = zustaendigkeitssichtMit({ buchungen, kategorien, budgets, vertragsBuchungen }, rb);
-  return { bestand: anspruchsbestand(sicht), budgets, sicht };
+  const sicht = zustaendigkeitssichtMit({ buchungen, kategorien, budgets, vertragsBuchungen: vertragsBuchungenAus(zuordnungen) }, rb);
+  return { bestand: anspruchsbestand(sicht), budgets, sicht, ruecklagenbestand: rb, zuordnungen };
 }
 
 /**
@@ -179,7 +185,7 @@ export function belegungssicht(
   const namen = new Map(e.ruecklagen.map((r) => [r.id, r.bezeichnung]));
   const arten = new Map<string, Anspruchsart>(e.ruecklagen.map((r) => [r.id, "ruecklage"]));
   for (const b of e.sicht.budgets) {
-    if (b.art !== "uebertrag") continue;
+    if (artIm(b, heute.slice(0, 7)) !== "uebertrag") continue;
     namen.set(b.id, budgetname(b, kategorieNamen));
     arten.set(b.id, "budget");
   }
@@ -214,17 +220,3 @@ function belegungshinweise(
   return raus;
 }
 
-export async function kontobelegungLaden(deps: KontobelegungDeps, heute: string): Promise<Belegungssicht> {
-  const [konten, buchungen, rb, kategorien, budgets, vertragsBuchungen] = await Promise.all([
-    deps.kontoRepo.alle(),
-    deps.ledger.alle(),
-    ruecklagenbestandLaden(deps.ruecklagenRepo, deps.ruecklagenzuordnungRepo),
-    deps.kategorieRepo.alle(),
-    deps.budgetRepo.alle(),
-    vertragsBuchungenLaden(deps.zuordnungRepo),
-  ]);
-  return belegungssicht(
-    { konten, buchungen, ruecklagen: rb.ruecklagen, sicht: zustaendigkeitssichtMit({ buchungen, kategorien, budgets, vertragsBuchungen }, rb) },
-    heute,
-  );
-}

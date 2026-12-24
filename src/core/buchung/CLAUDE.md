@@ -7,8 +7,7 @@ Gilt für alles, was an einer Ist-Buchung Richtung, Charakter oder Paarung berü
 **Was eine Buchung kaufmännisch IST** (Einnahme, Fixkosten, laufende Kosten, Entnahme aus
 Topf oder Rücklage, Vorsorge, Umbuchung, ungeplant), steht nicht hier, sondern in
 `../einordnung.ts` — an EINER Stelle für die ganze App. Die Ergebnisrechnung der Übersicht
-liest sie von dort, und seit 2026-11-15 auch der Kontoauszug (Spalte „Einordnung") und der
-Buchungsdialog (der Satz mit dem Warum), beide über
+liest sie von dort, und auch das Buchungsblatt (der Satz, als was sie zählt und warum), über
 `application/einordnungssicht.ts`. Der Grund für die eine Stelle: beantwortete jede Sicht
 die Frage selbst, zählte dieselbe Buchung an drei Stellen als drei verschiedene Dinge.
 Vorzeichen und Charakter unten sind die EINGABEN dieser Einordnung, nicht eine zweite
@@ -90,13 +89,8 @@ nimmt sie weg und lässt die Richtung trotzdem etwas sein, das man dem Feld anse
 
 **Und wo ein Wort neben der Zahl steht, muss es mitwandern.** Ein negativer Verbrauch unter
 der Überschrift „verbraucht" liest sich als ausgegeben, auch wenn das Minus davorsteht und
-der Rest im selben Bild wächst — ein Wort gewinnt gegen ein Vorzeichen. Die Anzeigen zum
-Budgetverlauf wechseln deshalb das Wort und zeigen den Betrag ohne Vorzeichen, statt beides
-zu vermischen. Seit 2026-12-04 tun es auch die Kennzahl „Verbraucht" im Bereich Budgets
-(sie heisst dann „Zurück") und die Spalte „verbraucht" der Budgettreue (die Zelle schreibt
-„zurück" vor den Betrag); die Auslastung in Prozent schlägt bei null an. Ebenso der
-Posten eines Budgets in den Monatskarten der Übersicht: statt „−25,00 / 400,00 €" steht
-dort „zurück 25,00 / 400,00 €".
+der Rest im selben Bild wächst — ein Wort gewinnt gegen ein Vorzeichen. Eine Anzeige wechselt
+deshalb das Wort („zurück") und zeigt den Betrag ohne Vorzeichen, statt beides zu vermischen.
 
 **Eine Erstattung zählt in dem Monat, in dem sie ANKAM, und dort ist sie zu sehen** (seit
 2026-12-04). Die Monatsform weist neben dem Verbrauch aus, was zurückkam (`zurueck` am

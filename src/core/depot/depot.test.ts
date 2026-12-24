@@ -10,7 +10,6 @@ import {
   juengsterWert,
   positionsergebnis,
   wertAm,
-  wertentwicklung,
   type Depotposition,
   type Depotwert,
 } from "./depot";
@@ -115,21 +114,5 @@ describe("Wertreihe", () => {
 
   it("liefert nichts für einen Tag vor der ersten Beobachtung", () => {
     expect(wertAm(reihe, "2026-01-01")).toBeUndefined();
-  });
-});
-
-describe("wertentwicklung", () => {
-  const reihe = [wert("2026-06-30", 100_000), wert("2026-07-31", 110_000), wert("2026-08-20", 125_000)];
-
-  it("misst zwischen den Ständen, die zu den Zeitpunkten galten", () => {
-    const e = wertentwicklung(reihe, "2026-06-30", "2026-08-20");
-    expect(e.veraenderung).toBe(25_000);
-    expect(e.anteil).toBeCloseTo(0.25);
-  });
-
-  it("hält sich zurück, wo eine Seite fehlt", () => {
-    const e = wertentwicklung(reihe, "2026-01-01", "2026-08-20");
-    expect(e.von).toBeUndefined();
-    expect(e.veraenderung).toBeUndefined();
   });
 });

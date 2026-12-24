@@ -1,4 +1,4 @@
-// Was der Buchungsdialog über EINE Zeile zeigt — gerechnet am Ort der Daten.
+// Was das Buchungsblatt über EINE Zeile zeigt — gerechnet am Ort der Daten.
 //
 // Der Dialog zeigt eine Buchung MIT ihrem Zusammenhang: Herkunft aus dem Import, das
 // Gegenbein einer Umbuchung, den Vertrag dahinter, Dublettenverdacht, Einordnung, die Wahl
@@ -6,7 +6,7 @@
 // Repositories selbst zusammen, danach bekam er es aus `buchungsdetailLaden` — aber als
 // Basis: jede Buchung, jeden Beleg, jeden Lauf, jede Freigabe und die Einordnung aller
 // Buchungen des Bestands, und die Oberfläche suchte daraus die eine Zeile heraus. Im
-// Server-Betrieb ging so bei jedem Öffnen eines Buchungsdialogs der ganze Bestand über die
+// Server-Betrieb ging so bei jedem Öffnen eines Buchungsblatts der ganze Bestand über die
 // Leitung. Seit 2026-12-07 fragt der Dialog für die Zeile, die er zeigt, und bekommt fertig,
 // was er zeigt (`adapters/ui/CLAUDE.md`, „Die Oberfläche zeigt nur an").
 //
@@ -65,7 +65,7 @@ import { ruecklagenwahlJeBuchung, type Ruecklagenwahl } from "./ruecklagen/rueck
 
 /**
  * Die Ports des Dialogs — neben den grossen die kleinen für das gezielte Lesen (`ports.ts`,
- * „Gezielt lesen: was der Kontoauszug und der Buchungsdialog brauchen").
+ * „Gezielt lesen: was der Kontoauszug und das Buchungsblatt brauchen").
  */
 export interface BuchungsdetailDeps {
   readonly kontoRepo: ZahlungskontoRepository;
@@ -297,8 +297,8 @@ async function entwurfsbestand(deps: BuchungsdetailDeps, entwurf: Umsatz, umfeld
  * den Bestand (`ledgerVerdacht` mit `nurFuer`). Ob die Buchungen der übrigen Belege noch
  * stehen, fragt das Ledger, ohne sie zu laden.
  */
-async function buchungsverdacht(
-  deps: BuchungsdetailDeps,
+export async function buchungsverdacht(
+  deps: { readonly ledger: BuchungenVorhanden },
   istId: string,
   umfeld: readonly Umsatz[],
   freigegeben: ReadonlySet<string>,

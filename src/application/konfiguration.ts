@@ -15,8 +15,7 @@
 // anlegen, Plan vor Tat). Was hier hinausgeschrieben wird, muss dort wieder hereinpassen;
 // `konfigurationsimport.test.ts` fasst genau diese Naht.
 //
-// **Es ist ein Experiment** (`experiment.export`), und die Schalterstellung sagt genau das:
-// die Form ist nicht zugesichert. Wer eine Datei von heute in einem halben Jahr einlesen
+// **Die Form ist nicht zugesichert.** Wer eine Datei von heute in einem halben Jahr einlesen
 // will, hat `fassung` — mehr Versprechen gibt es nicht.
 
 import type { Kategorie } from "../core";

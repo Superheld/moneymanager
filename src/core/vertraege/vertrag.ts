@@ -57,7 +57,7 @@ export function vertragsstatus(v: Vertrag, heute: string): Vertragsstatus {
  * `umbuchung` ist der Sonderfall: kein Vertrag mit jemand anderem, sondern eine
  * Abmachung mit sich selbst — „jeden Monat 200 aufs Tagesgeldkonto". Sie steht hier und
  * nicht in einem eigenen Aggregat, weil sie alles teilt, was einen Vertrag ausmacht:
- * einen Rhythmus, einen Betrag, einen Plan im Monatsausblick und die Frage, ob sie
+ * einen Rhythmus, einen Betrag, einen Plan im Ausblick und die Frage, ob sie
  * eingehalten wurde. Was sie NICHT teilt, ist die Erkennung — siehe
  * `umbuchungErkennung`.
  */
@@ -77,6 +77,15 @@ export interface Vertragszahlung {
   readonly rhythmus: Rhythmus;
   /** Erste Fälligkeit, ISO „YYYY-MM-DD" — nicht notwendig der Vertragsbeginn. */
   readonly ersteZahlung: string;
+  /**
+   * Der Tag, an dem der Turnus zuletzt gewechselt hat: Zahlungen bis zu ihm (er zählt mit)
+   * begleichen keine Fälligkeit nach ihm (`gebuchteFaelligkeiten`). Sonst gälte die letzte Rate
+   * des alten Turnus als die erste des neuen.
+   *
+   * Leer heisst „kein Wechsel bekannt", auch an jedem Vertrag von vor Migration 100. Gesetzt
+   * wird es nur beim Speichern eines anderen Turnus (`turnusSeitFuer`), nie von einer Maske.
+   */
+  readonly turnusSeit?: string;
   readonly charakter: Charakter;
   /** Das Konto, von dem gezahlt wird (bzw. auf dem die Einnahme eingeht). */
   readonly kontoId?: string;
@@ -105,7 +114,7 @@ export interface Vertrag {
    *
    * Ein Datum und kein Schalter, weil eine Kündigung fast immer in der Zukunft wirkt:
    * gekündigt im Januar zum 31. März heisst, Februar und März wird noch gezahlt. Ein
-   * Schalter „gekündigt" hätte den Monatsausblick sofort leer gemacht oder nie.
+   * Schalter „gekündigt" hätte den Ausblick sofort leer gemacht oder nie.
    *
    * Der Vertrag BLEIBT danach stehen, und mit ihm die Zuordnungen seiner Zahlungen. Er
    * verdeckt weiter den Vorschlag desselben Anbieters, und die Erkennung ordnet ihm auch
@@ -132,7 +141,7 @@ export interface Vertrag {
 
 /**
  * Die Zahlungsregel eines Vertrags — die Form, in der die PLANUNG ihn liest (Projektion,
- * Monatsausblick, Liquidität, Ergebnisrechnung).
+ * Ausblick, Liquidität, Ergebnisrechnung).
  *
  * Gebaut und nicht gespeichert: bis Migration 84 war die Regel eine eigene Zeile, seither
  * ist sie eine Sicht auf den Vertrag. Der Typ bleibt, damit kein Leser der Planung den
@@ -148,6 +157,7 @@ export function regelAusVertrag(v: Vertrag): Zahlungsregel | undefined {
     betrag: z.betrag,
     rhythmus: z.rhythmus,
     startdatum: z.ersteZahlung,
+    turnusSeit: z.turnusSeit,
     vertragsende: v.ende,
     charakter: z.charakter,
     kontoId: z.kontoId,
@@ -237,6 +247,14 @@ export function naechsterKuendigungstermin(v: Vertrag, heute: string): Kuendigun
     }
   }
   return null;
+}
+
+/**
+ * Kündbar an jedem Tag: weder eine Mindestlaufzeit noch eine Verlängerung um Monate gibt
+ * einen festen Termin vor. Der „nächste Termin" ist dann immer heute.
+ */
+export function jederzeitKuendbar(v: Vertrag): boolean {
+  return ganzeMonate(v.mindestlaufzeitMonate) === 0 && (v.verlaengerung === "keine" || ganzeMonate(v.verlaengerungMonate) === 0);
 }
 
 /** Monatsangabe aus einem Freitextfeld → ganze, nicht-negative Monate. */
@@ -344,7 +362,7 @@ export function pflichtenJeMonat(
   return { fixkosten, einnahmen, nachPflichten: einnahmen + fixkosten };
 }
 
-/** Naht der nächste Kündigungstermin (kuendigenBis innerhalb `warnTage` ab heute)? */
+/** Naht ein Kündigungstermin (kuendigenBis innerhalb `warnTage` ab heute)? */
 export function kuendigungsterminNaht(v: Vertrag, heute: string, warnTage = 45): boolean {
   // Ein Dauervertrag wird nicht „bald kündbar" — die Warnung gehört den Abos. Der Termin
   // selbst bleibt abrufbar (naechsterKuendigungstermin), er ist nur keine Aufforderung.

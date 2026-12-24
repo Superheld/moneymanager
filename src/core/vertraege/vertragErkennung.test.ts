@@ -286,7 +286,7 @@ describe("Erkennungsbefund", () => {
   });
 });
 
-// Die Kennzeichnung „gehört zu einem Vertrag" im Buchungsdialog hängt an dieser
+// Die Kennzeichnung „gehört zu einem Vertrag" im Buchungsblatt hängt an dieser
 // Funktion. Sie muss dieselbe Regel anwenden, mit der die Vorschlagsliste bereits
 // erfasste Verträge ausblendet — sonst gälte eine Buchung als vertragsgebunden und
 // derselbe Anbieter stünde weiter als Vorschlag daneben.

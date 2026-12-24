@@ -54,15 +54,14 @@ export default defineConfig({
       // Kommentar oben, und eine Zahl, die niemand prüft, sinkt. Die Werte hier sind der
       // gemessene Stand, abgerundet: der Lauf wird rot, wenn die Abdeckung FÄLLT. Wer sie
       // hebt, zieht die Schwelle nach; gesenkt wird sie nur mit einem Grund, der hier
-      // dabeisteht. Seit 2026-11-10 erreichen die ZEILEN das Ziel; das grösste Loch ist
-      // inzwischen die Oberfläche selbst (Wege über den Bankabruf), danach `adapters/fints`
-      // und `src/vendor/` — beides Netzwege, die eine Attrappe des Abrufadapters braucht
-      // (Vorlage: `konten/bankzugangPruefen.test.tsx`).
+      // dabeisteht. Alle vier
+      // Werte liegen über dem Ziel oder nahe daran; das grösste Loch sind `adapters/fints` und
+      // `src/vendor/`, Netzwege, die eine Attrappe des Abrufadapters braucht.
       thresholds: {
-        statements: 88,
-        branches: 81,
-        functions: 85,
-        lines: 90,
+        statements: 92,
+        branches: 86,
+        functions: 91,
+        lines: 94,
       },
     },
   },

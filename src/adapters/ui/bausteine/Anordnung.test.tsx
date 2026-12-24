@@ -1,10 +1,10 @@
 /** @vitest-environment jsdom */
-// Die Kleinbausteine — geprüft wird, was sie zusagen: Abstand aus der Token-Reihe, das
-// richtige Element, und dass eine Trennlinie für die Vorlesehilfe eine ist.
+// Die Kleinbausteine — geprüft wird, was sie zusagen: Abstand aus der Token-Reihe und
+// das richtige Element.
 
 import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
-import { Stapel, Trenner, Zeile } from "./Anordnung";
+import { render } from "@testing-library/react";
+import { Stapel, Zeile } from "./Anordnung";
 
 describe("Zeile", () => {
   it("legt nebeneinander, mit Abstand aus der Reihe, und bricht um", () => {
@@ -31,18 +31,5 @@ describe("Stapel", () => {
     const el = container.firstChild as HTMLElement;
     expect(el.style.flexDirection).toBe("column");
     expect(el.style.gap).toBe("var(--sp-5)");
-  });
-});
-
-describe("Trenner", () => {
-  it("ist für die Vorlesehilfe eine Grenze", () => {
-    render(<Trenner />);
-    expect(screen.getByRole("separator")).toBeInTheDocument();
-  });
-
-  it("trägt ein Wort in der Mitte, zwischen zwei Linien", () => {
-    render(<Trenner text="oder" />);
-    expect(screen.getByText("oder")).toBeInTheDocument();
-    expect(screen.getAllByRole("separator")).toHaveLength(2);
   });
 });

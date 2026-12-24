@@ -38,6 +38,29 @@ export const VERBINDLICHKEITSARTEN = [
 ] as const;
 export type Verbindlichkeitsart = (typeof VERBINDLICHKEITSARTEN)[number];
 
+/**
+ * Welche Art ein Name nahelegt: ein Vorschlag, den das Formular zeigt und jeder ändern kann.
+ * An der Art hängt keine Rechnung. Die Versicherung zuerst, sonst wäre „Autoversicherung" ein
+ * Fahrzeug; im Zweifel „sonstiges".
+ */
+export function vermoegensartVorschlag(name: string): Vermoegensart {
+  const n = name.toLowerCase();
+  if (/versicherung|police|lebensv|rentenv|insurance/.test(n)) return "versicherung";
+  if (/auto|wagen|motorrad|roller|camper|fahrrad|fahrzeug|\bcar\b|vehicle/.test(n)) return "fahrzeug";
+  if (/haus(?!halt)|wohnung|immobilie|grundstück|garage|\bhouse\b|\bflat\b/.test(n)) return "immobilie";
+  if (/beteiligung|anteil|genossenschaft|\bshares?\b/.test(n)) return "beteiligung";
+  return "sonstiges";
+}
+
+/** Dasselbe für eine Schuld. */
+export function schuldartVorschlag(name: string): Verbindlichkeitsart {
+  const n = name.toLowerCase();
+  if (/haus(?!halt)|wohnung|immobilie|hypothek|baukredit|baudarlehen|mortgage/.test(n)) return "immobilienkredit";
+  if (/kredit|raten|leasing|finanzierung|\bloan\b/.test(n)) return "ratenkredit";
+  if (/privat|familie|eltern/.test(n)) return "privat";
+  return "sonstiges";
+}
+
 /** Etwas von Wert, das auf keinem Konto liegt. Es hat keinen Saldo, nur Stichtage. */
 export interface Vermoegensgegenstand {
   readonly id: string;
@@ -278,14 +301,3 @@ export function nettovermoegenVerlauf(
   return reihe;
 }
 
-/** Der früheste Stichtag über alle eigenen Beobachtungen — dort beginnt der Verlauf. */
-export function ersteBeobachtung(
-  werte: readonly Vermoegenswert[],
-  staende: readonly Verbindlichkeitsstand[],
-): string | undefined {
-  let frueh: string | undefined;
-  for (const b of [...werte, ...staende]) {
-    if (frueh === undefined || b.stichtag < frueh) frueh = b.stichtag;
-  }
-  return frueh;
-}

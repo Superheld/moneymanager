@@ -1,7 +1,7 @@
 // Die Verträge fragen nach, was aufgeht — seit 2026-12-07 trägt eine Vertragszeile ihre
 // Zahlungen und Zuordnungskandidaten nur als Zahl, und der Vertragsdialog bekommt keine
 // Zahlungsspuren und Zuordnungen mehr, sondern fragt Probe und Merkmalsvorschlag nach
-// (`vertragszahlungen`, `zuordnungsvorschlaege`, `erkennungsprobe`, `merkmalsvorschlag`).
+// (`zuordnungsvorschlaege`, `erkennungsprobe`, `merkmalsvorschlag`).
 //
 // Zwei Zusicherungen, gegen den erfundenen Spielstand — wie `analyseNachfragen.test.ts`:
 //
@@ -20,7 +20,7 @@ import { pluginApi } from "../testwerkzeug/harness";
 import * as dienste from "./dienste";
 import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
 import { sqliteUmsatzRepository } from "./persistence/sqliteImportRepositories";
-import { sqliteVertragszuordnungRepository } from "./persistence/sqliteVertragZuordnungRepositories";
+import { sqliteVertragserkennungRepository, sqliteVertragszuordnungRepository } from "./persistence/sqliteVertragZuordnungRepositories";
 import { sqliteVertragRepository } from "./persistence/sqliteVertragRepository";
 import { sqliteZahlungsregelRepository } from "./persistence/sqliteZahlungsregelRepository";
 import { zuordnungskandidaten, type IstBuchung, type Vertragserkennung, type Zahlungsregel } from "../core";
@@ -124,27 +124,61 @@ describe("Die Vertragszeile", () => {
   });
 });
 
-describe("Dasselbe wie vorher", () => {
-  it("die Zahlungen eines Vertrags, Seite an Seite, sind die alte Liste — für jeden Vertrag", async () => {
+describe("Letzte Buchung und offene Zahlung", () => {
+  it("die letzte Buchung ist die jüngste zugeordnete bis heute, sonst null", async () => {
     const alt = await alteListen();
-    let mitZahlungen = 0;
-    for (const [id, listen] of alt) {
-      const neu = await alleSeiten((seite) => dienste.vertragszahlungen(id, seite), 7);
-      expect(neu.treffer, id).toBe(listen.zahlungsliste.length);
-      expect(neu.zeilen, id).toEqual(listen.zahlungsliste);
-      if (listen.zahlungsliste.length > 7) mitZahlungen++;
+    const sicht = await dienste.vertraege(HEUTE);
+    for (const z of sicht.zeilen) {
+      const b = alt.get(z.vertrag.id)!.zahlungsliste.find((x) => x.datum <= HEUTE);
+      expect(z.letzteBuchung, z.vertrag.anbieter).toEqual(b ? { datum: b.datum, betrag: b.betrag } : null);
     }
-    // Mindestens ein Vertrag braucht mehrere Seiten — sonst bewiese das Zusammenhängen nichts.
-    expect(mitZahlungen).toBeGreaterThan(0);
+    expect(sicht.zeilen.some((z) => z.letzteBuchung)).toBe(true);
+
+    // Vor jeder Buchung des Bestands gefragt, ist noch nichts gebucht.
+    const frueher = await dienste.vertraege("2000-01-01");
+    expect(frueher.zeilen.every((z) => z.letzteBuchung === null)).toBe(true);
   });
 
+  it("nennt für jeden Vertrag denselben Tag und Betrag wie die Vorschau der Übersicht", async () => {
+    // Mehrere Tage, damit kommende, überfällige und schon vorausdatiert gebuchte vorkommen.
+    const alt = await alteListen();
+    let vorausdatiert = 0;
+    let verglichen = 0;
+    let ueberfaellig = 0;
+    for (const tag of ["2026-06-02", HEUTE, "2026-06-28", "2026-07-08"]) {
+      const sicht = await dienste.vertraege(tag);
+      const { vorschau } = await dienste.uebersicht(tag);
+      for (const z of sicht.zeilen) {
+        const erste = vorschau.find((v) => v.planRef?.quelleId === z.vertrag.id);
+        if (!erste) continue;
+        // Eine Buchung mit einem Tag danach geht noch ab; der Vorschau gilt ihre Rate als erledigt.
+        const gebucht = alt.get(z.vertrag.id)!.zahlungsliste.filter((x) => x.datum > tag).pop();
+        if (gebucht && gebucht.datum <= erste.datum) {
+          expect(z.offeneZahlung, `${z.vertrag.anbieter} am ${tag}`).toEqual({ datum: gebucht.datum, betrag: gebucht.betrag, gebucht: true });
+          vorausdatiert++;
+          continue;
+        }
+        expect(z.offeneZahlung, `${z.vertrag.anbieter} am ${tag}`).toMatchObject({ datum: erste.datum, betrag: erste.betrag });
+        expect(z.offeneZahlung?.ueberfaelligSeit).toBe(erste.ueberfaelligSeit);
+        expect(z.offeneZahlung?.vorgemerkt).toBe(erste.vorgemerkt);
+        verglichen++;
+        if (erste.ueberfaelligSeit) ueberfaellig++;
+      }
+    }
+    expect(verglichen).toBeGreaterThan(0);
+    expect(ueberfaellig).toBeGreaterThan(0);
+    expect(vorausdatiert).toBeGreaterThan(0);
+  });
+});
+
+describe("Dasselbe wie vorher", () => {
   it("die Kandidaten eines Vertrags, Seite an Seite, sind die alte Liste — auch mit offenen Kandidaten", async () => {
     // Offene Kandidaten entstehen, wo die Regel nicht greift; hier, indem einem Vertrag ein
     // paar seiner Zahlungen genommen werden, ohne dass danach gepflegt wird.
     const sicht = await dienste.vertraege(HEUTE);
     const mitZahlungen = sicht.zeilen.find((z) => z.zahlungen > 4 && z.regel)!;
-    const zahlungen = await dienste.vertragszahlungen(mitZahlungen.vertrag.id, { ab: 0, anzahl: 4 });
-    for (const b of zahlungen.zeilen) await sqliteVertragszuordnungRepository.loeschen(b.id);
+    const zahlungen = (await alteListen()).get(mitZahlungen.vertrag.id)!.zahlungsliste.slice(0, 4);
+    for (const b of zahlungen) await sqliteVertragszuordnungRepository.loeschen(b.id);
     const alt = await alteListen();
     expect(alt.get(mitZahlungen.vertrag.id)!.kandidaten.length).toBeGreaterThan(0);
     for (const [id, listen] of alt) {
@@ -156,7 +190,7 @@ describe("Dasselbe wie vorher", () => {
 
   it("die Probe einer Regel ist die alte, mit den jüngsten Treffern und der Zahl aller", async () => {
     const spuren = await zahlungsspuren(sqliteLedgerRepository, sqliteUmsatzRepository);
-    const gespeichert = await dienste.vertragserkennungen();
+    const gespeichert = await sqliteVertragserkennungRepository.alle();
     const regeln: (Vertragserkennung | null)[] = [
       ...gespeichert,
       // Was der Dialog beim Tippen schickt: eine Regel, die viel trifft, eine ohne Merkmal, keine.
@@ -181,8 +215,8 @@ describe("Dasselbe wie vorher", () => {
     // Belege für einen Vorschlag sind nur Handzuordnungen; der Spielstand setzt keine.
     const sicht = await dienste.vertraege(HEUTE);
     const mitZahlungen = sicht.zeilen.find((z) => z.zahlungen > 2)!;
-    const zahlungen = await dienste.vertragszahlungen(mitZahlungen.vertrag.id, { ab: 0, anzahl: 3 });
-    for (const b of zahlungen.zeilen) await dienste.vertragZuordnenVonHand(b.id, mitZahlungen.vertrag.id);
+    const zahlungen = (await alteListen()).get(mitZahlungen.vertrag.id)!.zahlungsliste.slice(0, 3);
+    for (const b of zahlungen) await dienste.vertragZuordnenVonHand(b.id, mitZahlungen.vertrag.id);
 
     const spuren = await zahlungsspuren(sqliteLedgerRepository, sqliteUmsatzRepository);
     const zuordnungen = await sqliteVertragszuordnungRepository.alle();
@@ -197,7 +231,6 @@ describe("Dasselbe wie vorher", () => {
   });
 
   it("weist eine unsinnige Seitenwahl und eine Regel ohne Form ab", async () => {
-    await expect(dienste.vertragszahlungen("vertrag-miete", { ab: -1, anzahl: 5 })).rejects.toThrow();
     await expect(dienste.zuordnungsvorschlaege("vertrag-miete", { ab: 0, anzahl: 0 })).rejects.toThrow();
     await expect(dienste.erkennungsprobe({ vertragId: "x" } as unknown as Vertragserkennung)).rejects.toThrow();
   });

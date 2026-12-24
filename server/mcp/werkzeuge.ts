@@ -1,7 +1,7 @@
 // Die Werkzeuge, die ein Agent über `/mcp` sieht.
 //
 // **Nach Fragen geschnitten, nicht 1:1 nach `dienste`.** Ein Agent fragt „wofür habe ich im
-// November Geld ausgegeben", nicht „gib mir `konten()`". Ein Werkzeug je Frage, gebaut auf
+// November Geld ausgegeben", nicht „gib mir `stammdaten()`". Ein Werkzeug je Frage, gebaut auf
 // den Use-Cases der Oberfläche (`dienste`): dieselben Zahlen wie auf dem Bildschirm, kein
 // zweiter Rechenweg. Sie laufen im Prozess, nicht über HTTP, und lesen nur.
 //
@@ -31,6 +31,7 @@ import {
   toIso,
   type Kategorie,
 } from "../../src/core/index";
+import { zielfelder } from "../../src/application/index";
 import type { Recht } from "./rechte";
 
 /** Wie viele Buchungen `buchungen_suchen` ohne Angabe liefert, und wie viele höchstens. */
@@ -71,6 +72,11 @@ function werkzeug<S extends z.ZodRawShape>(w: {
 // --- Bausteine ---------------------------------------------------------------------
 
 const betrag = (cent: number) => ({ cent, text: geldFormatieren(cent) });
+/** Das zuletzt eingetragene Ziel und seine Frist ab dem Beginn. */
+const zielUndFrist = (r: Parameters<typeof zielfelder>[0]) => {
+  const { ziel, fristMonate } = zielfelder(r);
+  return { ziel: ziel === undefined ? null : betrag(ziel), fristMonate: fristMonate ?? null };
+};
 
 const datum = z
   .string()
@@ -387,8 +393,7 @@ const ruecklagen = werkzeug({
         stand: betrag(z.stand),
         soll: betrag(z.soll),
         tatsaechlich: z.tatsaechlich === null ? null : betrag(z.tatsaechlich),
-        ziel: z.ruecklage.ziel === undefined ? null : betrag(z.ruecklage.ziel),
-        fristMonate: z.ruecklage.fristMonate ?? null,
+        ...zielUndFrist(z.ruecklage),
         beginn: z.ruecklage.beginn,
         beendetAm: z.ruecklage.beendetAm ?? null,
         konto: z.kontoName ?? null,

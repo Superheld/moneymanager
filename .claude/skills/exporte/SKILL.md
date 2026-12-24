@@ -1,16 +1,16 @@
 ---
 name: exporte
-description: "Die beiden Exporte des Moneymanager (Konfiguration und Bestand) und der Konfigurationsimport: was drin steht, was man weitergeben darf, wohin die Datei geschrieben wird, wie der Bestand als Importquelle zurückkommt. Laden bei Arbeit an export.ts, konfiguration.ts, konfigurationsimport.ts, bestandsexport.ts, bestandsAdapter.ts, export.rs oder den Exportkarten."
+description: "Die beiden Exporte des Moneymanager (Konfiguration und Bestand) und der Konfigurationsimport: was drin steht, was man weitergeben darf, wohin die Datei geschrieben wird, wie der Bestand als Importquelle zurückkommt. Laden bei Arbeit an export.ts, konfiguration.ts, konfigurationsimport.ts, bestandsexport.ts, bestandsAdapter.ts, export.rs oder den Blättern dafür."
 ---
 
 # Exporte
 
 Was überall gilt, steht in der Wurzel-`CLAUDE.md`.
 
-## Zwei Exporte, zwei Zusicherungen (Experiment)
+## Zwei Exporte, zwei Zusicherungen
 
-Seit 2026-08-30, beide hinter `experiment.export`, beide im selben Register
-**Einstellungen → Export** — untereinander, damit man den Unterschied sieht:
+Der Bestand steht unter Einstellungen → Daten, die Ordnung bei den Kategorien
+(`ui/neu/einstellungen/Ausfuhr.tsx`), je in einem eigenen Blatt:
 
 | Datei | enthält | darf man weitergeben |
 |---|---|---|
@@ -24,7 +24,7 @@ einen kein Feld eine Buchung beschreibt, `bestandsexport.test.ts` prüft, dass i
 anderen genau das drinsteht. **Die beiden Tests zusammen sind die Grenze** — einer allein
 wäre eine halbe Aussage, und wer die Exporte je zusammenlegen will, macht beide zugleich rot.
 
-Der naheliegende Weg war ein Häkchen „Buchungen mitnehmen" an der vorhandenen Karte. Er
+Der naheliegende Weg war ein Häkchen „Buchungen mitnehmen" an EINEM Export. Er
 ist verworfen, und der Grund ist nicht Prinzipienreiterei: er erzeugte zwei Dateien, die
 gleich heissen und gleich aussehen, und im Dateimanager — oder im Anhang einer Mail —
 wüsste niemand mehr, welche er vor sich hat. **Der Dateiname ist die einzige Stelle, an
@@ -67,7 +67,8 @@ Passkeys noch `server_geheimnis` stehen in einem Export. `konfigurationExport` u
 bleiben von der Leitung ausgeschlossen (`server/CLAUDE.md`, „Exporte über die Verwaltung“).
 
 **Den Import der ORDNUNG gibt es seit 2026-09-22** (`application/konfigurationsimport.ts`,
-Karte `ui/einstellungen/KonfigurationImportCard.tsx`). Er stand lange als die schwierigere
+in der Oberfläche
+`ui/neu/einstellungen/KategorienEinlesen.tsx`). Er stand lange als die schwierigere
 Hälfte da — eingelesene Kategorien treffen auf vorhandene, IDs kollidieren, Bäume müssen
 zusammengeführt werden —, und die Antwort besteht aus drei Entscheidungen:
 
@@ -109,6 +110,12 @@ zu kurz: ein Konto zeigt über `inhaberIds` auf Personen, eine Buchung zusätzli
 `vertrag_id` auf einen Vertrag. Deshalb sind es vier Abschnitte und nicht zwei.
 `bestandsexport.test.ts` hält das fest, indem es jeden Verweis einer Buchung in der Datei
 wiederfindet.
+
+**Vom Vertrag kommen Name, Kategorie und `ende`** — das letzte ist eine Entscheidung.
+Die Konditionen (Laufzeit, Frist) bleiben draussen, sie beschreiben, was vereinbart ist; ebenso
+die Zahlung mit Betrag und Turnus, und mit ihr der Tag, an dem der Turnus gewechselt hat. Der
+Konfigurationsexport kennt nur Kategorien und damit keinen Vertrag. Zurück kommt der Abschnitt
+nicht: der Wiedereinlesende liest Buchungen.
 
 **Der Bestand kommt seit 2026-09-22 auch wieder HEREIN**, und zwar nicht über einen
 eigenen Weg, sondern als QUELLE des Imports (`adapters/import/bestandsAdapter.ts`). Das ist

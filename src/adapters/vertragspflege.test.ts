@@ -48,16 +48,17 @@ vi.mock("../application/vertraege/vertragszuordnung", async (original) => {
 
 import { frischeDb, pluginApi, sqlLaden } from "../testwerkzeug/harness";
 import * as dienste from "./dienste";
+import { vertragAnlegen as vertragAnlegenUseCase, type VertragEingabe } from "../application/vertraege/vertragAnlegen";
 import { vertraegePflegen } from "../application/vertraege/vertragszuordnung";
-import { sqliteVertragszuordnungRepository, vertragspflegeDeps } from "./persistence/sqliteVertragZuordnungRepositories";
+import { sqliteVertragserkennungRepository, sqliteVertragszuordnungRepository, vertragspflegeDeps } from "./persistence/sqliteVertragZuordnungRepositories";
 import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
 import { sqliteUmsatzRepository } from "./persistence/sqliteImportRepositories";
+import { sqliteVertragRepository } from "./persistence/sqliteVertragRepository";
 import { sqliteZahlungskontoRepository } from "./persistence/sqliteStammdatenRepositories";
 import { SCHREIBEND, VERTRAGSPFLEGE } from "../testwerkzeug/schreibwege";
 import { AUSGESCHLOSSEN } from "./leitung/aufrufe";
 import type { IstBuchung } from "../core";
-import type { VertragEingabe } from "../application/vertraege/vertragAnlegen";
-import { zuruecksetzen, type Umsatz } from "../application/import";
+import { type Umsatz } from "../application/import";
 
 const HEUTE = "2026-06-15";
 /** Erfunden, mit einer Bankleitzahl, die es nicht gibt (`src/CLAUDE.md`, „IBANs"). */
@@ -113,6 +114,13 @@ const SPARRATE: VertragEingabe = {
 /** Eine Aufteilung in zwei Teile, beide unter einer Kategorie, die es nicht geben muss. */
 const TEILE = [{ betrag: 1390, kategorieId: "kat-a" }, { betrag: 1000, kategorieId: "kat-b" }];
 
+/** Ein Vertrag, wie ihn der Bestand schon trägt: angelegt und danach voll gepflegt. */
+async function vertragAnlegen(e: VertragEingabe): Promise<string> {
+  const { vertrag } = await vertragAnlegenUseCase(sqliteVertragRepository, e, vertragspflegeDeps);
+  await vertraegePflegen(vertragspflegeDeps);
+  return vertrag.id;
+}
+
 /** Die Ids der beiden Verträge des Grundbestands. */
 const ids = { quellmann: "", sparrate: "" };
 
@@ -127,8 +135,8 @@ async function grundbestand(): Promise<void> {
     await zahlung(`q-${i}`, `${m}-07`, -2390, "Quellmann");
     await umbuchung(String(i), `${m}-03`, 15000);
   }
-  ids.quellmann = (await dienste.vertragAnlegen(QUELLMANN)).vertrag.id;
-  ids.sparrate = (await dienste.vertragAnlegen(SPARRATE)).vertrag.id;
+  ids.quellmann = await vertragAnlegen(QUELLMANN);
+  ids.sparrate = await vertragAnlegen(SPARRATE);
 }
 
 /** Buchungs-Id → Vertrag und Herkunft, so wie sie gerade gespeichert sind. */
@@ -158,11 +166,12 @@ describe("Lesen schreibt nicht", () => {
   it("vertraege und seine Nachfragen ändern an keiner Tabelle etwas, auch wenn eine Pflege zu tun hätte", async () => {
     // Eine Zahlung, die zum Vertrag gehört, aber an keinem Schreibweg vorbeikam.
     await zahlung("q-neu", "2026-06-10", -2390, "Quellmann");
-    const regel = (await dienste.vertragserkennungen()).find((e) => e.vertragId === ids.quellmann)!;
+    const regel = (await sqliteVertragserkennungRepository.alle()).find((e) => e.vertragId === ids.quellmann)!;
     const vorher = abzug();
 
     await dienste.vertraege(HEUTE);
-    await dienste.vertragszahlungen(ids.quellmann, { ab: 0, anzahl: 10 });
+    await dienste.vertragsblatt(ids.quellmann, { ab: 0, anzahl: 10 }, HEUTE);
+    await dienste.vertragsregel(ids.quellmann);
     await dienste.zuordnungsvorschlaege(ids.quellmann, { ab: 0, anzahl: 10 });
     await dienste.erkennungsprobe(regel);
     await dienste.merkmalsvorschlag(ids.quellmann);
@@ -196,32 +205,25 @@ type Fall = () => Promise<void>;
  * nur, dass danach alles auf Stand ist.
  */
 const PFLEGT: Readonly<Record<string, Fall>> = {
-  async vertragAnlegen() {
+  async vertragErstellen() {
     await zahlung("o-1", "2026-05-20", -4100, "Ostrander");
-    const { vertrag } = await dienste.vertragAnlegen({ ...QUELLMANN, anbieter: "Ostrander", betrag: 4100 });
-    expect((await zuordnung("o-1"))?.vertragId).toBe(vertrag.id);
+    const id = await dienste.vertragErstellen({ name: "Ostrander", art: "ausgabe", betrag: 4100, rhythmus: "monatlich", naechste: "2026-06-20", kontoId: "k-giro" }, HEUTE);
+    expect((await zuordnung("o-1"))?.vertragId).toBe(id);
   },
-  async vertragAktualisieren() {
-    // Ein anderer Betrag am Umbuchungsvertrag: seine Beine passen nicht mehr.
-    await dienste.vertragAktualisieren(ids.sparrate, { ...SPARRATE, betrag: 16000 });
+  async vertragAendern() {
+    await dienste.vertragAendern(ids.sparrate, { betrag: 16000 }, HEUTE);
     expect(await zuordnung("ab-0")).toBeUndefined();
   },
   async vertragLoeschen() {
     // Zwei Verträge greifen auf dieselben Zahlungen; fällt der eine, gehören sie dem anderen.
-    const { vertrag: zweiter } = await dienste.vertragAnlegen({ ...QUELLMANN, vertragsnummer: "2" });
+    const zweiter = await vertragAnlegen({ ...QUELLMANN, vertragsnummer: "2" });
     const inhaber = (await zuordnung("q-0"))!.vertragId!;
     await dienste.vertragLoeschen(inhaber);
-    expect((await zuordnung("q-0"))?.vertragId).toBe(inhaber === ids.quellmann ? zweiter.id : ids.quellmann);
+    expect((await zuordnung("q-0"))?.vertragId).toBe(inhaber === ids.quellmann ? zweiter : ids.quellmann);
   },
-  async vertragserkennungSpeichern() {
-    const regel = (await dienste.vertragserkennungen()).find((e) => e.vertragId === ids.quellmann)!;
-    await dienste.vertragserkennungSpeichern({ ...regel, merkmale: [{ art: "empfaenger", muster: "Niemand" }] });
+  async vertragsregelAendern() {
+    await dienste.vertragsregelAendern(ids.quellmann, { merkmale: [{ art: "empfaenger", muster: "Niemand" }] });
     expect(await zuordnung("q-0")).toBeUndefined();
-  },
-  async vertraegeSammelZuordnen() {
-    await dienste.vertragZuordnenVonHand("q-0", null);
-    await dienste.vertraegeSammelZuordnen(["q-0"], { art: "automatik" });
-    expect(await zuordnung("q-0")).toEqual({ istbuchungId: "q-0", vertragId: ids.quellmann, herkunft: "automatisch" });
   },
   async vertragZuordnungZuruecksetzen() {
     await dienste.vertragZuordnenVonHand("q-0", null);
@@ -240,79 +242,39 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
     expect((await buchung(b.id)).gegenkontoId).toBe("k-tages");
     expect((await zuordnung(b.id))?.vertragId).toBe(ids.sparrate);
   },
-  async buchungBearbeiten() {
-    const b = await buchung("q-0");
-    await dienste.buchungBearbeiten(b, { datum: b.datum, betrag: -9990, charakter: "Aufwand" });
+  async buchungAendern() {
+    await dienste.buchungAendern("q-0", { betrag: -9990 });
     expect(await zuordnung("q-0")).toBeUndefined();
   },
-  async buchungZuruecksetzen() {
-    const b = await buchung("q-0");
-    await dienste.buchungBearbeiten(b, { datum: b.datum, betrag: -9990, charakter: "Aufwand" });
-    await dienste.buchungZuruecksetzen(await buchung("q-0"));
-    expect((await buchung("q-0")).betrag).toBe(-2390);
+  async buchungsaenderungenZuruecknehmen() {
+    await dienste.buchungAendern("q-0", { betrag: -9990 });
+    await dienste.buchungsaenderungenZuruecknehmen("q-0");
     expect((await zuordnung("q-0"))?.vertragId).toBe(ids.quellmann);
   },
-  async buchungLoeschen() {
-    await dienste.buchungLoeschen("q-0");
+  async buchungAufteilen() {
+    await dienste.buchungAufteilen("q-0", TEILE);
   },
-  async buchungenLoeschen() {
-    await dienste.buchungenLoeschen([await buchung("q-0"), await buchung("q-1")], new Set());
+  async buchungsaufteilungAufheben() {
+    await dienste.buchungAufteilen("q-0", TEILE);
+    await dienste.buchungsaufteilungAufheben("q-0");
   },
-  async bankzeileVerwerfen() {
-    await dienste.bankzeileVerwerfen("q-0");
+  async buchungUmbuchen() {
+    await dienste.umbuchungLoesen("ab-0");
+    await dienste.buchungUmbuchen("ab-0", { buchungId: "zu-0" });
+    expect((await zuordnung("ab-0"))?.vertragId).toBe(ids.sparrate);
   },
-  async buchungSplitten() {
-    const b = await buchung("q-0");
-    await dienste.buchungSplitten(b, TEILE);
+  async umbuchungLoesen() {
+    await dienste.umbuchungLoesen("zu-0");
+    expect(await zuordnung("ab-0")).toBeUndefined();
   },
-  async splitAufheben() {
-    const b = await buchung("q-0");
-    await dienste.buchungSplitten(b, TEILE);
-    await dienste.splitAufheben(await buchung("q-0"));
+  async buchungEntfernen() {
+    await dienste.buchungEntfernen("q-0");
   },
   async umbuchungErfassen() {
     const { ab } = await dienste.umbuchungErfassen({ vonKontoId: "k-giro", nachKontoId: "k-tages", datum: "2026-06-04", betrag: 15000 });
     expect((await zuordnung(ab.id))?.vertragId).toBe(ids.sparrate);
   },
-  async umbuchungLoeschen() {
-    await dienste.umbuchungLoeschen("t-0");
-  },
-  async paarungLoesen() {
-    await dienste.paarungLoesen("t-0");
-    expect(await zuordnung("ab-0")).toBeUndefined();
-  },
-  async buchungenPaaren() {
-    await dienste.paarungLoesen("t-0");
-    await dienste.buchungenPaaren(await buchung("ab-0"), await buchung("zu-0"));
-    expect((await zuordnung("ab-0"))?.vertragId).toBe(ids.sparrate);
-  },
-  async gegenbeinErzeugen() {
-    await sqliteLedgerRepository.speichern({ id: "bar", datum: "2026-06-04", betrag: -15000, kontoId: "k-giro", charakter: "Aufwand", quelle: "manuell" });
-    await dienste.gegenbeinErzeugen(await buchung("bar"), "k-tages");
-    expect((await zuordnung("bar"))?.vertragId).toBe(ids.sparrate);
-  },
-  async umbuchungsBeinBearbeiten() {
-    // Zehn Tage neben der Fälligkeit: ausserhalb des Fensters, in dem eine Umbuchung ihren Vertrag trifft.
-    await dienste.umbuchungsBeinBearbeiten(await buchung("ab-5"), { datum: "2026-06-13" });
-    expect(await zuordnung("ab-5")).toBeUndefined();
-  },
-  async umsatzSpeichern() {
-    // Der Beleg geht zurück in den Eingang und nimmt den Empfänger der Buchung mit.
-    await dienste.umsatzSpeichern(zuruecksetzen(await beleg("u-q-0")));
-    expect(await zuordnung("q-0")).toBeUndefined();
-  },
-  async umsaetzeBuchen() {
-    await sqliteUmsatzRepository.anlegen({
-      id: "u-offen", laufId: "l-2", zahlungskontoId: "k-giro", buchungstag: "2025-12-07", betrag: -2390, waehrung: "EUR",
-      gegenpartei: "Quellmann", verwendungszweck: "", rohHash: "h-offen", status: "neu",
-      vorschlag: { charakter: "Aufwand", quelle: "manuell" },
-    });
-    await dienste.umsaetzeBuchen([await beleg("u-offen")]);
-    const id = (await beleg("u-offen")).istbuchungId!;
-    expect((await zuordnung(id))?.vertragId).toBe(ids.quellmann);
-  },
   async inboxVerbuchen() {
-    // Derselbe Weg wie `umsaetzeBuchen`, nur über die ganze Inbox statt über eine Liste.
     await sqliteUmsatzRepository.anlegen({
       id: "u-inbox", laufId: "l-2", zahlungskontoId: "k-giro", buchungstag: "2025-12-07", betrag: -2390, waehrung: "EUR",
       gegenpartei: "Quellmann", verwendungszweck: "", rohHash: "h-inbox", status: "neu",
@@ -323,14 +285,33 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
     expect((await zuordnung(id))?.vertragId).toBe(ids.quellmann);
   },
   async inboxRestVerwerfen() {
-    // Verwirft offene Belege ohne Buchung; gepflegt wird trotzdem, wie bei `umsatzSpeichern`,
-    // über das dieser Weg bis 2026-12-07 Zeile für Zeile lief.
+    // Verwirft offene Belege ohne Buchung; gepflegt wird trotzdem.
     await sqliteUmsatzRepository.anlegen({
       id: "u-rest", laufId: "l-2", zahlungskontoId: "k-giro", buchungstag: "2026-06-11", betrag: -990, waehrung: "EUR",
       gegenpartei: "Halvern", verwendungszweck: "", rohHash: "h-rest", status: "neu",
     });
     expect(await dienste.inboxRestVerwerfen({ kontoId: "alle", status: "alle", suche: "" })).toBe(1);
     expect((await beleg("u-rest")).status).toBe("verworfen");
+  },
+  async entwuerfeVerbuchen() {
+    await sqliteUmsatzRepository.anlegen({ ...ENTWURF, id: "u-e1", rohHash: "h-e1", vorschlag: { charakter: "Aufwand", quelle: "manuell" } });
+    await dienste.entwuerfeVerbuchen(["u-e1"]);
+    expect((await zuordnung((await beleg("u-e1")).istbuchungId!))?.vertragId).toBe(ids.quellmann);
+  },
+  async entwuerfeZuordnen() {
+    await sqliteUmsatzRepository.anlegen({ ...ENTWURF, id: "u-e2", rohHash: "h-e2" });
+    const kategorie = await dienste.kategorieAnlegen({ name: "Probe Entwurf", defaultCharakter: "Aufwand" });
+    await dienste.entwuerfeZuordnen({ ids: ["u-e2"] }, kategorie.id, { verbuchen: true });
+    expect((await zuordnung((await beleg("u-e2")).istbuchungId!))?.vertragId).toBe(ids.quellmann);
+  },
+  async entwuerfeWeglegen() {
+    await sqliteUmsatzRepository.anlegen({ ...ENTWURF, id: "u-e3", rohHash: "h-e3" });
+    expect(await dienste.entwuerfeWeglegen({ ids: ["u-e3"] })).toBe(1);
+  },
+  async entwurfZurueckholen() {
+    await sqliteUmsatzRepository.anlegen({ ...ENTWURF, id: "u-e4", rohHash: "h-e4", status: "verworfen" });
+    await dienste.entwurfZurueckholen("u-e4");
+    expect((await beleg("u-e4")).status).toBe("neu");
   },
   async importUebernehmen() {
     const ergebnis = await dienste.importUebernehmen({
@@ -355,15 +336,20 @@ const PFLEGT: Readonly<Record<string, Fall>> = {
  * Weg einträgt, der doch pflegen müsste, wird nur dann rot, wenn er unten einen Fall hat;
  * im Zweifel gehört er nach `PFLEGT`.
  */
+/** Eine offene Zeile aus einer Datei, die ein Vertrag des Grundbestands erkennt. */
+const ENTWURF = {
+  laufId: "l-2", zahlungskontoId: "k-giro", buchungstag: "2025-12-07", betrag: -2390, waehrung: "EUR",
+  gegenpartei: "Quellmann", verwendungszweck: "", status: "neu",
+} as const;
+
 const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   vertragZuordnenVonHand: "Eine Handzuordnung überspringt der Abgleich; nachgezogen wird nur für Verträge ohne Regel, und die gibt es nach einer Pflege nur als Umbuchungsvertrag, der keine bekommt.",
   vertragskategorieUebertragen: "Schreibt Kategorien; die Erkennung fragt nach Empfänger, Zweck, Gläubiger-ID, Betrag, Datum und Weg.",
   vertragsvorschlagIgnorieren: "Schreibt eine Einstellung.",
-  buchungenSammelbearbeiten: "Ändert nur Kategorie und Notiz.",
+  kategorieSetzen: "Ändert nur Kategorie und Prüfmarke.",
   pruefmarkerSetzen: "Setzt die Prüfmarke einer Buchung.",
+  buchungenAbhaken: "Nimmt die Prüfmarke von Buchungen.",
   kategorieAbgleichAnwenden: "Schreibt Kategorien.",
-  umsaetzeSammelKategorisieren: "Schreibt den Kategorievorschlag offener Belege.",
-  umsaetzeSammelVerwerfen: "Verwirft offene Belege; an ihnen hängt noch keine Buchung.",
   kontostandFesthalten: "Schreibt einen Kontostands-Anker, keine Buchung.",
   anfangsbestandAbgleichen: "Schreibt den Anfangsbestand des Kontos, keine Buchung.",
   dublettenFreigeben: "Schreibt eine Freigabe zwischen zwei Belegen.",
@@ -373,17 +359,19 @@ const OHNE_PFLEGE: Readonly<Record<string, string>> = {
   kontoLoeschen: "Löscht nur ein Konto ohne Buchungen.",
   kontoStilllegen: "Ändert nur, ob das Konto geführt wird; Buchungen bleiben.",
   kontoWiederaufnehmen: "Wie kontoStilllegen.",
-  ruecklageAusbuchen: "Setzt an der Buchung nur, ob sie gegen ein Budget zählt.",
+  altruecklageAusbuchen: "Setzt an der Buchung nur, ob sie gegen ein Budget zählt.",
   ...Object.fromEntries([
-    "budgetLoeschen", "budgetBetragLoeschen", "budgetAnlegen", "budgetvorschlagVerwerfen", "regionSetzen",
-    "experimentSetzen", "personAnlegen", "bereichskontenSetzen", "kategorieAnlegen", "standardkategorienAnlegen",
-    "bankzugangSpeichern", "bankzugangLoeschen", "kontozuordnungSpeichern", "kontozuordnungLoeschen", "personLoeschen",
-    "kategorieLoeschen", "vorsorgezielFestlegen", "vorsorgezielLoeschen", "depotAendern", "vermoegenswertAnlegen",
-    "vermoegenswertAendern", "vermoegenswertFuehren", "vermoegenswertLoeschen", "wertEintragen", "wertEntfernen",
-    "schuldAnlegen", "schuldAendern", "schuldFuehren", "schuldLoeschen", "restschuldEintragen", "restschuldEntfernen",
-    "uebertragvorschlagVerwerfen", "ruecklageAnlegen", "ruecklageAktualisieren", "ruecklageRateLoeschen",
+    "budgetLoeschen", "budgetBetragLoeschen", "budgetErstellen", "budgetAendern", "budgetvorschlagVerwerfen", "regionSetzen",
+    "experimentSetzen", "personAnlegen", "kategorieAnlegen", "standardkategorienAnlegen",
+    "kategorieAendern", "bankzugangAendern", "bankzugangSpeichern", "bankzugangLoeschen", "kontoAendern", "bankkontenUebernehmen", "umsatzformatSetzen", "kontozuordnungLoeschen", "personLoeschen",
+    "kategorieLoeschen", "vorsorgezielFestlegen", "vorsorgezielLoeschen", "vorsorgeAendern", "vorsorgeAnnahmeLoeschen", 
+    "vermoegenswertErstellen", "vermoegenswertAngabenAendern", "schuldErstellen", "schuldAngabenAendern", "depotAngabenAendern", "vorsorgeZaehlt",
+    "vermoegenswertFuehren", "vermoegenswertLoeschen", "wertEintragen", "wertEntfernen",
+    "schuldFuehren", "schuldLoeschen", "restschuldEintragen", "restschuldEntfernen",
+    "uebertragvorschlagVerwerfen", "ruecklageErstellen", "ruecklageAendern", "ersatzErstellen", "ersatzAendern", "ruecklageKategorieAendern", "ruecklageFormAendern", "ruecklageAlsSparziel",
+    "ruecklageRateLoeschen",
     "ruecklageZuordnen", "ruecklageAbschliessen", "ruecklageLoeschen", "modellTrainieren", "herkunftUmschalten",
-    "wortSperren", "wortFreigeben", "grundausstattungZurueck", "letztesKontoMerken",
+    "wortSperren", "wortFreigeben", "grundausstattungZurueck", 
   ].map((n) => [n, "Berührt weder Buchung, Beleg, Vertrag noch Erkennung."])),
 };
 
@@ -398,9 +386,6 @@ const OHNE_PFLEGE_FAELLE: Readonly<Record<string, Fall>> = {
   async vertragZuordnenVonHand() {
     await dienste.vertragZuordnenVonHand("q-0", ids.sparrate);
     await dienste.vertragZuordnenVonHand("q-1", null);
-  },
-  async buchungenSammelbearbeiten() {
-    await dienste.buchungenSammelbearbeiten([await buchung("q-0")], { notiz: "Neu", kategorieId: null }, []);
   },
   async pruefmarkerSetzen() {
     await dienste.pruefmarkerSetzen("q-0", true);

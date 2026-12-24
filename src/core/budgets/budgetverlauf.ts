@@ -1,10 +1,9 @@
 // Budgetverlauf — dasselbe Budget, Monat für Monat aufgeschrieben: Rahmen des Monats,
-// Verbrauch des Monats, Rest. Seit Migration 81 ist ein Budget nur noch monatlich, und
-// der Rest verfällt zum Ersten; der Übertrag ist deshalb immer 0.
+// Verbrauch des Monats, Rest. Der Rest eines monatlichen verfällt zum Ersten; der Übertrag
+// ist deshalb immer 0.
 //
-// Die Fortschreibung mit Übertrag — „aus dem Vormonat, plus die Rate, minus was abfloss"
-// — hatte bis dahin das aufbauende Budget. Sie gehört jetzt der Rücklage
-// (`ruecklagenFortschreibung` in `ruecklagen/topf.ts`). Beide schreiben dieselbe Form
+// Die Monate, in denen es sammelt, schreibt `uebertragFortschreibung`; beide zusammen, für ein
+// Budget, das die Art gewechselt hat, `verlaufBeiderArten` unten. Alle schreiben dieselbe Form
 // (`Fortschreibungsmonat` in `../fortschreibung.ts`), damit eine Ansicht beide zeigen kann.
 //
 // **Sie ist keine zweite Wahrheit neben `budgetStand`, sondern dessen Zerlegung.** Der
@@ -12,6 +11,7 @@
 
 import { addMonate, parseIso, toIso } from "../basis/datum";
 import {
+  artIm,
   budgetBuchungen,
   ersterBudgetmonat,
   monatDanach,
@@ -20,7 +20,8 @@ import {
   type Budget,
 } from "./budget";
 import { rueckfluss, type Fortschreibungsmonat } from "../fortschreibung";
-import type { Zustaendigkeitssicht } from "../zustaendigkeit";
+import { uebertragEntnahmenAus, type Zustaendigkeitssicht } from "../zustaendigkeit";
+import { uebertragFortschreibung } from "./uebertrag";
 
 /**
  * Die Monate `vonMonat`..`bisMonat` (beide `YYYY-MM`, einschließlich) als Fortschreibung.
@@ -28,7 +29,8 @@ import type { Zustaendigkeitssicht } from "../zustaendigkeit";
  * Unbegrenzt nach hinten: jeder Monat steht für sich, und was vor der ersten
  * Betragsversion ausgegeben wurde, ist eine Tatsache und die interessanteste Zeile am
  * Verlauf — „so war es, bevor ich das Budget hatte". Diese Monate bekommen keinen
- * erfundenen Rahmen, sondern `ohnePlan`.
+ * erfundenen Rahmen, sondern `ohnePlan`. Monate, in denen es sammelt, fehlen hier: die
+ * schreibt `uebertragFortschreibung`.
  */
 export function budgetFortschreibung(
   sicht: Zustaendigkeitssicht,
@@ -41,6 +43,7 @@ export function budgetFortschreibung(
 
   const raus: Fortschreibungsmonat[] = [];
   for (let m = vonMonat; m <= bisMonat; m = monatDanach(m)) {
+    if (artIm(budget, m) !== "monatlich") continue;
     const { von, bis } = monatsFenster(`${m}-01`);
     const zufuehrung = rate(m);
     // Der Vergleich läuft über den echten Vormonat, nicht über die vorige Zeile: die
@@ -67,7 +70,21 @@ export function budgetFortschreibung(
   return raus;
 }
 
-/** Die Fortschreibung EINES Monats — was Liste und Übersicht je Zeile brauchen. */
+/** Der Verlauf über beide Arten, jeder Monat nach der, die in ihm gilt. */
+export function verlaufBeiderArten(
+  sicht: Zustaendigkeitssicht,
+  budget: Budget,
+  vonMonat: string,
+  bisMonat: string,
+): Fortschreibungsmonat[] {
+  const entnahmen = uebertragEntnahmenAus(sicht).get(budget.id) ?? [];
+  return [
+    ...budgetFortschreibung(sicht, budget, vonMonat, bisMonat),
+    ...uebertragFortschreibung(budget, entnahmen, vonMonat, bisMonat),
+  ].sort((a, b) => a.monat.localeCompare(b.monat));
+}
+
+/** Die Fortschreibung EINES Monats, in dem es monatlich ist — was Liste und Übersicht je Zeile brauchen. */
 export function budgetMonatsstand(sicht: Zustaendigkeitssicht, budget: Budget, am: string): Fortschreibungsmonat {
   const monat = am.slice(0, 7);
   return budgetFortschreibung(sicht, budget, monat, monat)[0];

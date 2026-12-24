@@ -32,6 +32,7 @@ import {
   kuendigungsterminNaht,
   naechsteFaelligkeit,
   naechsterKuendigungstermin,
+  offeneZahlungen,
   ruecklageProMonat,
   passtZu,
   spannenVorschlag,
@@ -44,6 +45,7 @@ import {
   type IstBuchung,
   type Kategorie,
   type Kuendigungstermin,
+  type OffeneZahlung,
   type Person,
   type Vertrag,
   type Erkennungsdiagnose,
@@ -54,9 +56,7 @@ import {
   type Vertragszuordnung,
   type Zahlungsspur,
   type Zahlungsregel,
-  standardErkennung,
   vertragsstatus,
-  type Regelvorlage,
   type Vertragsstatus,
 } from "../../core";
 import { ignorierteSchluessel, vertragsvorschlaege } from "./vertragsvorschlaege";
@@ -71,6 +71,8 @@ import type {
   VertragRepository,
   VertragserkennungRepository,
   VertragszuordnungRepository,
+  VormerkungRepository,
+  ZahlungskontoRepository,
   ZahlungsregelRepository,
 } from "../ports";
 
@@ -84,6 +86,9 @@ export interface VertragsichtDeps {
   readonly ledger: LedgerPort;
   readonly umsatzRepo: UmsatzRepository;
   readonly einstellungenRepo: EinstellungenRepository;
+  /** Konten und Vormerkungen entscheiden mit, welche Zahlung noch offen ist (`offeneZahlungen`). */
+  readonly kontoRepo: ZahlungskontoRepository;
+  readonly vormerkungRepo: VormerkungRepository;
 }
 
 /**
@@ -108,8 +113,23 @@ export interface Vertragszeile {
   readonly status: Vertragsstatus;
   /** Die Zahlung des Vertrags als Regel der Planung — fehlt, wenn er keine trägt. */
   readonly regel?: Zahlungsregel;
-  /** Nächste Fälligkeit aus der Regel — nicht aus dem Vertragsbeginn. */
+  /**
+   * Nächste Fälligkeit aus der Regel — nicht aus dem Vertragsbeginn. Allein aus Takt und
+   * heutigem Tag: ob sie schon gebucht oder die davor überfällig ist, sagt `offeneZahlung`.
+   */
   readonly naechsteZahlung: string | null;
+  /**
+   * Die nächste Zahlung, die noch aussteht — dieselbe wie unter „Was noch kommt" in der
+   * Übersicht (`offeneZahlungen`), samt „überfällig seit" und „vorgemerkt". Null, wenn
+   * nichts mehr erwartet wird, der Vertrag kein Konto trägt oder das Konto stillgelegt ist.
+   */
+  readonly offeneZahlung: OffeneZahlung | null;
+  /**
+   * Die jüngste zugeordnete Buchung bis heute, vorzeichenbehaftet — auch eine Erstattung:
+   * gefragt ist, wann zuletzt etwas gebucht wurde. Eine vorausdatierte zählt in `zahlungen`
+   * mit, ist hier aber noch nicht geschehen.
+   */
+  readonly letzteBuchung: { readonly datum: string; readonly betrag: Cent } | null;
   readonly kuendigungstermin: Kuendigungstermin | null;
   /** Steht der Kündigungstermin nah genug, um zu handeln? */
   readonly kuendigungNaht: boolean;
@@ -168,6 +188,12 @@ export interface Vertragskennzahlen {
   readonly einnahmenJeMonat: Cent;
   /** Einnahmen minus Fixkosten. Umbuchungsverträge zählen in keines von beiden. */
   readonly nachPflichten: Cent;
+  /**
+   * Was von den Verträgen bis zum Monatsletzten noch abgeht, negativ — offene Zahlungen
+   * an ihrem Tag, nicht der Rest der `fixkostenJeMonat`: ein Jahresbeitrag steht hier im
+   * Monat seiner Fälligkeit ganz. Ohne Einnahmen und Umbuchungen, wie die Fixkosten.
+   */
+  readonly nochBisMonatsende: Cent;
   readonly baldKuendbar: number;
   readonly ruecklage: Cent;
 }
@@ -192,7 +218,7 @@ export async function vertraegeLaden(
   deps: VertragsichtDeps,
   heute: string,
 ): Promise<Vertragssicht> {
-  const [vertraege, regeln, personen, kategorien, zuordnungen, buchungen, ignoriert] =
+  const [vertraege, regeln, personen, kategorien, zuordnungen, buchungen, ignoriert, konten, vormerkungen, erkennungen] =
     await Promise.all([
       deps.vertragRepo.alle(),
       deps.regelRepo.alle(),
@@ -201,21 +227,31 @@ export async function vertraegeLaden(
       deps.zuordnungRepo.alle(),
       deps.ledger.alle(),
       ignorierteSchluessel(deps.einstellungenRepo),
+      deps.kontoRepo.alle(),
+      deps.vormerkungRepo.alle(),
+      deps.erkennungRepo.alle(),
     ]);
 
   const regelZuVertrag = regelnJeVertrag(regeln);
   const zahlungenJeVertrag = zahlungenJeVertragAus(zuordnungen, buchungen);
+  const vertragJeBuchung = new Map<string, string>();
+  for (const z of zuordnungen) if (z.vertragId) vertragJeBuchung.set(z.istbuchungId, z.vertragId);
+  const offen = offeneZahlungen({ konten, regeln, buchungen, vertragJeBuchung, vormerkungen, erkennungen, heute });
 
   const zeilen = vertraege.map((vertrag): Vertragszeile => {
     const regel = regelZuVertrag.get(vertrag.id);
+    const zahlungen = zahlungenJeVertrag.get(vertrag.id) ?? [];
+    const letzte = zahlungen.find((b) => b.datum <= heute);
     return {
       vertrag,
       status: vertragsstatus(vertrag, heute),
       regel,
       naechsteZahlung: regel ? naechsteFaelligkeit(regel, heute) : null,
+      offeneZahlung: (regel && offen.naechste.get(regel.id)) ?? null,
+      letzteBuchung: letzte ? { datum: letzte.datum, betrag: letzte.betrag } : null,
       kuendigungstermin: naechsterKuendigungstermin(vertrag, heute),
       kuendigungNaht: kuendigungsterminNaht(vertrag, heute),
-      zahlungen: zahlungenJeVertrag.get(vertrag.id)?.length ?? 0,
+      zahlungen: zahlungen.length,
       ruecklage: regel ? ruecklageProMonat(regel) : 0,
       jeMonat: regel && vertragLaeuft(vertrag, heute) ? kostenJeMonat(regel) : 0,
       kandidaten: kandidatenFuer(vertrag, regel, buchungen, zuordnungen).length,
@@ -224,7 +260,7 @@ export async function vertraegeLaden(
 
   return {
     zeilen,
-    kennzahlen: kennzahlenAus(zeilen, heute),
+    kennzahlen: kennzahlenAus(zeilen, offen.bisMonatsende, heute),
     personen,
     personNamen: new Map(personen.map((p) => [p.id, p.name])),
     kategorien,
@@ -282,7 +318,7 @@ function kandidatenFuer(
   return regel ? zuordnungskandidaten(regel, buchungen, zuordnungen, regel.kategorieId ?? vertrag.kategorieId) : [];
 }
 
-function kennzahlenAus(zeilen: readonly Vertragszeile[], heute: string): Vertragskennzahlen {
+function kennzahlenAus(zeilen: readonly Vertragszeile[], nochBisMonatsende: Cent, heute: string): Vertragskennzahlen {
   let baldKuendbar = 0;
   let laufend = 0;
   const eigeneRegeln: Zahlungsregel[] = [];
@@ -299,6 +335,7 @@ function kennzahlenAus(zeilen: readonly Vertragszeile[], heute: string): Vertrag
     fixkostenJeMonat: pflichten.fixkosten,
     einnahmenJeMonat: pflichten.einnahmen,
     nachPflichten: pflichten.nachPflichten,
+    nochBisMonatsende,
     baldKuendbar,
     ruecklage: ruecklagenbedarf(eigeneRegeln),
   };
@@ -341,38 +378,6 @@ export interface Erkennungsprobe {
    * `anfangsbestandVorschlag` im Kontoabgleich.
    */
   readonly spanne?: { von: Cent; bis: Cent };
-}
-
-/**
- * Die Vertrags-Id einer Regel, die es noch nicht gibt.
- *
- * Eine Erkennung braucht sie als Feld, ein Entwurf hat aber noch keinen Vertrag. Zum
- * Probieren spielt sie keine Rolle — `erkennungProbieren` fragt nur, welche Zahlungen die
- * Merkmale treffen. Beim Speichern setzt der Aufrufer die echte ein; dieser Wert erreicht
- * den Bestand nie.
- */
-export const ENTWURF_VERTRAG_ID = "entwurf";
-
-/**
- * Die Regel, die für einen noch nicht angelegten Vertrag ENTSTEHEN würde.
- *
- * Sie gibt es, damit die Maske beim Anlegen dasselbe zeigen kann, was `vertragAnlegen`
- * sonst still im Hintergrund schreibt. Bis 2026-09-13 erschien der Erkennungsabschnitt
- * erst beim Bearbeiten: wer einen Vertrag von Hand erfasste, bekam eine Regel
- * zugeschrieben, ohne sie je zu sehen — und kam erst nach dem Speichern und erneuten
- * Öffnen an sie heran.
- *
- * Dieselbe Funktion wie beim Speichern (`standardErkennung`), damit Vorschau und Ergebnis
- * nicht auseinanderlaufen können. Zwei Fassungen davon wären zwei Regeln, die zufällig
- * gleich aussehen, bis eine von beiden angefasst wird.
- */
-export function erkennungsentwurf(
-  anbieter: string,
-  betrag: Cent,
-  glaeubigerId?: string,
-  vorlage?: Regelvorlage,
-): Vertragserkennung {
-  return standardErkennung(ENTWURF_VERTRAG_ID, anbieter, betrag, glaeubigerId, vorlage);
 }
 
 export function erkennungProbieren(
@@ -459,31 +464,6 @@ export function merkmaleVorschlagen(
 // Server-Betrieb also nicht mehr jede Zahlungsspur des Bestands, sobald jemand einen
 // Vertrag öffnet.
 // ---------------------------------------------------------------------------
-
-/** Eine Seite der Zahlungen eines Vertrags, neueste zuerst, mit der Zahl aller. */
-export interface Vertragszahlungen {
-  readonly zeilen: readonly IstBuchung[];
-  readonly treffer: number;
-}
-
-/**
- * Die zugeordneten Zahlungen EINES Vertrags, seitenweise — für die Liste unter der
- * Vertragszeile.
- *
- * Die Zahl an der Zeile sagt „die Regel greift", diese Liste sagt WAS sie greift. Erst
- * daran sieht man einen Fehlgriff: eine fremde Zahlung an denselben Empfänger zählt genauso
- * mit und macht aus einer falschen Zuordnung eine gute Kennzahl.
- */
-export async function vertragszahlungenLaden(
-  deps: Pick<VertragsichtDeps, "ledger" | "zuordnungRepo">,
-  vertragId: string,
-  seite: Seitenwahl,
-): Promise<Vertragszahlungen> {
-  seitePruefen(seite);
-  const [zuordnungen, buchungen] = await Promise.all([deps.zuordnungRepo.alle(), deps.ledger.alle()]);
-  const alle = zahlungenJeVertragAus(zuordnungen, buchungen).get(vertragId) ?? [];
-  return { zeilen: alle.slice(seite.ab, seite.ab + seite.anzahl), treffer: alle.length };
-}
 
 /** Eine Seite der Zuordnungskandidaten eines Vertrags, jüngste zuerst, mit der Zahl aller. */
 export interface Zuordnungsvorschlaege {

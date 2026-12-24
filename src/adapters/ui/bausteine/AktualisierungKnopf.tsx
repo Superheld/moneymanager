@@ -1,26 +1,17 @@
 // Der Knopf, der erscheint, wenn eine neuere Fassung bereitliegt.
 //
-// Er steht in der Seitenleiste unten, direkt neben Version und Stadium — dort steht schon,
-// WELCHE Version läuft, und „0.19.0" und „0.20.0 installieren" beantworten dieselbe Frage.
-// Ein Banner über dem Inhalt beantwortet sie auch, unterbricht dabei aber etwas.
-//
-// **Bei eingeklappter Seitenleiste steht er allein.** Version und Stadium daneben fallen
-// dort weg, das Nebeneinander also auch — der Knopf bleibt trotzdem, als Icon mit `title`.
-// Er ist das einzige Stück der Fusszeile, das schmal überlebt, und das ist Absicht: die
-// anderen beiden sind Auskunft, dieser hier ist eine Handlung. Ein Update, von dem
-// niemand erfährt, ist keines.
+// Er steht unten in der Leiste der Navigation. Ein Banner über dem Inhalt sagte dasselbe,
+// unterbräche dabei aber etwas. In der schmalen Leiste bleibt von ihm das Icon mit `title`:
+// ein Update, von dem niemand erfährt, ist keines.
 //
 // **Wenn nichts bereitliegt, rendert er nichts.** Kein Haken, kein „Sie sind aktuell", kein
 // Platzhalter, der Raum reserviert. Die überwiegende Mehrheit aller Starts ist genau dieser
 // Fall, und in ihm soll sich die Oberfläche nicht verändern.
-//
-// Diese Datei liegt neben `AppShell.tsx`, weil nur sie ihn benutzt — er ist ein Teil der
-// Shell, kein geteilter Baustein.
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Aktualisierung } from "../../../application";
-import { Icon } from "./IconButton";
+import { Icon } from "./Icon";
 import { aktualisierungInstallieren, aktualisierungSuchen } from "../../dienstzugang";
 import { Button as BaseButton } from "@base-ui/react/button";
 
@@ -61,8 +52,8 @@ export function AktualisierungKnopf() {
 
   return (
     <div className="aktualisierung">
-      {/* Das Icon steht VOR dem Text und bleibt, wenn die Seitenleiste einklappt — dort
-          faellt jede Beschriftung weg (`.lbl`), und ohne Icon bliebe ein leerer Knopf.
+      {/* Das Icon steht VOR dem Text und bleibt in der schmalen Leiste — dort
+          faellt die Beschriftung weg (`.lbl`), und ohne Icon bliebe ein leerer Knopf.
           Der `title` traegt den Satz dann allein. */}
       <BaseButton
         className="aktualisierungbtn"

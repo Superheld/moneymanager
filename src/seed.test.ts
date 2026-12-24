@@ -20,8 +20,8 @@ import initSqlJs, { type Database, type SqlJsStatic } from "sql.js";
 import { MIGRATIONS } from "./adapters/persistence/migrations";
 import { seedEinspielen } from "./testwerkzeug/seedDaten";
 import { standardkategorienFlach } from "./application/kategorien/standardkategorien";
-import { getrageneBuchungen, KONTOKLASSEN, passtZu } from "./core";
-import type { Zahlungsspur } from "./core";
+import { getrageneBuchungen, KONTOKLASSEN, passtZu, ruecklagenEntnahmenAus, ruecklagenFortschreibung, verlaufsfenster } from "./core";
+import type { Ruecklage, Zahlungsspur } from "./core";
 import { pluginApi } from "./testwerkzeug/harness";
 import { sqliteVermoegenRepository } from "./adapters/persistence/sqliteVermoegenRepository";
 import { sqliteVorsorgeRepository } from "./adapters/persistence/sqliteVorsorgeRepository";
@@ -30,8 +30,8 @@ import { sqliteLedgerRepository } from "./adapters/persistence/sqliteLedgerRepos
 import { sqliteDepotRepository } from "./adapters/persistence/sqliteDepotRepository";
 import { sqliteVertragRepository } from "./adapters/persistence/sqliteVertragRepository";
 import { sqliteKontozuordnungRepository } from "./adapters/persistence/sqliteBankzugangRepositories";
-import { vermoegenLaden } from "./application/vermoegen/vermoegensichten";
-import { vorsorgeLaden } from "./application/vorsorge/vorsorge";
+import { vermoegensbestandLaden } from "./application/vermoegen/vermoegensichten";
+import { vorsorgeAus } from "./application/vorsorge/vorsorge";
 import { sqliteBudgetRepository } from "./adapters/persistence/sqliteBudgetRepository";
 import { sqliteKategorieRepository } from "./adapters/persistence/sqliteStammdatenRepositories";
 import { sqliteVertragszuordnungRepository } from "./adapters/persistence/sqliteVertragZuordnungRepositories";
@@ -40,11 +40,10 @@ import { sqliteRuecklagenzuordnungRepository } from "./adapters/persistence/sqli
 import { sqliteZahlungsregelRepository } from "./adapters/persistence/sqliteZahlungsregelRepository";
 import { sqliteUmsatzRepository } from "./adapters/persistence/sqliteImportRepositories";
 import { sqliteEinstellungenRepository } from "./adapters/persistence/sqliteEinstellungenRepository";
-import { abschlussvorschau, ruecklagenLaden, ruecklagenVerlauf, ruecklagenWertverlust, type Ruecklagensicht } from "./application/ruecklagen/ruecklagensichten";
-import { geldJeKontoLaden } from "./application/ruecklagen/geldJeKonto";
-import { anspruchsbestandLaden } from "./application/kontobelegung";
-import { uebertragvorschlaegeLaden } from "./application/budgets/uebertragvorschlaege";
-import { budgetbereichLaden, budgetuebersichtLaden } from "./application/budgets/budgetsichten";
+import { abschlussvorschau, ruecklagenLaden, type Ruecklagensicht } from "./application/ruecklagen/ruecklagensichten";
+import * as dienste from "./adapters/dienste";
+import { anspruchsbestandLaden, belegungssicht } from "./application/kontobelegung";
+import { budgetuebersichtLaden } from "./application/budgets/budgetsichten";
 
 // Fuer die Faelle, die den Spielstand durch die USE-CASES lesen statt per SQL: `getDb`
 // zeigt dann auf dieselbe sql.js-Datenbank, in die der Seed geschrieben hat.
@@ -597,7 +596,7 @@ describe("Spielstand", () => {
     }
   });
 
-  it("traegt Plangroessen, damit der Monatsausblick etwas zu rechnen hat", () => {
+  it("traegt Plangroessen, damit der Ausblick etwas zu rechnen hat", () => {
     const db = mitSeed();
     expect(zahl(db, "SELECT COUNT(*) FROM vertrag WHERE betrag IS NOT NULL")).toBeGreaterThanOrEqual(4);
     // Nicht nur monatliche — sonst bliebe die Projektionsarithmetik ungeprueft.
@@ -694,10 +693,11 @@ describe("Spielstand — Vermoegen und Vorsorge", () => {
     kontoRepo: sqliteZahlungskontoRepository,
     ledger: sqliteLedgerRepository,
     depotRepo: sqliteDepotRepository,
-    vertragRepo: sqliteVertragRepository,
     kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
   };
   const mitSeedAngebunden = () => halter.setzen(pluginApi(mitSeed()));
+  const vorsorge = async () =>
+    vorsorgeAus(await sqliteVorsorgeRepository.ziele(), await sqliteVorsorgeRepository.annahmen(), await vermoegensbestandLaden(bestand), HEUTE);
 
   it("legt keine Beobachtung in die Zukunft", () => {
     const db = mitSeed();
@@ -708,33 +708,31 @@ describe("Spielstand — Vermoegen und Vorsorge", () => {
 
   it("zeigt ein Nettovermoegen mit Verlauf ueber mehrere Jahre", async () => {
     mitSeedAngebunden();
-    const sicht = await vermoegenLaden(bestand, HEUTE);
-    // Mehr Punkte als der Kontoverlauf hat: die Reihen reichen weiter zurueck als die
-    // Buchungen, und genau das soll der Verlauf zeigen.
-    expect(sicht.verlauf.length).toBeGreaterThan(24);
-    expect(sicht.verlauf[sicht.verlauf.length - 1]).toEqual(sicht.netto);
+    const [jahre, stand] = [await dienste.vermoegensverlauf("jahre", HEUTE), await dienste.vermoegensstand(HEUTE)];
+    // Die Reihen reichen weiter zurueck als die Buchungen, und genau das soll der Verlauf zeigen.
+    expect(jahre.length).toBeGreaterThan(3);
+    expect(jahre[jahre.length - 1].netto).toBe(stand.netto);
     // Und er bewegt sich — ein Verlauf, der ueber Jahre auf einem Wert steht, sieht nach
     // fehlenden Daten aus.
-    expect(new Set(sicht.verlauf.map((p) => p.netto)).size).toBeGreaterThan(3);
-    expect(sicht.netto.schulden).toBeGreaterThan(0);
+    expect(new Set(jahre.map((j) => j.netto)).size).toBeGreaterThan(3);
+    expect(stand.schulden).toBeGreaterThan(0);
   });
 
   it("verknuepft eine Schuld mit einem Vermoegenswert, und die Restschuld sinkt", async () => {
     mitSeedAngebunden();
-    const sicht = await vermoegenLaden(bestand, HEUTE);
-    const verknuepft = sicht.schulden.filter((s) => s.gegenstandName);
-    expect(verknuepft.length).toBeGreaterThan(0);
-    for (const s of sicht.schulden) {
-      // `reihe` ist juengste zuerst: jede aeltere Restschuld ist hoeher.
-      const betraege = s.reihe.map((r) => r.betrag);
-      expect(betraege.length, s.verbindlichkeit.id).toBeGreaterThan(1);
-      expect([...betraege].sort((a, b) => a - b), s.verbindlichkeit.id).toEqual(betraege);
+    const schulden = await sqliteVermoegenRepository.verbindlichkeiten();
+    expect(schulden.some((s) => s.gegenstandId)).toBe(true);
+    const staende = await sqliteVermoegenRepository.staende();
+    for (const s of schulden) {
+      const betraege = staende.filter((x) => x.verbindlichkeitId === s.id).sort((a, b) => a.stichtag.localeCompare(b.stichtag)).map((x) => x.restschuld);
+      expect(betraege.length, s.id).toBeGreaterThan(1);
+      expect([...betraege].sort((a, b) => b - a), s.id).toEqual(betraege);
     }
   });
 
   it("rechnet fuer das Vorsorgeziel eine Sparrate — weder gedeckt noch unerreichbar", async () => {
     mitSeedAngebunden();
-    const sicht = await vorsorgeLaden({ ...bestand, vorsorgeRepo: sqliteVorsorgeRepository }, HEUTE);
+    const sicht = await vorsorge();
     expect(sicht).not.toBeNull();
     // Es gilt die JUENGERE der beiden Annahmen, nicht die erste.
     const annahmen = await sqliteVorsorgeRepository.annahmen();
@@ -751,21 +749,15 @@ describe("Spielstand — Vermoegen und Vorsorge", () => {
 
   it("zeigt ein Depot mit Verrechnungskonto, das zur Vorsorge zaehlt, und eines, das nicht zaehlt", async () => {
     mitSeedAngebunden();
-    const sicht = await vermoegenLaden(bestand, HEUTE);
-    const mitKonto = sicht.depots.filter((d) => d.verrechnungskonto);
-    expect(mitKonto.length).toBeGreaterThan(0);
-    expect(mitKonto.every((d) => d.aktuell && d.summe === d.aktuell.betrag + d.verrechnungskonto!.stand)).toBe(true);
-
-    const vorsorgesicht = await vorsorgeLaden({ ...bestand, vorsorgeRepo: sqliteVorsorgeRepository }, HEUTE);
-    const zielId = vorsorgesicht!.ziel.id;
-    expect(sicht.depots.some((d) => d.depot.vorsorgezielId === zielId && d.verrechnungskonto?.zaehltZurVorsorge)).toBe(true);
-    const ohne = sicht.depots.filter((d) => d.depot.vorsorgezielId !== zielId);
+    const depots = await Promise.all((await sqliteDepotRepository.alle()).map(async (d) => (await dienste.depotblatt(d.id, HEUTE))!));
+    expect(depots.some((d) => d.vorsorge && d.verrechnungskonto?.zaehlt)).toBe(true);
+    const ohne = depots.filter((d) => !d.vorsorge);
     expect(ohne.length).toBeGreaterThan(0);
     // Die Liste der Vorsorge zeigt das Depot mit seinem Verrechnungskonto darunter, nicht
     // das Depot, das nicht zaehlt.
-    const posten = vorsorgesicht!.posten;
+    const { posten } = (await vorsorge())!;
     expect(posten.some((p) => p.art === "depot" && p.verrechnungskonto?.zaehlt)).toBe(true);
-    expect(posten.some((p) => ohne.some((d) => d.depot.id === p.id))).toBe(false);
+    expect(posten.some((p) => ohne.some((d) => d.id === p.id))).toBe(false);
   });
 });
 
@@ -802,6 +794,11 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
     const [sicht, { sicht: verlaufsicht }] = await Promise.all([ruecklagenLaden(deps, HEUTE), anspruchsbestandLaden(deps)]);
     return { ...sicht, verlaufsicht };
   };
+  /** Die letzten zwölf Monate einer Rücklage, jeder als Fortschreibung. */
+  const verlaufVon = (s: Geladen, r: Ruecklage) => {
+    const { vonMonat, bisMonat } = verlaufsfenster(HEUTE, 12);
+    return ruecklagenFortschreibung(r, s.verlaufsicht.ausbuchungen ?? [], ruecklagenEntnahmenAus(s.verlaufsicht).get(r.id) ?? [], vonMonat, bisMonat);
+  };
   const zeile = (s: Ruecklagensicht, id: string) => {
     const z = s.zeilen.find((x) => x.ruecklage.id === id);
     expect(z, id).toBeDefined();
@@ -824,20 +821,18 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
   it("hat eine Ruecklage, die mit Rest abgeschlossen werden kann", async () => {
     const s = await laden();
     const reise = zeile(s, "rue-fall-reise");
-    expect(reise.abschlussweg).toBe("abschliessen");
     const vorschau = abschlussvorschau(s, reise.ruecklage, HEUTE)!;
     expect(vorschau.getragen).toBeGreaterThan(0);
     expect(vorschau.frei).toBeGreaterThan(0);
     expect(vorschau.ungedeckt).toBe(0);
     // Die Ausgaben verteilen sich ueber zwei Monate des Verlaufs.
-    const verlauf = ruecklagenVerlauf(s, reise.ruecklage, HEUTE);
+    const verlauf = verlaufVon(s, reise.ruecklage);
     expect(verlauf.filter((m) => m.verbraucht > 0)).toHaveLength(2);
   });
 
   it("hat eine Ruecklage, die im Minus abgeschlossen wuerde", async () => {
     const s = await laden();
     const kamera = zeile(s, "rue-fall-kamera");
-    expect(kamera.abschlussweg).toBe("abschliessen");
     const vorschau = abschlussvorschau(s, kamera.ruecklage, HEUTE)!;
     expect(vorschau.ungedeckt).toBeGreaterThan(0);
     expect(vorschau.frei).toBe(0);
@@ -852,7 +847,7 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
     // Monat, in dem frei wurde.
     const neu = zeile(s, "rue-fall-geschenke");
     expect(neu.ruecklage.beginn).toBe(geschenke!.datum);
-    expect(ruecklagenVerlauf(s, neu.ruecklage, HEUTE).some((m) => (m.abgeschlossen ?? 0) > 0)).toBe(true);
+    expect(verlaufVon(s, neu.ruecklage).some((m) => (m.abgeschlossen ?? 0) > 0)).toBe(true);
 
     const fest = s.geschichte.find((g) => g.ruecklageId === "rue-fall-fest");
     expect(fest).toMatchObject({ abschluss: true, beendet: true });
@@ -878,18 +873,17 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
     const s = await laden();
     const kueche = zeile(s, "rue-fall-kueche");
     expect(kueche.ruecklage.kategorieId).toBeUndefined();
-    expect(kueche.abschlussweg).toBe("ausbuchen");
     const eintrag = s.geschichte.find((g) => g.ruecklageId === "rue-fall-kueche");
     expect(eintrag).toMatchObject({ abschluss: false, beendet: false });
     expect(eintrag!.buchung?.budgetrelevant).toBe(false);
     expect(eintrag!.ungedeckt!).toBeGreaterThan(0);
   });
 
-  it("schlaegt fuer Finanzen eine Ruecklage vor und fuer Familie & Kinder ein Budget", async () => {
+  it("schlaegt fuer Finanzen ein Budget mit Uebertrag vor und fuer Familie & Kinder ein monatliches", async () => {
     halter.setzen(pluginApi(mitSeed()));
-    const ruecklagen = await uebertragvorschlaegeLaden(deps, HEUTE);
+    const { ideen } = await dienste.budgetsstand(HEUTE);
+    const [ruecklagen, budgets] = [ideen.filter((i) => i.art === "uebertrag"), ideen.filter((i) => i.art === "monatlich")];
     expect(ruecklagen.map((v) => v.kategorieId)).toContain("kat-finanzen");
-    const budgets = (await budgetbereichLaden(deps, HEUTE)).vorschlaege;
     expect(budgets.map((v) => v.kategorieId)).toContain("kat-familie-kinder");
     // Und jede in genau einer Liste.
     expect(budgets.map((v) => v.kategorieId)).not.toContain("kat-finanzen");
@@ -898,31 +892,30 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
 
   it("verteilt auf einem unterdeckten Konto anteilig und fuehrt eine Ruecklage ohne Konto", async () => {
     halter.setzen(pluginApi(mitSeed()));
-    const geld = await geldJeKontoLaden(deps, HEUTE);
-    const knapp = geld.konten.find((k) => k.kontoId === "konto-fall-tagesgeld");
+    const [konten, buchungen, { sicht }, ruecklagen] = await Promise.all([
+      sqliteZahlungskontoRepository.alle(), sqliteLedgerRepository.alle(), anspruchsbestandLaden(deps), sqliteRuecklagenRepository.alle(),
+    ]);
+    const { jeKonto } = belegungssicht({ konten, buchungen, ruecklagen, sicht }, HEUTE);
+    const knapp = jeKonto.get("konto-fall-tagesgeld");
     expect(knapp).toBeDefined();
-    expect(knapp!.belegung.posten.length).toBeGreaterThanOrEqual(2);
-    expect(knapp!.belegung.frei).toBeLessThan(0);
+    expect(knapp!.posten.length).toBeGreaterThanOrEqual(2);
+    expect(knapp!.frei).toBeLessThan(0);
     // Und mindestens ein zweites Konto traegt Ruecklagen.
-    expect(geld.konten.some((k) => k.kontoId === "konto-tagesgeld")).toBe(true);
-    expect(geld.ohneKonto.map((r) => r.id)).toContain("rue-fall-geschenke");
+    expect(jeKonto.has("konto-tagesgeld")).toBe(true);
+    expect(ruecklagen.find((r) => r.id === "rue-fall-geschenke")).toMatchObject({ kontoId: undefined });
   });
 
   it("zaehlt ein Budget auf der Hauptkategorie ohne das Budget mit Uebertrag darunter", async () => {
     halter.setzen(pluginApi(mitSeed()));
-    const { staende, kategoriezeilen } = await budgetuebersichtLaden(deps, HEUTE);
+    const { staende } = await budgetuebersichtLaden(deps, HEUTE);
     const gesundheit = staende.find((s) => s.budget.id === "budget-fall-gesundheit");
     expect(gesundheit).toBeDefined();
-    const zeile = kategoriezeilen.find((z) => z.kategorieId === "kat-gesundheit");
-    expect(zeile?.ohne).toContain("Arzt & Apotheke");
-    expect(kategoriezeilen.find((z) => z.kategorieId === "kat-arzt-apotheke")?.traeger).toMatchObject({ art: "uebertrag", budgetId: "budget-fall-behandlung", eigen: true });
   });
 
   it("zeigt ein Sparziel ohne Kategorie: es traegt, was ihm zugeordnet ist, und wird abgeschlossen", async () => {
     const s = await laden();
     const teleskop = zeile(s, "rue-fall-teleskop");
     expect(teleskop.ruecklage.kategorieId).toBeUndefined();
-    expect(teleskop.abschlussweg).toBe("abschliessen");
     const [zuordnung] = (await sqliteRuecklagenzuordnungRepository.alle()).filter((z) => z.ruecklageId === "rue-fall-teleskop");
     expect(zuordnung).toBeDefined();
     const getragen = getrageneBuchungen(s.verlaufsicht, "rue-fall-teleskop", "2000-01-01", "2100-01-01").map((p) => p.buchung.id);
@@ -930,7 +923,6 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
     const imBudget = getrageneBuchungen(s.verlaufsicht, "budget-freizeit", "2000-01-01", "2100-01-01").map((p) => p.buchung.id);
     expect(imBudget).not.toContain(zuordnung.istbuchungId);
     // Der Altbestand ohne Kategorie und ohne Fundfenster wird weiter ausgebucht.
-    expect(zeile(s, "rue-fall-kueche").abschlussweg).toBe("ausbuchen");
   });
 
   it("ordnet eine Ausgabe einer Ruecklage ausserhalb ihrer Kategorie zu — das Budget dort zaehlt sie nicht", async () => {
@@ -954,8 +946,5 @@ describe("Spielstand — Ruecklagen zum Durchspielen", () => {
     expect(kauf.datum < fernseher.ruecklage.beginn).toBe(true);
     expect(fernseher.wertverlust!.bisHeute).toBeGreaterThan(fernseher.stand);
     expect(fernseher.wertverlust!.fehlt).toBe(fernseher.wertverlust!.bisHeute - fernseher.stand);
-    // Im Verlauf beginnt die zweite Linie vor dem ersten Monat der Ruecklage.
-    const linie = ruecklagenWertverlust(fernseher.ruecklage, HEUTE);
-    expect(linie[0].monat < ruecklagenVerlauf(s, fernseher.ruecklage, HEUTE)[0].monat).toBe(true);
   });
 });

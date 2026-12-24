@@ -10,28 +10,24 @@ hierher, sondern in die Doku außerhalb des Repos. Maschinenspezifische Rezepte 
 
 ## Orientierung
 
-### Die App in elf Bereichen
+### Die App in zehn Bereichen
 
-Die Navigation steht in `adapters/ui/bausteine/AppShell.tsx` (Typ `ScreenId`, zwei
-Gruppen: **Überblick** — was gilt und was war; **Verwaltung** — woher die Daten kommen und
-wie sie sortiert werden), die Zuordnung zur Komponente in `App.tsx`. Der Überblick ist
-nach Wichtigkeit sortiert (seit 2026-11-08); der Kontoauszug steht als **„Buchungen"** in
-der Verwaltung — dorthin geht man, um zuzuordnen und abzuhaken, nicht um sich zu
-informieren. Seine `ScreenId` heisst weiter `konten`: sie ist ein Schlüssel, kein Name —
-sein UI-Ordner heisst `kontoauszug/` (unten).
+Übersicht, Verträge, Budgets, Rücklagen, Vorsorge, Zu erledigen, Konten, Vermögen, Analyse,
+Einstellungen. Die Navigation ist EINE Liste (`adapters/ui/neu/bereiche.tsx`): Reihenfolge, Namen,
+Zeichen und die Seiten je Bereich; `App.tsx` stellt davor das Tor (Passphrase, Passkey, gestörter
+Server, Zeitsperre). Das Training der Erkennung steht nicht darin, es öffnet sich aus den
+Einstellungen.
 
 Übersicht beantwortet „wie stehe ich **gerade** da", Analyse „wie war es über einen
-**Zeitraum**" — diese Grenze ist beabsichtigt und entscheidet, wo Neues hingehört. Das
-Depot ist das jüngste Beispiel: sein Stand steht in der Übersicht, sein Verlauf in der
-Analyse, aus derselben Wertreihe. Was die Übersicht rechnet und zeigt, steht in
-`src/adapters/ui/uebersicht/CLAUDE.md`.
+**Zeitraum**", mit einem Blick nach vorn. Diese Grenze ist beabsichtigt und entscheidet, wo Neues
+hingehört. **Zu erledigen** sammelt, was eine Antwort braucht: Buchungen zum Ansehen, Doppelte,
+Zeilen aus einer Datei.
 
-**Vermögen** ist der elfte Bereich und zieht eine zweite Grenze: die Karte „Was da ist"
-der Übersicht zeigt die KONTEN je Klasse und wem ihr Geld gehört; Vermögen zeigt alles,
-was jemand besitzt und schuldet — auch was auf keinem Konto liegt —, und daraus das
-Nettovermögen. Sein Verlauf steht im Bereich selbst und nicht in der Analyse: er ist die
-Geschichte einer einzigen Zahl, und die Einträge, aus denen er entsteht, pflegt man
-daneben. Regeln in `src/core/vermoegen/CLAUDE.md`.
+**Vermögen** zieht eine zweite Grenze: der Bereich Konten zeigt, was auf den KONTEN liegt und was
+davon frei ist; Vermögen zeigt alles, was jemand besitzt und schuldet, auch was auf keinem Konto
+liegt. Sein Verlauf steht im Bereich selbst und nicht in der Analyse: er ist die Geschichte einer
+einzigen Zahl, und die Einträge, aus denen er entsteht, pflegt man daneben. Regeln in
+`src/core/vermoegen/CLAUDE.md`.
 
 **Rücklagen und Budgets** trennen nach dem, was der Nutzer meint. Ein **Budget** ist ein
 Betrag je Monat für eine Kategorie — monatlich (der Rest verfällt zum Ersten) oder **mit
@@ -105,30 +101,27 @@ damit ein Thema an drei Stellen gleich heißt.
 Drei Regeln, wohin eine neue Datei gehört:
 
 - **In den Bereichsordner**, wenn genau ein Bereich sie braucht — auch wenn sie „allgemein"
-  aussieht.
-- **Nach `ui/bausteine/`**, wenn **zwei oder mehr** Bereiche sie benutzen. Das ist gemessen,
-  nicht geschätzt: ein Baustein, den nur ein Screen benutzt, ist ein Teil dieses Screens.
+  aussieht. In der Oberfläche liegen die Bereichsordner unter `ui/neu/`.
+- **Nach `ui/neu/bausteine/`**, wenn **zwei oder mehr** Bereiche sie benutzen, und nach
+  `ui/bausteine/`, wenn auch das Training oder das Tor sie braucht. Das ist gemessen,
+  nicht geschätzt: ein Baustein, den nur eine Seite benutzt, ist ein Teil dieser Seite.
 - **Nach `core/basis/`**, wenn sie ein Domänen-Primitiv ist, das quer durch alles geht —
   Geld, Datum, Währung, Zahlungsregel, Muster, Fehler, Region. Fachliches gehört auch im
   Kern in seinen Bereich.
 
 Was **keinem** Bereich gehört, liegt direkt im Ordner der Schicht (`src/core/`,
 `src/application/`, `src/adapters/ui/`): die Fassaden (`index.ts`,
-`ports.ts`), der Start (`bootstrap.ts`) und die bewusst querliegenden Sichten
-(`uebersicht.ts`, `analysesichten.ts`, `core/monatsausblick.ts`, `core/auswertung.ts`,
-`core/einordnung.ts`, `core/ergebnis.ts`, `core/reichweite.ts`, `core/bericht.ts`,
-`core/einrichtung.ts`, `core/zustaendigkeit.ts` — wer
-einen Anteil trägt, Budget oder Rücklage —, `core/fortschreibung.ts`, die Form eines
-Monats, die Budget und Rücklage beide schreiben, und `buchungsdetail.ts` mit
-`einordnungssicht.ts`, was der Buchungsdialog über Verträge, Rücklagen und Budgets liest,
-`importUebernehmen.ts`, das einen Dateiimport übernimmt und ihm dafür die
-Kategorisierungskette hereinreicht, `aenderungsmeldung.ts`, die Form, in der jeder
-Schreibaufruf sagt, was er in welchen Bereichen geändert hat, `core/liquiditaet.ts`, das Kontostand gegen die Last
-der Budgets vorausrechnet, und die Sichten des Kontoauszugs, `kontensichten.ts`,
-`herkunftsicht.ts` und `kontobelegung.ts` der Anwendung, und `inboxsicht.ts`, die
-Review-Inbox mit Dublettenverdacht und der Begründung eines Vorschlags) —
-sie rechnen über mehrere Bereiche hinweg, und das ist ihre Aufgabe, kein Fehler. In `ui/` liegen aus demselben Grund
-die bereichsübergreifenden Tests oben (`screens`, `interaktion`, `formulare`).
+`ports.ts`), der Start (`bootstrap.ts`) und die bewusst querliegenden Dateien. Im Kern:
+`einordnung.ts`, `ergebnis.ts`, `monatsplanung.ts`, `auswertung.ts`, `einrichtung.ts`,
+`zustaendigkeit.ts` (wer einen Anteil trägt, Budget oder Rücklage), `fortschreibung.ts` (die Form
+eines Monats, die beide schreiben), `liquiditaet.ts` mit `geldJeWoche.ts` und `freiJeKonto.ts`. In
+der Anwendung: die Seiten, die über Bereiche hinweg zeigen (`uebersichtsstand.ts`, `kommtNoch.ts`,
+`monatsplan.ts`, `kontoseiten.ts`, `aufgabensicht.ts`, `analyseseiten.ts`, `buchungsblatt.ts`,
+`buchungsbearbeitung.ts`), die Sichten darunter (`uebersicht.ts`, `analysesichten.ts`,
+`kontensichten.ts`, `herkunftsicht.ts`, `kontobelegung.ts`, `einordnungssicht.ts`, `inboxsicht.ts`)
+und die Klammern um mehrere (`importUebernehmen.ts`, `abrufAusfuehren.ts`, `aenderungsmeldung.ts`,
+die Form, in der jeder Schreibaufruf sagt, was er in welchen Bereichen geändert hat). Sie rechnen
+über mehrere Bereiche hinweg, und das ist ihre Aufgabe, kein Fehler.
 
 **Zwischen den Bereichen gibt es eine Rangfolge** (Modulgrenzen, seit 2026-11-17). Ein
 Bereich kennt nur Bereiche UNTER sich, gleichrangige kennen sich nicht — in Kern,
@@ -147,9 +140,9 @@ Paaren: so ist auch jedes Paar geregelt, zwischen dem es heute keinen Bezug gibt
 | 7 | `ruecklagen` | eine Rücklage braucht Konto, Buchung und Vertrag (die Umbuchungsregel) |
 | 8 | `budgets` | ein Budget zählt „ohne die Rücklage auf seiner Unterkategorie" und muss von ihr wissen |
 | 9 | `vermoegen` (mit `vorsorge`) | sammelt Konten und Depots; Vorsorge rechnet mit dem Nettovermögen |
-| 10 | `analyse` · `uebersicht` · `einstellungen` · `review` · `kontoauszug` · `kontenverwaltung` (die drei nur `ui/`) | Sichten ziehen zusammen, was darunter liegt, und niemand braucht sie |
+| 10 | `analyse` · `uebersicht` · `einstellungen` · `review` · `kontoauszug` (die beiden nur `ui/`) | Sichten ziehen zusammen, was darunter liegt, und niemand braucht sie |
 
-Zwei Ordner zählen unter anderem Namen: `ui/training` ist `klassifikator` (siehe unten),
+`ui/neu/` zählt dabei nicht selbst, seine Ordner schon. Zwei Ordner zählen unter anderem Namen: `ui/training` ist `klassifikator` (siehe unten),
 und `vorsorge` ist ein Teil von `vermoegen` — ein Bereich für die Regel, die Ordner bleiben
 vorerst. **Das Training ist nicht der Kategorienbaum:** `kategorien` hält nur den Baum
 (Standardkategorien, `kategorieAnlegen`, die Nachschlagekarten in
@@ -185,10 +178,7 @@ nicht, und ebenso wenig in den Bausteinen, die sie benutzen (`MODULGRENZEN`). Da
 Regel, die für jedes so geführte Paar gilt: **ein Baustein trägt keinen Bereich in einen
 anderen** — was ein Bereich nicht kennen darf, darf ein Baustein, den er benutzt, auch
 nicht, weder einen Use-Case noch einen i18n-Schlüssel aus dessen Namensraum. Ein geteilter
-Baustein hat seinen eigenen Namensraum (`verlaufChart.*`). Ebenso, was beide abwägt:
-dass sich Rücklagen und Budgets einen Kontostand teilen, sagt die Kontobelegung mit
-Texten unter `konten.belegung.*` — der Bereich Rücklagen zeigt den Satz, ohne ein Budget
-zu kennen (`src/core/konten/CLAUDE.md`). Für die übrigen Paare prüft
+Baustein hat seinen eigenen Namensraum. Für die übrigen Paare prüft
 das niemand, weil die i18n-Namensräume heute nicht den Ordnern folgen.
 
 Ausführbar in `src/architektur.test.ts` („Modulgrenzen", „Rangfolge der Bereiche"): `RANG`
@@ -200,34 +190,30 @@ Rangfolge. Sie bleibt stehen, damit ein Ausnahmefall einen Ort hätte — je Ber
 einem Satz, wie der Abbau aussieht; ein Eintrag ist eine Quelldatei mit ihrer Zieldatei,
 und einer, der nichts mehr verletzt, macht den Test rot. Neue Einträge gehören nicht
 hinein. Der Abbau war fast überall derselbe, und ein neuer Verstoss löst sich meist
-genauso: ein Ordner trug zwei Ebenen (`konten` auch den Kontoauszug), und die obere
+genauso: ein Ordner trug zwei Ebenen (`konten` auch die Buchungen darauf), und die obere
 Hälfte zog direkt in den Ordner der Schicht, nach `bausteine/`, in ihren eigenen Bereich
-oder in einen eigenen UI-Ordner auf der Stufe der Sichten — so wie der Buchungsdialog
-nach `bausteine/`, das Training nach `klassifikator` und der Kontoauszug nach
-`ui/kontoauszug/`.
+oder in einen eigenen UI-Ordner auf der Stufe der Sichten — so wie das Buchungsblatt
+nach `bausteine/`, das Training nach `klassifikator` und die Buchungen eines Kontos nach
+`ui/neu/kontoauszug/`.
 
-Einige Namen weichen ab. Die ersten beiden, weil die OBERFLÄCHE der Navigation folgt und
-nicht der Fachgliederung, der dritte, weil die Navigation einen Namen trägt, den die
-Fachgliederung schon vergeben hat, der vierte, weil ein Reiter keinen Navigationsnamen hat:
+Einige Namen weichen in der Oberfläche ab:
 
-- Der UI-Ordner heißt `training/`, weil die Navigation den Bereich so nennt (`ScreenId`);
-  fachlich ist es dieselbe Sache wie `klassifikator/` in Kern und Anwendung.
-- **`depot/` gibt es in `ui/` gar nicht.** Ein Depot ist kein Bereich, sondern etwas, das
-  in zweien vorkommt: der Stand in der Übersicht (`ui/uebersicht/DepotKarte.tsx`), die
-  Entwicklung in der Analyse (`ui/analyse/DepotAnsicht.tsx`). Kern und Anwendung haben
-  ihren `depot/`-Ordner trotzdem — dort gliedert die Fachlichkeit, nicht das Menü.
-- **Der Kontoauszug liegt in `ui/kontoauszug/`**, obwohl seine `ScreenId` `konten` heisst.
-  `konten` ist in der Rangfolge das Konto selbst und steht auf Stufe 1; der Kontoauszug
-  zeigt dazu Buchungen, Einordnung, Dubletten, Verträge und Depot und steht als Sicht auf
-  Stufe 10. Unter dem Namen `konten` lägen beide Ebenen wieder in einem Ordner.
-- **`ui/fints/` hat keine `ScreenId`.** Die Bankzugänge sind ein Reiter der
-  Kontenverwaltung (`ui/kontenverwaltung/`, Stufe 10, weil sie Konten und Bankzugänge
-  zeigt). Für sich brauchen sie nichts über dem Abruf und liegen deshalb unter dem Namen
-  ihres Bereichs, auf seiner Stufe.
+- **`training/`** heisst so, weil die Einstellungen den Bereich so nennen; fachlich ist es dieselbe
+  Sache wie `klassifikator/` in Kern und Anwendung.
+- **Der Bereich „Konten" liegt in `ui/neu/kontoauszug/`.** `konten` ist in der Rangfolge das Konto
+  selbst und steht auf Stufe 1 (`ui/neu/konten/`: anlegen, ändern, auflösen); der Bereich zeigt dazu
+  Buchungen, Einordnung und Dubletten und steht als Sicht auf Stufe 10. Unter dem Namen `konten`
+  lägen beide Ebenen wieder in einem Ordner.
+- **„Zu erledigen" liegt in `ui/neu/review/`**, aus demselben Grund.
+- **`depot/` gibt es in `ui/` nicht.** Ein Depot ist kein Bereich: Stand, Papiere und Verlauf zeigt
+  der Bereich Vermögen (`ui/neu/vermoegen/DepotBlatt.tsx`).
+- **`ui/neu/fints/` und `ui/neu/import/` sind keine Bereiche der Navigation.** Bank verbinden,
+  abrufen, Datei einlesen öffnen Konten, Übersicht, „Zu erledigen" und Einstellungen als dieselben
+  Blätter; sie liegen auf der Stufe ihrer Sache.
 
 ### Das Datenmodell
 
-40 Tabellen, angelegt über `adapters/persistence/migrations.ts`. Welche heute leben, sagt
+42 Tabellen, angelegt über `adapters/persistence/migrations.ts`. Welche heute leben, sagt
 weder die Migrationskette (append-only, enthält auch Gedroppte) noch eine Übersicht — hier
 ist sie. Die ausführbare Gegenprobe steht in `migrations.test.ts`: `ERWARTETE_TABELLEN`
 prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Test rot:
@@ -238,12 +224,15 @@ prüft die Menge auf GLEICHHEIT, eine Tabelle zu viel oder zu wenig macht den Te
   Klasse UND `aktiv`, siehe `src/core/konten/CLAUDE.md`) ·
   `kontostand_anker` · `vormerkung` (was die Bank kennt und noch nicht gebucht hat,
   siehe `src/application/fints/CLAUDE.md`) · `import_lauf` · `dubletten_freigabe`
-- **Ordnen:** `kategorie` · `budget` + `budget_betrag` (das Budget, monatlich oder mit
-  Übertrag, und die Reihe seiner Beträge, siehe `src/core/budgets/CLAUDE.md`) ·
-  `vertrag` (samt seiner Zahlung, seit Migration 84) ·
+- **Ordnen:** `kategorie` · `budget` + `budget_betrag` + `budget_artwechsel` (das Budget,
+  monatlich oder mit Übertrag, die Reihe seiner Beträge und, seit Migration 98, die Monate,
+  ab denen es die Art wechselt, siehe `src/core/budgets/CLAUDE.md`) ·
+  `vertrag` (samt seiner Zahlung, seit Migration 84, und dem Tag, an dem ihr Turnus
+  zuletzt gewechselt hat, seit Migration 100) ·
   `vertrag_erkennung` ·
   `ruecklage` (was abgeschlossen wird — seit Migration 90 ohne die, die weiterlief) +
   `ruecklage_ausbuchung` + `ruecklage_rate` (die Reihe der freien Raten) +
+  `ruecklage_zielaenderung` (Ziel und Endmonat, ab einem Monat geändert, seit Migration 102) +
   `ruecklage_zuordnung` (welche Rücklage einen Anteil trägt), siehe
   `src/core/ruecklagen/CLAUDE.md`
 - **Erkennen:** `klassifikator_modell` · `merkmal_ausschluss` · `trainingslauf` (jedes
@@ -314,7 +303,7 @@ Es gibt deshalb nur die Wege dieser Tabelle nach draussen:
 
 Die letzte Zeile ist leer, und das wird von `src/absicherung.test.ts` durchgesetzt. Die CSP,
 die das absichert, steht in `src-tauri/CLAUDE.md`. **Zum Server geht nur, was der Nutzer in
-der Karte „Server“ eingetragen und freigegeben hat**, und nur an eine Adresse im eigenen
+den Einstellungen unter „Server“ eingetragen und freigegeben hat**, und nur an eine Adresse im eigenen
 Tailnet (`https://*.ts.net`) oder lokal; die Eingabe lehnt andere ab, die CSP sperrt sie.
 Mit dem Schalter aus spricht die App nicht mit ihm, auch nicht „zur Probe": es gibt keine
 Nachfrage im Hintergrund.
@@ -618,8 +607,9 @@ Sie stehen dort, wo man sie beim Schreiben liest — diese Datei zeigt nur, was 
 | `src/core/CLAUDE.md` | Geld als Integer Cent, Datum, Charakter, Kontostands-Anker |
 | `src/application/CLAUDE.md` | Use-Cases orchestrieren, `istCent()` an der Grenze, Ports |
 | `src/adapters/persistence/CLAUDE.md` | Migrationen (forward-only, je eine Transaktion) |
-| `src/adapters/ui/CLAUDE.md` | wie hier gebaut wird, was wo liegt, der Bausteinkatalog; `useGeld`, i18n, Screen-Tests, Base UI |
-| `src/adapters/ui/bausteine/CLAUDE.md` | was geteilt wird und was nicht |
+| `src/adapters/ui/CLAUDE.md` | was für die ganze Oberfläche gilt: nur anzeigen, Laden, `useGeld`, Datum, Farben, Base UI, i18n, Tests |
+| `src/adapters/ui/bausteine/CLAUDE.md` | was sich Oberfläche, Training und Tor teilen |
+| `src/adapters/ui/neu/CLAUDE.md` | die Oberfläche: Rahmen, Formen, wie ein Bereich eingetragen wird, der Bausteinkatalog |
 | `src/core/buchung/CLAUDE.md` | Vorzeichen und Charakter, Umbuchungen erkennen |
 | `src/core/konten/CLAUDE.md` | Kontobelegung, Stilllegen und Löschen, Liquiditätsvorschau |
 | `src/core/budgets/CLAUDE.md` | die zwei Arten (monatlich, mit Übertrag), `budgetrelevant`, die Reihe der Budgetbeträge |
@@ -629,7 +619,6 @@ Sie stehen dort, wo man sie beim Schreiben liest — diese Datei zeigt nur, was 
 | `src/application/import/CLAUDE.md` | Beleg und Verarbeitung, mehrere Belege je Zahlung |
 | `src/application/fints/CLAUDE.md` | Vormerkungen |
 | `src/application/buchung/CLAUDE.md` | wie weit die App den GoBD folgt, das Journal |
-| `src/adapters/ui/uebersicht/CLAUDE.md` | was die Übersicht rechnet und zeigt |
 | `src/adapters/ui/training/CLAUDE.md` | das Training als Werkbank |
 | `src-tauri/CLAUDE.md` | CSP, Verschlüsselung, Sicherungen |
 | `server/CLAUDE.md` | der Server ohne Fenster: was er kann und was nicht, Schlüssel, Warteschlange, Image |
@@ -681,7 +670,7 @@ Was überall gilt, steht deshalb hier:
   eines galt: gepflegt wurden beide, und beim ersten Widerspruch hätte niemand sagen
   können, welches gemeint war. Die Gruppen sind deshalb weg (Migration 74), die Klasse
   trägt dafür fünf Werte statt drei — `liquide`, `ruecklage`, `vorsorge`, `sparen`,
-  `investment`, benannt in `i18n.ts` unter `einstellungen.konto.klasse`.
+  `investment`, benannt in `i18n.ts` unter `neu.konto.wofuerWahl`.
 
   **Was dabei nicht mehr geht, gehört benannt:** ein Konto lag in beliebig vielen Gruppen
   und liegt in genau einer Klasse. Ein Bargeldbestand, der zu „Lebenshaltung" UND zum
@@ -692,11 +681,9 @@ Was überall gilt, steht deshalb hier:
   **Gerechnet wird über ZWEI Grenzen, seit 2026-11-08.** `istLiquide` fragt
   `=== "liquide"` und entscheidet über die liquiden Mittel. `istRuecklagenkonto` fragt
   `=== "ruecklage"` und entscheidet, welche Konten der Bereich Rücklagen als
-  Rücklagenkonten zählt (Eingänge, Tacho) — zusammen mit den Konten, denen eine Rücklage
+  Rücklagenkonten zählt (Eingänge) — zusammen mit den Konten, denen eine Rücklage
   zugeordnet ist (`ruecklagenKonten`), denn die Zuordnung ist die genauere Aussage.
-  Vorsorge, Sparen und Investment sind für jede Rechnung weiterhin dasselbe. Die
-  Monatskarten hingen einen Tag lang auch an dieser Grenze und tun es seit 2026-11-09
-  nicht mehr: dort fällt jede Umbuchung zwischen erfassten Konten heraus. Wer eine dritte
+  Vorsorge, Sparen und Investment sind für jede Rechnung weiterhin dasselbe. Wer eine weitere
   Grenze zieht, ändert wieder die Bedeutung des Feldes und schreibt es hierher.
 
   **Seit 2026-11-15 gibt es die dritte:** `istVorsorgekonto` fragt nach `vorsorge` oder

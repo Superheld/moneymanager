@@ -117,6 +117,25 @@ export interface BuchungenNachId {
   nachIds(ids: readonly string[]): Promise<IstBuchung[]>;
 }
 
+/** Mehrere Buchungen auf einmal speichern. */
+export interface BuchungenSammelspeichern {
+  /**
+   * Speichert alle oder keine: eine Transaktion, je Buchung mit ihrem Journaleintrag wie bei
+   * `LedgerPort.speichern`. Jede Buchung höchstens einmal in der Liste.
+   */
+  speichernViele(buchungen: readonly IstBuchung[]): Promise<void>;
+}
+
+/** Die jüngsten Buchungen eines Empfängers. */
+export interface BuchungenNachEmpfaenger {
+  /**
+   * Die Buchungen, an denen ein Beleg mit genau diesem Empfänger hängt, jüngste zuerst,
+   * höchstens `hoechstens` — ohne `ausser`. Gesucht wird in der Datenbank, damit für fünf
+   * Zeilen nicht jeder Beleg des Bestands gelesen wird.
+   */
+  vomEmpfaenger(gegenpartei: string, ausser: string, hoechstens: number): Promise<IstBuchung[]>;
+}
+
 /** Die Belege einzelner Buchungen. */
 export interface BelegeNachBuchung {
   /**
@@ -140,7 +159,7 @@ export interface ZuordnungenNachBuchung {
   zuBuchungen(istbuchungIds: readonly string[]): Promise<Vertragszuordnung[]>;
 }
 
-// ── Gezielt lesen: was der Kontoauszug und der Buchungsdialog brauchen ───────────────
+// ── Gezielt lesen: was der Kontoauszug und das Buchungsblatt brauchen ───────────────
 //
 // `kontoauszugLaden`, `kontoauszugzeilenLaden` (`kontensichten.ts`) und
 // `buchungsdetailLaden` (`buchungsdetail.ts`) zeigen EIN Konto bzw. EINE Buchung und lasen
@@ -197,7 +216,7 @@ export interface BelegeImUmfeld {
    * liest `ledgerVerdacht` nicht.
    */
   umfeldDesKontos(kontoId: string): Promise<Umsatz[]>;
-  /** Dasselbe für einzelne Buchungen (der Buchungsdialog). */
+  /** Dasselbe für einzelne Buchungen (das Buchungsblatt). */
   umfeldDerBuchungen(istbuchungIds: readonly string[]): Promise<Umsatz[]>;
   /**
    * Für „ist dieser Entwurf schon bekannt?" (`entwurfVerdacht`): der Entwurf, alles auf seinem
@@ -226,6 +245,11 @@ export interface BudgetRepository {
   betragSpeichern(budgetId: string, betrag: Budgetbetrag): Promise<void>;
   betragLoeschen(budgetId: string, abMonat: string): Promise<void>;
   loeschen(id: string): Promise<void>;
+}
+
+/** Ein neues Budget, auf Wunsch zusammen mit der Kategorie, an der es hängt: beides oder nichts. */
+export interface BudgetAnlegen {
+  anlegen(budget: Budget, neueKategorie?: Kategorie): Promise<void>;
 }
 
 /**
@@ -257,6 +281,9 @@ export interface RuecklagenRepository {
    * ihren eigenen Weg (`rateSpeichern`, `rateLoeschen`). Wer eine Rücklage aus einer
    * Eingabe neu baut (`ruecklageAktualisieren`), kennt ihre Reihe nicht; schriebe
    * `speichern` sie mit, wäre sie nach dem ersten Bearbeiten weg.
+   *
+   * Die Zieländerungen schreibt es dagegen mit, in derselben Transaktion: sie sind ohne Ziel
+   * und Frist daneben nicht zu lesen. Fehlt das Feld, bleiben die gespeicherten stehen.
    *
    * Fehlt `art`, bleibt die gespeicherte stehen (bei einer neuen gilt die Vorgabe
    * `abschliessend`): eine Rücklage ohne Sorte gibt es nicht, und ein Aufrufer, der das
@@ -473,6 +500,8 @@ export interface DepotRepository {
 export interface VermoegenRepository {
   gegenstaende(): Promise<Vermoegensgegenstand[]>;
   gegenstandSpeichern(gegenstand: Vermoegensgegenstand): Promise<void>;
+  /** Stammsatz und erster Wert zusammen: beide oder keiner. */
+  gegenstandAnlegen(gegenstand: Vermoegensgegenstand, wert: Vermoegenswert, erfasstAm: string): Promise<void>;
   /** Nimmt die Wertreihe mit und löst den Verweis der Schulden, die darauf zeigen. */
   gegenstandLoeschen(id: string): Promise<void>;
   werte(): Promise<Vermoegenswert[]>;
@@ -481,6 +510,8 @@ export interface VermoegenRepository {
 
   verbindlichkeiten(): Promise<Verbindlichkeit[]>;
   verbindlichkeitSpeichern(verbindlichkeit: Verbindlichkeit): Promise<void>;
+  /** Stammsatz und erste Restschuld zusammen: beide oder keine. */
+  verbindlichkeitAnlegen(verbindlichkeit: Verbindlichkeit, stand: Verbindlichkeitsstand, erfasstAm: string): Promise<void>;
   /** Nimmt die Reihe der Restschulden mit. */
   verbindlichkeitLoeschen(id: string): Promise<void>;
   staende(): Promise<Verbindlichkeitsstand[]>;
@@ -503,6 +534,8 @@ export interface VorsorgeRepository {
   zielLoeschen(id: string): Promise<void>;
   annahmen(): Promise<Vorsorgezielannahme[]>;
   annahmeSpeichern(annahme: Vorsorgezielannahme): Promise<void>;
+  /** Danach gilt ab diesem Monat wieder die Zeile davor. */
+  annahmeLoeschen(zielId: string, abMonat: string): Promise<void>;
 }
 
 /**

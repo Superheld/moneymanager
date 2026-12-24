@@ -153,6 +153,27 @@ gegen eine engere Auswahl desselben Bestands:
 - **Keine Vorgabe für die Rendite**, auch nicht im Dialog. Sie ist die Annahme des
   Nutzers und steht im Untertitel der Karte neben jedem Ergebnis.
 
+**Einstellen lässt sich das je Sache mit einem Aufruf** (`vorsorgeZaehlt` in
+`application/vermoegen/vermoegensangaben.ts`, seit 2026-12-23): am Depot und am Vermögenswert der
+Verweis auf das Ziel, am Konto die Klasse, nach derselben Regel wie `bereichskontenSetzen`. Was
+zählt, ist damit nicht neu entschieden.
+
+**Ob es reicht, sagt `vorsorgeaussicht`** (seit 2026-12-23): dieselbe
+Kette, dazu die Sparraten, die schon laufen. `vorsorgestand` fragt, was das Ziel verlangt, wenn
+nichts mehr dazukäme; auf „und wenn ich so weitermache" gab es vorher keine Antwort. Drei Regeln:
+
+- **Die laufenden Raten kommen aus den Verträgen**, nicht aus einem Feld
+  (`application/vorsorge/vorsorgeseiten.ts`): dieselbe Grenze wie in der Ergebnisrechnung
+  (`istVorsorgeregel`), ohne Verträge, die eine Schuld abzahlen — sie bauen Vermögen auf, aber
+  nichts, das je ausgezahlt wird. Überweist jemand ohne Vertrag, steht dort null.
+- **Eine Rate zählt bis zum Ende ihres Vertrags**, danach wächst nur noch, was da ist.
+- **Der Anteil wird abgerundet**: 100 % steht nur da, wenn es reicht.
+
+**Ändern mit Monat** (`vorsorgeAendern`): nur, was genannt ist, ab dem genannten Monat, bis zum
+nächsten Eintrag der Reihe; nie vor dem ersten. Einen Eintrag nimmt `vorsorgeAnnahmeLoeschen`
+zurück, ausser es gälte dann heute keiner mehr. Das Anlegen geht über
+`vorsorgezielFestlegen` und gilt ab dem laufenden Monat.
+
 **Die Zeile „Vorsorge und Anlage" der Ergebnisrechnung kostet die Sparrate des Ziels**
 (seit 2026-11-15, `vorsorgerateIm` in `../ergebnis.ts`) — über dieselbe Kette und
 denselben Bestand wie die Karte hier, aber zum Anfang JEDES Monats gerechnet statt zu
@@ -164,7 +185,13 @@ verschieben. Was tatsächlich überwiesen wurde, steht in der Überleitung.
 ## Die Wörter
 
 Im Code heisst es wie im Schema: `Vermoegensgegenstand`, `Verbindlichkeit`,
-`Verbindlichkeitsstand`. In der Oberfläche heisst es **Vermögenswert**, **Schuld**,
-**Wert** bzw. **Restschuld** mit **Stichtag**, die Summe **Nettovermögen**, der Bereich
-**Vermögen** — und nichts davon hat ein Synonym. Verbindlich ist `src/i18n/i18n.ts`,
-Namensraum `vermoegen`.
+`Verbindlichkeitsstand`. Die Oberfläche kommt ohne „Nettovermögen", „Vermögenswert" und
+„Stichtag" aus: „Alles zusammen", „Besitz", „Schulden", „Stand". Verbindlich ist
+`src/i18n/i18n.ts`, Namensraum `neu.vermoegen`.
+
+## Je Papier gibt es nur „seit Kauf"
+
+`depotposition` hält je Stichtag Stückzahl und Wert. Eine Veränderung „in diesem Jahr" gibt das
+nicht sauber her: ein Zukauf oder Teilverkauf steckt mit im Wert, über den Kurs je Stück gerechnet
+sähe ein Aktiensplit wie ein Verlust aus, und ohne Abruf um den Jahreswechsel fehlt der Anfang.
+Gezeigt wird deshalb nur, was die Bank über den Kauf sagt (`positionsergebnis`).

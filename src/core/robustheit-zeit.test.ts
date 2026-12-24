@@ -131,8 +131,8 @@ describe("ROT 1 — Kündigungstermin driftet dauerhaft vom Monatsende weg", () 
 });
 
 describe("ROT 2 — Dezimale/ungültige Laufzeit-Eingaben erzeugen kaputte Datumsstrings", () => {
-  // Pfad: VertraegeScreen.tsx:296 ist ein FREITEXT-Feld (inputMode="numeric" ist nur ein
-  //   Tastatur-Hinweis, keine Validierung), VertraegeScreen.tsx:149 macht `Number(...)`,
+  // Pfad: Das Feld der Laufzeit ist ein FREITEXT-Feld (inputMode="numeric" ist nur ein
+  //   Tastatur-Hinweis, keine Validierung), die Maske macht `Number(...)`,
   //   und vertragAnlegen.ts validiert die Monatsfelder überhaupt nicht — anders als
   //   ruecklageAnlegen.ts, das `Math.round` erzwingt.
   //

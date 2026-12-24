@@ -1,5 +1,5 @@
 // Zuordnen an der Anwendungsgrenze: setzen, ändern, ausdrücklich keine, lösen — und was
-// abgewiesen wird. Dazu die Wahl, die der Buchungsdialog daraus zeigt, und die Regel für
+// abgewiesen wird. Dazu die Wahl, die das Buchungsblatt daraus zeigt, und die Regel für
 // eine neue Rücklage an der Kategorie eines monatlichen Budgets.
 //
 // Alle Werte erfunden, die Namen gelten je Testfall.
@@ -76,7 +76,7 @@ describe("ruecklageZuordnen", () => {
     const mit = { ...d, ruecklagenRepo: { alle: async () => [...RUECKLAGEN, frei] } as unknown as RuecklagenRepository };
     await ruecklageZuordnen(mit, { istbuchungId: "b1", kategorieId: "k-reise", ruecklageId: "r-kaim" });
     expect(stand()).toEqual([{ istbuchungId: "b1", kategorieId: "k-reise", ruecklageId: "r-kaim" }]);
-    // Und es steht im Buchungsdialog unter den weiteren, der Altbestand nicht.
+    // Und es steht im Buchungsblatt unter den weiteren, der Altbestand nicht.
     const wahl = ruecklagenwahlJeBuchung([BUCHUNG], KATEGORIEN, [...RUECKLAGEN, frei], stand(), new Set()).get("b1") ?? [];
     const weitere = wahl.find((w) => w.kategorieId === "k-markt")?.weitere.map((w) => w.id) ?? [];
     expect(weitere).toContain("r-kaim");

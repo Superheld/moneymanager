@@ -15,25 +15,13 @@ import {
   herkunftVon,
   MERKMALSHERKUENFTE,
   STANDARD_KONFIGURATION,
-  klassifizieren,
-  merkmalsbefund,
-  erklaeren,
   type Beispiel,
-  type Erklaerung,
-  type Klassifikation,
   type Merkmalsherkunft,
   type Merkmalskonfiguration,
-  type VerworfenesWort,
 } from "../../core";
-import type {
-  GespeicherterAusschluss,
-  KlassifikatorRepository,
-  LedgerPort,
-  MerkmalskonfigurationRepository,
-  UmsatzRepository,
-} from "../ports";
+import type { GespeicherterAusschluss, LedgerPort, MerkmalskonfigurationRepository, UmsatzRepository } from "../ports";
 import { alsBeispiele, MESSBAR_AB, messen } from "./klassifikatorTraining";
-import { materialBefund, trainingsmaterial, type Merkmalswert } from "./trainingsmaterial";
+import { materialBefund } from "./trainingsmaterial";
 import { zahlungsspuren } from "../buchung/zahlungsspuren";
 
 /** Die Konfiguration samt der Angabe, woher jeder Ausschluss stammt. */
@@ -227,75 +215,3 @@ export async function wirkungMessen(deps: {
   return { basis, wirkungen };
 }
 
-/**
- * Was das Modell an EINER Buchung sieht: welche Merkmale entstehen, welche Wörter
- * verworfen wurden, was das Modell daraus vorschlagen würde.
- *
- * Es ist die Antwort auf „warum diese Kategorie?", und sie muss aus denselben Quellen
- * kommen wie der Vorschlag selbst — Konfiguration, Trainingsmaterial und Modell. Stand
- * das im Screen, hätte eine geänderte Ausschlussliste dort anders gewirkt als beim
- * Import.
- */
-export interface Merkmalsansicht {
-  /** Die Merkmale dieser Buchung, mit ihrer Statistik über den Bestand. */
-  readonly verwendet: readonly { merkmal: string; wert?: Merkmalswert }[];
-  readonly verworfen: readonly VerworfenesWort[];
-  /** Wörter, die auf der Ausschlussliste stehen — nur die lassen sich zurückholen. */
-  readonly ausgeschlossen: ReadonlySet<string>;
-  readonly vorschlag: Klassifikation | null;
-  /**
-   * Warum diese Kategorie und nicht die gebuchte — oder, wenn beide übereinstimmen, nicht
-   * die Zweitbeste. Das ist die Frage, mit der man eine falsch einsortierte Buchung
-   * öffnet (siehe `core/klassifikator/erklaerung.ts`).
-   */
-  readonly erklaerung: Erklaerung | null;
-  readonly hatModell: boolean;
-}
-
-export async function merkmalsansicht(
-  deps: {
-    readonly ledger: LedgerPort;
-    readonly umsatzRepo: UmsatzRepository;
-    readonly klassifikatorRepo: KlassifikatorRepository;
-    readonly merkmalRepo: MerkmalskonfigurationRepository;
-  },
-  quelle: {
-    gegenpartei: string;
-    verwendungszweck: string;
-    /**
-     * Der Betrag muss mit, sonst sähe die Zahlung hier anders aus als beim Training und
-     * beim Import — bei zugeschaltetem Betragsmerkmal fehlte ihr genau ein Merkmal, und
-     * die Erklärung erklärte einen Vektor, den das Modell nie bekommt.
-     */
-    betrag?: number;
-    /** Die gebuchte Kategorie — wogegen die Erklärung rechnet. */
-    kategorieId?: string;
-  },
-): Promise<Merkmalsansicht> {
-  const konf = await konfigurationLaden(deps.merkmalRepo);
-  const befund = merkmalsbefund(
-    { gegenpartei: quelle.gegenpartei, verwendungszweck: quelle.verwendungszweck, betrag: quelle.betrag },
-    konf.konfiguration,
-  );
-
-  // Statistik und Modell parallel — beide lesen nur.
-  const [material, modellstand] = await Promise.all([
-    trainingsmaterial(deps.ledger, deps.umsatzRepo, konf.konfiguration),
-    deps.klassifikatorRepo.laden(),
-  ]);
-
-  // Vollständig, seit das Vokabular nicht mehr gekappt wird: ein Eintrag fehlt jetzt nur
-  // noch, wenn das Merkmal im LERNMATERIAL nicht vorkommt — etwa weil es allein in dieser
-  // Buchung steht und die keine Kategorie trägt. Vorher fehlte er auch dann, wenn das
-  // Merkmal bloss nicht zu den häufigsten gehörte, und beides sah gleich aus.
-  const statistik = new Map(material.vokabular.merkmale.map((m) => [m.merkmal, m]));
-
-  return {
-    verwendet: befund.merkmale.map((merkmal) => ({ merkmal, wert: statistik.get(merkmal) })),
-    verworfen: befund.verworfen,
-    ausgeschlossen: new Set(konf.ausschluesse.map((a) => a.wort)),
-    vorschlag: modellstand ? klassifizieren(modellstand.modell, befund.merkmale) : null,
-    erklaerung: modellstand ? erklaeren(modellstand.modell, befund.merkmale, quelle.kategorieId) : null,
-    hatModell: !!modellstand,
-  };
-}

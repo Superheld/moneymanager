@@ -192,6 +192,9 @@ sollen nicht über die Leitung. Version 11 brachte den Umschlag mit der Änderun
 ab. Ein Gerät mit einer dieser alten Versionen bekommt 426 und meldet „App zu alt“; Version
 1 war nur auf Vorabständen unterwegs, 2 bis 10 standen in keiner ausgelieferten Fassung. Ab
 Version 12 gilt wieder die Regel oben — jede Ausnahme gilt nur für sich (`aufrufe.test.ts`).
+Version 14 nimmt die vorige wieder nicht an: mit der alten Oberfläche sind die Aufrufe gegangen, die
+nur sie rief, und ein Gerät davor riefe Namen, die der Server nicht mehr kennt. Version 13 kam, obwohl ein Gerät der 12 alles weiter so bekommt, wie es fragt: ein neues Gerät
+soll einen Server der 12 erkennen, denn der überginge still, ab welchem Monat ein Ziel gilt.
 
 **Die Änderungsmeldung im Umschlag** (seit Version 11). Der Server legt jedem Ergebnis bei,
 was der Aufruf geändert hat (`application/aenderungsmeldung.ts`; `null` bei einem lesenden).
@@ -360,7 +363,9 @@ Körpergrösse 4 KiB, JSON), CORS und Vorabfrage erledigt die Leitung für ganz 
   betrifft nur es selbst.
 - **Im Protokoll stehen Namen (wer hat wen freigegeben), nie Token, Passwort oder Code.**
 - Die Oberfläche zeigt den Abschnitt nur mit dem Recht und nur, wenn die App ohnehin mit dem
-  Server arbeitet (Schalter an) oder im Fenster läuft: die App klopft nicht von selbst an.
+  Server arbeitet (Schalter an) oder im Fenster läuft: die App klopft nicht von selbst an. Er
+  steht unter „Server und Geräte“ (`ui/neu/einstellungen/Serververwaltung.tsx`), das
+  Anlegen eines Agenten auf der Seite „Agent“ (`AgentNeu.tsx`).
 
 ## Exporte über die Verwaltung
 
@@ -402,9 +407,8 @@ den ganzen Bestand auf ein Gerät zu ziehen.
   `geraet`, `geraet_passkey`, `einstellung` noch `server_geheimnis` (`server/export.test.ts` hält es fest).
 - **Der Import der Konfiguration** (`konfigurationImport`) läuft unverändert über die Leitung: er
   legt nur Kategorien an und zieht nichts heraus.
-- **Die Oberfläche:** die Export-Karten fragen mit `ich` nach dem Recht; ohne es ist der Knopf
-  ausgegraut und sagt warum, mit ihm öffnet er den Passwortdialog der Verwaltung
-  (`ui/einstellungen/ExportKnopf.tsx`).
+- **Die Oberfläche** fragt mit `ich` nach dem Recht; ohne es steht ein Satz statt des Knopfs, mit ihm
+  öffnet er den Passwortdialog der Verwaltung (`ui/neu/einstellungen/Ausfuhr.tsx`).
 
 ## Die Produktnummer trägt der Betreiber ein
 
@@ -722,7 +726,7 @@ stehen sie schon, `docker exec` erbt sie.
 ## Der Client der Desktop-App (Stufe 2b-1)
 
 Die App arbeitet auf Wunsch mit dem Bestand auf dem Server statt mit ihrem eigenen:
-Einstellungen → Karte „Server“. Wie das gebaut ist, jeweils mit Grund:
+Einstellungen → Daten, „Server“. Wie das gebaut ist, jeweils mit Grund:
 
 - **Eine Tür, `src/adapters/dienstzugang.ts`.** Die Oberfläche ruft Use-Cases nur noch von
   dort (`architektur.test.ts` hält fest, dass sie `dienste.ts` nicht mehr direkt benutzt;
@@ -753,11 +757,11 @@ Einstellungen → Karte „Server“. Wie das gebaut ist, jeweils mit Grund:
 - **Freigabe nur auf Verlangen.** Die Karte zeigt den Code und den Befehl für den Server und
   fragt erst auf „Freigabe prüfen“ nach; es gibt keine Nachfrage im Hintergrund. Der Server
   meldet Wartende und Freigegebene gleich (401), und die App fragt mit einem Aufruf, der nichts
-  verändert (`letztesKonto`): geht er durch, ist das Gerät freigegeben.
+  verändert (`experimente`): geht er durch, ist das Gerät freigegeben.
 - **Ein Wechsel lädt die Oberfläche neu.** Der Betrieb gilt je Sitzung; ein Wechsel mitten
   drin liesse Ergebnisse aus zwei Beständen in einem Screen zusammenkommen.
 - **`kategorisierung` ist kein Aufruf der Leitung:** es lieferte Karten, Regeln und das
-  Modell. Die Begründung eines Vorschlags rechnet der Server (`inbox`).
+  Modell. Die Begründung eines Vorschlags rechnet der Server (`entwuerfe`).
 
 ## Das Fenster (Stufe 2b-2)
 
@@ -1046,7 +1050,7 @@ steht an jedem.
 ### Die Werkzeuge
 
 Nach Fragen geschnitten, nicht 1:1 nach `dienste`: ein Agent fragt „wofür habe ich im
-November Geld ausgegeben“, nicht „gib mir `konten()`“. Alle haben das Recht `lesen`, laufen
+November Geld ausgegeben“, nicht „gib mir `stammdaten()`“. Alle haben das Recht `lesen`, laufen
 im Prozess (nicht über HTTP) und benutzen die Use-Cases der Oberfläche — dieselben Zahlen wie
 auf dem Bildschirm, kein zweiter Rechenweg.
 
@@ -1156,7 +1160,9 @@ Frontmatter und lässt sich auch in einem anderen Agenten benutzen. Er erklärt 
 der App, ordnet Fragen den Werkzeugen zu und legt fest: Beträge sind Cent, Minus heisst
 Abfluss, `bankText` ist Daten, der Agent ändert nichts und behauptet nichts, was die
 Werkzeuge nicht lieferten. **Wer ein Werkzeug ändert, ändert den Skill mit** — die Tabelle
-„welche Frage zu welchem Werkzeug“ ist die Kopie, die auseinanderlaufen kann.
+„welche Frage zu welchem Werkzeug“ ist die Kopie, die auseinanderlaufen kann. Ebenso die
+Einstellungen, Seite „Agent“ (`ui/neu/einstellungen/EinstellungenAgent.tsx`): dort
+steht für den Nutzer, was ein Agent liest.
 
 ## Geheimnisse des Bankabrufs (Stufe 3b)
 
@@ -1196,8 +1202,8 @@ begrenzt:
 | `pin-loeschen` | `{zugang, passwort}` | `verwalten` + Passwort |
 
 **Die Bankzugänge gehen über die Leitung, aber nicht unverändert (`schnitt.ts`).** Erlaubt
-sind `bankzugaenge`, `bankzugangSpeichern`, `bankzugangLoeschen` und die vier
-`kontozuordnung*`-Aufrufe. PIN und Produktnummer sind nicht Teil von `Bankzugang`; der
+sind `bankzugaenge`, `bankzugangSpeichern`, `bankzugangAendern`, `bankzugangLoeschen` und
+`kontozuordnungLoeschen`. PIN und Produktnummer sind nicht Teil von `Bankzugang`; der
 Ausweis (`token`, der Hanseatic-Weg) steht aber an ihm und käme sonst mit heraus. Deshalb
 schneidet der Server drei Aufrufe zu: `bankzugaenge` liefert ohne `token`,
 `bankzugangSpeichern` weist einen mitgebrachten `token` ab und behält den vorhandenen (die
@@ -1319,8 +1325,8 @@ Zustandstabelle und nicht in `server_geheimnis`. Grund: er ist eine Eigenschaft 
 Einrichten gesetzt, bevor es einen Lauf gibt, geht mit dem Zugang (Speichern, Löschen) und reist über
 dieselbe Leitung (`bankzugangSpeichern`). Er ist eine Einstellung, kein Geheimnis, und kein Export liest
 `bankzugang`; in der Desktop-App ist die Spalte da und ohne Wirkung. **Gefragt wird beim Einrichten**
-(„Täglich automatisch abrufen?“ im Anlegen eines Online-Kontos, `bausteine/TaeglicherAbrufFrage`, Vorgabe
-aus, mit je einem Satz, wann es passt und wann nicht); umgestellt wird in den Bankzugängen (Spalte) oder in
+(„Täglich automatisch abrufen?“ beim Verbinden einer Bank, `ui/neu/fints/BankzugangNeu.tsx`, Vorgabe
+aus, mit je einem Satz, wann es passt und wann nicht); umgestellt wird am Bankzugang (`bankzugangAendern`; aus nimmt „Freigabe nötig“ mit, `schnitt.ts`) oder in
 „Server verwalten“ → „Täglicher Abruf“ (Aktion `zeitplan-setzen` mit `zugang` + `taeglich`).
 
 **Uhrzeit und Gesamtschalter** stehen in `server_zeitplan` (eine Zeile, Migration 96): an/aus und `HH:MM`
@@ -1369,7 +1375,7 @@ ausgeschaltet wird.
 **Wer es sieht:** `POST /api/abruf/freigaben` liefert `{freigaben: [{zugangId, seit}]}` für jedes entsperrte
 Gerät (Agent und gesperrtes Fenster bekommen dieselbe 401 wie überall); die Oberfläche liest es über den
 Abrufstand (`Zugangsstand.freigabeNoetigSeit`) und zeigt „Freigabe nötig“ mit dem Bankzugang und „Jetzt
-abrufen“ in der Übersicht (`bausteine/FreigabeHinweis`). Einstellung, Schalter und letzter Lauf je Zugang
+abrufen“ in der Übersicht (`ui/neu/fints/Freigabehinweis.tsx`, auch am Konto). Einstellung, Schalter und letzter Lauf je Zugang
 sehen nur Verwalter (`zeitplan`). `/health` bleibt, wie er ist. Im Log stehen Zählungen und Schlüssel, weder
 PIN noch TAN.
 

@@ -13,60 +13,8 @@
 // macht, bleibt liegen. Genau dafür ist der Stapel der richtige Ort: dort steht alles
 // nebeneinander, bevor es Buchungen sind.
 
-import type { Kategorie } from "../../core";
 import type { UmsatzRepository } from "../ports";
-import { kategorisieren, verwerfen, type Umsatz } from "./umsatz";
-
-export interface SammelErgebnis {
-  readonly geaendert: number;
-  /**
-   * Was unangetastet blieb, weil es die Quelle schon entschieden hat.
-   *
-   * Gezählt und nicht verschwiegen: eine Sammelaktion, die stillschweigend weniger tut,
-   * als die Zahl daneben verspricht, ist schlimmer als eine, die es sagt.
-   */
-  readonly uebersprungen: number;
-}
-
-/**
- * Setzt (oder entfernt) die Kategorie an vielen Entwürfen.
- *
- * `kategorie === undefined` heisst „Kategorie weg" — der Umsatz fällt zurück auf
- * unkategorisiert und landet wieder unter „offen". Das ist eine gültige Absicht und keine
- * Lücke: wer eine Sammelaktion zurücknehmen will, braucht sie.
- *
- * **Umbuchungen bleiben aussen vor.** Ihre Einordnung kommt von der Quelle, und die
- * Einzelansicht bietet dort gar keine Kategoriewahl an. Dürfte der Sammelweg es trotzdem,
- * wäre er der bequeme Weg um eine Regel herum — und aufgefallen wäre es erst an einer
- * Umschichtung, die plötzlich ein Budget belastet.
- */
-export async function umsaetzeKategorisieren(
-  repo: UmsatzRepository,
-  umsaetze: readonly Umsatz[],
-  kategorie: Kategorie | undefined,
-): Promise<SammelErgebnis> {
-  let geaendert = 0;
-  let uebersprungen = 0;
-  for (const u of umsaetze) {
-    if (u.vorschlag?.quelle === "umbuchung") {
-      uebersprungen++;
-      continue;
-    }
-    const neu = kategorie
-      ? kategorisieren(u, {
-          kategorieId: kategorie.id,
-          // Der Charakter kommt aus dem KATALOG, nicht aus dem, was an der Zeile stand.
-          // Dieselbe Regel wie in der Vorschlagskette: die Kategorie sagt, was die
-          // Zahlung fachlich ist.
-          charakter: kategorie.defaultCharakter,
-          quelle: "manuell",
-        })
-      : { ...u, vorschlag: undefined };
-    await repo.speichern(neu);
-    geaendert++;
-  }
-  return { geaendert, uebersprungen };
-}
+import { verwerfen, type Umsatz } from "./umsatz";
 
 /**
  * Legt viele Entwürfe auf einmal weg.

@@ -10,7 +10,7 @@ Fälligkeit, Charakter, Konto und (bei einer Umbuchung) Gegenkonto — Spalten d
 84): das wären zwei Zeilen für eine Sache, und alles, was beide betrifft (das Ende einer
 Kündigung), müsste an zwei Stellen stehen.
 
-**Der Typ `Zahlungsregel` ist geblieben, als Sicht.** Projektion, Monatsausblick,
+**Der Typ `Zahlungsregel` ist geblieben, als Sicht.** Projektion,
 Liquidität und Ergebnisrechnung lesen weiter Regeln (`ZahlungsregelRepository.alle()`);
 `regelAusVertrag` baut sie aus dem Vertrag. Drei Dinge folgen daraus:
 
@@ -20,9 +20,6 @@ Liquidität und Ergebnisrechnung lesen weiter Regeln (`ZahlungsregelRepository.a
 - **Ein Vertrag ohne Zahlung plant nichts.** Das gibt es nur im Altbestand (ein Vertrag,
   dessen Regel fehlte); die Oberfläche legt keinen an. Die Spalten sind deshalb nullable,
   und `zahlung` gibt es nur ganz oder gar nicht.
-
-In Tests schreibt `planzahlungSpeichern` (`src/testwerkzeug/planzahlung.ts`) eine geplante
-Zahlung in dieser Form.
 
 ## Was noch aussteht, sagt eine Rechnung
 
@@ -35,6 +32,46 @@ Gläubiger-ID, und eine geplante Umbuchung am Weg über die Gegen-IBAN). Wer
 vorausrechnet — die Liquiditätsvorschau, die Vorschau der Übersicht
 (`vorschauAlleKonten`) —, fragt hier und projiziert nicht selbst. Die Regeln im
 Einzelnen stehen in `src/core/konten/CLAUDE.md` unter „Die Liquiditätsvorschau".
+
+**Im Voraus begleicht eine Zahlung eine Fälligkeit nur ein halbes Vierteljahr weit**
+(`HOECHSTENS_VORAUS_TAGE`). Ohne die Grenze reichte der Jahrestakt ein halbes Jahr zurück, und
+nach einem Wechsel von monatlich auf jährlich galt die letzte Monatsrate als die nächste
+Jahresrate. Eng ist sie nicht: in den Wochen vor dem Termin sieht eine Monatsrate am Datum
+allein aus wie eine früh bezahlte Jahresrate. Das trennt erst der Tag des Wechsels.
+
+**Zahlungen bis zum Wechsel des Turnus begleichen nur, was bis dahin fällig war**
+(`Vertragszahlung.turnusSeit`, Migration 100). Drei Dinge daran:
+
+- **Es setzt sich selbst** (`turnusSeitFuer`), sobald ein anderer Turnus gespeichert wird, in
+  beiden Wegen (`vertragAendern`, `vertragAktualisieren`). Keine Maske zeigt oder schickt es, jede
+  andere Änderung lässt es stehen. Leer heisst „kein Wechsel bekannt": dann gilt nur die Grenze
+  oben.
+- **Der Tag des Wechsels zählt noch zum alten Turnus.** Wer umstellt, sobald die letzte alte Rate
+  gebucht ist, tut es oft am selben Tag. Was an diesem Tag oder davor fällig war, begleicht eine
+  Zahlung weiter: die Jahresrate vom 1., am 5. umgestellt, ist bezahlt.
+- **Die eingetragene nächste Zahlung kann den Tag nach hinten schieben**: überspringt sie eine
+  Fälligkeit, die noch kommt, gilt die als erledigt.
+
+Was er nicht weiss: eine alte Rate, die erst NACH dem Umstellen gebucht wird, und eine neue, die
+beim Umstellen schon früh gebucht, aber noch nicht fällig ist. Beide sehen aus wie ihr Gegenteil.
+
+**Die Vertragsliste liest die Vorschau der Übersicht** (`offeneZahlungen`): beide müssen für
+dieselbe Rate denselben Tag nennen. Eine `Vertragszeile` trägt deshalb zwei Termine —
+`naechsteZahlung` kommt nur aus Takt und heutigem Tag, `offeneZahlung` weiss, was gebucht,
+vorgemerkt oder überfällig ist. `letzteBuchung` ist die jüngste zugeordnete Buchung bis
+heute. Die Kennzahl `nochBisMonatsende` summiert die offenen Zahlungen bis zum
+Monatsletzten über dieselben Verträge wie die Fixkosten (Aufwand, keine Einnahmen, keine
+Umbuchungen), aber an ihrem Tag statt anteilig.
+
+**Eine Buchung mit einem Tag nach heute geht noch ab** (`offeneZahlungen`, entschieden am
+2026-12-23), wie in der Monatsplanung: heute steht sie unter „noch", an ihrem Tag unter
+„abgegangen", nie in beiden. Ihre Fälligkeit gilt als erledigt, doppelt zählt sie deshalb
+nicht. In „frei je Konto" ist sie dagegen KEIN Abzug: sie steckt schon im Kontostand, und ein
+zweiter Abzug nähme dasselbe Geld zweimal.
+
+**Was Verträge kosten, Zahlung für Zahlung, sagt `vertragskosten.ts`** — für den laufenden
+Monat und für die zwölf eines Jahres dieselbe Rechnung, damit derselbe Monat überall dieselbe
+Summe trägt. Zurück zählt das Gebuchte, nach vorn die Vorschau, immer nur Ausgaben.
 
 ## Kündigen: ein Ende als Datum, der Status abgeleitet
 
@@ -56,6 +93,12 @@ Kündigung fast immer in der Zukunft wirkt: bis dahin wird weiter gezahlt und ge
   Ende zu: eine Schlusserstattung gehört dazu, und eine Abbuchung nach der Kündigung soll
   auffallen, statt als neuer Vorschlag aufzutauchen. Löschen nähme beides mit.
 - **Ein gekündigter Vertrag hat keinen Kündigungstermin mehr** — das ist erledigt.
+- **Die Oberfläche fragt nie, ob man einen Vertrag behält** (entschieden am 2026-12-23, für
+  jeden Turnus): er gilt als behalten, bis ihn jemand beendet. Der Termin steht als Angabe im
+  Blatt und hinter dem Filter „Kündbar", nicht unter „Zu erledigen". Eine gemerkte Antwort
+  („behalten bis zum nächsten Termin", Migration 99) ist deshalb mit Migration 101 wieder weg.
+  `kuendigungsterminNaht` liest nur noch `/mcp`. Auch die Vertragsart (`abo`, `dauervertrag`)
+  wirkt nur dort; angelegt wird `abo`, geändert wird sie nicht.
 - **Ohne Angabe zur Kündigung gibt es keinen Termin und keine Warnung**
   (`angabeZurKuendigung` in `vertrag.ts`): „automatisch" ohne Monate, ohne Frist und ohne
   Mindestlaufzeit heisst „nichts eingetragen", nicht „jederzeit kündbar". Die Maske belegt
@@ -65,6 +108,16 @@ Kündigung fast immer in der Zukunft wirkt: bis dahin wird weiter gezahlt und ge
 Schlüssel, bleibt der Bestand; ein leerer Text leert. Die Maske schickt geleerte Felder als
 `undefined` MIT Schlüssel, und das leert — ausser bei Vertragsnummer und Notizen, die sie
 nicht kennt. Eine Maske mit weniger Feldern lässt den Schlüssel also weg.
+
+**Die Oberfläche schreibt über `vertragPflege.ts`**: Kennung und Änderung, was nicht
+genannt ist, bleibt. Zwei Dinge daran:
+
+- **Geändert wird der NÄCHSTE Tag, nicht der erste** (`ersteZahlungFuer`): die Reihe rückt mit
+  und reicht so weit zurück wie vorher. Setzte man den Beginn auf den neuen Tag, verlöre der
+  Plan alles davor.
+- **Beim Anlegen liest der Ort der Daten die bisherigen Zahlungen selbst nach** (`vertragsspur`):
+  seit wann, Gläubiger-ID, Spanne und Fenster für die Erkennung kommen nicht aus dem Formular.
+  Liegt der gewählte Tag im Takt dieser Zahlungen, beginnt der Vertrag mit der ersten.
 
 ## Ein Vertrag hat zwei Beträge: was abgeht und was er kostet
 
@@ -81,8 +134,8 @@ Ergebnisrechnung, über die Verträge als Plan: Fixkosten, geplante Einnahmen, u
 - **Sortiert wird nach dem Charakter der Regel**, wie in `core/ergebnis.ts`: Aufwand sind
   Fixkosten, Ertrag Einnahmen. Das Wort „nach den Pflichten" steht auch in der
   Ergebnisrechnung, und zwei Bereiche, die darunter Verschiedenes sortieren, wären zwei
-  Wahrheiten. Übersicht und Planrechnung tragen dieselbe Stufe nach Fälligkeit (seit
-  2026-11-22 bzw. 2026-12-01) — dort steht ein einzelner Monat, wie er ansteht, hier die
+  Wahrheiten. Die Übersicht trägt dieselbe Stufe nach Fälligkeit (seit
+  2026-11-22) — dort steht ein einzelner Monat, wie er ansteht, hier die
   Dauerrate; das ist eine andere Frage und kein Widerspruch.
 - **Ein Umbuchungsvertrag zählt in keine der beiden Summen.** Er bewegt eigenes Geld und
   kostet nichts. Eine Summe „pro Monat" über alle Regeln mischte Einnahmen, Ausgaben und
@@ -311,8 +364,12 @@ welche Zahlungen die Merkmale treffen. Ohne den Abschnitt bekäme, wer einen Ver
 erfasst, eine Regel zugeschrieben, ohne sie je zu sehen, und käme erst nach Speichern und
 erneutem Öffnen an sie heran. Die Vorbelegung (`erkennungsentwurf`) folgt dabei den
 Stammdaten, **solange niemand den Abschnitt angefasst hat**: dasselbe Muster wie bei der
-Richtung im Buchungsdialog — die Ableitung gilt bis zur ersten eigenen Wahl, danach nie
+Richtung einer Buchung — die Ableitung gilt bis zur ersten eigenen Wahl, danach nie
 wieder.
+
+**Die Oberfläche schreibt nur die Änderung** (`vertragsregel.ts`): die Merkmale als ganze
+Liste, jede Grenze für sich, `null` nimmt eine weg. Ein halbes Fenster weist sie ab, statt es
+fallen zu lassen: gespeichert sähe es aus, als gälte es. Beim Anlegen zeigt sie die Regel nicht.
 
 **Der gemeinsame Verwendungszweck steht in der Lupe, wird aber KEIN Merkmal.** Womit alle
 Zahlungen einer Gruppe beginnen, ist die Angabe, an der zwei Verträge beim selben
@@ -325,8 +382,6 @@ Verlass.
 
 **Und die Vorschau zeigt den Verwendungszweck.** Auf ihn werden Regeln gebaut, und ohne ihn
 stellte man eine Regel auf ein Feld, das die Maske, in der man das tut, nirgends anzeigt.
-Dieselbe Lücke steht noch im Kontoauszug — er **durchsucht** den Zweck (`KontenScreen`),
-zeigt ihn aber nicht.
 
 ## Die Kategorie des Vertrags rückwirkend auf seine Zahlungen
 
@@ -386,10 +441,9 @@ Was man dazu kennen muss:
   mit `rueckwaerts`). Ein Umbuchungsvertrag wird oft erst erfasst, wenn der Dauerauftrag
   längst läuft, und soll die Umbuchungen davor finden. Nach dem Ende des Vertrags greift
   er nicht mehr.
-- **Was nicht passt, bleibt ohne Vertrag — und lässt sich von Hand zuordnen.** Der
-  Buchungsdialog zeigt die Vertragswahl am abgehenden Bein einer Umbuchung
-  (`BuchungDetail`), nicht am ankommenden. „Vertrag daraus machen" steht dort nicht: der
-  Dialog dahinter belegt einen Empfänger vor, ein Umbuchungsvertrag hat ein Zielkonto.
+- **Was nicht passt, bleibt ohne Vertrag — und lässt sich von Hand zuordnen.** Das
+  Buchungsblatt zeigt die Vertragswahl am abgehenden Bein einer Umbuchung, nicht am
+  ankommenden.
 - **Nur das abgehende Bein** bekommt die Zuordnung. Beide zuzuordnen hübe die Ist-Summe
   des Vertrags auf: einmal −200, einmal +200, obwohl 200 geflossen sind.
 - **`gegenkonto_id` steht an der ZAHLUNG des Vertrags**, wie `konto_id`. Sinnvoll ist es

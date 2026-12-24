@@ -115,7 +115,7 @@ export function Modal({
    */
   z?: number;
   /**
-   * Eine Rückfrage vor etwas, das nicht zurückgeht (`Loeschfrage`). Base UI `AlertDialog`
+   * Eine Rückfrage vor etwas, das nicht zurückgeht. Base UI `AlertDialog`
    * statt `Dialog`: die Vorlesehilfe meldet eine Warnung (`alertdialog`), und ein Klick
    * NEBEN den Kasten schliesst ihn nicht — ein Fehlklick soll die Frage nicht still
    * verwerfen, sondern sie stehen lassen. Escape und der Schliessknopf gehen weiter.

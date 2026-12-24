@@ -17,7 +17,7 @@
 // sich dort an. Um eine Liste herum („Merkmale" mit einer Auswahl und einem Kästchen je
 // Zeile, „Inhaber" mit einem Kästchen je Person) hiessen danach ALLE wie das Feld — die
 // Auswahl „Merkmale" statt „Art des Merkmals", jedes Kästchen „Inhaber" statt wie die
-// Person. Eine eigene Komponente (`CategoryPicker`, `Auswahl`) benennt sich deshalb weiter
+// Person. Eine eigene Komponente (`Auswahl`) benennt sich deshalb weiter
 // selbst, wie vorher; ein `for` auf eine id, die niemand setzt, gibt es dabei nicht.
 //
 // **Der Pflicht-Stern ist `aria-hidden`.** Er ist eine Markierung fürs Auge; im Namen

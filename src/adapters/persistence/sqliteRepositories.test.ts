@@ -308,6 +308,15 @@ describe("Budget-Repository", () => {
     expect(danach).toMatchObject({ art: "uebertrag", kontoId: "giro" });
     expect(danach.bezeichnung).toBeUndefined();
     expect(danach.traegtAb).toBeUndefined();
+    expect(danach.artwechsel).toBeUndefined();
+    expect(danach.anfangsbestand).toBeUndefined();
+
+    // Mitgebrachtes und die Wechsel der Art, aufsteigend; Speichern schreibt die Reihe ganz.
+    const artwechsel = [{ abMonat: "2026-05", art: "monatlich" as const }, { abMonat: "2026-08", art: "uebertrag" as const }];
+    await budgetRepository.speichern({ ...b, anfangsbestand: 30000, artwechsel });
+    expect((await budgetRepository.alle()).find((x) => x.id === b.id)).toMatchObject({ anfangsbestand: 30000, artwechsel });
+    await budgetRepository.speichern({ ...b, artwechsel: artwechsel.slice(0, 1) });
+    expect((await budgetRepository.alle()).find((x) => x.id === b.id)!.artwechsel).toEqual(artwechsel.slice(0, 1));
   });
 
   it("löscht ein Budget", async () => {

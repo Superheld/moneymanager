@@ -8,34 +8,26 @@
 
 import {
   kategorieUnterbaum,
-  mindestRuecklage,
   ruecklagenKonten,
   realerKontostand,
   ruecklagenDeckung,
   ruecklagenfluss,
-  vertragsstatus,
   zielwertGesamt,
   zyklusSoll,
   zyklusUngedeckt,
   hatGeschichte,
   istAltbestand,
-  getrageneBuchungen,
   ruecklagenEntnahmenAus,
   monatsRuecklageIm,
   ruecklagengruppe,
-  ruecklagenFortschreibung,
   ruecklagenstand,
-  verlaufsfenster,
   wertverlustNeben,
   wertverlustplan,
-  wertverlustVerlauf,
   type Wertverlust,
-  type Wertverlustpunkt,
   abschliessen,
   abschlussstaende,
   type Abschlussstand,
   type Ruecklagenentnahme,
-  type Fortschreibungsmonat,
   type Zustaendigkeitssicht,
   type Ruecklagengruppe,
   type Cent,
@@ -43,7 +35,6 @@ import {
   type Kategorie,
   type Ruecklage,
   type RuecklagenDeckung,
-  type Ruecklagenfluss,
   type Zahlungskonto,
 } from "../../core";
 import type {
@@ -59,9 +50,8 @@ import { spurenAus } from "../buchung/zahlungsspuren";
 import { belegZuBuchung } from "../buchung/belegZuBuchung";
 import { buchungsname } from "../buchung/buchungszeile";
 import type { Umsatz } from "../import/umsatz";
-import { buchungszeile, zeilenkontext, type Buchungszeile, type Zeilenkontext } from "../buchung/buchungszeile";
-import { vertragsnamenLaden } from "../vertraege/vertragszuordnung";
 import { anspruchsbestandLaden, uebertragAnspruecheAus, type BudgetanspruchDeps } from "../kontobelegung";
+import { suchtreffer } from "./suchtreffer";
 import { wartendeZuordnungen, type WartendeZuordnung } from "./wartendeZuordnungen";
 
 /**
@@ -116,15 +106,9 @@ export function kaufbuchungswahl(
 ): Kaufbuchung[] {
   const frei = sicht.kaufwahl.filter((b) => !b.kaufVon || b.kaufVon === ruecklageId);
   const vorn = frei.filter((b) => b.id === gewaehlt);
-  const worte = suche.toLowerCase().split(/\s+/).filter(Boolean);
-  if (worte.length === 0) return vorn;
-  const trifft = (b: Kaufbuchung) => {
-    const name = b.bezeichnung.toLowerCase();
-    // Der Betrag in Haupteinheiten, mit Punkt und mit Komma: wer „1199" oder „1199,00"
-    // tippt, meint dieselbe Zahlung.
-    const betrag = (Math.abs(b.betrag) / 100).toFixed(2);
-    return worte.every((w) => name.includes(w) || b.datum.includes(w) || betrag.startsWith(w.replace(",", ".")));
-  };
+  if (!suche.trim()) return vorn;
+  const passt = suchtreffer(suche);
+  const trifft = (b: Kaufbuchung) => passt({ name: b.bezeichnung, datum: b.datum, betrag: b.betrag });
   return [...vorn, ...frei.filter((b) => b.id !== gewaehlt && trifft(b)).slice(0, KAUFWAHL_ANZAHL)];
 }
 
@@ -187,7 +171,7 @@ export interface Ausbuchungszeile {
    * die Buchung prüft. Zwei Beträge für denselben Kauf liefen sonst auseinander.
    */
   readonly ausgabe: Cent;
-  /** Die verknüpfte Buchung, falls es sie noch gibt — der Weg in den Buchungsdialog. */
+  /** Die verknüpfte Buchung, falls es sie noch gibt — der Weg in das Buchungsblatt. */
   readonly buchung?: IstBuchung;
   /** Empfänger, sonst Notiz oder Verwendungszweck der Buchung; leer ohne Buchung. */
   readonly buchungsname: string;
@@ -375,145 +359,39 @@ export interface Ruecklagenzeile {
   /** Der Name des Kontos; fehlt ohne Konto oder wenn es das Konto nicht mehr gibt. */
   readonly kontoName?: string;
   /**
-   * Wie sie endet: `abschliessen` bei einer mit Kategorie und bei einem Wertverlust
-   * (Paket 5, ohne Buchungswahl), `ausbuchen` beim Altbestand ohne Kategorie (mit
-   * Buchungswahl, wie vorher).
-   */
-  readonly abschlussweg: "abschliessen" | "ausbuchen";
-  /**
    * Der Wertverlust des Gegenstands bis heute und was der Stand davon nicht deckt — nur,
    * wenn Kauf und Nutzungsdauer angegeben sind (Migration 82). Eine Anzeige neben dem
    * Stand; der Stand selbst bleibt, wie er ist.
    */
   readonly wertverlust?: Wertverlust;
-  /**
-   * Nur an einer Sparrate: ihr Stand am Ende jedes der letzten zwölf Monate, ältester
-   * zuerst — die kleine Linie in der Zeile (`StandLinie`). Dieselbe Fortschreibung wie im
-   * Verlauf (`ruecklagenVerlauf`); bis 2026-12-06 rechnete die Oberfläche sie selbst aus
-   * der mitgeschickten Sicht.
-   */
-  readonly linie?: readonly Cent[];
 }
 
 export interface Ruecklagensicht {
   readonly ruecklagen: readonly Ruecklage[];
   /** Die eine Liste des Bereichs, nach Name. */
   readonly zeilen: readonly Ruecklagenzeile[];
-  // Bis 2026-12-06 standen hier auch die Sicht hinter Stand und Entnahmen
-  // (`verlaufsicht`), der Zeilenkontext und zwei Listen über fast alle Buchungen
-  // (`buchungswahl`, `kaufwahl`), damit der Bildschirm Verlauf, Buchungen eines Monats,
-  // Abschlussvorschau und die beiden Auswahlen selbst rechnen konnte. Im Server-Betrieb
-  // ging damit bei jedem Öffnen des Bereichs der ganze Kontoauszug über die Leitung. Was
-  // der Bildschirm nachfragt, rechnen jetzt eigene Use-Cases dort, wo die Daten liegen
-  // (`ruecklageVerlaufLaden`, `ruecklagezeilenLaden`, `abschlussvorschauLaden`,
-  // `buchungswahlLaden`, `kaufsucheLaden`) — mit denselben Funktionen wie vorher.
   readonly konten: readonly Zahlungskonto[];
-  /** Für die Kategoriewahl im Dialog. */
   readonly kategorien: readonly Kategorie[];
   readonly kontoNamen: ReadonlyMap<string, string>;
   /** Reicht das Ersparte für den bis heute aufgelaufenen Bedarf? Je Rücklage ein Posten. */
   readonly deckung: RuecklagenDeckung;
-  /** Summe der monatlichen Raten beider Sorten — derselbe Wert wie `fluss.bedarf`. */
+  /** Summe der monatlichen Raten beider Sorten (`ruecklagenfluss`). */
   readonly proMonat: Cent;
   /** Summe der Ziele — freie Rücklagen zählen nicht mit, sie haben keins. */
   readonly zielwert: Cent;
-  /** Faustformel: drei Monats-Vertragseinnahmen. Ein Massstab, keine Regel. */
-  readonly mindest: Cent;
   /**
    * Was auf den Rücklagenkonten heute liegt (`ruecklagenKonten`: Klasse Rücklage oder
-   * einer Rücklage zugeordnet): der KONTOSTAND, nicht die Deckung. Der Tacho misst nicht
-   * diese Zahl, sondern `ruecklagenStandOhneWeitere`.
+   * einer Rücklage zugeordnet): der KONTOSTAND, nicht die Deckung.
    */
   readonly ruecklagenStand: Cent;
-  /**
-   * Der Teil von `ruecklagenStand`, den weitere Ansprüche binden (`RuecklagenDeckung.weitere`,
-   * ihr gedeckter Teil auf den Rücklagenkonten) — Geld, das da ist, aber schon etwas anderem
-   * gehört. Die Belegung sagt, was das ist; dieser Bereich kennt nur „weitere".
-   */
-  readonly ruecklagenStandWeitere: Cent;
-  /**
-   * Die Zahl, die der Tacho gegen `mindest` stellt (seit 2026-12-04): der Stand der
-   * Rücklagenkonten OHNE den Teil, den die Belegung einem weiteren Anspruch zurechnet.
-   * Die Faustformel fragt, was den Rücklagen wirklich zur Verfügung steht; Geld, das schon
-   * jemand anderem gehört, ist dort kein Notgroschen. Was die Sparziele selbst binden,
-   * bleibt drin — sie sind das, wofür die Konten da sind.
-   */
-  readonly ruecklagenStandOhneWeitere: Cent;
-  /** Die monatlichen Vertragseinnahmen, aus denen `mindest` folgt. */
-  readonly vertragseinnahmen: Cent;
   /**
    * Was bisher ausgebucht wurde, jüngste zuerst — laufende wie beendete Rücklagen
    * (`ruecklagenGeschichte`).
    */
   readonly geschichte: readonly Ausbuchungszeile[];
-  /** Was von den liquiden Mitteln in die Rücklagen wandert — Bedarf, Plan und Ist. */
-  readonly fluss: Ruecklagenfluss;
-  /** Was an jeder Kategorie schon hängt — für die Hinweise im Dialog. */
-  readonly kategoriebelegung: Kategoriebelegung;
-  /** Was auf eine Zuordnung wartet — die Karte „Wartet auf Zuordnung" (`wartendeZuordnungen`). */
+  /** Was auf eine Zuordnung wartet (`wartendeZuordnungen`). */
   readonly wartend: readonly WartendeZuordnung[];
 }
-
-/**
- * Was an einer Kategorie schon hängt, für den Dialog einer Rücklage: hängt dort schon
- * eine, warten Buchungen dort künftig auf eine Zuordnung; liegt dort ein Budget, nimmt
- * eine neue Rücklage dort nichts an (Hinweis auf eine Unterkategorie).
- */
-export interface Kategoriebelegung {
-  /** Kategorie-ID → die laufenden Rücklagen daran. */
-  readonly ruecklagen: ReadonlyMap<string, readonly { readonly id: string; readonly bezeichnung: string }[]>;
-  /** Kategorien, an denen etwas anderes hängt, das dort vorgeht. */
-  readonly vergeben: ReadonlySet<string>;
-}
-
-function kategoriebelegung(ruecklagen: readonly Ruecklage[], budgets: readonly { kategorieId: string }[]): Kategoriebelegung {
-  const an = new Map<string, { id: string; bezeichnung: string }[]>();
-  for (const r of ruecklagen) {
-    if (!r.kategorieId) continue;
-    const liste = an.get(r.kategorieId) ?? [];
-    liste.push({ id: r.id, bezeichnung: r.bezeichnung });
-    an.set(r.kategorieId, liste);
-  }
-  return { ruecklagen: an, vergeben: new Set(budgets.map((b) => b.kategorieId)) };
-}
-
-/**
- * Die monatlichen Einnahmen aus Verträgen, auf den Monat normalisiert.
- *
- * Nur laufende Verträge und nur Zuflüsse. Ein jährlicher Vertrag wird durch zwölf
- * geteilt: sonst hinge die Faustformel am Kalender — im Monat der Jahreszahlung
- * spränge die Mindestrücklage, in den elf anderen fehlte sie.
- */
-function vertragseinnahmenProMonat(
-  regeln: readonly { betrag: Cent; rhythmus: string; charakter: string; vertragId?: string }[],
-): Cent {
-  let summe = 0;
-  for (const r of regeln) {
-    if (!r.vertragId) continue;
-    // Nur Erträge. Der Charakter entscheidet und nicht das Vorzeichen des Betrags: eine
-    // Zahlungsregel ist eine PLANGRÖSSE, und dort trägt die Einordnung die Richtung
-    // (siehe „Für eine PLANGRÖSSE bleibt die Ableitung" in `src/core/buchung/CLAUDE.md`).
-    if (r.charakter !== "Ertrag") continue;
-    const monate = RHYTHMUS_IN_MONATEN[r.rhythmus] ?? 1;
-    summe += Math.abs(r.betrag) / monate;
-  }
-  return Math.round(summe);
-}
-
-/**
- * Wie viele Monate ein Rhythmus überspannt.
- *
- * Bewusst hier und nicht aus `RHYTHMUS_MONATE` des Kerns übernommen: dort steht die
- * Projektion für den Zahlungskalender, hier eine Normalisierung auf den Monat. Sollten
- * die beiden je auseinanderlaufen, ist das ein Fehler in genau einer von ihnen — und mit
- * einer geteilten Konstante fiele er in beiden zugleich falsch aus.
- */
-const RHYTHMUS_IN_MONATEN: Record<string, number> = {
-  monatlich: 1,
-  vierteljaehrlich: 3,
-  halbjaehrlich: 6,
-  jaehrlich: 12,
-};
 
 /** Erster Tag des Folgemonats — die obere, ausschliessende Grenze des laufenden Monats. */
 function monatDanach(heute: string): string {
@@ -542,14 +420,6 @@ export async function ruecklagenLaden(
       deps.ruecklagenzuordnungRepo.alle(),
     ]);
   const kontostaende = new Map(konten.map((k) => [k.id, realerKontostand(k, buchungen)]));
-  // Nur ungekündigte Verträge: ein gekündigter zahlt bald nicht mehr ein, und eine
-  // Mindestrücklage auf Einnahmen zu stützen, deren Ende schon feststeht, wäre die falsche
-  // Beruhigung — auch wenn das Ende noch ein paar Monate entfernt ist.
-  const laufend = new Set(vertraege.filter((v) => vertragsstatus(v, heute) === "aktiv").map((v) => v.id));
-  const einnahmen = vertragseinnahmenProMonat(
-    regeln.filter((r) => r.vertragId && laufend.has(r.vertragId)),
-  );
-
   // Das Ist über den LAUFENDEN Monat, weil Bedarf und Plan Monatsgrössen sind. Ein
   // Fenster über den ganzen Bestand daneben verglichen Jahre mit einem Monat.
   const fluss = ruecklagenfluss(
@@ -581,17 +451,10 @@ export async function ruecklagenLaden(
       soll: p.soll,
       tatsaechlich: p.tatsaechlich,
       kontoName: r.kontoId ? kontoNamen.get(r.kontoId) : undefined,
-      abschlussweg: istAltbestand(r) ? "ausbuchen" : "abschliessen",
-      ...(ruecklagengruppe(r) === "sparrate"
-        ? { linie: ruecklagenVerlauf({ verlaufsicht: budget.sicht }, r, heute, 12).map((m) => m.rest) }
-        : {}),
     };
   });
 
   const ruecklagenStand = [...aufRuecklagenkonten].reduce((s, id) => s + (kontostaende.get(id) ?? 0), 0);
-  const ruecklagenStandWeitere = deckung.weitere
-    .filter((p) => aufRuecklagenkonten.has(p.kontoId))
-    .reduce((s, p) => s + p.gedeckt, 0);
 
   return {
     ruecklagen,
@@ -602,11 +465,7 @@ export async function ruecklagenLaden(
     deckung,
     proMonat: fluss.bedarf,
     zielwert: zielwertGesamt(ruecklagen),
-    mindest: mindestRuecklage(einnahmen),
     ruecklagenStand,
-    ruecklagenStandWeitere,
-    ruecklagenStandOhneWeitere: Math.max(0, ruecklagenStand - ruecklagenStandWeitere),
-    vertragseinnahmen: einnahmen,
     geschichte: ruecklagenGeschichte(ausbuchungen, beendete, buchungen, umsaetze, {
       ruecklagen: [...ruecklagen, ...beendete],
       entnahmen: budget.bestand.entnahmen ?? new Map(),
@@ -615,47 +474,7 @@ export async function ruecklagenLaden(
       buchungen, kategorien, budgets: budget.budgets, konten, zuordnungen: vertragszuordnungen, vertraege,
       ausbuchungen, ruecklagen, beendete, ruecklagenzuordnungen,
     }, umsaetze),
-    fluss,
-    kategoriebelegung: kategoriebelegung(ruecklagen, budget.budgets),
   };
-}
-
-/**
- * Der Verlauf einer Rücklage: die letzten `anzahl` Monate bis einschliesslich des Monats von
- * `heute`, jeder als Fortschreibung (Übertrag, Rate, Entnahmen, Rest) — dieselbe Form wie
- * beim Budget (`Fortschreibungsmonat`), für JEDE Rücklage. Bis Paket 4 hatte das nur das aufbauende
- * Budget. Rein: geladen wird in `ruecklageVerlaufLaden`, gegen dieselbe Sicht wie die Liste.
- */
-export function ruecklagenVerlauf(s: { readonly verlaufsicht: Zustaendigkeitssicht }, r: Ruecklage, heute: string, anzahl = 12): Fortschreibungsmonat[] {
-  const { vonMonat, bisMonat } = verlaufsfenster(heute, anzahl);
-  const entnahmen = ruecklagenEntnahmenAus(s.verlaufsicht).get(r.id) ?? [];
-  return ruecklagenFortschreibung(r, s.verlaufsicht.ausbuchungen ?? [], entnahmen, vonMonat, bisMonat);
-}
-
-/**
- * Der Wertverlust im selben Fenster wie `ruecklagenVerlauf`, Monat für Monat ab dem Kauf —
- * die zweite Linie im Verlauf. Leer ohne Kauf und Nutzungsdauer. Er beginnt beim Kauf und
- * damit oft VOR der Rücklage: verloren hat der Gegenstand seit dem Kauf, und genau diesen
- * Abstand zur Linie des Stands soll der Verlauf zeigen.
- */
-export function ruecklagenWertverlust(r: Ruecklage, heute: string, anzahl = 12): Wertverlustpunkt[] {
-  if (!r.kauf) return [];
-  const { vonMonat, bisMonat } = verlaufsfenster(heute, anzahl);
-  return wertverlustVerlauf(r.kauf, vonMonat, bisMonat, heute);
-}
-
-/**
- * Die Buchungen, die eine Rücklage in einem Monat des Verlaufs getragen hat — als
- * `Buchungszeile`, mit Vorzeichen wie überall. Dieselbe Auswahl wie ihr Stand.
- */
-export function ruecklagenzeilenImMonat(
-  s: { readonly verlaufsicht: Zustaendigkeitssicht; readonly zeilenkontext: Zeilenkontext },
-  r: Ruecklage,
-  monat: Pick<Fortschreibungsmonat, "von" | "bis">,
-): readonly Buchungszeile[] {
-  return getrageneBuchungen(s.verlaufsicht, r.id, monat.von, monat.bis).map((p) =>
-    buchungszeile(p.buchung, -p.betrag, p.kategorieId, s.zeilenkontext),
-  );
 }
 
 /** Was ein Abschluss an einem Tag ergäbe — der Stand, den der Dialog vor dem Speichern zeigt. */
@@ -695,6 +514,8 @@ export function abschlussvorschau(s: { readonly verlaufsicht: Zustaendigkeitssic
  * jüngsten.
  */
 function buchungswahlAus(buchungen: readonly IstBuchung[], umsaetze: readonly Umsatz[]): Buchungswahl[] {
+  // Eine von Hand erfasste Buchung hat keinen Beleg; ihr Name ist ihre Notiz.
+  const notizen = new Map(buchungen.map((b) => [b.id, b.notiz]));
   return spurenAus(buchungen, umsaetze)
     // Nur Abflüsse: eine Rücklage wird ausgegeben, nicht eingenommen.
     .filter((sp) => sp.betrag < 0)
@@ -703,7 +524,7 @@ function buchungswahlAus(buchungen: readonly IstBuchung[], umsaetze: readonly Um
       id: sp.id,
       datum: sp.datum,
       betrag: sp.betrag,
-      bezeichnung: sp.gegenpartei || sp.verwendungszweck || "",
+      bezeichnung: sp.gegenpartei || sp.verwendungszweck || notizen.get(sp.id) || "",
       kategorieId: sp.kategorieId,
     }));
 }
@@ -722,6 +543,7 @@ function kaufwahlAus(e: {
   mitVertrag: ReadonlySet<string>;
 }): Kaufbuchung[] {
   const kaufVon = new Map<string, string>();
+  const notizen = new Map(e.buchungen.map((b) => [b.id, b.notiz]));
   for (const a of e.ausbuchungen) if (a.zyklusKaufBuchungId) kaufVon.set(a.zyklusKaufBuchungId, a.ruecklageId);
   for (const r of e.ruecklagen) if (r.kauf?.buchungId) kaufVon.set(r.kauf.buchungId, r.id);
   return spurenAus(e.buchungen.filter((b) => b.charakter === "Aufwand" && b.transferId == null && b.betrag < 0 && !e.mitVertrag.has(b.id)), e.umsaetze)
@@ -730,7 +552,7 @@ function kaufwahlAus(e: {
       id: sp.id,
       datum: sp.datum,
       betrag: sp.betrag,
-      bezeichnung: sp.gegenpartei || sp.verwendungszweck || "",
+      bezeichnung: sp.gegenpartei || sp.verwendungszweck || notizen.get(sp.id) || "",
       kategorieId: sp.kategorieId,
       ...(kaufVon.has(sp.id) ? { kaufVon: kaufVon.get(sp.id) } : {}),
     }));
@@ -749,46 +571,9 @@ function kaufwahlAus(e: {
 // Laden ohnehin.
 // ---------------------------------------------------------------------------
 
-/** Der Verlauf einer Rücklage und, mit Kauf und Nutzungsdauer, ihr Wertverlust daneben. */
-export interface Ruecklagenverlauf {
-  readonly monate: readonly Fortschreibungsmonat[];
-  readonly wertverlust: readonly Wertverlustpunkt[];
-}
-
 /** Die Rücklage zur ID in der Sicht — laufend oder beendet, wie die Zuständigkeit sie kennt. */
 function ruecklageIn(sicht: Zustaendigkeitssicht, id: string): Ruecklage | undefined {
   return (sicht.ruecklagen ?? []).find((r) => r.id === id);
-}
-
-export async function ruecklageVerlaufLaden(
-  deps: RuecklagenDeps,
-  ruecklageId: string,
-  heute: string,
-  anzahl = 12,
-): Promise<Ruecklagenverlauf> {
-  const { sicht } = await anspruchsbestandLaden(deps);
-  const r = ruecklageIn(sicht, ruecklageId);
-  if (!r) return { monate: [], wertverlust: [] };
-  return { monate: ruecklagenVerlauf({ verlaufsicht: sicht }, r, heute, anzahl), wertverlust: ruecklagenWertverlust(r, heute, anzahl) };
-}
-
-/** Die Buchungen, die eine Rücklage zwischen `von` und `bis` getragen hat (`ruecklagenzeilenImMonat`). */
-export async function ruecklagezeilenLaden(
-  deps: RuecklagenDeps,
-  ruecklageId: string,
-  von: string,
-  bis: string,
-): Promise<readonly Buchungszeile[]> {
-  const [{ sicht }, konten, umsaetze, vertragsnamen] = await Promise.all([
-    anspruchsbestandLaden(deps),
-    deps.kontoRepo.alle(),
-    deps.umsatzRepo.alle(),
-    vertragsnamenLaden(deps.zuordnungRepo, deps.vertragRepo),
-  ]);
-  const r = ruecklageIn(sicht, ruecklageId);
-  if (!r) return [];
-  const kontext = zeilenkontext(umsaetze, konten, sicht.kategorien, vertragsnamen);
-  return ruecklagenzeilenImMonat({ verlaufsicht: sicht, zeilenkontext: kontext }, r, { von, bis });
 }
 
 /** Was ein Abschluss am Tag `am` ergäbe (`abschlussvorschau`) — der Dialog fragt bei jedem Datum. */
