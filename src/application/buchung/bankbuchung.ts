@@ -8,7 +8,8 @@
 // auch der eines Geräts am Server.
 
 import { FachlicherFehler } from "../../core";
-import { hatBankbeleg, type Umsatz } from "../import";
+import { stapelVerdacht } from "../dubletten/dublettensicht";
+import { hatBankbeleg, zurueckholen, type Umsatz } from "../import";
 import type { BelegeNachBuchung, UmsatzRepository } from "../ports";
 
 type Belege = Pick<BelegeNachBuchung, "zuBuchungen">;
@@ -21,6 +22,22 @@ export async function vonDerBank(umsatzRepo: Belege, ids: readonly string[]): Pr
 /** Wirft, wenn eine davon von der Bank kam; dann ist noch nichts geschrieben. */
 export async function bankbuchungenSchuetzen(umsatzRepo: Belege, ids: readonly string[]): Promise<void> {
   if ((await vonDerBank(umsatzRepo, ids)).size > 0) throw new FachlicherFehler("buchung.bankBleibt");
+}
+
+/**
+ * Zeilen aus einer Datei, die auch die Bank gemeldet hat und die noch nicht gebucht sind. Ein Abruf
+ * wird eins zu eins gebucht; ohne sie fehlte im Kontostand, was bei der Bank schon steht.
+ *
+ * Eine weggelegte zählt mit, ausser es gibt auf dem Konto eine gebuchte, die dieselbe sein kann:
+ * dann hat jemand zwischen den beiden schon entschieden. `duplikat` sagt das von sich aus. Was
+ * früher aus einem Abruf (`abruflaeufe`) verworfen wurde, bleibt es.
+ */
+export function nachzubuchen(umsaetze: readonly Umsatz[], kontoId: string, abruflaeufe: ReadonlySet<string>): Umsatz[] {
+  const amKonto = umsaetze.filter((u) => u.zahlungskontoId === kontoId);
+  const gemeldet = amKonto.filter((u) => hatBankbeleg(u) && !abruflaeufe.has(u.laufId));
+  const weggelegt = gemeldet.filter((u) => u.status === "verworfen");
+  const entschieden = stapelVerdacht(weggelegt, amKonto.filter((u) => u.status === "verbucht"));
+  return [...gemeldet.filter((u) => u.status === "neu"), ...weggelegt.filter((u) => !entschieden.has(u.id)).map(zurueckholen)];
 }
 
 /**

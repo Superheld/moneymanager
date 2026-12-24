@@ -25,6 +25,10 @@ bleibt löschbar; was aus einer Datei kam, geht zurück zu den eingelesenen Zeil
 Tag und Betrag solcher Buchungen stehen fest, auch wenn das Konto keinen Bankzugang mehr hat, und
 eine eingelesene Zeile, die auch die Bank gemeldet hat, lässt sich nicht weglegen.
 
+**Geändert:** **Was die Bank meldet, wird immer gebucht.** Lag dieselbe Zahlung schon aus einer Datei
+da und wartete, bucht der Abruf sie jetzt mit, einmal. Vorher fehlte sie im Kontostand, bis du sie
+bestätigt hattest.
+
 **Behoben:** Eine getrennte Umbuchung, die danach eine Kategorie bekommt oder aufgeteilt wird,
 **zählt jetzt als Ausgabe oder Einnahme**. Vorher blieb sie in den Budgets unsichtbar.
 

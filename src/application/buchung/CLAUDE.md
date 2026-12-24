@@ -37,6 +37,10 @@ noch vorhält.
   einzeln da, wie nach „Trennen“.
 - **Eine Zeile aus einer Datei, die auch die Bank gemeldet hat, lässt sich nicht weglegen**
   (`laesstSichWeglegen` in `../inboxsicht.ts`), einzeln nicht und nicht mit einer Suche.
+- **Und der nächste Abruf bucht sie** (`nachzubuchen`), auch eine weggelegte: ein Abruf wird eins zu
+  eins gebucht. Weggelegt bleibt nur, was neben einer gebuchten liegt, die dieselbe sein kann; dort hat
+  jemand schon entschieden. Ist die App sich bei zwei Zeilen nicht sicher, stehen beide da, und
+  „Zu erledigen“ fragt.
 - **Der Beleg löst sich nicht von seiner Buchung** (`belegstandSpeichern`): sonst wüsste niemand
   mehr, woher sie kam, und sie liesse sich im nächsten Schritt löschen.
 - **Was jemand an ihr geändert hat, bleibt änderbar** und lässt sich zurücknehmen: Kategorie,

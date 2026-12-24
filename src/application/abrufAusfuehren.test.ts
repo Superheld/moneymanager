@@ -345,6 +345,50 @@ describe("abrufAusfuehren", () => {
     expect(f.buchungen).toHaveLength(1);
   });
 
+  describe("was schon aus einer Datei dalag", () => {
+    const beleg = { buchungstag: "2026-08-17", betrag: -1234, waehrung: "EUR", gegenpartei: "Laden", verwendungszweck: "Einkauf", rohHash: "h-datei" };
+    const zeile = (id: string, status: string, mehr: object = {}) => ({ id, laufId: "l-datei", zahlungskontoId: "k1", status, ...beleg, belege: [{ ...beleg, id, laufId: "l-datei", quelle: "finanzguru", zeitpunkt: "2026-08-17T00:00:00Z" }], ...mehr });
+    async function abrufen(...vorher: object[]) {
+      const { adapter } = fakeAdapter({ konten: [bankkonto()] });
+      const f = fakes([zuordnung]);
+      f.laeufe.push({ id: "l-datei", quelle: "finanzguru" }, { id: "l-bank", quelle: "fints" });
+      f.umsaetze.push(...vorher);
+      // Wie im Bestand: der Beleg der Bank hängt danach an der Zahlung.
+      f.deps.umsatzRepo.belegAnhaengen = (async (id: string, b: object) => {
+        const u = f.umsaetze.find((x) => x.id === id);
+        u.belege = [...u.belege, { ...b, quelle: "fints", zeitpunkt: "2026-08-18T00:00:00Z" }];
+      }) as never;
+      const befund = await abrufAusfuehren(zugang, "1234", async () => undefined, { adapter, ...f.deps });
+      expect(befund.konten[0].fehler).toBeUndefined();
+      return f;
+    }
+
+    it.each(["neu", "verworfen"])("%s: meldet die Bank dieselbe Zahlung, ist sie einmal gebucht", async (status) => {
+      const f = await abrufen(zeile("datei", status));
+      expect(f.buchungen).toHaveLength(1);
+      expect(f.buchungen[0]).toMatchObject({ betrag: -1234, kontoId: "k1", zuPruefen: true });
+      expect(f.umsaetze).toHaveLength(1);
+      expect(f.umsaetze[0]).toMatchObject({ id: "datei", status: "verbucht", istbuchungId: f.buchungen[0].id });
+    });
+
+    it("eine andere Zeile der Datei wartet weiter", async () => {
+      const f = await abrufen(zeile("andere", "neu", { betrag: -99, gegenpartei: "Vibora", buchungstag: "2026-07-01" }));
+      expect(f.umsaetze.find((u) => u.id === "andere").status).toBe("neu");
+      expect(f.buchungen).toHaveLength(1);
+    });
+
+    const bankbeleg = { ...beleg, id: "b", laufId: "l-bank", quelle: "fints", zeitpunkt: "2026-08-10T00:00:00Z" };
+    it("weggelegt neben einer gebuchten, die dieselbe sein kann: dabei bleibt es", async () => {
+      const f = await abrufen(zeile("gebucht", "verbucht", { istbuchungId: "b-alt", belege: [bankbeleg] }), zeile("weg", "verworfen", { belege: [{ ...bankbeleg, id: "c" }] }));
+      expect(f.umsaetze.find((u) => u.id === "weg").status).toBe("verworfen");
+    });
+
+    it("was früher aus einem Abruf verworfen wurde, bleibt es", async () => {
+      const f = await abrufen(zeile("frueher", "verworfen", { laufId: "l-bank", buchungstag: "2026-07-01", belege: [{ ...bankbeleg, buchungstag: "2026-07-01" }] }));
+      expect(f.umsaetze.find((u) => u.id === "frueher").status).toBe("verworfen");
+    });
+  });
+
   it("holt den Zeitraum und schreibt den Stand fort", async () => {
     const { adapter, anfragen } = fakeAdapter({ konten: [bankkonto()] });
     const f = fakes([zuordnung]);

@@ -31,6 +31,10 @@
 //     Der Preis: eine mögliche Dublette zählt kurz im Saldo mit, bis du sie ansiehst.
 //     Der Rückgriff (Punkt 1) erzeugt genau solche Zeilen, deshalb ist die Markierung
 //     kein Nebenweg, sondern der Hauptweg.
+//
+//     Dazu gehört seit 2026-12-24 auch, was schon aus einer DATEI dalag und noch nicht
+//     gebucht war: meldet die Bank dieselbe Zahlung, hängt ihr Beleg an der Zeile, und
+//     gebucht wird sie wie jede andere von ihr (`nachzubuchen`).
 
 import type {
   DepotRepository,
@@ -42,8 +46,10 @@ import type {
 import { depotUebernehmen, type DepotUebernahme } from "./depot/depotUebernehmen";
 import { vertraegePflegen, type PflegeDeps } from "./vertraege/vertragszuordnung";
 import { vorschlagMitKatalog, type Vorschlagskontext } from "./klassifikator/vorschlag";
+import { ABRUF_QUELLEN } from "./import/importLauf";
 import { quelleKeyFuer } from "./import/kontoMatch";
 import { umsaetzeUebernehmen, type UebernahmeErgebnis } from "./import/umsaetzeUebernehmen";
+import { nachzubuchen } from "./buchung/bankbuchung";
 import { umbuchungenErkennen } from "./buchung/umbuchungenErkennen";
 import { umsaetzeVerbuchen } from "./buchung/umsatzVerbuchen";
 import { bankAnker, istAktiv } from "../core";
@@ -444,7 +450,12 @@ export async function abrufAusfuehren(
 
       // Alles aus diesem Lauf direkt verbuchen. Ein Verdacht hält nichts mehr auf: er
       // steht am Umsatz und wird im Auszug an BEIDEN Zeilen gezeigt (siehe Kopf, 4).
-      const frisch = (await deps.umsatzRepo.offene()).filter((u) => u.laufId === ergebnis.laufId);
+      const [umsaetze, laeufe] = await Promise.all([deps.umsatzRepo.alle(), deps.laufRepo.alle()]);
+      const abruflaeufe = new Set(laeufe.filter((l) => ABRUF_QUELLEN.has(l.quelle)).map((l) => l.id));
+      const frisch = [
+        ...umsaetze.filter((u) => u.status === "neu" && u.laufId === ergebnis.laufId),
+        ...nachzubuchen(umsaetze, zahlungskonto.id, abruflaeufe),
+      ];
       if (frisch.length > 0) {
         await umsaetzeVerbuchen(frisch, {
           ledgerRepo: deps.ledgerRepo,
