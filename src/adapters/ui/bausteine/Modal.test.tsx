@@ -37,7 +37,7 @@ describe("Modal", () => {
     const nutzer = userEvent.setup();
 
     // Der innere wird IM äusseren gerendert — genau so entsteht die Verschachtelung in
-    // der App (Buchungsdialog → Kategorie-Picker).
+    // der App (ein Dialog, der einen zweiten öffnet).
     render(
       <Modal title="Aussen" onClose={() => geschlossen.push("aussen")}>
         <Modal title="Innen" onClose={() => geschlossen.push("innen")} z={60}>

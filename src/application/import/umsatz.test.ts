@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FachlicherFehler } from "../../core";
-import { alsDuplikat, kategorisieren, verbuchen, verwerfen, zurueckholen, zuruecksetzen, type Umsatz } from "./umsatz";
+import { kategorisieren, verbuchen, verwerfen, zurueckholen, zuruecksetzen, type Umsatz } from "./umsatz";
 
 function basis(over: Partial<Umsatz> = {}): Umsatz {
   return {
@@ -36,9 +36,8 @@ describe("Umsatz — Statusmaschine", () => {
     expect(() => verbuchen(basis(), "")).toThrow(FachlicherFehler);
   });
 
-  it("alsDuplikat und verwerfen sind terminal — danach geht keine Transition mehr", () => {
-    const dup = alsDuplikat(basis());
-    expect(dup.status).toBe("duplikat");
+  it("ein Duplikat und eine weggelegte Zeile sind terminal — danach geht keine Transition mehr", () => {
+    const dup: Umsatz = { ...basis(), status: "duplikat" };
     expect(() => verbuchen(dup, "x")).toThrow(FachlicherFehler);
     expect(() => kategorisieren(dup, { charakter: "Aufwand", quelle: "manuell" })).toThrow(FachlicherFehler);
 
@@ -56,7 +55,7 @@ describe("Umsatz — Statusmaschine", () => {
     // Ohne den Rückweg nahm ein versehentliches Verwerfen den Betrag aus dem Kontostand
     // mit — und die Zeile war nirgends mehr zu sehen.
     expect(zurueckholen(verwerfen(basis())).status).toBe("neu");
-    expect(zurueckholen(alsDuplikat(basis())).status).toBe("neu");
+    expect(zurueckholen({ ...basis(), status: "duplikat" }).status).toBe("neu");
   });
 
   it("zurueckholen gilt nicht für offene oder verbuchte Zeilen", () => {

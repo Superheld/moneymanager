@@ -12,7 +12,6 @@ import {
   ruecklagenKonten,
   sollRuecklage,
   hatZiel,
-  mindestRuecklage,
   zielwertGesamt,
   zyklusUngedeckt,
   type Ruecklage,
@@ -208,19 +207,6 @@ describe("Rücklage ohne Ziel", () => {
 });
 
 /** Reine Information: die Faustformel für den Notgroschen. */
-describe("mindestRuecklage", () => {
-  it("nimmt drei Monatseinnahmen", () => {
-    expect(mindestRuecklage(euroZuCent(3000))).toBe(euroZuCent(9000));
-  });
-
-  it("lässt den Faktor offen — die Formel ist eine Faustregel, keine Herleitung", () => {
-    expect(mindestRuecklage(euroZuCent(3000), 6)).toBe(euroZuCent(18000));
-  });
-
-  it("wird bei Einnahmen von 0 nicht negativ", () => {
-    expect(mindestRuecklage(-5000)).toBe(0);
-  });
-});
 
 describe("zyklusUngedeckt", () => {
   // 1200 in 12 Monaten ab Januar, ausgebucht Anfang Juli: sechs Monate, also 600 angespart.

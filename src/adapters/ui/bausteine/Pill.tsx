@@ -1,5 +1,5 @@
 // Pill — das kleine runde Etikett: sagt, was etwas IST (Charakter einer Zahlung, Status,
-// Plan gegen Ist). Kein Bedienteil — wer darin wählen will, nimmt `Zeilenauswahl`.
+// Plan gegen Ist). Kein Bedienteil — wer darin wählen will, nimmt `Auswahl`.
 //
 // Seit 2026-11-10 TypeScript statt `.jsx` mit handgeschriebener `.d.ts`. Base UI hat dafür
 // kein Gegenstück — ein Etikett ist Aussehen.

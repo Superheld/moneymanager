@@ -9,7 +9,6 @@ import {
   schuldartVorschlag,
   vermoegensartVorschlag,
   beobachtungAm,
-  ersteBeobachtung,
   juengsteBeobachtung,
   nettovermoegen,
   nettovermoegenVerlauf,
@@ -251,16 +250,6 @@ describe("nettovermoegenVerlauf", () => {
 
   it("weist ein Datum ab, das es nicht gibt", () => {
     expect(() => nettovermoegenVerlauf(e, "2026-02-31", "2026-03-10")).toThrow();
-  });
-});
-
-describe("ersteBeobachtung", () => {
-  it("findet den frühesten Stichtag über Werte und Restschulden", () => {
-    expect(ersteBeobachtung([wert("2025-03-01", 1)], [stand("2024-11-30", 1)])).toBe("2024-11-30");
-  });
-
-  it("kennt ohne Beobachtung keinen", () => {
-    expect(ersteBeobachtung([], [])).toBeUndefined();
   });
 });
 

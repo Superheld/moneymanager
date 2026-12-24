@@ -1,4 +1,4 @@
-// Die Bankzugänge in der neuen Oberfläche: was dort steht, und das Wenige, was man ändern kann.
+// Die Bankzugänge in der Oberfläche: was dort steht, und das Wenige, was man ändern kann.
 //
 // **Gelesen wird nur, was die Seite zeigt.** `bankzugaenge` trägt je Zugang die Bankparameter
 // und das ganze Profil der Bank, dazu den Anmeldenamen; hier kommen nur Namen und Tage heraus.

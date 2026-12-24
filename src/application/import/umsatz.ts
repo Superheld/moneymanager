@@ -155,12 +155,6 @@ export function verbuchen(u: Umsatz, istbuchungId: string): Umsatz {
   return { ...u, status: "verbucht", istbuchungId };
 }
 
-/** Markiert den Umsatz als Dublette (Endzustand, wird nicht verbucht). */
-export function alsDuplikat(u: Umsatz): Umsatz {
-  nurNeu(u, "alsDuplikat");
-  return { ...u, status: "duplikat" };
-}
-
 /** Verwirft den Umsatz aus dem Entwurfs-Stapel (Endzustand). */
 export function verwerfen(u: Umsatz): Umsatz {
   nurNeu(u, "verwerfen");

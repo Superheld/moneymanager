@@ -13,26 +13,10 @@
 // Sie wächst mit der Migration. Was hier noch fehlt, holt sich der jeweilige Screen
 // vorerst noch selbst (siehe ALTLAST in `src/architektur.test.ts`).
 
-import {
-  budgetbereichLaden,
-  budgetLoeschen as budgetLoeschenUseCase,
-  budgetmonatLaden,
-  budgetuebersichtLaden,
-  budgetverlaufLaden,
-  budgetzeilenLaden,
-  type Budgetbereich,
-  type Budgetmonat,
-  type Budgetuebersicht,
-} from "../application/budgets/budgetsichten";
-import { buchungLaden as buchungLadenUseCase } from "../application/buchung/buchungLaden";
-import { einrichtungLaden, uebersichtLaden, type Uebersichtsdaten } from "../application/uebersicht";
-import type { Einrichtungsstand } from "../application";
+import { budgetLoeschen as budgetLoeschenUseCase, budgetuebersichtLaden, type Budgetuebersicht } from "../application/budgets/budgetsichten";
+import { uebersichtLaden, type Uebersichtsdaten } from "../application/uebersicht";
 import { appBootstrap } from "../application/bootstrap";
-import {
-  budgetAnlegen as budgetAnlegenUseCase,
-  budgetBetragLoeschen as budgetBetragLoeschenUseCase,
-  type BudgetEingabe,
-} from "../application/budgets/budgetAnlegen";
+import { budgetBetragLoeschen as budgetBetragLoeschenUseCase } from "../application/budgets/budgetAnlegen";
 import {
   budgetAendern as budgetAendernUseCase,
   budgetErstellen as budgetErstellenUseCase,
@@ -59,7 +43,7 @@ import {
 import type { TanFrager } from "../application/fints/abrufPort";
 import { fintsAbruf } from "./fints";
 import { hanseaticAbruf } from "./hanseatic";
-import { konfigurationLaden, grundausstattungHerstellen, herkunftSchalten, merkmalsansicht, type Merkmalsansicht, wirkungMessen, wortAusschliessen, wortZulassen } from "../application/klassifikator/merkmalskonfiguration";
+import { konfigurationLaden, grundausstattungHerstellen, herkunftSchalten, wirkungMessen, wortAusschliessen, wortZulassen } from "../application/klassifikator/merkmalskonfiguration";
 import { klassifikatorTrainieren, modellzustand, trainingslaeufe } from "../application/klassifikator/klassifikatorTraining";
 import {
   laufzeilen,
@@ -100,21 +84,12 @@ import { kategorisierungsquellen } from "../application/klassifikator/kategorisi
 import { importUebernehmen as importUebernehmenUseCase } from "../application/importUebernehmen";
 import { umsaetzeVerbuchen } from "../application/buchung/umsatzVerbuchen";
 import type { Kategorie } from "../core";
+import { type UebernahmeEingabe, type UebernahmeErgebnis, type Umsatz } from "../application/import";
 import {
-  letzterBelegtagLaden,
-  umsaetzeKategorisieren as umsaetzeKategorisierenUseCase,
-  umsaetzeVerwerfen as umsaetzeVerwerfenUseCase,
-  type UebernahmeEingabe,
-  type UebernahmeErgebnis,
-  type Umsatz,
-} from "../application/import";
-import {
-  inboxLaden,
   inboxRestVerwerfen as inboxRestVerwerfenUseCase,
   inboxzeilen,
   weggelegteLaden,
   type Inboxfilter,
-  type Inboxseite,
   type Weggelegtseite,
 } from "../application/inboxsicht";
 import {
@@ -176,12 +151,9 @@ import {
   abschlussvorschauLaden,
   buchungswahlLaden,
   kaufsucheLaden,
-  ruecklageVerlaufLaden,
   ruecklagenLaden,
-  ruecklagezeilenLaden,
   type Ruecklagensicht,
 } from "../application/ruecklagen/ruecklagensichten";
-import { kontobelegungLaden, type Belegungssicht } from "../application/kontobelegung";
 import {
   ruecklageblattLaden,
   ruecklagendetailsLaden,
@@ -213,32 +185,17 @@ import {
 } from "../application/ruecklagen/ruecklageUmstellen";
 import type { Ruecklagenform } from "../application/ruecklagen/ruecklagenform";
 import { zuordenbareLaden, type Zuordenbar } from "../application/ruecklagen/ruecklagensuche";
-import { geldJeKontoLaden, type GeldJeKonto } from "../application/ruecklagen/geldJeKonto";
-import {
-  uebertragvorschlaegeLaden,
-  uebertragvorschlagIgnorieren,
-} from "../application/budgets/uebertragvorschlaege";
-import type { Uebertragvorschlag } from "../core";
-import { depotsLaden, type Depotdaten } from "../application/depot/depotsichten";
-import { vermoegenLaden, type Vermoegenssicht } from "../application/vermoegen/vermoegensichten";
+import { uebertragvorschlagIgnorieren } from "../application/budgets/uebertragvorschlaege";
 import {
   restschuldEintragen as restschuldEintragenUseCase,
   restschuldEntfernen as restschuldEntfernenUseCase,
-  schuldAendern as schuldAendernUseCase,
-  schuldAnlegen as schuldAnlegenUseCase,
   schuldFuehren as schuldFuehrenUseCase,
   schuldLoeschen as schuldLoeschenUseCase,
-  depotAendern as depotAendernUseCase,
-  vermoegenswertAendern as vermoegenswertAendernUseCase,
-  vermoegenswertAnlegen as vermoegenswertAnlegenUseCase,
   vermoegenswertFuehren as vermoegenswertFuehrenUseCase,
   vermoegenswertLoeschen as vermoegenswertLoeschenUseCase,
   wertEintragen as wertEintragenUseCase,
   wertEntfernen as wertEntfernenUseCase,
   type BeobachtungEingabe,
-  type SchuldEingabe,
-  type DepotEingabe,
-  type VermoegenswertEingabe,
 } from "../application/vermoegen/vermoegenPflege";
 import {
   depotAngabenAendern as depotAngabenAendernUseCase,
@@ -277,11 +234,9 @@ import {
 import { sqliteVermoegenRepository } from "./persistence/sqliteVermoegenRepository";
 import { sqliteVorsorgeRepository } from "./persistence/sqliteVorsorgeRepository";
 import {
-  vorsorgeLaden,
   vorsorgezielFestlegen as vorsorgezielFestlegenUseCase,
   vorsorgezielFuerNeueDepots,
   vorsorgezielLoeschen as vorsorgezielLoeschenUseCase,
-  type Vorsorgesicht,
   type VorsorgezielEingabe,
 } from "../application/vorsorge/vorsorge";
 import { vorsorgedetailsLaden, vorsorgeueberblickLaden, type Vorsorgedetails, type Vorsorgeueberblick } from "../application/vorsorge/vorsorgeseiten";
@@ -290,58 +245,23 @@ import {
   vorsorgeAnnahmeLoeschen as vorsorgeAnnahmeLoeschenUseCase,
   type Vorsorgeaenderung,
 } from "../application/vorsorge/vorsorgePflege";
-import {
-  analyseaufschluesselungLaden,
-  analyseausblickLaden,
-  analysebefundeLaden,
-  analyseberichtLaden,
-  analysebuchungenLaden,
-  analysekategorienLaden,
-  analysekopfLaden,
-  analysekostenLaden,
-  analyseplanrechnungLaden,
-  analyseungeplantLaden,
-  analyseverlaufLaden,
-  depotentwicklungLaden,
-  type Analysekopf,
-  type Aufschluesselungssicht,
-  type Ausblickssicht,
-  type Befundsicht,
-  type Berichtssicht,
-  type Depotentwicklungen,
-  type Kategoriensicht,
-  type Kostensicht,
-  type Verlaufssicht,
-  type Zeitraum,
-} from "../application/analysesichten";
-import type { Buchungsausschnitt } from "../application/buchung/buchungszeile";
-import type { Berichtsart, Planrechnung, Vertragserkennung } from "../core";
+import { analysekostenLaden, type Kostensicht, type Zeitraum } from "../application/analysesichten";
+import type { Vertragserkennung } from "../core";
 import {
   erkennungsprobeLaden,
   merkmalsvorschlagLaden,
   vertraegeLaden,
-  vertragszahlungenLaden,
   zuordnungsvorschlaegeLaden,
   type Erkennungsprobe,
   type Merkmalsvorschlag,
   type Vertragssicht,
-  type Vertragszahlungen,
   type Zuordnungsvorschlaege,
 } from "../application/vertraege/vertragssichten";
 import {
   buchungsbestandLaden,
   dublettenvergleichLaden,
-  kontenLaden,
-  kontodetailLaden,
-  kontoauszugLaden,
-  kontoauszugzeilenLaden,
   type Buchungsbestand,
   type Dublettenvergleich,
-  type Kontensicht,
-  type Kontodetail,
-  type Kontoauszugsseite,
-  type Kontoauszugszeilen,
-  type Registerfilter,
   type Seitenwahl,
 } from "../application/kontensichten";
 import { kommtNochLaden, type KommtNochSeite } from "../application/kommtNoch";
@@ -392,13 +312,7 @@ import {
   type Buchungsaenderung,
   type Gegenseite,
 } from "../application/buchung/buchungPflege";
-import { buchungsdetailLaden, type Buchungsdetail, type Buchungsdetailfrage } from "../application/buchungsdetail";
-import {
-  gegenbeinkandidatenLaden,
-  paarungskandidatenLaden,
-  type Gegenbeinkandidaten,
-  type Paarungskandidat,
-} from "../application/buchung/gegenbeinkandidaten";
+import { paarungskandidatenLaden, type Paarungskandidat } from "../application/buchung/gegenbeinkandidaten";
 import {
   dublettenFreigabeAufheben as dublettenFreigabeAufhebenUseCase,
   dublettenFreigeben as dublettenFreigebenUseCase,
@@ -407,59 +321,17 @@ import {
   anfangsbestandAbgleichen as anfangsbestandAbgleichenUseCase,
   kontostandFesthalten as kontostandFesthaltenUseCase,
 } from "../application/buchung/kontostandAnker";
-import {
-  buchungBearbeiten as buchungBearbeitenUseCase,
-  buchungErfassen as buchungErfassenUseCase,
-  buchungLoeschen as buchungLoeschenUseCase,
-  type BuchungEingabe,
-} from "../application/buchung/buchungErfassen";
-import { umbuchungLoeschen as umbuchungLoeschenUseCase } from "../application/buchung/umbuchungErfassen";
-import { belegstandSpeichern } from "../application/buchung/bankbuchung";
-import { abgleichLaden as abgleichLadenUseCase } from "../application/buchung/abgleichsicht";
-import {
-  herkunftslaeufeLaden,
-  herkunftszeilenLaden,
-  kontolaeufeLaden,
-  kontolaufLaden,
-  type Kontolaeufe,
-  type Laufinhalt,
-  type Herkunftsfilter,
-  type Herkunftsseite,
-  type Laufseite,
-} from "../application/herkunftsicht";
+import { buchungErfassen as buchungErfassenUseCase, type BuchungEingabe } from "../application/buchung/buchungErfassen";
+import { kontolaeufeLaden, kontolaufLaden, type Kontolaeufe, type Laufinhalt } from "../application/herkunftsicht";
 import { buchungenAbhaken as buchungenAbhakenUseCase, pruefmarkerSetzen as pruefmarkerSetzenUseCase } from "../application/buchung/pruefmarker";
-import { buchungSplitten as buchungSplittenUseCase, splitAufheben as splitAufhebenUseCase } from "../application/buchung/buchungSplitten";
-import { paarungLoesen as paarungLoesenUseCase } from "../application/buchung/umbuchungAusBuchung";
-import {
-  buchungZuruecksetzen as buchungZuruecksetzenUseCase,
-  historieLaden as historieLadenUseCase,
-} from "../application/buchung/buchungshistorie";
 import { sqliteJournalRepository } from "./persistence/sqliteJournalRepository";
 import {
-  buchungenPaaren as buchungenPaarenUseCase,
-  gegenbeinErzeugen as gegenbeinErzeugenUseCase,
-  umbuchungsBeinBearbeiten as umbuchungsBeinBearbeitenUseCase,
-} from "../application/buchung/umbuchungAusBuchung";
-import {
   zuordnungVonHand as zuordnungVonHandUseCase,
-  zuordnungenVonHand as zuordnungenVonHandUseCase,
   zuordnungZuruecksetzen as zuordnungZuruecksetzenUseCase,
-  type Sammelziel,
 } from "../application/vertraege/vertragszuordnung";
 import { umbuchungErfassen as umbuchungErfassenUseCase } from "../application/buchung/umbuchungErfassen";
-import {
-  buchungenLoeschen as buchungenLoeschenUseCase,
-  buchungenSammelbearbeiten as buchungenSammelbearbeitenUseCase,
-  kategorieSetzen as kategorieSetzenUseCase,
-  type SammelAenderung,
-} from "../application/buchung/buchungenSammelbearbeiten";
-import type { IstBuchung } from "../core";
-import {
-  vertragAktualisieren as vertragAktualisierenUseCase,
-  vertragAnlegen as vertragAnlegenUseCase,
-  vertragLoeschen as vertragLoeschenUseCase,
-  type VertragEingabe,
-} from "../application/vertraege/vertragAnlegen";
+import { kategorieSetzen as kategorieSetzenUseCase } from "../application/buchung/buchungenSammelbearbeiten";
+import { vertragLoeschen as vertragLoeschenUseCase } from "../application/vertraege/vertragAnlegen";
 import {
   vertragAendern as vertragAendernUseCase,
   vertragErstellen as vertragErstellenUseCase,
@@ -496,13 +368,8 @@ import {
   vertragspflegeDeps,
 } from "./persistence/sqliteVertragZuordnungRepositories";
 import {
-  ruecklageAktualisieren as ruecklageAktualisierenUseCase,
-  ruecklageAnlegen as ruecklageAnlegenUseCase,
-  ruecklageAusbuchen as ruecklageAusbuchenUseCase,
   ruecklageLoeschen as ruecklageLoeschenUseCase,
   ruecklageRateLoeschen as ruecklageRateLoeschenUseCase,
-  type AusbuchenEingabe,
-  type RuecklagenEingabe,
 } from "../application/ruecklagen/ruecklagenPflege";
 import {
   ruecklageZuordnen as ruecklageZuordnenUseCase,
@@ -521,12 +388,6 @@ import {
   type KontoEingabe,
 } from "../application/konten/kontoAnlegen";
 import {
-  bereichskontenLaden as bereichskontenLadenUseCase,
-  bereichskontenSetzen as bereichskontenSetzenUseCase,
-  type Bereichskonto,
-  type Kontenbereich,
-} from "../application/konten/kontenbereich";
-import {
   kategorieAnlegen as kategorieAnlegenUseCase,
   type KategorieEingabe,
 } from "../application/kategorien/kategorieAnlegen";
@@ -539,7 +400,6 @@ import {
 import { sqliteKontoentfernen } from "./persistence/sqliteKontoentfernen";
 import { standardkategorienAnlegen as standardkategorienUseCase } from "../application/kategorien/standardkategorien";
 import type { Abrufadapter, Bankzugang, Zugangsart } from "../application/fints/abrufPort";
-import type { Kontozuordnung } from "../application/fints/bankzugangPort";
 import { abrufstandLaden, type Abrufstand } from "../application/fints/abrufstand";
 import { bankzugangPruefen as bankzugangPruefenUseCase, type Bankzugangspruefung } from "../application/fints/bankzugangPruefen";
 import {
@@ -585,13 +445,12 @@ export function budgetuebersicht(am: string): Promise<Budgetuebersicht> {
   return budgetuebersichtLaden(BUDGET_DEPS, am);
 }
 
-/** Alles, was der Übersichts-Screen zeigt — drei Monatskarten plus Budgetliste. */
+/** Drei Monate der Ergebnisrechnung, was fällig wird, das Vermögen je Klasse: für die Werkzeuge unter `/mcp`. */
 export function uebersicht(heute: string): Promise<Uebersichtsdaten> {
   return uebersichtLaden(
     {
       ...BUDGET_DEPS,
       regelRepo: sqliteZahlungsregelRepository,
-      umsatzRepo: sqliteUmsatzRepository,
       kontoRepo: sqliteZahlungskontoRepository,
       ruecklagenRepo: sqliteRuecklagenRepository,
       ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
@@ -603,15 +462,6 @@ export function uebersicht(heute: string): Promise<Uebersichtsdaten> {
   );
 }
 
-/**
- * Die Karte „Budgets" der Übersicht für einen anderen Monat als den laufenden. Bis
- * 2026-12-06 rechnete die Oberfläche das selbst aus einer Sicht, die `uebersicht` dafür
- * mitschickte — mit jeder Buchung des Bestands.
- */
-export function budgetmonat(am: string): Promise<Budgetmonat> {
-  return budgetmonatLaden(BUDGET_DEPS, am);
-}
-
 /** Was die Buchungszeilen eines Budgets brauchen: die Sicht und die Namen dazu. */
 const BUDGETZEILEN_DEPS = {
   ...BUDGET_DEPS,
@@ -619,40 +469,6 @@ const BUDGETZEILEN_DEPS = {
   umsatzRepo: sqliteUmsatzRepository,
   vertragRepo: sqliteVertragRepository,
 };
-
-/** Der Verlauf EINES Budgets über zwölf Monate bis zum Monat von `am`. */
-export function budgetverlauf(budgetId: string, am: string) {
-  return budgetverlaufLaden(BUDGET_DEPS, budgetId, am);
-}
-
-/** Die Buchungen hinter dem Verbrauch EINES Budgets in einem Monat (`von` bis `bis`). */
-export function budgetzeilen(budgetId: string, von: string, bis: string) {
-  return budgetzeilenLaden(BUDGETZEILEN_DEPS, budgetId, von, bis);
-}
-
-/** Eine Buchung zu ihrer ID — für den Dialog aus den Monatskarten; `null`, wenn sie weg ist. */
-export function buchungLaden(id: string) {
-  return buchungLadenUseCase(sqliteLedgerRepository, id);
-}
-
-/** Was dem Haushalt noch fehlt — derselbe Stand wie in der Karte der Übersicht. */
-export function einrichtung(heute: string): Promise<Einrichtungsstand> {
-  return einrichtungLaden(
-    {
-      ledger: sqliteLedgerRepository,
-      kontoRepo: sqliteZahlungskontoRepository,
-      regelRepo: sqliteZahlungsregelRepository,
-      budgetRepo: sqliteBudgetRepository,
-      ruecklagenRepo: sqliteRuecklagenRepository,
-    },
-    heute,
-  );
-}
-
-/** Alles, was der Bereich „Budgets" zeigt — Stände, Konten, Kategorien, Vorschläge. */
-export function budgetbereich(heute: string): Promise<Budgetbereich> {
-  return budgetbereichLaden({ ...BUDGETZEILEN_DEPS, einstellungenRepo: sqliteEinstellungenRepository }, heute);
-}
 
 export function budgetLoeschen(id: string): Promise<void> {
   return budgetLoeschenUseCase(sqliteBudgetRepository, id);
@@ -662,11 +478,7 @@ export function budgetBetragLoeschen(budgetId: string, abMonat: string): Promise
   return budgetBetragLoeschenUseCase(sqliteBudgetRepository, budgetId, abMonat);
 }
 
-export function budgetAnlegen(eingabe: BudgetEingabe, id?: string) {
-  return budgetAnlegenUseCase(sqliteBudgetRepository, eingabe, id, sqliteRuecklagenRepository);
-}
-
-// Die Budgets der neuen Oberfläche: je Seite EIN Aufruf (`application/budgets/budgetseiten.ts`).
+// Die Budgets der Oberfläche: je Seite EIN Aufruf (`application/budgets/budgetseiten.ts`).
 
 /** Budgets, Stand: beide Arten, was offen und was angespart ist, und wofür sich eines lohnt. */
 export function budgetsstand(heute: string): Promise<Budgetsstand> {
@@ -846,16 +658,6 @@ export function kontoangaben(id: string): Promise<Kontoangaben | null> {
   return kontoangabenLaden({ kontoRepo: sqliteZahlungskontoRepository, personRepo: sqlitePersonRepository }, id);
 }
 
-/** Die geführten Konten und ob ein Bereich sie benutzt (`application/konten/kontenbereich.ts`). */
-export function bereichskontenLaden(bereich: Kontenbereich): Promise<Bereichskonto[]> {
-  return bereichskontenLadenUseCase(sqliteZahlungskontoRepository, bereich);
-}
-
-/** Setzt die Konten eines Bereichs — schreibt die Kontoklasse, kein zweites Feld. */
-export function bereichskontenSetzen(bereich: Kontenbereich, kontoIds: readonly string[]): Promise<void> {
-  return bereichskontenSetzenUseCase(sqliteZahlungskontoRepository, bereich, kontoIds);
-}
-
 export function kategorieAnlegen(eingabe: KategorieEingabe, id?: string) {
   return kategorieAnlegenUseCase(sqliteKategorieRepository, eingabe, id);
 }
@@ -902,7 +704,7 @@ const ABRUFSTAND_DEPS = {
   freigaben: sqliteAbrufFreigabenLeser,
 };
 
-/** Die Bankzugänge, wie die neue Oberfläche sie zeigt: ohne Bankparameter, Profil und Anmeldenamen. */
+/** Die Bankzugänge, wie die Oberfläche sie zeigt: ohne Bankparameter, Profil und Anmeldenamen. */
 export function bankzugangsseite(heute: string): Promise<Bankzugangszeile[]> {
   return bankzugangsseiteLaden(heute, ABRUFSTAND_DEPS);
 }
@@ -930,18 +732,6 @@ export function umsatzformatSetzen(zugangId: string, schluessel: string, formatw
 /** Die Tagessicherungen des Bestands, mit dem gerade gearbeitet wird: wie viele, von wann bis wann. */
 export function sicherungsstand(): Promise<Sicherungsstand> {
   return sicherungsstandLaden(aktuelleNaht().sicherung);
-}
-
-export function kontozuordnungen(): Promise<Kontozuordnung[]> {
-  return sqliteKontozuordnungRepository.alle();
-}
-
-export function kontozuordnungenNachZugang(zugangId: string): Promise<Kontozuordnung[]> {
-  return sqliteKontozuordnungRepository.nachZugang(zugangId);
-}
-
-export function kontozuordnungSpeichern(z: Kontozuordnung): Promise<void> {
-  return sqliteKontozuordnungRepository.speichern(z);
 }
 
 export function kontozuordnungLoeschen(zugangId: string, schluessel: string): Promise<void> {
@@ -999,24 +789,11 @@ export function kontoVollstaendigLoeschen(id: string): Promise<void> {
   ));
 }
 
-/**
- * Der jüngste Buchungstag, an dem für ein Konto schon ein Beleg vorliegt — dort beginnt der
- * erste Abruf, wenn ein Konto mit einer Bank verknüpft wird. Bis 2026-12-07 holte die
- * Oberfläche dafür jeden Beleg des Bestands (`umsaetze`).
- */
-export function letzterBelegtag(kontoId: string): Promise<string | undefined> {
-  return letzterBelegtagLaden(sqliteUmsatzRepository, kontoId);
-}
-
 
 // --- Depots ----------------------------------------------------------------
 //
 // Ein einziger Port: Depots stehen für sich und rechnen gegen nichts anderes. Das ist der
 // sichtbare Ausdruck davon, dass ein Depotwert weder ein Kontostand noch eine Buchung ist.
-
-export function depots(): Promise<Depotdaten> {
-  return depotsLaden({ depotRepo: sqliteDepotRepository });
-}
 
 // --- Vermögen --------------------------------------------------------------
 //
@@ -1038,20 +815,12 @@ const VERMOEGEN_BESTAND = {
   kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
 };
 
-export function vermoegen(heute: string): Promise<Vermoegenssicht> {
-  return vermoegenLaden(VERMOEGEN_BESTAND, heute);
-}
-
 /**
  * Das Ziel samt dem Bestand, gegen den es rechnet — für die Karte im Bereich Vermögen UND
  * für die Zeile Vorsorge der Ergebnisrechnung (Übersicht, Kostensicht der Analyse).
  * Eine Konstante, damit alle drei aus denselben Quellen lesen.
  */
 const VORSORGE_DEPS = { ...VERMOEGEN_BESTAND, vorsorgeRepo: sqliteVorsorgeRepository };
-
-export function vorsorge(heute: string): Promise<Vorsorgesicht | null> {
-  return vorsorgeLaden(VORSORGE_DEPS, heute);
-}
 
 export function vorsorgezielFestlegen(eingabe: VorsorgezielEingabe, heute: string) {
   return vorsorgezielFestlegenUseCase(
@@ -1086,7 +855,7 @@ export function vorsorgeAnnahmeLoeschen(zielId: string, abMonat: string, heute: 
   return vorsorgeAnnahmeLoeschenUseCase(VORSORGE_DEPS, zielId, abMonat, heute);
 }
 
-// Die Seiten des Vermögens in der neuen Oberfläche; wer ändert, nennt Kennung und Änderung.
+// Die Seiten des Vermögens; wer ändert, nennt Kennung und Änderung.
 
 /** Vermögen, Stand: was da ist, was geschuldet wird, und jede Zeile dazu. */
 export function vermoegensstand(heute: string): Promise<Vermoegensstand> {
@@ -1150,19 +919,6 @@ export function vorsorgeZaehlt(was: Vorsorgewahl, zaehlt: boolean): Promise<void
   return vorsorgeZaehltUseCase(VORSORGE_DEPS, was, zaehlt);
 }
 
-/** Verrechnungskonto und Vorsorgeziel eines Depots — die beiden Angaben, die nur der Nutzer kennt. */
-export function depotAendern(id: string, eingabe: DepotEingabe) {
-  return depotAendernUseCase({ depotRepo: sqliteDepotRepository, kontoRepo: sqliteZahlungskontoRepository }, id, eingabe);
-}
-
-export function vermoegenswertAnlegen(eingabe: VermoegenswertEingabe) {
-  return vermoegenswertAnlegenUseCase(VERMOEGEN_PFLEGE, eingabe);
-}
-
-export function vermoegenswertAendern(id: string, eingabe: VermoegenswertEingabe) {
-  return vermoegenswertAendernUseCase(VERMOEGEN_PFLEGE, id, eingabe);
-}
-
 export function vermoegenswertFuehren(id: string, aktiv: boolean) {
   return vermoegenswertFuehrenUseCase(VERMOEGEN_PFLEGE, id, aktiv);
 }
@@ -1179,14 +935,6 @@ export function wertEintragen(gegenstandId: string, eingabe: BeobachtungEingabe,
 
 export function wertEntfernen(gegenstandId: string, stichtag: string) {
   return wertEntfernenUseCase(VERMOEGEN_PFLEGE, gegenstandId, stichtag);
-}
-
-export function schuldAnlegen(eingabe: SchuldEingabe) {
-  return schuldAnlegenUseCase(VERMOEGEN_PFLEGE, eingabe);
-}
-
-export function schuldAendern(id: string, eingabe: SchuldEingabe) {
-  return schuldAendernUseCase(VERMOEGEN_PFLEGE, id, eingabe);
 }
 
 export function schuldFuehren(id: string, aktiv: boolean) {
@@ -1226,16 +974,6 @@ export function ruecklagen(heute: string): Promise<Ruecklagensicht> {
 // Oberfläche das aus Teilen, die `ruecklagen` dafür mitschickte — darunter die Sicht über
 // jede Buchung des Bestands und zwei Listen über fast alle Buchungen.
 
-/** Verlauf einer Rücklage über zwölf Monate bis heute, mit dem Wertverlust daneben. */
-export function ruecklageVerlauf(ruecklageId: string, heute: string) {
-  return ruecklageVerlaufLaden(RUECKLAGEN_DEPS, ruecklageId, heute);
-}
-
-/** Die Buchungen, die eine Rücklage in einem Monat (`von` bis `bis`) getragen hat. */
-export function ruecklagezeilen(ruecklageId: string, von: string, bis: string) {
-  return ruecklagezeilenLaden(RUECKLAGEN_DEPS, ruecklageId, von, bis);
-}
-
 /** Was ein Abschluss am Tag `am` ergäbe — der Dialog fragt bei jedem Datum. */
 export function abschlussvorschau(ruecklageId: string, am: string) {
   return abschlussvorschauLaden(RUECKLAGEN_DEPS, ruecklageId, am);
@@ -1251,27 +989,12 @@ export function kaufsuche(suche: string, ruecklageId: string | undefined, gewaeh
   return kaufsucheLaden(RUECKLAGEN_DEPS, suche, ruecklageId, gewaehlt);
 }
 
-/** Wofür sich nach den bisherigen Ausgaben ein Budget mit Übertrag lohnt — ohne die verworfenen. */
-export function uebertragvorschlaege(heute: string): Promise<Uebertragvorschlag[]> {
-  return uebertragvorschlaegeLaden({ ...RUECKLAGEN_DEPS, einstellungenRepo: sqliteEinstellungenRepository }, heute);
-}
-
 /** Den Vorschlag eines Budgets mit Übertrag verwerfen — die monatlichen Vorschläge berührt das nicht. */
 export function uebertragvorschlagVerwerfen(kategorieId: string): Promise<void> {
   return uebertragvorschlagIgnorieren(sqliteEinstellungenRepository, kategorieId);
 }
 
-/** Wem das Geld auf jedem Konto gehört — Rücklagen und Budgets mit Übertrag, anteilig gedeckt. */
-export function kontobelegung(heute: string): Promise<Belegungssicht> {
-  return kontobelegungLaden(RUECKLAGEN_DEPS, heute);
-}
-
-/** Wo das Geld der Rücklagen liegt — je Konto, dieselbe Belegung wie oben; dazu, was auf keinem liegt. */
-export function geldJeKonto(heute: string): Promise<GeldJeKonto> {
-  return geldJeKontoLaden(RUECKLAGEN_DEPS, heute);
-}
-
-// Die Rücklagen der neuen Oberfläche: je Seite EIN Aufruf (`application/ruecklagen/ruecklagenseiten.ts`).
+// Die Rücklagen der Oberfläche: je Seite EIN Aufruf (`application/ruecklagen/ruecklagenseiten.ts`).
 
 /** Rücklagen, Stand: jede mit Stand, Ziel und was fehlt, und was auf eine Zuordnung wartet. */
 export function ruecklagenseite(heute: string): Promise<Ruecklagenseite> {
@@ -1343,14 +1066,6 @@ export function altruecklageAusbuchen(ruecklageId: string, ausbuchung: Ausbuchun
   return gemeldet((m) => altruecklageAusbuchenUseCase({ ruecklagenRepo: sqliteRuecklagenRepository, ledger: m.ledger }, ruecklageId, ausbuchung));
 }
 
-export function ruecklageAnlegen(eingabe: RuecklagenEingabe) {
-  return ruecklageAnlegenUseCase(sqliteRuecklagenRepository, eingabe, sqliteBudgetRepository, sqliteLedgerRepository);
-}
-
-export function ruecklageAktualisieren(id: string, eingabe: RuecklagenEingabe, heute: string) {
-  return ruecklageAktualisierenUseCase(sqliteRuecklagenRepository, id, eingabe, heute, sqliteBudgetRepository, sqliteLedgerRepository);
-}
-
 /** Eine Version der Ratenreihe einer Rücklage entfernen — nie die letzte. */
 export function ruecklageRateLoeschen(id: string, abMonat: string): Promise<void> {
   return ruecklageRateLoeschenUseCase(sqliteRuecklagenRepository, id, abMonat);
@@ -1380,24 +1095,13 @@ export function ruecklageAbschliessen(id: string, eingabe: AbschliessenEingabe, 
   return ruecklageAbschliessenUseCase(RUECKLAGEN_DEPS, id, eingabe, heute);
 }
 
-export function ruecklageAusbuchen(
-  r: Parameters<typeof ruecklageAusbuchenUseCase>[2],
-  eingabe: AusbuchenEingabe,
-) {
-  return gemeldet((m) => ruecklageAusbuchenUseCase(sqliteRuecklagenRepository, m.ledger, r, eingabe));
-}
-
 export function ruecklageLoeschen(id: string) {
   return ruecklageLoeschenUseCase(sqliteRuecklagenRepository, id);
 }
 
 // --- Analyse ---------------------------------------------------------------
-//
-// Jedes Register fragt mit seinem Zeitraum und seiner Auswahl nach und bekommt sein
-// Ergebnis fertig (seit 2026-12-07). Bis dahin gab es hier `analyse()`, die ganze
-// Analysebasis, aus der die Oberfläche jedes Register selbst rechnete.
 
-/** Die Quellen der Analysebasis — dieselben für jedes Register. */
+/** Die Quellen der Analyse, dieselben für jede Seite. */
 const ANALYSE_DEPS = {
   ledger: sqliteLedgerRepository,
   kontoRepo: sqliteZahlungskontoRepository,
@@ -1414,66 +1118,10 @@ const ANALYSE_DEPS = {
   vorsorge: VORSORGE_DEPS,
 };
 
-/** Ob es etwas auszuwerten gibt und welche Reiter die Analyse zeigt. */
-export function analysekopf(heute: string): Promise<Analysekopf> {
-  return analysekopfLaden(ANALYSE_DEPS, heute);
-}
-
-/** Register „Verlauf", Frage nach den Auszahlungen: die Monate des Zeitraums. */
-export function analyseverlauf(zeitraum: Zeitraum, heute: string): Promise<Verlaufssicht> {
-  return analyseverlaufLaden(ANALYSE_DEPS, zeitraum, heute);
-}
-
-/** Register „Verlauf", Frage nach den Kosten: die Ergebnisrechnung je Monat des Zeitraums. */
+/** Was die Monate eines Zeitraums gekostet haben: die Ergebnisrechnung je Monat. */
 export function analysekosten(zeitraum: Zeitraum, heute: string): Promise<Kostensicht> {
   return analysekostenLaden(ANALYSE_DEPS, zeitraum, heute);
 }
-
-/** Die Aufschlüsselung eines angeklickten Monats nach Kategorien. */
-export function analyseaufschluesselung(von: string, bis: string): Promise<Aufschluesselungssicht> {
-  return analyseaufschluesselungLaden(ANALYSE_DEPS, von, bis);
-}
-
-/** Die Buchungen einer aufgeklappten Kategorie im Fenster, begrenzt. */
-export function analysebuchungen(kategorieId: string, von: string, bis: string): Promise<Buchungsausschnitt> {
-  return analysebuchungenLaden(ANALYSE_DEPS, kategorieId, von, bis);
-}
-
-/** Register „Kategorien": jede Kategorie Monat für Monat. */
-export function analysekategorien(zeitraum: Zeitraum, heute: string): Promise<Kategoriensicht> {
-  return analysekategorienLaden(ANALYSE_DEPS, zeitraum, heute);
-}
-
-/** Register „Ausblick": Blick nach vorn, „Reicht das Geld?", „Wie lange reicht es?". */
-export function analyseausblick(heute: string): Promise<Ausblickssicht> {
-  return analyseausblickLaden(ANALYSE_DEPS, heute);
-}
-
-/** Register „Planrechnung": zwölf Monate Plan ab dem laufenden. */
-export function analyseplanrechnung(heute: string): Promise<Planrechnung> {
-  return analyseplanrechnungLaden(ANALYSE_DEPS, heute);
-}
-
-/** Register „Befunde" über den Zeitraum. */
-export function analysebefunde(zeitraum: Zeitraum, heute: string): Promise<Befundsicht> {
-  return analysebefundeLaden(ANALYSE_DEPS, zeitraum, heute);
-}
-
-/** Die Buchungen unter einer Kategorie von „Ungeplant" (`null`: ohne Kategorie), begrenzt. */
-export function analyseungeplant(kategorieId: string | null, von: string, bis: string): Promise<Buchungsausschnitt> {
-  return analyseungeplantLaden(ANALYSE_DEPS, kategorieId, von, bis);
-}
-
-/** Register „Bericht": ein abgeschlossener Monat oder ein Kalenderjahr. */
-export function analysebericht(art: Berichtsart, schluessel: string | null, heute: string): Promise<Berichtssicht> {
-  return analyseberichtLaden(ANALYSE_DEPS, art, schluessel, heute);
-}
-
-/** Register „Depot": jedes Depot mit seiner Entwicklung über den Zeitraum. */
-export function depotentwicklung(zeitraum: Zeitraum, heute: string): Promise<Depotentwicklungen> {
-  return depotentwicklungLaden({ depotRepo: sqliteDepotRepository, ledger: sqliteLedgerRepository }, zeitraum, heute);
-}
-
 
 // --- Verträge --------------------------------------------------------------
 
@@ -1695,11 +1343,6 @@ export function vertraege(heute: string): Promise<Vertragssicht> {
   return vertraegeLaden(VERTRAG_DEPS, heute);
 }
 
-/** Eine Seite der Zahlungen eines Vertrags — die Liste unter seiner Zeile. */
-export function vertragszahlungen(vertragId: string, seite: Seitenwahl): Promise<Vertragszahlungen> {
-  return vertragszahlungenLaden(VERTRAG_DEPS, vertragId, seite);
-}
-
 /** Eine Seite der Buchungen, die zu einem Vertrag gehören könnten — „Könnte dazugehören". */
 export function zuordnungsvorschlaege(vertragId: string, seite: Seitenwahl): Promise<Zuordnungsvorschlaege> {
   return zuordnungsvorschlaegeLaden(VERTRAG_DEPS, vertragId, seite);
@@ -1724,19 +1367,11 @@ const vertragZuordnung = (m: Mitschrift) => ({
   zuordnungRepo: m.zuordnungRepo,
 });
 
-export function vertragAnlegen(eingabe: VertragEingabe) {
-  return danachPflegen((m) => vertragAnlegenUseCase(sqliteVertragRepository, eingabe, vertragZuordnung(m)));
-}
-
-export function vertragAktualisieren(id: string, eingabe: VertragEingabe, heute: string) {
-  return danachPflegen((m) => vertragAktualisierenUseCase(sqliteVertragRepository, id, eingabe, vertragZuordnung(m), heute));
-}
-
 export function vertragLoeschen(id: string) {
   return danachPflegen((m) => vertragLoeschenUseCase(sqliteVertragRepository, id, vertragZuordnung(m)));
 }
 
-// Die Verträge der neuen Oberfläche: je Seite EIN Aufruf (`application/vertraege/vertragsseiten.ts`).
+// Die Verträge der Oberfläche: je Seite EIN Aufruf (`application/vertraege/vertragsseiten.ts`).
 
 /** Verträge, Stand: was diesen Monat noch abgeht und was schon abging, Termine und Vorschläge. */
 export function vertragsstand(heute: string): Promise<Vertragsstand> {
@@ -1816,26 +1451,6 @@ export function vertragskategorieUebertragen(vertragId: string) {
   ));
 }
 
-/**
- * Die Verträge als blosse Liste — für Auswahlfelder.
- *
- * Nicht `vertraege(heute)`: das ist die ganze Sicht mit Kennzahlen, Fälligkeiten und
- * Kündigungsterminen. Wer nur Namen in ein Auswahlfeld schreiben will, soll dafür nicht
- * den halben Bereich rechnen lassen.
- */
-export function vertragsliste() {
-  return sqliteVertragRepository.alle();
-}
-
-/** Alle Erkennungsregeln — je Vertrag eine. */
-export function vertragserkennungen() {
-  return sqliteVertragserkennungRepository.alle();
-}
-
-export function vertragserkennungSpeichern(regel: Parameters<typeof sqliteVertragserkennungRepository.speichern>[0]) {
-  return danachPflegen(() => sqliteVertragserkennungRepository.speichern(regel));
-}
-
 
 // --- Import ----------------------------------------------------------------
 
@@ -1876,14 +1491,6 @@ export function importUebernehmen(auftrag: UebernahmeEingabe): Promise<Uebernahm
 
 const INBOX_DEPS = { umsatzRepo: sqliteUmsatzRepository, laufRepo: sqliteImportLaufRepository };
 
-/**
- * Eine Seite der Review-Inbox: was ein Dateiimport brachte und noch offen ist, gefiltert über
- * die ganze Inbox, mit Dublettenverdacht und der Begründung eines Vorschlags je Zeile.
- */
-export function inbox(filter: Inboxfilter, seite: Seitenwahl): Promise<Inboxseite> {
-  return inboxLaden({ ...INBOX_DEPS, kette: KETTE }, filter, seite);
-}
-
 /** Die weggelegten Zeilen aus Dateiimporten, jüngste zuerst — eine Seite davon. Der Rückweg. */
 export function weggelegte(seite: Seitenwahl): Promise<Weggelegtseite> {
   return weggelegteLaden(INBOX_DEPS, seite);
@@ -1906,7 +1513,7 @@ export function inboxRestVerwerfen(filter: Inboxfilter): Promise<number> {
 
 const ENTWURF_DEPS = { ...INBOX_DEPS, kontoRepo: sqliteZahlungskontoRepository, kategorieRepo: sqliteKategorieRepository };
 
-/** Eine Seite dessen, was eine Datei brachte und noch nicht verbucht ist, in der neuen Oberfläche. */
+/** Eine Seite dessen, was eine Datei brachte und noch nicht verbucht ist, in der Oberfläche. */
 export function entwuerfe(filter: Inboxfilter, seite: Seitenwahl): Promise<Entwurfsseite> {
   return entwuerfeLaden(ENTWURF_DEPS, filter, seite);
 }
@@ -1933,40 +1540,6 @@ export function entwuerfeWeglegen(auswahl: Entwurfsauswahl): Promise<number> {
 /** Holt eine weggelegte Zeile zurück. */
 export function entwurfZurueckholen(id: string): Promise<void> {
   return danachGezieltPflegen((m) => entwurfZurueckholenUseCase({ ...INBOX_DEPS, umsatzRepo: m.umsatzRepo }, id));
-}
-
-export function umsatzSpeichern(u: Umsatz): Promise<void> {
-  // Ein Beleg, der zurückgeholt oder verworfen wird, kann den Empfänger seiner Buchung
-  // mitnehmen — dann trifft eine Regel nicht mehr, oder eine andere.
-  return danachGezieltPflegen((m) => belegstandSpeichern(m.umsatzRepo, u));
-}
-
-export function umsaetzeSammelKategorisieren(
-  umsaetze: readonly Umsatz[],
-  kategorie: Kategorie | undefined,
-) {
-  return umsaetzeKategorisierenUseCase(sqliteUmsatzRepository, umsaetze, kategorie);
-}
-
-export function umsaetzeSammelVerwerfen(umsaetze: readonly Umsatz[]) {
-  return umsaetzeVerwerfenUseCase(sqliteUmsatzRepository, umsaetze);
-}
-
-/**
- * Offene Umsätze ins Ledger buchen, Umbuchungen verbinden und die frischen Zahlungen
- * ihren Verträgen zuordnen.
- *
- * `umbuchungenErkennen: false` für den Dialog einer einzelnen Zeile: dort entscheidet
- * gerade jemand selbst über das Gegenbein, und die Automatik käme ihm zuvor — sein
- * Paaren scheiterte danach mit „schon gepaart".
- */
-export function umsaetzeBuchen(
-  umsaetze: readonly Umsatz[],
-  optionen: { readonly umbuchungenErkennen?: boolean } = {},
-) {
-  // Gezielt über die frischen Buchungen und was das Paaren an Gegenbeinen anfasst; ein
-  // Stapel über `GEZIELT_HOECHSTENS` pflegt voll (`danachGezieltPflegen`).
-  return danachGezieltPflegen((m) => umsaetzeBuchenMit(m, umsaetze, optionen));
 }
 
 async function umsaetzeBuchenMit(
@@ -2216,21 +1789,6 @@ export function kategorieAbgleichAnwenden(kennung: string): Promise<number> {
   return gemeldet((m) => abgleichUebernehmen(m.ledger, m.umsatzRepo, KETTE, kennung));
 }
 
-/** Was das Modell an EINER Buchung sieht — die Antwort auf „warum diese Kategorie?". */
-export function merkmaleZuBuchung(
-  quelle: { gegenpartei: string; verwendungszweck: string; betrag?: number; kategorieId?: string },
-): Promise<Merkmalsansicht> {
-  return merkmalsansicht(
-    {
-      ledger: sqliteLedgerRepository,
-      umsatzRepo: sqliteUmsatzRepository,
-      klassifikatorRepo: sqliteKlassifikatorRepository,
-      merkmalRepo: sqliteMerkmalskonfigurationRepository,
-    },
-    quelle,
-  );
-}
-
 
 // --- Konten ----------------------------------------------------------------
 
@@ -2241,32 +1799,9 @@ const KONTEN_DEPS = {
   umsatzRepo: sqliteUmsatzRepository,
   laufRepo: sqliteImportLaufRepository,
   freigabeRepo: sqliteDublettenfreigabeRepository,
-  ankerRepo: sqliteKontostandsankerRepository,
-  // Damit der Auszug zeigt, was die Bank schon kennt und noch nicht gebucht hat.
-  vormerkungRepo: sqliteVormerkungRepository,
-  kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
-  // Damit ein Depot-Konto seinen Bestand zeigt statt einer leeren Buchungsliste.
-  depotRepo: sqliteDepotRepository,
-  // Damit eine Vertragszahlung im Auszug als solche zu erkennen ist.
-  zuordnungRepo: sqliteVertragszuordnungRepository,
-  vertragRepo: sqliteVertragRepository,
-  // Damit jede Zeile sagt, was sie kaufmännisch ist — ohne Budgets hiesse alles „ungeplant".
-  budgetRepo: sqliteBudgetRepository,
-  ruecklagenRepo: sqliteRuecklagenRepository,
-  ruecklagenzuordnungRepo: sqliteRuecklagenzuordnungRepository,
 };
 
-/** Die Kontoliste mit Stand und Abgleich — was der Kontoauszug beim Öffnen und nach jeder Änderung zeigt. */
-export function konten(): Promise<Kontensicht> {
-  return kontenLaden(KONTEN_DEPS);
-}
-
-/** Vormerkungen und Depot des gewählten Kontos — was der Kontoauszug über die Liste hinaus zeigt. */
-export function kontodetail(kontoId: string): Promise<Kontodetail | null> {
-  return kontodetailLaden(KONTEN_DEPS, kontoId);
-}
-
-// Die Seiten der neuen Oberfläche: je Seite EIN Aufruf mit genau dem, was dort steht.
+// Die Seiten der Oberfläche: je Seite EIN Aufruf mit genau dem, was dort steht.
 
 const FREI_DEPS = {
   ...BUDGET_DEPS,
@@ -2369,30 +1904,6 @@ export function buchungsblatt(istId: string, heute: string): Promise<Buchungsbla
   return buchungsblattLaden({ ...BUDGETZEILEN_DEPS, freigabeRepo: sqliteDublettenfreigabeRepository }, istId, heute);
 }
 
-/** Das Gebuchte eines Kontos, neueste zuerst, gefiltert über das ganze Register — eine Seite davon. */
-export function kontoauszug(
-  kontoId: string,
-  filter: Registerfilter,
-  seite: Seitenwahl,
-  heute: string,
-): Promise<Kontoauszugsseite | null> {
-  return kontoauszugLaden(KONTEN_DEPS, kontoId, filter, seite, heute);
-}
-
-/**
- * Bestimmte Zeilen des Kontoauszugs unter dem Filter des Bildschirms, gerechnet wie eine
- * Seite, samt dem Kopf der Liste — nach einer Änderung, die nur diese Zeilen betrifft, statt
- * Kontoliste und Seiten neu zu holen.
- */
-export function kontoauszugzeilen(
-  kontoId: string,
-  istIds: readonly string[],
-  filter: Registerfilter,
-  heute: string,
-): Promise<Kontoauszugszeilen | null> {
-  return kontoauszugzeilenLaden(KONTEN_DEPS, kontoId, istIds, filter, heute);
-}
-
 /** Die beiden Seiten eines Dublettenverdachts, wenn jemand ihn öffnet. */
 export function dublettenvergleich(istId: string): Promise<Dublettenvergleich | null> {
   return dublettenvergleichLaden(KONTEN_DEPS, istId);
@@ -2444,46 +1955,13 @@ export function umbuchungErfassen(eingabe: Parameters<typeof umbuchungErfassenUs
 
 
 
-export function buchungenSammelbearbeiten(
-  buchungen: readonly IstBuchung[],
-  aenderung: SammelAenderung,
-  kategorien: readonly Kategorie[],
-) {
-  return gemeldet((m) => buchungenSammelbearbeitenUseCase(m.ledger, buchungen, aenderung, kategorien));
-}
-
 /** Ordnet Buchungen einer Kategorie zu (`null`: keiner) und hakt sie ab: alle oder keine. */
 export function kategorieSetzen(istbuchungIds: readonly string[], kategorieId: string | null) {
   return gemeldet((m) => kategorieSetzenUseCase({ ledger: m.ledger, kategorieRepo: sqliteKategorieRepository }, istbuchungIds, kategorieId));
 }
 
-export function buchungenLoeschen(
-  buchungen: readonly IstBuchung[],
-  gesperrteIds: ReadonlySet<string>,
-) {
-  return danachGezieltPflegen((m) => buchungenLoeschenUseCase(
-    m.ledger, buchungen, gesperrteIds, m.umsatzRepo,
-  ));
-}
 
-
-// --- Buchungsdialog --------------------------------------------------------
-
-/**
- * Der Kontoabgleich — unsere Rechnung gegen die Meldungen von Bank und Kassensturz.
- *
- * Eigener Dienst statt eines Ausschnitts aus dem Kontoauszug: der lädt Umsätze, Läufe,
- * Kategorien und Dublettenurteile, weil ein Register das alles braucht. Der Abgleich
- * braucht davon nichts.
- */
-export function abgleich() {
-  return abgleichLadenUseCase({
-    kontoRepo: sqliteZahlungskontoRepository,
-    ledger: sqliteLedgerRepository,
-    ankerRepo: sqliteKontostandsankerRepository,
-    kontozuordnungen: () => sqliteKontozuordnungRepository.alle(),
-  });
-}
+// --- Eine Buchung ----------------------------------------------------------
 
 /** Der Abgleich eines Kontos mit seinen jüngsten Stichtagen; `null`, wenn es weg ist. */
 export function kontoabgleich(kontoId: string): Promise<Kontoabgleich | null> {
@@ -2497,16 +1975,6 @@ const HERKUNFT_DEPS = {
   ledger: sqliteLedgerRepository,
 };
 
-/** Woher die Zeilen eines Kontos kommen — die Rohdaten, auch die weggelegten, eine Seite davon. */
-export function herkunftszeilen(kontoId: string, filter: Herkunftsfilter, seite: Seitenwahl): Promise<Herkunftsseite | null> {
-  return herkunftszeilenLaden(HERKUNFT_DEPS, kontoId, filter, seite);
-}
-
-/** Die Importe eines Kontos (unter einem Zugang nur seine), mit dem, was jeder brachte — eine Seite davon. */
-export function herkunftslaeufe(kontoId: string, zugangId: string | undefined, seite: Seitenwahl): Promise<Laufseite> {
-  return herkunftslaeufeLaden(HERKUNFT_DEPS, kontoId, zugangId, seite);
-}
-
 /** Jeder Abruf und jede Datei eines Kontos, auch was nichts Neues brachte; eine Seite. */
 export function kontolaeufe(kontoId: string, seite: Seitenwahl): Promise<Kontolaeufe> {
   return kontolaeufeLaden(HERKUNFT_DEPS, kontoId, seite);
@@ -2515,14 +1983,6 @@ export function kontolaeufe(kontoId: string, seite: Seitenwahl): Promise<Kontola
 /** Was einer davon brachte, Zeile für Zeile; eine Seite. */
 export function kontolauf(kontoId: string, laufId: string, seite: Seitenwahl): Promise<Laufinhalt | null> {
   return kontolaufLaden(HERKUNFT_DEPS, kontoId, laufId, seite);
-}
-
-/**
- * Was der Buchungsdialog über EINE Zeile zeigt, samt den Auswahlen der Maske — nicht mehr
- * der ganze Bestand, aus dem er sich die Zeile selbst heraussuchte (seit Leitung 4).
- */
-export function buchungsdetail(frage: Buchungsdetailfrage): Promise<Buchungsdetail> {
-  return buchungsdetailLaden(BUCHUNGSDETAIL_DEPS, frage);
 }
 
 const BUCHUNGSDETAIL_DEPS = {
@@ -2599,11 +2059,6 @@ export function buchungsaenderungenZuruecknehmen(istId: string): Promise<void> {
   return danachGezieltPflegen((m) => buchungsaenderungenZuruecknehmenUseCase(m.ledger, sqliteJournalRepository, istId));
 }
 
-/** Wo die Gegenseite eines Entwurfs stecken kann, der eine Umschichtung werden soll. */
-export function gegenbeinkandidaten(umsatzId: string, kontoId: string): Promise<Gegenbeinkandidaten> {
-  return gegenbeinkandidatenLaden({ ledger: sqliteLedgerRepository, umsatzRepo: sqliteUmsatzRepository }, umsatzId, kontoId);
-}
-
 /** Die Gegenbuchungen, die zu einer gebuchten Zeile passen, wenn sie zur Umbuchung wird (S-1). */
 export function paarungskandidaten(istId: string): Promise<readonly Paarungskandidat[]> {
   return paarungskandidatenLaden({ ledger: sqliteLedgerRepository, umsatzRepo: sqliteUmsatzRepository }, istId);
@@ -2625,14 +2080,6 @@ export function buchungErfassen(eingabe: BuchungEingabe) {
   });
 }
 
-export function buchungBearbeiten(buchung: IstBuchung, eingabe: Parameters<typeof buchungBearbeitenUseCase>[2]) {
-  return danachGezieltPflegen((m) => buchungBearbeitenUseCase(m.ledger, buchung, eingabe));
-}
-
-export function buchungLoeschen(id: string) {
-  return danachGezieltPflegen((m) => buchungLoeschenUseCase(m, id));
-}
-
 /** Setzt den „noch ansehen"-Marker einer Buchung oder nimmt ihn weg. */
 export function pruefmarkerSetzen(istbuchungId: string, vorgemerkt: boolean) {
   return gemeldet((m) => pruefmarkerSetzenUseCase(m.ledger, istbuchungId, vorgemerkt));
@@ -2643,58 +2090,8 @@ export function buchungenAbhaken(istbuchungIds: readonly string[]) {
   return gemeldet((m) => buchungenAbhakenUseCase(m.ledger, istbuchungIds));
 }
 
-export function umbuchungLoeschen(transferId: string) {
-  return danachGezieltPflegen((m) => umbuchungLoeschenUseCase(m, transferId));
-}
-
-/** Der Name, den die alte Oberfläche ruft; verworfen wird nichts mehr, eine Zeile von der Bank bleibt. */
-export function bankzeileVerwerfen(istbuchungId: string) {
-  return buchungEntfernen(istbuchungId, true);
-}
-
-export function buchungSplitten(buchung: IstBuchung, teile: Parameters<typeof buchungSplittenUseCase>[2]) {
-  return danachGezieltPflegen((m) => buchungSplittenUseCase(m.ledger, buchung, teile));
-}
-
-export function splitAufheben(buchung: IstBuchung) {
-  return danachGezieltPflegen((m) => splitAufhebenUseCase(m.ledger, buchung));
-}
-
-export function buchungenPaaren(a: IstBuchung, b: IstBuchung) {
-  return danachGezieltPflegen((m) => buchungenPaarenUseCase(m.ledger, a, b));
-}
-
-export function gegenbeinErzeugen(buchung: IstBuchung, kontoId: string) {
-  return danachGezieltPflegen(async (m) => {
-    // Die Online-Konten werden hier frisch geholt und nicht vom Aufrufer mitgegeben: der
-    // Dialog kann seit Minuten offen sein, und eine inzwischen angelegte Bankverbindung
-    // soll sofort greifen.
-    const zuordnungen = await sqliteKontozuordnungRepository.alle();
-    return gegenbeinErzeugenUseCase(
-      m.ledger,
-      buchung,
-      kontoId,
-      new Set(zuordnungen.map((z) => z.zahlungskontoId)),
-    );
-  });
-}
-
-export function umbuchungsBeinBearbeiten(buchung: IstBuchung, eingabe: Parameters<typeof umbuchungsBeinBearbeitenUseCase>[2]) {
-  return danachGezieltPflegen((m) => umbuchungsBeinBearbeitenUseCase(m.ledger, buchung, eingabe));
-}
-
 export function vertragZuordnenVonHand(istbuchungId: string, vertragId: string | null) {
   return gemeldet((m) => zuordnungVonHandUseCase(m.zuordnungRepo, istbuchungId, vertragId));
-}
-
-/** Dieselbe Entscheidung für viele Buchungen — der zweite Weg ins Belegset. */
-export function vertraegeSammelZuordnen(istbuchungIds: readonly string[], ziel: Sammelziel) {
-  // Gezielt über genau diese Buchungen: nur `automatik` gibt sie an die Regel zurück, die
-  // beiden anderen Ziele machen sie zur Handarbeit, die der Abgleich überspringt.
-  return danachGezieltPflegen((m) => {
-    m.betroffen(istbuchungIds);
-    return zuordnungenVonHandUseCase(m.zuordnungRepo, istbuchungIds, ziel);
-  });
 }
 
 export function vertragZuordnungZuruecksetzen(istbuchungId: string) {
@@ -2702,20 +2099,6 @@ export function vertragZuordnungZuruecksetzen(istbuchungId: string) {
     m.betroffen([istbuchungId]);
     return zuordnungZuruecksetzenUseCase(m.zuordnungRepo, istbuchungId);
   });
-}
-
-export function paarungLoesen(transferId: string) {
-  return danachGezieltPflegen((m) => paarungLoesenUseCase(m.ledger, transferId));
-}
-
-/** Was mit dieser Buchung geschah — und ob sich etwas davon zurücknehmen lässt. */
-export function buchungshistorie(aktuell: IstBuchung) {
-  return historieLadenUseCase(sqliteJournalRepository, aktuell);
-}
-
-/** Zurück auf den Stand bei der Entstehung. Wirft, wenn der Weg verschlossen ist. */
-export function buchungZuruecksetzen(aktuell: IstBuchung) {
-  return danachGezieltPflegen((m) => buchungZuruecksetzenUseCase(m.ledger, sqliteJournalRepository, aktuell));
 }
 
 // --- Zugang: einrichten, entsperren, sperren ------------------------------------
@@ -2731,12 +2114,7 @@ import {
   type Zugangsstand,
 } from "../application/zugang";
 import { tauriZugangPort } from "./persistence/zugang";
-import {
-  zeitsperreLaden,
-  zeitsperreSetzen as zeitsperreSetzenUseCase,
-  letztesKontoLaden as letztesKontoLadenUseCase,
-  letztesKontoMerken as letztesKontoMerkenUseCase,
-} from "../application/einstellungen";
+import { zeitsperreLaden, zeitsperreSetzen as zeitsperreSetzenUseCase } from "../application/einstellungen";
 
 /**
  * Was nach dem Entsperren einmal laufen muss, bevor ein Screen lädt.
@@ -2785,18 +2163,6 @@ export function zugangSchluesselWechseln(passphrase: string): Promise<Schluessel
 
 export function zugangSperren(): Promise<void> {
   return tauriZugangPort.sperren();
-}
-
-/**
- * Wo man im Bereich Konten zuletzt war — ein Vorschlag, den die Oberflaeche gegen die
- * vorhandenen Konten prueft (siehe `letztesKontoLaden`).
- */
-export function letztesKonto(): Promise<string> {
-  return letztesKontoLadenUseCase(sqliteEinstellungenRepository);
-}
-
-export function letztesKontoMerken(kontoId: string): Promise<void> {
-  return letztesKontoMerkenUseCase(sqliteEinstellungenRepository, kontoId);
 }
 
 export function zeitsperre(): Promise<number> {

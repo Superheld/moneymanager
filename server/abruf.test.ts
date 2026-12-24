@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as dienste from "../src/adapters/dienste";
+import { sqliteKontozuordnungRepository } from "../src/adapters/persistence/sqliteBankzugangRepositories";
 import { dekodieren } from "../src/adapters/leitung/kodierung";
 import type { AuftragStand } from "../src/adapters/leitung/abrufform";
 import { KOPF_LEITUNG, LEITUNG_VERSION } from "../src/adapters/leitung/version";
@@ -570,7 +571,7 @@ describe("Die Probebank", () => {
     await probe();
     const g = await geraet("Handy");
     const konto = (await laufend.db.select<{ id: string }[]>("SELECT id FROM zahlungskonto WHERE aktiv = 1 ORDER BY id LIMIT 1"))[0]!.id;
-    await dienste.kontozuordnungSpeichern({ zugangId: "pb", schluessel: "1000001|", zahlungskontoId: konto });
+    await sqliteKontozuordnungRepository.speichern({ zugangId: "pb", schluessel: "1000001|", zahlungskontoId: konto });
     const vorher = (await laufend.db.select<{ n: number }[]>("SELECT COUNT(*) AS n FROM ist_buchung"))[0]!.n;
 
     const auftrag = (await aktion<{ auftrag: string }>("starten", { art: "abruf", zugangId: "pb", heute: "2026-12-06", pin: "1", rueckgriffTage: 60 }, g.token)).inhalt.auftrag;
@@ -599,7 +600,7 @@ describe("Die Probebank", () => {
     await probe();
     const g = await geraet("Handy");
     const konto = (await laufend.db.select<{ id: string }[]>("SELECT id FROM zahlungskonto WHERE aktiv = 1 ORDER BY id LIMIT 1"))[0]!.id;
-    await dienste.kontozuordnungSpeichern({ zugangId: "pb", schluessel: "1000001|", zahlungskontoId: konto });
+    await sqliteKontozuordnungRepository.speichern({ zugangId: "pb", schluessel: "1000001|", zahlungskontoId: konto });
     const auftrag = (await aktion<{ auftrag: string }>("starten", { art: "abruf", zugangId: "pb", heute: "2026-12-06", pin: "1" }, g.token)).inhalt.auftrag;
     await warteAuf(g.token, auftrag, "tanNoetig"); // decoupled
     for (;;) {

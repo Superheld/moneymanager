@@ -1,4 +1,4 @@
-// Knöpfe der neuen Oberfläche: der breite Knopf, die Reihe daraus und der kleine
+// Knöpfe der Oberfläche: der breite Knopf, die Reihe daraus und der kleine
 // quadratische mit einem Zeichen (Pfeil, Stift). Mechanik von Base UI wie in
 // `ui/bausteine/Button`; ein eigener, weil hier jeder Knopf fingergross ist, auf jeder Breite.
 

@@ -1,6 +1,6 @@
 // Das Server-Passwort, je Handlung neu abgefragt und nie gemerkt (`server/CLAUDE.md`, „Server
 // verwalten“). Ein Baustein, weil die Verwaltung, die Export-Karten und die Einstellungen der
-// neuen Oberfläche denselben Dialog zeigen: eine zweite Maske für dasselbe Passwort wäre eine
+// Oberfläche denselben Dialog zeigen: eine zweite Maske für dasselbe Passwort wäre eine
 // zweite Stelle, an der es liegen bleiben kann.
 //
 // Mit `geheimnis` geht ein Wert mit, der nur hineingeht und nie zurückkommt (PIN, Produktnummer).

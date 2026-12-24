@@ -1,6 +1,6 @@
-// Ein Budget anlegen und ändern, wie es die neue Oberfläche tut.
+// Ein Budget anlegen und ändern, wie es die Oberfläche tut.
 //
-// Zwei Unterschiede zu `budgetAnlegen`, das weiter die alte Maske bedient und dessen Regeln hier
+// Zwei Unterschiede zu `budgetAnlegen`, dessen Regeln hier
 // gelten: beim Ändern kommen Kennung und Änderung herein, gelesen wird der frische Stand, und
 // was nicht genannt ist, bleibt. Und eine neue Kategorie entsteht zusammen mit ihrem Budget in
 // EINER Transaktion: scheiterte das zweite, bliebe sonst eine Kategorie liegen, die niemand

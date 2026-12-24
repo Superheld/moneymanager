@@ -112,7 +112,7 @@ describe("Dieselbe Zahl wie überall", () => {
     await expect(dienste.vertragsmonat("2026-13", HEUTE)).rejects.toThrow();
   });
 
-  it("letzte und nächste Buchung: Liste, Stand, Blatt und alte Oberfläche", async () => {
+  it("letzte und nächste Buchung: Liste, Stand, Blatt und `vertraege`", async () => {
     const [alle, alt, s] = [await dienste.vertragsuebersicht(HEUTE), await dienste.vertraege(HEUTE), await dienste.vertragsstand(HEUTE)];
     expect(alle).toHaveLength(alt.zeilen.length);
     for (const z of alt.zeilen) {
@@ -162,7 +162,7 @@ describe("Das Blatt", () => {
 });
 
 describe("Der Kündigungstermin ist eine Angabe, keine Frage", () => {
-  it.each(["monatlich", "jaehrlich"])("naht er, steht er im Blatt und in der alten Oberfläche, und zu erledigen ist nichts (%s)", async (rhythmus) => {
+  it.each(["monatlich", "jaehrlich"])("naht er, steht er im Blatt und in `vertraege`, und zu erledigen ist nichts (%s)", async (rhythmus) => {
     const anzahl = async () => [(await dienste.aufgaben({ ab: 0, anzahl: 1 })).anzahl, (await dienste.uebersichtsstand(HEUTE)).aufgaben];
     db.run("UPDATE vertrag SET kuendigungsfrist_monate = NULL, verlaengerung_monate = NULL, mindestlaufzeit_monate = NULL, rhythmus = ? WHERE id = 'vertrag-internet'", [rhythmus]);
     expect((await blatt("vertrag-internet")).kuendigung).toBeUndefined();
@@ -219,18 +219,15 @@ describe("Ändern: nur was genannt ist", () => {
     expect(vertrag("vertrag-internet")).toMatchObject({ rhythmus: "jaehrlich", erste_zahlung: expect.stringMatching(/-09-01$/) });
   });
 
-  it("nur ein anderer Turnus setzt den Tag des Wechsels, in beiden Oberflächen, und nichts sonst rührt ihn an", async () => {
-    const alt = { anbieter: "Halvern", beginn: "2024-10-01", verlaengerung: "automatisch", betrag: 4900, charakter: "Aufwand" } as const;
+  it("nur ein anderer Turnus setzt den Tag des Wechsels, und nichts sonst rührt ihn an", async () => {
     const tag = () => vertrag("vertrag-internet").turnus_seit;
     await dienste.vertragAendern("vertrag-internet", { rhythmus: "monatlich", naechste: "2026-07-20", betrag: 4900 }, HEUTE);
-    await dienste.vertragAktualisieren("vertrag-internet", { ...alt, rhythmus: "monatlich" }, HEUTE);
     expect(tag()).toBeNull();
     await dienste.vertragAendern("vertrag-internet", { rhythmus: "jaehrlich", naechste: "2026-07-20" }, HEUTE);
     expect(tag()).toBe(HEUTE);
     await dienste.vertragAendern("vertrag-internet", { betrag: 5000, naechste: "2026-08-01" }, "2026-06-20");
-    await dienste.vertragAktualisieren("vertrag-internet", { ...alt, rhythmus: "jaehrlich" }, "2026-06-21");
     expect(tag()).toBe(HEUTE);
-    await dienste.vertragAktualisieren("vertrag-internet", { ...alt, rhythmus: "quartalsweise" }, "2026-06-22");
+    await dienste.vertragAendern("vertrag-internet", { rhythmus: "quartalsweise", naechste: "2026-08-01" }, "2026-06-22");
     expect(tag()).toBe("2026-06-22");
   });
 
@@ -385,7 +382,7 @@ describe("Woran die App die Buchungen erkennt", () => {
   });
 
   it("eine Umbuchung hat keine Merkmale", async () => {
-    const id = (await dienste.vertragsliste()).find((v) => v.zahlung?.charakter === "Umschichtung")!.id;
+    const id = String(db.exec("SELECT id FROM vertrag WHERE charakter = 'Umschichtung' LIMIT 1")[0].values[0][0]);
     await expect(dienste.vertragsregel(id)).rejects.toThrow();
   });
 });

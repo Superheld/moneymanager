@@ -1,4 +1,4 @@
-// Die Seiten der Budgets in der neuen Oberfläche: Stand, Details, das Blatt eines Budgets und
+// Die Seiten der Budgets: Stand, Details, das Blatt eines Budgets und
 // was das Formular „Neues Budget" annimmt. Je Seite ein Aufruf, und er trägt nur, was dort steht.
 //
 // Keine Zahl entsteht hier: Stände, Verläufe und Buchungen kommen aus denselben Funktionen wie

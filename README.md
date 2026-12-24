@@ -77,9 +77,9 @@ Der jeweils aktuelle Stand steht im [CHANGELOG](CHANGELOG.md); grob umrissen:
   Bank meldet oder was jemand gezählt hat. Ohne Toleranz: ein Cent Abweichung ist eine
   fehlende Buchung, kein Rundungsfehler. Aus mehreren solcher Beobachtungen fällt heraus, in
   welchem *Zeitraum* etwas verlorenging.
-- **Monatsausblick.** Laufender Monat und die beiden folgenden als Aufrechnung:
-  Einnahmen − Verträge − Budgets − Rücklagen = bleibt.
-- **Rückblick.** Monatsflüsse, Saldo-Verlauf, Kategorie-Aufschlüsselung bis hinunter zur
+- **Womit der Monat endet.** Bis heute gebucht, was noch kommt, und was am Ende übrig bleibt;
+  dazu die nächsten Wochen je Konto.
+- **Rückblick.** Ausgaben je Kategorie gegen den Schnitt der Monate davor, bis hinunter zur
   Einzelbuchung, die sich von dort auch gleich korrigieren lässt.
 - **Inventar.** Wiederbeschaffungswert ÷ Nutzungsdauer ergibt die monatliche Rücklage —
   Abschreibung, nur eben von vorn gedacht.

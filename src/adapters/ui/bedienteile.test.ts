@@ -48,27 +48,19 @@ const REGELN: readonly Regel[] = [
   {
     name: "natives <select>",
     muster: /<select[\s>]/,
-    erlaubt: {
-      "bausteine/Zeilenauswahl.tsx":
-        "so gross wie eine Pille in einer Tabellenzeile; eine Liste im Portal wäre für drei Einträge Aufwand ohne Gegenwert",
-    },
+    erlaubt: {},
   },
   { name: "aria-pressed von Hand", muster: /aria-pressed=/, erlaubt: {} },
   {
     name: "aria-expanded von Hand",
     muster: /aria-expanded=/,
-    erlaubt: {
-      "bausteine/AppShell.tsx":
-        "die Schublade ist schmal eine Schublade und breit eine Spalte — EIN Element in drei Formen; Base UI `Drawer` hiesse, die Navigation je Breite in zwei Renderwege zu teilen",
-    },
+    erlaubt: {},
   },
   { name: "role=\"tab\" von Hand", muster: /role="tab(list|panel)?"/, erlaubt: {} },
   {
     name: "role=\"button\" von Hand",
     muster: /role=\{?"button"/,
-    erlaubt: {
-      "bausteine/Aufklapptabelle.tsx": "die Zeile ist ein <tr> und öffnet eine Buchung; ein Knopf kann sie nicht sein",
-    },
+    erlaubt: {},
   },
 ];
 

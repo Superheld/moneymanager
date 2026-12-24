@@ -10,13 +10,11 @@ import {
   juengsterWert,
   positionsergebnis,
   waehrungNachCode,
-  wertentwicklung,
   type Cent,
   type Depot,
   type Depotposition,
   type Depotwert,
   type Positionsergebnis,
-  type Wertentwicklung,
 } from "../../core";
 import type { DepotRepository } from "../ports";
 
@@ -147,32 +145,3 @@ export function depotJeKonto<D extends { readonly depot: Depot }>(
   return raus;
 }
 
-/**
- * Die Entwicklung eines Depots über einen Zeitraum.
- *
- * Getrennt von `depotsLaden`, weil der Zeitraum von aussen kommt: die Übersicht hat
- * keinen, die Analyse hat einen (`depotentwicklungLaden`), und beide rechnen über
- * dieselbe Reihe.
- *
- * Der Startpunkt weicht bewusst von `wertentwicklung` im Kern ab. Dort heisst „am
- * 01.06." der letzte Stand, der an diesem Tag galt — und den gibt es nicht, wenn die
- * erste Beobachtung vom 30.06. stammt. Das ist für die Frage „was galt damals" richtig
- * und für die Frage der Analyse falsch: ein Zeitraum wie „letzte 12 Monate" beginnt fast
- * immer vor dem ersten Abruf, und die Antwort wäre dauerhaft „keine Entwicklung".
- *
- * Deshalb hier: gibt es zum Beginn keinen Stand, gilt der ERSTE im Zeitraum. Gemessen
- * wird dann über eine kürzere Strecke als angefragt — die Stichtage stehen im Ergebnis
- * und sagen, über welche.
- */
-export function depotEntwicklung(
-  sicht: Depotsicht,
-  vonIso: string,
-  bisIso: string,
-): Wertentwicklung {
-  const gemessen = wertentwicklung(sicht.reihe, vonIso, bisIso);
-  if (gemessen.von || !gemessen.bis) return gemessen;
-
-  const ersterImZeitraum = sicht.reihe.find((w) => w.stichtag >= vonIso && w.stichtag <= bisIso);
-  if (!ersterImZeitraum) return gemessen;
-  return wertentwicklung(sicht.reihe, ersterImZeitraum.stichtag, bisIso);
-}

@@ -1,8 +1,8 @@
-// Der Rahmen der neuen Oberfläche: Kopf, Seitenwahl, wischbare Seiten, Navigation. Er weiss
+// Der Rahmen der Oberfläche: Kopf, Seitenwahl, wischbare Seiten, Navigation. Er weiss
 // aus der Registrierung (`bereiche.tsx`), was es gibt, und zeichnet selbst keine Zahl.
 //
-// Das Tor davor (Passphrase, Passkey, Serverstörung, Zeitsperre) steht in `App.tsx` und gilt
-// für beide Oberflächen; wer hier ankommt, ist entsperrt.
+// Das Tor davor (Passphrase, Passkey, Serverstörung, Zeitsperre) steht in `App.tsx`; wer hier
+// ankommt, ist entsperrt.
 //
 // **Alle Formen sind EIN Baum** (`bausteine/form.ts`). In zwei Spalten steht die erste Seite
 // links und die zweite rechts; gibt es mehr, teilen sie sich die rechte, und die Seitenwahl
@@ -15,35 +15,25 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fensterBetrieb } from "../../dienstzugang";
 import { AktualisierungKnopf } from "../bausteine/AktualisierungKnopf";
-import type { ScreenId } from "../bausteine/AppShell";
 import { Fehlergrenze } from "../bausteine/Fehlergrenze";
-import { oberflaecheWaehlen } from "../bausteine/oberflaechenwahl";
-import { BEREICHE, type Bereichseintrag, type Seiteneintrag } from "./bereiche";
+import { BEREICHE, type Bereichseintrag } from "./bereiche";
 import { Blatt } from "./bausteine/Blatt";
 import { blattWechseln, useBlaetterOffen } from "./bausteine/blattwechsel";
 import { hatLeiste, useForm, useFormAmWurzelelement, zweispaltig } from "./bausteine/form";
-import { Knopf, Rundknopf } from "./bausteine/Knopf";
+import { Rundknopf } from "./bausteine/Knopf";
 import { Liste, Zeile } from "./bausteine/Liste";
-import { RahmenKontext, useRahmen, type BereichId, type Rahmen } from "./bausteine/rahmenKontext";
+import { RahmenKontext, type BereichId, type Rahmen } from "./bausteine/rahmenKontext";
 import { angabeErsetzen, gehe, useOrt, zurUebersicht } from "./bausteine/verlauf";
 import { Zeichen } from "./bausteine/Zeichen";
 import { BudgetBlatt } from "./budgets/BudgetBlatt";
 import { VertragBlatt } from "./vertraege/VertragBlatt";
 import "./neu.css";
 
-/** Ist in einem Bereich noch nichts gebaut, steht EIN Satz da und nicht einer je Seite. */
-function seitenVon(b: Bereichseintrag): readonly Seiteneintrag[] {
-  return b.seiten.some((s) => s.Seite) ? b.seiten : b.seiten.slice(0, 1);
-}
-
 export function NeueOberflaeche({
   sperren,
-  onAlterScreen,
   bereiche = BEREICHE,
 }: {
   sperren: () => void;
-  /** Stellt die alte Oberfläche auf diesen Bereich, bevor sie erscheint. */
-  onAlterScreen: (screen: ScreenId) => void;
   /** Nur für Tests: eine eigene Registrierung. */
   bereiche?: readonly Bereichseintrag[];
 }) {
@@ -56,7 +46,7 @@ export function NeueOberflaeche({
   const blattOffen = useBlaetterOffen() > 0;
   const ort = useOrt();
   const bereich = bereiche.find((b) => b.id === ort.bereich) ?? bereiche[0];
-  const seiten = seitenVon(bereich);
+  const { seiten } = bereich;
 
   // Welche Seite je Bereich zuletzt offen war: wer zurückkommt, landet dort wieder.
   const [zuletzt, setZuletzt] = useState<Partial<Record<BereichId, string>>>({});
@@ -92,23 +82,12 @@ export function NeueOberflaeche({
       },
       // Rechts stünde sonst noch ein Blatt des vorigen Kontos.
       angabeSetzen: (angabe) => blattWechseln(() => angabeErsetzen(angabe)),
-      altOeffnen: (id, screen) => {
-        const b = bereiche.find((x) => x.id === id);
-        if (!b) return;
-        onAlterScreen(screen ?? b.alt);
-        gehe({ bereich: id, alt: true });
-      },
       sperren,
       BudgetBlatt,
       VertragBlatt,
     }),
-    [ort.angabe, bereiche, onAlterScreen, sperren],
+    [ort.angabe, sperren],
   );
-
-  const zurAlten = () => {
-    onAlterScreen(bereich.alt);
-    oberflaecheWaehlen("alt");
-  };
 
   const imFuss = bereiche.filter((b) => b.platz === "fuss");
   const inMehr = bereiche.filter((b) => b.platz === "mehr");
@@ -175,7 +154,7 @@ export function NeueOberflaeche({
                 {...(immerDa ? { role: "region", "aria-labelledby": undefined, "aria-label": t(s.name), inert: verdeckt, hidden: false } : verdeckt ? { inert: true } : {})}
               >
                 {geladen.includes(s.id) && (
-                  <Fehlergrenze ruecksetzenBei={bereich.id}>{s.Seite ? <s.Seite /> : <NochNicht bereich={bereich.id} />}</Fehlergrenze>
+                  <Fehlergrenze ruecksetzenBei={bereich.id}><s.Seite /></Fehlergrenze>
                 )}
               </Tabs.Panel>
             );
@@ -188,12 +167,11 @@ export function NeueOberflaeche({
             <>
               <hr />
               {inMehr.map(navknopf)}
-              <div className="n-nav-unten">
-                {!fensterBetrieb() && <AktualisierungKnopf />}
-                <Button type="button" className="n-nav-eintrag" onClick={(e) => blattWechseln(zurAlten, e.currentTarget)}>
-                  {t("neu.zurAlten")}
-                </Button>
-              </div>
+              {!fensterBetrieb() && (
+                <div className="n-nav-unten">
+                  <AktualisierungKnopf />
+                </div>
+              )}
             </>
           )}
         </nav>
@@ -207,25 +185,9 @@ export function NeueOberflaeche({
             ))}
           </Liste>
           {!fensterBetrieb() && <AktualisierungKnopf />}
-          <Knopf zweit onKlick={zurAlten}>
-            {t("neu.zurAlten")}
-          </Knopf>
         </Blatt>
       )}
     </RahmenKontext.Provider>
-  );
-}
-
-/** Der ehrliche Platz für etwas, das hier noch nicht gebaut ist. */
-function NochNicht({ bereich }: { bereich: BereichId }) {
-  const { t } = useTranslation();
-  const { altOeffnen } = useRahmen();
-  return (
-    <div className="n-zustand">
-      <b>{t("neu.nochNicht.titel")}</b>
-      <p className="n-leise">{t("neu.nochNicht.text")}</p>
-      <Knopf onKlick={() => altOeffnen(bereich)}>{t("neu.nochNicht.knopf")}</Knopf>
-    </div>
   );
 }
 

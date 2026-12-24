@@ -11,8 +11,7 @@ export interface TanFrage {
 
 /**
  * Die Rückfrage als Zustand eines Screens — gebraucht beim Abrufen, beim Prüfen und beim
- * Anlegen eines Bankzugangs, in der alten (`TanDialog`) und in der neuen Oberfläche
- * (`neu/fints/Bankfrage`), überall dieselbe.
+ * Anlegen eines Bankzugangs (`neu/fints/Bankfrage`), überall dieselbe.
  *
  * Der Rückgabewert `frageTan` ist ein `TanFrager` und wird so an den Adapter gereicht.
  * Sein zweiter Parameter ist der Grund für diesen Hook: bei decoupled beantwortet niemand

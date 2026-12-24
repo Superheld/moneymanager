@@ -16,17 +16,10 @@
 // diesen Vorschlag über „kein Budget", und was dort steht, soll nicht wieder auftauchen.
 
 import { ignorierenVermerken, ignorierteLesen } from "../einstellungen";
-import { gebundeneAnteile, type Uebertragvorschlag } from "../../core";
-import { ausgabenvorschlaegeLaden, ohneVerworfene, SCHLUESSEL_BUDGETVORSCHLAG_IGNORIERT } from "./ausgabenvorschlaege";
-import { anspruchsbestandLaden, type BudgetanspruchDeps } from "../kontobelegung";
-import type { EinstellungenRepository, UmsatzRepository } from "../ports";
+import { SCHLUESSEL_BUDGETVORSCHLAG_IGNORIERT } from "./ausgabenvorschlaege";
+import type { EinstellungenRepository } from "../ports";
 
 const SCHLUESSEL_IGNORIERT = "ruecklagenvorschlag.ignoriert";
-
-export interface UebertragvorschlagDeps extends BudgetanspruchDeps {
-  readonly umsatzRepo: UmsatzRepository;
-  readonly einstellungenRepo: EinstellungenRepository;
-}
 
 /** Was verworfen ist — der eigene Merkzettel und der alte der monatlichen Vorschläge. */
 export async function ignorierteUebertragvorschlaege(
@@ -47,22 +40,3 @@ export async function uebertragvorschlagIgnorieren(
   await ignorierenVermerken(repo, SCHLUESSEL_IGNORIERT, kategorieId);
 }
 
-/**
- * Vorschläge für Hauptkategorien, an denen weder ein Budget noch eine Rücklage hängt,
- * ohne die verworfenen. Die schon gebundenen Anteile kommen aus derselben Sicht wie die
- * Liste des Bereichs (`zustaendigkeitssichtMit`).
- */
-export async function uebertragvorschlaegeLaden(
-  deps: UebertragvorschlagDeps,
-  heute: string,
-): Promise<Uebertragvorschlag[]> {
-  const [{ sicht }, ruecklagen, ignoriert] = await Promise.all([
-    anspruchsbestandLaden(deps),
-    deps.ruecklagenRepo.alle(),
-    ignorierteUebertragvorschlaege(deps.einstellungenRepo),
-  ]);
-  const { uebertrag: vorschlaege } = await ausgabenvorschlaegeLaden(
-    deps, heute.slice(0, 7), heute, gebundeneAnteile(sicht), ruecklagen,
-  );
-  return ohneVerworfene(vorschlaege, ignoriert);
-}

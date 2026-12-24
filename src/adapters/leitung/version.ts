@@ -137,7 +137,13 @@
 // Aufrufname hätte das vermieden, aber nur fürs Schreiben: das Blatt eines Servers der Version 12
 // nennt keine `ziele`, und das neue Formular rechnet mit ihnen.
 
-export const LEITUNG_VERSION = 13;
+//
+// **Version 14 (2026-12-24): die Aufrufe der alten Oberfläche sind weg.** Sie ist gelöscht, und mit
+// ihr, was nur sie rief: die Kontoliste und der Kontoauszug, der Buchungsdialog, die Register der
+// Analyse, die Bereichssichten von Budgets, Rücklagen, Verträgen und Vermögen und ihre
+// Schreibwege mit ganzen Datensätzen. Die übrigen Aufrufe meinen dasselbe wie vorher.
+
+export const LEITUNG_VERSION = 14;
 
 /** Der Kopf, in dem der Client seine Version schickt. */
 export const KOPF_LEITUNG = "x-mm-leitung";
@@ -203,8 +209,12 @@ export const KOPF_SITZUNG = "x-mm-sitzung";
  *   Antwort in zwei Formen zu senden, mit Umschlag und ohne, und `kontoauszugzeilen` mit und
  *   ohne Filter. Ein Gerät der Version 10 läse den Umschlag als Ergebnis und jede Ansicht
  *   bräche ab; es meldet „App zu alt". Version 10 stand in keiner ausgelieferten Fassung.
+ * - **14** (2026-12-24): die vorige Form zu bedienen hiesse, die Aufrufe der gelöschten
+ *   Oberfläche als zweiten Weg zu behalten. Ein Gerät der Version 13 zeigt ab Werk noch sie und
+ *   riefe Namen, die der Server nicht mehr kennt; es meldet stattdessen „App zu alt". Version 13
+ *   stand in keiner ausgelieferten Fassung.
  */
-const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+const OHNE_VORGAENGER: ReadonlySet<number> = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14]);
 
 /** Die Versionen, die ein Server dieses Standes versteht: seine eigene und — ausser oben — die vorige. */
 export function angenommeneVersionen(eigene: number = LEITUNG_VERSION): number[] {

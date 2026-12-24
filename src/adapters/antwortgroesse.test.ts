@@ -32,12 +32,12 @@ import { MIGRATIONS } from "./persistence/migrations";
 import { seedEinspielen } from "../testwerkzeug/seedDaten";
 import { pluginApi } from "../testwerkzeug/harness";
 import * as dienste from "./dienste";
+import { sqliteVertragserkennungRepository } from "./persistence/sqliteVertragZuordnungRepositories";
 import { kodieren } from "./leitung/kodierung";
 import { ERLAUBT } from "./leitung/aufrufe";
 import { GROESSE_ALTLAST, GROESSE_AUSNAHMEN } from "../architektur.altlast";
 import { SCHREIBEND } from "../testwerkzeug/schreibwege";
 import { HERKUNFTSSEITE_HOECHSTENS, ENTWURFSSEITE_HOECHSTENS, AUFGABENSEITE_HOECHSTENS, AUSGABENSEITE_HOECHSTENS, BUDGETSEITE_HOECHSTENS, RUECKLAGENSEITE_HOECHSTENS, KOMMT_SEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
-import type { Umsatz } from "../application/import";
 
 const halter = vi.hoisted(() => {
   let aktuell: unknown = null;
@@ -72,8 +72,6 @@ const ANTWORT_GRENZE = 8 * 1024;
 /** Was ein lesender Aufruf an Argumenten braucht, aus dem gerade eingespielten Bestand. */
 interface Kontext {
   buchung: IstBuchung;
-  /** Ein offener Entwurf mit Dublettenverdacht — der Buchungsdialog fragt nach beiden. */
-  entwurf: Umsatz;
   konfiguration: Merkmalskonfiguration;
   /** Die Kategorie mit dem meisten Ungeplanten — die Befunde klappen sie bis zu den Buchungen auf. */
   ungeplant: string | null;
@@ -109,74 +107,24 @@ const WORTSEITE = { ab: 0, anzahl: 50 };
  * es in beiden Beständen.
  */
 const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
-  budgetuebersicht: () => [HEUTE],
-  uebersicht: () => [HEUTE],
-  budgetmonat: () => [HEUTE],
-  budgetverlauf: () => ["budget-freizeit", HEUTE],
-  budgetzeilen: () => ["budget-freizeit", "2026-05-01", "2026-05-31"],
-  buchungLaden: (k) => [k.buchung.id],
-  einrichtung: () => [HEUTE],
-  budgetbereich: () => [HEUTE],
   einstellungen: () => [],
   experimente: () => [],
   konfigurationPlan: () => [JSON.stringify({ fassung: 1, kategorien: [] })],
   stammdaten: () => [],
   kontoangaben: () => ["konto-giro"],
-  bereichskontenLaden: () => ["ruecklage"],
   abrufstand: () => [HEUTE],
   bankzugaenge: () => [],
   bankzugangsseite: () => [HEUTE],
   bankkontenwahl: () => ["zugang-giro", [{ schluessel: "probe" }]],
   sicherungsstand: () => [],
-  kontozuordnungen: () => [],
-  kontozuordnungenNachZugang: () => ["zugang-1"],
   kontoloeschung: () => ["konto-giro"],
-  // Der jüngste Belegtag eines Kontos: ein Datum, egal wie lange es schon gebucht ist.
-  letzterBelegtag: () => ["konto-giro"],
-  depots: () => [],
-  vermoegen: () => [HEUTE],
-  vorsorge: () => [HEUTE],
-  ruecklagen: () => [HEUTE],
-  ruecklageVerlauf: () => ["rue-fall-reise", HEUTE],
-  ruecklagezeilen: () => ["rue-fall-reise", "2026-05-01", "2026-05-31"],
   abschlussvorschau: () => ["rue-fall-reise", HEUTE],
   buchungswahl: () => ["rue-fall-kueche"],
   kaufsuche: () => ["0", undefined, undefined],
-  uebertragvorschlaege: () => [HEUTE],
-  kontobelegung: () => [HEUTE],
-  geldJeKonto: () => [HEUTE],
-  // Die Analyse fragt je Register mit Zeitraum (seit Leitung 5). Gemessen über einen
-  // FESTEN Zeitraum („12"): über „alles" wächst eine Antwort mit dem Zeitraum, nicht mit
-  // dem Bestand — das ist die Frage, die gestellt wurde.
-  analysekopf: () => [HEUTE],
-  analyseverlauf: () => ["12", HEUTE],
   analysekosten: () => ["12", HEUTE],
-  analyseaufschluesselung: () => ["2026-05-01", "2026-05-01"],
-  // Die Buchungen einer Kategorie über ein Fenster, das weiter zurückreicht als jeder
-  // Bestand: im langen stehen dreimal so viele darin, die Antwort bleibt trotzdem begrenzt
-  // (`buchungsausschnitt`) — dafür eine Kategorie, die schon im kurzen mehr Buchungen hat,
-  // als die Liste zeigt.
-  analysebuchungen: () => ["kat-lebensmittel", "2020-01-01", "2026-06-01"],
-  // Unter „Ungeplant" über das Fenster der Befunde („12"): so fragt die Oberfläche. Über
-  // ein längeres wüchse die Antwort, bis die Grenze greift — mit dem Zeitraum.
-  analyseungeplant: (k) => [k.ungeplant, "2025-07-01", "2026-06-01"],
-  analysekategorien: () => ["12", HEUTE],
-  analyseausblick: () => [HEUTE],
-  analyseplanrechnung: () => [HEUTE],
-  analysebefunde: () => ["12", HEUTE],
-  // Die Wahl der Monate wächst mit dem Bestand, um einen kurzen Schlüssel je Monat.
-  analysebericht: () => ["monat", null, HEUTE],
-  depotentwicklung: () => ["12", HEUTE],
-  vertraege: () => [HEUTE],
-  vertragsliste: () => [],
-  vertragserkennungen: () => [],
-  vertragszahlungen: () => [VERTRAG, VERTRAGSSEITE],
   zuordnungsvorschlaege: () => [VERTRAG, VERTRAGSSEITE],
   erkennungsprobe: (k) => [k.erkennung],
   merkmalsvorschlag: () => [VERTRAG],
-  // Die Inbox hängt an dem, was ein Dateiimport brachte und noch offen ist, nicht an der
-  // Länge des Bestands; der Verdacht darin rechnet trotzdem über den ganzen Bestand.
-  inbox: () => [INBOX_FILTER, SEITE],
   weggelegte: () => [SEITE],
   entwuerfe: () => [INBOX_FILTER, { ab: 0, anzahl: ENTWURFSSEITE_HOECHSTENS }],
   merkmalskonfiguration: () => [],
@@ -192,12 +140,7 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   laufhistorie: () => [],
   merkmalswirkung: (k) => [k.konfiguration],
   kategorieAbgleichVorschau: () => [],
-  // Eine Frage über EINE Zahlung; die Felder sind erfunden, die Antwort hängt am Modell.
-  merkmaleZuBuchung: () => [{ gegenpartei: "Kesselmann", verwendungszweck: "Probe", betrag: -1200 }],
-  konten: () => [],
-  // Was nur das gewählte Konto betrifft (seit Leitung 10): Vormerkungen, Depot.
-  kontodetail: () => ["konto-giro"],
-  // Die Seiten der neuen Oberfläche, mit der grössten Seite, die sie hergeben.
+  // Die Seiten der Oberfläche, mit der grössten Seite, die sie hergeben.
   uebersichtsstand: () => [HEUTE],
   kommtNoch: () => [{ ab: 0, anzahl: KOMMT_SEITE_HOECHSTENS }, HEUTE],
   monatsplan: () => [HEUTE],
@@ -248,30 +191,18 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   vertragsannahme: () => ["Steenbeck", null, HEUTE],
   // Der Kategorienbaum allein, für die Auswahlfelder des Kontoauszugs (seit Leitung 10).
   kategorienliste: () => [],
-  // Die erste Seite: eine Seite, egal wie lange das Konto schon gebucht ist.
-  kontoauszug: () => ["konto-giro", AUSZUG_FILTER, SEITE, HEUTE],
-  kontoauszugzeilen: (k) => [k.buchung.kontoId, [k.buchung.id], AUSZUG_FILTER, HEUTE],
   // Der Spielstand hat keinen Verdacht zwischen zwei GEBUCHTEN Zeilen (seine Zwillinge
   // liegen im Eingang), die Antwort ist hier also leer. Sie trägt höchstens zwei Seiten,
   // egal wie gross der Bestand ist; dass sie die richtigen trägt, prüft
   // `application/kontensichten.test.ts`.
   dublettenvergleich: (k) => [k.buchung.id],
-  abgleich: () => [],
   kontoabgleich: () => ["konto-giro"],
-  herkunftszeilen: () => ["konto-giro", { status: "alle" }, SEITE],
-  herkunftslaeufe: () => ["konto-giro", undefined, SEITE],
   kontolaeufe: () => ["konto-giro", { ab: 0, anzahl: HERKUNFTSSEITE_HOECHSTENS }],
   kontolauf: (k) => ["konto-giro", k.lauf, { ab: 0, anzahl: HERKUNFTSSEITE_HOECHSTENS }],
-  // Der Dialog fragt für EINE Zeile; hier für eine Buchung und einen Entwurf zugleich, so
-  // wie aus einem Entwurf heraus die gebuchte Zeile des Zwillings geöffnet wird.
-  buchungsdetail: (k) => [{ istId: k.buchung.id, umsatzId: k.entwurf.id }],
-  gegenbeinkandidaten: (k) => [k.entwurf.id, "konto-tagesgeld"],
   paarungskandidaten: (k) => [k.buchung.id],
-  buchungshistorie: (k) => [k.buchung],
   buchungsbearbeitung: (k) => [k.buchung.id],
   buchungsverlauf: (k) => [k.buchung.id],
   eintragskonten: () => [],
-  letztesKonto: () => [],
 };
 
 
@@ -298,7 +229,6 @@ async function messen(monate: number): Promise<Map<string, number>> {
   if (!verwechslung?.paare.length) throw new Error("Der Spielstand trägt kein Verwechslungspaar mehr.");
   const kontext: Kontext = {
     buchung: await ersteBuchung(),
-    entwurf: await entwurfMitZwilling(),
     konfiguration,
     ungeplant: await meisteUngeplant(),
     lauf: await groessterLauf(),
@@ -316,15 +246,14 @@ async function messen(monate: number): Promise<Map<string, number>> {
 /** Eine Buchung des Bestands, für die Aufrufe über EINE Buchung. */
 async function ersteBuchung(): Promise<IstBuchung> {
   const { buchungen } = await dienste.buchungsbestand();
-  const aelteste = [...buchungen].sort((a, b) => a.id.localeCompare(b.id))[0];
-  return (await dienste.buchungLaden(aelteste.id)) as IstBuchung;
+  return [...buchungen].sort((a, b) => a.id.localeCompare(b.id))[0];
 }
 
-/** Die Kategorie mit den meisten Buchungen unter „Ungeplant" im letzten Jahr. */
+/** Die Kategorie, unter der im Mai am meisten ohne Budget stand. */
 async function meisteUngeplant(): Promise<string | null> {
-  const { ungeplant } = await dienste.analysebefunde("12", HEUTE);
-  if (ungeplant.length === 0) throw new Error("Der Spielstand trägt nichts Ungeplantes mehr.");
-  return [...ungeplant].sort((a, b) => b.anzahl - a.anzahl)[0].kategorieId ?? null;
+  const { zeilen } = await dienste.ohneBudget("2026-05", HEUTE);
+  if (zeilen.length === 0) throw new Error("Der Spielstand trägt nichts Ungeplantes mehr.");
+  return zeilen[0].kategorieId;
 }
 
 async function groessterLauf(): Promise<string> {
@@ -335,16 +264,8 @@ async function groessterLauf(): Promise<string> {
 
 /** Die gespeicherte Erkennungsregel eines Vertrags. */
 async function erkennungVon(vertragId: string): Promise<Vertragserkennung> {
-  const gefunden = (await dienste.vertragserkennungen()).find((e) => e.vertragId === vertragId);
+  const gefunden = (await sqliteVertragserkennungRepository.alle()).find((e) => e.vertragId === vertragId);
   if (!gefunden) throw new Error(`Der Spielstand trägt keine Erkennungsregel für ${vertragId} mehr.`);
-  return gefunden;
-}
-
-/** Der offene Entwurf des Spielstands, dessen Zwilling schon verbucht ist (Paar A). */
-async function entwurfMitZwilling(): Promise<Umsatz> {
-  const { zeilen } = await dienste.inbox({ ...INBOX_FILTER, suche: "Aukamp" }, SEITE);
-  const gefunden = zeilen.find((z) => z.umsatz.gegenpartei === "Aukamp")?.umsatz;
-  if (!gefunden) throw new Error("Der Spielstand trägt den Entwurf mit Zwilling nicht mehr (Paar A in seedDaten.ts).");
   return gefunden;
 }
 
@@ -380,7 +301,7 @@ describe("Die Grösse der Antworten", () => {
   it("sieht überhaupt etwas — die Bestände unterscheiden sich, der Vergleich schlägt an, die Antworten sind nicht leer", () => {
     expect(langBestand).toBeGreaterThan(kurzBestand * 2);
     expect(waechstZuViel(kurzBestand, langBestand)).toBe(true);
-    expect(kurz.get("uebersicht")!).toBeGreaterThan(1024);
+    expect(kurz.get("uebersichtsstand")!).toBeGreaterThan(1024);
     // Und die Werkbank trägt nach dem Training etwas: Modell, Läufe, eine Seite Wörter, eine Matrix.
     for (const n of ["modellStand", "laufhistorie", "wortbestand", "verwechslungszeilen", "modellTrainieren"]) {
       expect(kurz.get(n)!, n).toBeGreaterThan(140);
@@ -399,13 +320,12 @@ describe("Die Grösse der Antworten", () => {
     expect(zuGross).toEqual([]);
   });
 
-  it("die Grenze hält etwas auf: Kategorienbaum und Kontoliste zusammen liegen darüber", () => {
-    // Die Form von `konten` bis Leitung 10, nur mit den beiden Teilen, die es heute getrennt gibt.
+  it("die Grenze hält etwas auf: Kategorienbaum und der Stand der Übersicht zusammen liegen darüber", () => {
     expect(kurz.get("kategorienliste")!).toBeGreaterThan(ANTWORT_GRENZE / 2);
-    expect(kurz.get("kategorienliste")! + kurz.get("konten")!).toBeGreaterThan(ANTWORT_GRENZE);
+    expect(kurz.get("kategorienliste")! + kurz.get("uebersichtsstand")!).toBeGreaterThan(ANTWORT_GRENZE);
     // Und jede für sich darunter — sonst hätte der Umbau nichts gebracht.
     expect(kurz.get("kategorienliste")!).toBeLessThanOrEqual(ANTWORT_GRENZE);
-    expect(lang.get("konten")!).toBeLessThanOrEqual(ANTWORT_GRENZE);
+    expect(lang.get("uebersichtsstand")!).toBeLessThanOrEqual(ANTWORT_GRENZE);
   });
 
   it("keine lesende Antwort liegt über der Grenze, ausser den Ausnahmen", () => {

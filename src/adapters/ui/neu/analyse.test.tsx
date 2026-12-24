@@ -33,7 +33,6 @@ const euro = (cent: number) => glatt(geldFormatierenMitSymbol(cent));
 const spion = (f: unknown) => f as ReturnType<typeof vi.fn>;
 
 let db: Database;
-const alterScreen = vi.fn();
 
 beforeAll(sqlLaden);
 beforeEach(async () => {
@@ -41,7 +40,6 @@ beforeEach(async () => {
   db?.close();
   db = frischeDb();
   halter.setzen(pluginApi(db));
-  alterScreen.mockClear();
   act(() => gehe({ bereich: "uebersicht" }));
   await new Promise((r) => setTimeout(r, 20));
 });
@@ -54,7 +52,7 @@ const spielstand = () => seedEinspielen(db, new Date(2026, 5, 15));
 function oeffnen() {
   act(() => gehe({ bereich: "analyse" }));
   vi.clearAllMocks();
-  rendere(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} />);
+  rendere(<NeueOberflaeche sperren={() => {}} />);
   return userEvent.setup();
 }
 type Nutzer = ReturnType<typeof userEvent.setup>;

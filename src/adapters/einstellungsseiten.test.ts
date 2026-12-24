@@ -1,4 +1,4 @@
-// Die Aufrufe hinter den Einstellungen der neuen Oberfläche, gegen den erfundenen Spielstand:
+// Die Aufrufe hinter den Einstellungen der Oberfläche, gegen den erfundenen Spielstand:
 // was hinausgeht, was eine Änderung stehen lässt, und was sie abweist.
 
 import type { Database } from "sql.js";

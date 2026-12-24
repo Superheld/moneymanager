@@ -1,4 +1,4 @@
-// Die Seiten der neuen Oberfläche gegen den erfundenen Spielstand: Übersicht, Konto (Stand,
+// Die Seiten der Oberfläche gegen den erfundenen Spielstand: Übersicht, Konto (Stand,
 // ein Monat, die nächsten Wochen), „Zu erledigen", eine Buchung — und das Abhaken.
 //
 // Zwei Zusicherungen stehen über allem:
@@ -88,17 +88,31 @@ function doppeltBuchen(): void {
   });
 }
 
+/** Anfangsbestand und alles Gebuchte, ohne einen der Aufrufe. */
+const gebuchterStand = (id: string) =>
+  Number(db.exec("SELECT z.kontostand + coalesce((SELECT sum(betrag) FROM ist_buchung WHERE konto_id = z.id), 0) FROM zahlungskonto z WHERE z.id = ?", [id])[0].values[0][0]);
+
+/** Jede Buchung, die das Blatt eines Budgets zeigt. */
+async function budgetzeilen(id: string) {
+  const erste = (await dienste.budgetblatt(id, { ab: 0, anzahl: 12 }, HEUTE))!;
+  const zeilen = [...erste.ansehen.zeilen, ...erste.uebrige.zeilen];
+  for (let ab = erste.uebrige.zeilen.length; ab < erste.uebrige.treffer; ) {
+    const naechste = (await dienste.budgetblatt(id, { ab, anzahl: 12 }, HEUTE))!.uebrige.zeilen;
+    zeilen.push(...naechste);
+    ab += naechste.length;
+  }
+  return zeilen;
+}
+
 describe("Was dasselbe meint, ist dieselbe Zahl", () => {
-  it("Stand und frei je Konto: Übersicht, Konto und Kontoliste", async () => {
+  it("Stand und frei je Konto: Übersicht, Konto und was gebucht ist", async () => {
     const stand = await dienste.uebersichtsstand(HEUTE);
-    const liste = new Map((await dienste.konten()).zeilen.map((z) => [z.konto.id, z]));
     expect(stand.konten.length).toBeGreaterThan(3);
     for (const k of stand.konten) {
       const { konto, bis } = await dienste.kontostand(k.id, HEUTE);
       expect({ stand: konto!.stand, frei: konto!.frei, depot: konto!.depot }, k.name).toEqual({ stand: k.stand, frei: k.frei, depot: k.depot });
       expect(bis).toBe(stand.bis);
-      expect(k.stand).toBe(liste.get(k.id)!.realerStand);
-      expect(k.depot?.wert).toBe(liste.get(k.id)!.depot?.aktuell?.gesamtwert);
+      expect(k.stand).toBe(gebuchterStand(k.id));
       expect(konto!.frei).toBe(konto!.stand - summe(konto!.gruppen.flatMap((g) => g.posten), (p) => p.betrag) + konto!.unterwegs);
     }
     expect(stand.bis).toBe("2026-06-30");
@@ -106,14 +120,14 @@ describe("Was dasselbe meint, ist dieselbe Zahl", () => {
 
   it("offen je Budget: Übersicht, Bereich Budgets, Abzug am Konto und Blatt einer Buchung", async () => {
     const stand = await dienste.uebersichtsstand(HEUTE);
-    const bereich = await dienste.budgetmonat(HEUTE);
+    const bereich = await dienste.budgetuebersicht(HEUTE);
     expect(stand.budgets.length).toBeGreaterThan(1);
     expect(stand.budgets.map((b) => [b.id, b.verbraucht, b.betrag, b.offen])).toEqual(
       bereich.staende.map((s) => [s.budget.id, s.verbraucht, s.rahmen, Math.max(0, s.rest)]),
     );
     const planung = await dienste.monatsplan(HEUTE);
     // Vorausdatiertes gilt am Budget schon als verbraucht, im Monat kommt es noch.
-    const spaeter = async (id: string) => summe(await dienste.budgetzeilen(id, "2026-06-16", "2026-07-01"), (z) => z.betrag);
+    const spaeter = async (id: string) => summe((await budgetzeilen(id)).filter((z) => z.datum > HEUTE && z.datum < "2026-07-01"), (z) => z.betrag);
     const monatlich = summe(await Promise.all(stand.budgets.map((b) => spaeter(b.id))), (x) => x);
     expect(monatlich).toBeLessThan(0);
     // Mit Übertrag kostet nur, was über den Stand hinausgeht.
@@ -134,10 +148,10 @@ describe("Was dasselbe meint, ist dieselbe Zahl", () => {
     const uebertrag = bereich.uebertrag.map((u) => ({ id: u.budget.id, offen: Math.max(0, u.rest) }));
     let gesehen = 0;
     for (const { id, offen } of [...stand.budgets, ...uebertrag]) {
-      const zeile = (await dienste.budgetzeilen(id, "2026-05-01", "2026-07-01"))[0];
+      const zeile = (await budgetzeilen(id)).find((z) => z.datum >= "2026-05-01");
       if (!zeile) continue;
       gesehen++;
-      const blatt = await dienste.buchungsblatt(zeile.buchung.id, HEUTE);
+      const blatt = await dienste.buchungsblatt(zeile.id, HEUTE);
       expect(blatt!.budgets).toContainEqual(expect.objectContaining({ id, offen }));
     }
     expect(gesehen).toBeGreaterThan(1);
@@ -218,13 +232,12 @@ describe("Was dasselbe meint, ist dieselbe Zahl", () => {
     expect((await dienste.uebersichtsstand(HEUTE)).aufgaben).toBe(liste.anzahl);
   });
 
-  it("die Wochen eines liquiden Kontos beginnen beim selben Stand wie die Vorschau der Analyse", async () => {
+  it("die Wochen eines liquiden Kontos beginnen beim selben Stand wie der Ausblick der Analyse", async () => {
     // Dass auch die Wochen selbst gleich sind, prüft `application/geldwochensicht.test.ts`.
     const { start, wochen } = (await dienste.kontowochen("konto-giro", HEUTE))!;
     expect(wochen).toHaveLength(5);
     expect(wochen[0].von).toBe(HEUTE);
-    const { liquiditaet } = await dienste.analyseausblick(HEUTE);
-    expect(start).toBe(liquiditaet.zeilen.find((z) => z.kontoId === "konto-giro")!.start);
+    expect(start).toBe((await dienste.geldausblick("konto-giro", HEUTE)).wochen[0].anfang);
   });
 });
 
@@ -232,14 +245,13 @@ describe("kontostand", () => {
   it("nennt ohne Kennung das erste Konto und trägt die Auswahl aller, stillgelegte zuletzt", async () => {
     const sicht = await dienste.kontostand(null, HEUTE);
     expect(sicht.konto!.id).toBe(sicht.konten[0].id);
-    expect(sicht.konten).toHaveLength((await dienste.konten()).zeilen.length);
+    expect(sicht.konten).toHaveLength(Number(wert("SELECT count(*) FROM zahlungskonto")));
     expect(sicht.konten[sicht.konten.length - 1]).toEqual({ id: "konto-alt", name: "Altes Girokonto", stillgelegt: true });
   });
 
   it("zeigt ein stillgelegtes Konto mit Stand und ohne frei; ein unbekanntes gar nicht", async () => {
     const alt = (await dienste.kontostand("konto-alt", HEUTE)).konto!;
-    const liste = (await dienste.konten()).zeilen.find((z) => z.konto.id === "konto-alt")!;
-    expect(alt).toMatchObject({ stand: liste.realerStand, frei: null, gruppen: [], erwartet: [] });
+    expect(alt).toMatchObject({ stand: gebuchterStand("konto-alt"), frei: null, gruppen: [], erwartet: [] });
     const fehlt = await dienste.kontostand("gibt-es-nicht", HEUTE);
     expect(fehlt.konto).toBeNull();
     expect(fehlt.konten.length).toBeGreaterThan(0);
@@ -289,8 +301,9 @@ describe("kontomonat", () => {
     });
   });
 
-  it("Filter und Suche wählen wie der Kontoauszug und lassen Anfang und Ende stehen", async () => {
+  it("Filter und Suche wählen aus dem Monat und lassen Anfang und Ende stehen", async () => {
     const alles = await ganzerMonat("konto-giro", "2026-05");
+    const buchungen = await sqliteLedgerRepository.alle();
     expect(alles.treffer).toBe(alles.gebucht);
     let gezaehlt = 0;
     const suchwort = alles.zeilen.find((z) => z.name)!.name.split(" ")[0];
@@ -299,9 +312,13 @@ describe("kontomonat", () => {
       const m = await ganzerMonat("konto-giro", "2026-05", { ...ALLES, ...filter });
       expect([m.anfang, m.ende, m.gebucht]).toEqual([alles.anfang, alles.ende, alles.gebucht]);
       expect(m.treffer).toBeGreaterThan(0);
-      const auszug = await dienste.kontoauszug("konto-giro", { ...ALLES, kategorie: "alle", nurDubletten: false, ...filter }, { ab: 0, anzahl: 5000 }, HEUTE);
-      const erwartet = auszug!.zeilen.filter((z) => z.buchung.datum.startsWith("2026-05"));
-      expect(m.zeilen.map((z) => [z.id, z.name, z.kategorie ?? ""])).toEqual(erwartet.map((z) => [z.buchung.id, z.bezeichnung, z.kategorieName]));
+      const umbuchungen = new Set(buchungen.filter((b) => b.gegenkontoId).map((b) => b.id));
+      const erwartet = alles.zeilen.filter((z) =>
+        filter.suche ? m.zeilen.some((x) => x.id === z.id)
+          : filter.art === "umbuchung" ? umbuchungen.has(z.id)
+          : !umbuchungen.has(z.id) && (filter.art === "ausgaben" ? z.betrag < 0 : z.betrag > 0));
+      expect(m.zeilen).toEqual(erwartet);
+      if (filter.suche) expect(m.zeilen.map((z) => z.id)).toEqual(expect.arrayContaining(alles.zeilen.filter((z) => z.name.includes(suchwort)).map((z) => z.id)));
       if (filter.art) gezaehlt += m.treffer;
     }
     expect(gezaehlt).toBe(alles.gebucht);
@@ -329,12 +346,14 @@ describe("kontosuche", () => {
     return { ...erste, zeilen };
   };
 
-  it("findet in allen Monaten dieselben Buchungen wie der Kontoauszug, neueste zuerst", async () => {
+  it("findet in allen Monaten dieselben Buchungen wie jeder Monat für sich, neueste zuerst", async () => {
+    const alleMonate = db.exec("SELECT DISTINCT substr(datum, 1, 7) FROM ist_buchung WHERE konto_id = 'konto-giro' ORDER BY 1 DESC")[0].values.map((z) => String(z[0]));
     for (const filter of [{ suche: "Kolbeck" }, { suche: "e", art: "einnahmen" }, { suche: "12,99" }, { suche: "gibtesnicht" }] as Partial<Monatsfilter>[]) {
       const f = await alleFunde("konto-giro", { ...ALLES, ...filter });
-      const auszug = (await dienste.kontoauszug("konto-giro", { ...ALLES, kategorie: "alle", nurDubletten: false, ...filter }, { ab: 0, anzahl: 5000 }, HEUTE))!;
-      expect(f.zeilen.map((z) => [z.id, z.name, z.betrag]), filter.suche).toEqual(auszug.zeilen.map((z) => [z.buchung.id, z.bezeichnung, z.buchung.betrag]));
-      expect(f.treffer).toBe(auszug.treffer);
+      const einzeln = [];
+      for (const m of alleMonate) einzeln.push(...(await ganzerMonat("konto-giro", m, { ...ALLES, ...filter })).zeilen);
+      expect(f.zeilen.map((z) => [z.id, z.name, z.betrag]), filter.suche).toEqual(einzeln.map((z) => [z.id, z.name, z.betrag]));
+      expect(f.treffer).toBe(einzeln.length);
     }
     const monate = (await alleFunde("konto-giro", { ...ALLES, suche: "e" })).zeilen.map((z) => z.datum.slice(0, 7));
     expect(new Set(monate).size).toBeGreaterThan(3);
@@ -372,10 +391,7 @@ describe("kontolaeufe und kontolauf", () => {
     expect(zeilen[0]).toEqual({ id: "leer", zeitpunkt: "2026-07-14T08:00:00Z", vonDerBank: true, neue: 0, ohneBuchung: 0, gekappt: true });
     expect(zeilen[1]).toEqual({ id: "datei", zeitpunkt: "2026-07-13T08:00:00Z", vonDerBank: false, datei: "probe.xlsx", neue: 5, ohneBuchung: 4 });
     expect(zeilen.map((l) => l.id)).not.toContain("anderes");
-    // Dieselben Läufe und Zahlen wie die Herkunft der alten Oberfläche, dazu der leere.
-    const alt = await dienste.herkunftslaeufe("konto-giro", undefined, { ab: 0, anzahl: 500 });
-    expect(treffer).toBe(alt.treffer + zeilen.filter((l) => l.neue === 0).length);
-    for (const l of alt.laeufe) expect(zeilen.find((x) => x.id === l.lauf.id)?.neue).toBe(l.zeilen);
+    expect(treffer).toBe(zeilen.length);
 
     const inhalt = (await dienste.kontolauf("konto-giro", "datei", { ab: 0, anzahl: 25 }))!;
     expect(Object.fromEntries(inhalt.zeilen.map((z) => [z.id, z.stand]))).toEqual({ a: "gebucht", b: "geloescht", c: "offen", d: "weggelegt", e: "doppelt" });
@@ -459,19 +475,17 @@ describe("kategorieSetzen", () => {
   const offene = async () => (await dienste.aufgaben(SEITE)).buchungen.zeilen.map((z) => z.id);
   const journal = () => Number(wert("SELECT COUNT(*) FROM buchung_journal"));
 
-  it("ordnet zu und hakt ab, sonst nichts — dasselbe wie die Sammelbearbeitung und Abhaken", async () => {
+  it("ordnet zu und hakt ab, sonst nichts", async () => {
     const ids = await offene();
-    const kategorien = await dienste.kategorienliste();
     const vorher = await sqliteLedgerRepository.nachIds(ids);
-    await dienste.buchungenSammelbearbeiten(vorher, { kategorieId: "kat-steuern" }, kategorien);
-    await dienste.buchungenAbhaken(ids);
-    const erwartet = await sqliteLedgerRepository.nachIds(ids);
-    await sqliteLedgerRepository.speichernViele(vorher);
+    // Auch ein Zufluss zählt danach als Ausgabe, die zurückkam: die Kategorie sagt es.
+    const erwartet = vorher.map((b) => ({ ...b, zuPruefen: undefined, kategorieId: "kat-steuern", kategorieHerkunft: "manuell", charakter: "Aufwand" }));
     const eintraege = journal();
 
     await dienste.kategorieSetzen([...ids, ids[0]], "kat-steuern");
-    expect(await sqliteLedgerRepository.nachIds(ids)).toEqual(erwartet);
-    expect(erwartet[0]).toMatchObject({ kategorieId: "kat-steuern", kategorieHerkunft: "manuell" });
+    const nachher = await sqliteLedgerRepository.nachIds(ids);
+    expect(nachher).toEqual(erwartet);
+    expect(nachher[0]).toMatchObject({ kategorieId: "kat-steuern", kategorieHerkunft: "manuell" });
     expect(journal() - eintraege, "je Buchung ein Eintrag").toBe(ids.length);
     // Noch einmal dasselbe schreibt nichts.
     await dienste.kategorieSetzen(ids, "kat-steuern");

@@ -444,9 +444,9 @@ describe("Die Werkzeuge gegen den direkten Aufruf", () => {
 
   it("die Werkzeuge verändern nichts: der Bestand ist nach allen Aufrufen derselbe", async () => {
     const client = await verbinden((await neuerAgent()).token);
-    const vorher = JSON.stringify(await Promise.all([dienste.buchungsbestand().then((s) => s.buchungen), dienste.konten().then((s) => s.zeilen.map((z) => z.realerStand))]));
+    const vorher = JSON.stringify(await Promise.all([dienste.buchungsbestand().then((s) => s.buchungen), dienste.stammdaten().then((s) => s.konten)]));
     for (const w of WERKZEUGE) await client.callTool({ name: w.name, arguments: {} });
-    const nachher = JSON.stringify(await Promise.all([dienste.buchungsbestand().then((s) => s.buchungen), dienste.konten().then((s) => s.zeilen.map((z) => z.realerStand))]));
+    const nachher = JSON.stringify(await Promise.all([dienste.buchungsbestand().then((s) => s.buchungen), dienste.stammdaten().then((s) => s.konten)]));
     expect(nachher).toBe(vorher);
   });
 });

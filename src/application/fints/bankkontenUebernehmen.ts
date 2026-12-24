@@ -1,6 +1,4 @@
-// Nach dem Anmelden: was mit den Konten geschieht, die die Bank meldet. In der alten
-// Oberfläche steht dieser Ablauf im Dialog (`KontoAnlegenModal`), samt der Frage, welches
-// Konto schon dasselbe ist.
+// Nach dem Anmelden: was mit den Konten geschieht, die die Bank meldet.
 //
 // **Erst alles prüfen, dann schreiben**: scheiterte das zweite von drei Konten an einer
 // Angabe, stünde das erste schon da, und ein zweiter Versuch legte es noch einmal an.

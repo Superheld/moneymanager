@@ -261,12 +261,12 @@ describe("Kein Weg gibt ein Geheimnis zurück", () => {
 
     // Die Leitung: jeder Aufruf, der Bankzugänge oder Zuordnungen berührt, und ein paar breite.
     await merken(await aufruf("bankzugaenge", v.token));
-    await merken(await aufruf("kontozuordnungen", v.token));
-    await merken(await aufruf("kontozuordnungenNachZugang", v.token, "zg-alles"));
+    await merken(await aufruf("bankzugangsseite", v.token, "2026-12-06"));
+    await merken(await aufruf("bankkontenwahl", v.token, "zg-alles", []));
     await merken(await aufruf("abrufstand", v.token, "2026-12-06"));
     await merken(await aufruf("einstellungen", v.token));
     await merken(await aufruf("stammdaten", v.token));
-    await merken(await aufruf("konten", v.token));
+    await merken(await aufruf("kontostand", v.token, null, "2026-12-06"));
     // Der Ausweis geht auch beim Speichern nicht herein, und die Antwort darauf trägt ihn nicht.
     await merken(await aufruf("bankzugangSpeichern", v.token, { id: "zg-alles", bezeichnung: "x", art: "fints", url: "u", blz: "b", benutzer: "u", token: AUSWEIS }));
     // Was nicht zur Leitung gehört, bleibt zu.

@@ -13,8 +13,7 @@
 //     (Plan, Ist, Entnahme, Status), die drei Stufen, die Hochrechnung und die
 //     Überleitung;
 //   • die Einordnung jedes Anteils jeder Buchung;
-//   • Kontobelegung und Deckung an mehreren Stichtagen, dazu der Stand jedes Budgets;
-//   • der Monatsausblick.
+//   • Kontobelegung und Deckung an mehreren Stichtagen, dazu der Stand jedes Budgets.
 //
 // Die Bestände: der Spielstand (vier Rücklagen und ein aufbauendes Budget an derselben
 // Kategorie — der härteste Fall, den die App von selbst erzeugt) und zwei eigens gebaute.
@@ -70,7 +69,6 @@ import initSqlJs, { type Database, type SqlJsStatic } from "sql.js";
 import {
   budgetStand,
   ergebnisbasis,
-  monatsAusblicke,
   monatsErgebnis,
   realerKontostand,
   uebertragEntnahmenAus,
@@ -311,17 +309,6 @@ function rechnen(b: Bestand, f: Fenster): unknown {
         const rest = uebertragStand(budget, getragen.get(id) ?? [], am);
         return { am, id, rahmen, verbraucht: rahmen - rest, rest };
       }),
-    ),
-    ausblick: monatsAusblicke(
-      {
-        regeln: b.regeln,
-        budgets: b.budgets,
-        ist: b.ist,
-        kategorien: b.kategorien,
-        vertragsBuchungen: sicht.vertragsBuchungen,
-        heute: b.heute,
-      },
-      4,
     ),
   };
   return JSON.parse(
@@ -731,7 +718,13 @@ function migriert80(b: AltBestand, umstellung: string): AltBestand {
 }
 
 type Erwartung = Record<string, unknown>;
-const erwartung: Erwartung = JSON.parse(readFileSync(ERWARTUNG, "utf8"));
+/**
+ * Den Monatsausblick (`ausblick`) hält die Datei noch fest; seine Rechnung ist 2026-12-24 mit der
+ * alten Oberfläche weggefallen, und niemand kann ihn mehr dagegen halten.
+ */
+const erwartung: Erwartung = Object.fromEntries(
+  Object.entries(JSON.parse(readFileSync(ERWARTUNG, "utf8")) as Record<string, Record<string, unknown>>).map(([name, { ausblick: _weg, ...rest }]) => [name, rest]),
+);
 
 describe("Probe der Umstellung: vergangene Monate tragen dieselben Zahlen", () => {
   const faelle: [string, () => AltBestand, Fenster, string][] = [

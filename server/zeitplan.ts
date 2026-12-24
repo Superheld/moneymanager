@@ -7,7 +7,7 @@
 // Banken, die bei JEDEM Abruf eine Bestätigung verlangen; dort dient die PIN dem Abruf von
 // Hand ohne Tippen, und nachts wird gar nicht erst angefragt (es gäbe nur Push-Nachrichten
 // ins Leere und ein „Freigabe nötig", das niemand beheben kann). Den Schalter legt der
-// Eigentümer beim Einrichten fest (`BankzugaengeScreen`) und stellt ihn später je Zugang um.
+// Eigentümer beim Einrichten fest (`ui/neu/fints/BankzugangNeu.tsx`) und stellt ihn später je Zugang um.
 //
 // **Wann:** ein Zeitgeber wie der der Tagessicherung (`sicherung.ts`): Takt im Prozess, die
 // Uhr von aussen, `unref`, `beenden` beim Herunterfahren. Er startet höchstens einmal je

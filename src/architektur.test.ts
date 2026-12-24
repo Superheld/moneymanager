@@ -255,27 +255,23 @@ const RANG: Readonly<Record<string, number>> = {
   analyse: 10,
   uebersicht: 10,
   einstellungen: 10,
-  // Die Review-Inbox: Belege prüfen, zuordnen und verbuchen. Sie öffnet den Buchungsdialog
+  // Die Review-Inbox: Belege prüfen, zuordnen und verbuchen. Sie öffnet eine Buchung
   // und fragt Dubletten, Umbuchungen und Verträge — eine Sicht über den Beleg, nicht der Beleg.
   // Nur in der Oberfläche; die Use-Cases dahinter gehören ihren Bereichen.
   review: 10,
-  // Der Kontoauszug („Buchungen", `ScreenId` `konten`): Buchungen eines Kontos mit
+  // Der Kontoauszug (im Bereich „Konten"): Buchungen eines Kontos mit
   // Einordnung, Dubletten, Verträgen, Vormerkungen und Depot. Er zeigt das Konto, ist aber
   // nicht das Konto — eine Sicht über alles, was auf ihm geschieht. Nur in der Oberfläche.
   kontoauszug: 10,
-  // Die Kontenverwaltung zeigt Konten UND Bankzugänge auf einem Bildschirm, und beim Anlegen
-  // eines Kontos wird der Bankzugang gewählt. Wer zusammensetzt, steht mindestens so hoch
-  // wie das Höchste, das er zeigt. Nur in der Oberfläche.
-  kontenverwaltung: 10,
 };
 
 /**
  * Ordner, die unter anderem Namen ein Bereich der Rangfolge SIND.
  *
- * - `training` heisst in der Oberfläche so, weil die Navigation den Bereich so nennt;
+ * - `training` heisst in der Oberfläche so, weil die Einstellungen ihn so nennen;
  *   fachlich ist es der Klassifikator wie in Kern und Anwendung, nicht der Kategorienbaum.
  * - `vorsorge` ist ein Teil von Vermögen: das Vorsorgevermögen ist das Nettovermögen, die
- *   Regeln stehen in `core/vermoegen/CLAUDE.md`, die Oberfläche im Vermögen-Screen. Die
+ *   Regeln stehen in `core/vermoegen/CLAUDE.md`, die Oberfläche in `ui/neu/vorsorge`. Die
  *   Ordner bleiben vorerst; für die Regel ist es ein Bereich, Bezüge untereinander sind frei.
  */
 const ABBILDUNG: Readonly<Record<string, string>> = { training: "klassifikator", vorsorge: "vermoegen" };
@@ -284,9 +280,9 @@ const ABBILDUNG: Readonly<Record<string, string>> = { training: "klassifikator",
 const KEIN_BEREICH: readonly string[] = ["basis", "bausteine"];
 
 /**
- * Die neue Oberfläche liegt in `ui/neu/` und hat darunter dieselben Bereichsordner wie die
- * alte. Für jede Regel hier ist sie deshalb kein eigener Bereich, sondern eine zweite Ebene:
- * `ui/neu/budgets` IST `budgets`, mit seinem Rang und seinen Grenzen. Was direkt in `neu/`
+ * Die Oberfläche liegt in `ui/neu/`, nach Bereichen gegliedert; daneben stehen das Training,
+ * die Zugangssperre und die gemeinsamen Bausteine. Für jede Regel hier ist `neu` deshalb kein
+ * eigener Bereich, sondern eine zweite Ebene: `ui/neu/budgets` IST `budgets`, mit seinem Rang und seinen Grenzen. Was direkt in `neu/`
  * liegt, ist der Rahmen und zählt wie eine Datei direkt in `ui/`.
  */
 const NEU = "neu";
@@ -657,34 +653,33 @@ describe("Rangfolge der Bereiche", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Die neue Oberfläche — neben der alten, bis diese geht
+// Der Rahmen in `ui/neu/` und was daneben steht
 // ---------------------------------------------------------------------------
 //
-// Alles oben gilt in `ui/neu/` mit (siehe `NEU`). Dazu kommt, was nur zwischen den beiden
-// gilt: die alte soll sich eines Tages löschen lassen, ohne dass die neue etwas verliert, und
-// solange beide da sind, soll eine Änderung an der einen die andere nicht treffen. Geteilt
-// werden deshalb allein die Bausteine in `ui/bausteine/`.
+// Alles oben gilt in `ui/neu/` mit (siehe `NEU`). Dazu kommt: das Training und die
+// Zugangssperre stehen für sich. Sie teilen mit den Bereichen allein die Bausteine in
+// `ui/bausteine/`; das Training öffnet `App.tsx`.
 
 const UI = join(SRC, "adapters", "ui");
-const NEUE = DATEIEN.filter((d) => d.startsWith(join(UI, NEU) + sep));
+const IN_NEU = DATEIEN.filter((d) => d.startsWith(join(UI, NEU) + sep));
 const liegtIn = (ziel: string, ...ordner: string[]) => ziel.startsWith(join(...ordner) + sep);
 
-describe("Die neue Oberfläche", () => {
+describe("Der Rahmen der Oberfläche", () => {
   it("sieht überhaupt etwas — Rahmen, Bausteine und ihr Bezug auf die geteilten", () => {
-    expect(NEUE.map(pfadname)).toContain("adapters/ui/neu/bereiche.tsx");
-    expect(NEUE.some((d) => bereich(d) === "bausteine")).toBe(true);
-    expect(NEUE.flatMap((d) => importe(d)).some((i) => liegtIn(i.ziel, UI, "bausteine"))).toBe(true);
+    expect(IN_NEU.map(pfadname)).toContain("adapters/ui/neu/bereiche.tsx");
+    expect(IN_NEU.some((d) => bereich(d) === "bausteine")).toBe(true);
+    expect(IN_NEU.flatMap((d) => importe(d)).some((i) => liegtIn(i.ziel, UI, "bausteine"))).toBe(true);
   });
 
-  it("die alte kennt die neue nicht", () => {
-    const verstoesse = DATEIEN.filter((d) => liegtIn(d, UI) && !NEUE.includes(d)).flatMap((d) =>
+  it("Bausteine, Training und Zugang kennen `neu/` nicht", () => {
+    const verstoesse = DATEIEN.filter((d) => liegtIn(d, UI) && !IN_NEU.includes(d)).flatMap((d) =>
       importe(d).filter((i) => liegtIn(i.ziel, UI, NEU)).map((i) => `${pfadname(d)} → ${pfadname(i.ziel)}`),
     );
     expect(verstoesse).toEqual([]);
   });
 
-  it("die neue nimmt von der alten nur Bausteine, keinen Bildschirm", () => {
-    const verstoesse = NEUE.flatMap((d) =>
+  it("`neu/` nimmt von dort nur die Bausteine", () => {
+    const verstoesse = IN_NEU.flatMap((d) =>
       importe(d)
         .filter((i) => liegtIn(i.ziel, UI) && !liegtIn(i.ziel, UI, NEU) && !liegtIn(i.ziel, UI, "bausteine"))
         .map((i) => `${pfadname(d)} → ${pfadname(i.ziel)}`),
@@ -696,7 +691,7 @@ describe("Die neue Oberfläche", () => {
   // Bereich, der ihn importierte, erreichte darüber alle anderen, und die Rangfolge sähe es
   // nicht. Was er vom Rahmen braucht, steht in `neu/bausteine/rahmenKontext.ts`.
   it("kein Bereich und kein Baustein kennt den Rahmen", () => {
-    const verstoesse = NEUE.filter((d) => bereich(d) !== undefined).flatMap((d) =>
+    const verstoesse = IN_NEU.filter((d) => bereich(d) !== undefined).flatMap((d) =>
       importe(d).filter((i) => dirname(i.ziel) === join(UI, NEU)).map((i) => `${pfadname(d)} → ${pfadname(i.ziel)}`),
     );
     expect(verstoesse).toEqual([]);
@@ -862,30 +857,23 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
   // Konstanten und Aufzählungen: was eine Maske anbietet, ein Diagramm durchläuft, eine
   // Einstellung voreinstellt.
   konstanten: [
-    "ABRUF_QUELLEN",
     "AUFGABENSEITE_HOECHSTENS",
     "AUSGABENSEITE_HOECHSTENS",
-    "BUCHUNGSLISTE_HOECHSTENS",
     "BUDGETSEITE_HOECHSTENS",
     "ENTWURFSSEITE_HOECHSTENS",
-    "ENTWURF_VERTRAG_ID",
     "EXPERIMENTE_AUS",
     "KONTOKLASSEN",
     "KONTOTYPEN",
-    "KOSTENZEILEN",
-    "MERKMALSARTEN",
     "MERKMALSHERKUENFTE",
     "HERKUNFTSSEITE_HOECHSTENS",
     "KOMMT_SEITE_HOECHSTENS",
     "MONATSSEITE_HOECHSTENS",
     "REGIONEN",
-    "RHYTHMUS_MONATE",
     "RUECKLAGENSEITE_HOECHSTENS",
     "STANDARD_EINSTELLUNGEN",
     "VERBINDLICHKEITSARTEN",
     "VERTRAGSSEITE_HOECHSTENS",
     "VERMOEGENSARTEN",
-    "VORSCHAU_TAGE",
     "MAX_VORSCHLAG_TAGE",
     "MINDESTLAENGE",
     "ZEITSPERRE_STUFEN",
@@ -896,51 +884,26 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
   fehler: ["FachlicherFehler"],
   // Einen Wert umformen: Geld, Währung, Datum, ein Wort, einen Namen gegen ein Muster.
   umformen: [
-    "anbieterSchluessel",
     "geldFormatieren",
     "geldFormatierenMitSymbol",
-    "herkunftVon",
     "minorZuMajor",
-    "musterTrifft",
     "parseBetrag",
     "quelleKeyFuer",
     "toIso",
     "typAusName",
-    "vorzeichenbehaftet",
     "waehrungNachCode",
     "waehrungssymbol",
     "wortVon",
   ],
-  // Einen Datensatz befragen oder fortschreiben, den der Bildschirm zeigt — oder zwei, die
-  // er nebeneinander hat. Die Belege EINER Buchung zählen dazu (`nachRang`).
+  // Einen Datensatz befragen, den der Bildschirm zeigt, oder einen vorbelegen.
   datensatz: [
-    "alsDuplikat",
-    "hatZiel",
-    "istAktiv",
-    "istAltbestand",
-    "istGeteilt",
     "istLoeschbar",
-    "kannVorfall",
-    "kategorisieren",
-    "klasseVorschlag",
     "vermoegensartVorschlag",
     "schuldartVorschlag",
-    "monatsRuecklage",
-    "nachRang",
-    "speicherzeitraumTage",
-    "verwerfen",
-    "zielGesamt",
-    "zielfelder",
-    "zurueckholen",
-    "zuruecksetzen",
   ],
-  // In den Stammdaten nachschlagen oder aus ihnen anbieten. Konten und Kategorien wachsen
-  // nicht mit der Zeit; warum `waehlbareKonten` hier steht, sagt `application/index.ts`.
-  stammdaten: ["hauptkategorie", "waehlbareKonten"],
   // Eine Vorschau auf das, was der Nutzer gerade eingibt oder als Datei hereinreicht — der
   // Import liest seine Datei, bevor irgendetwas davon im Bestand steht.
   vorschau: [
-    "erkennungsentwurf",
     "fremdkategorienInDatei",
     "kontoMatchVorschlag",
     "mitRegelaenderung",
@@ -951,13 +914,10 @@ const OBERFLAECHE_DARF: Readonly<Record<string, readonly string[]>> = {
     "wertverlustVorschau",
     "zielaenderungsplan",
   ],
-  // Was nur ansteht und nicht anwächst: die Vormerkungen sind, was die Bank noch nicht
-  // gebucht hat, keine Geschichte.
-  ansteht: ["vormerkungslast"],
   // Eine Änderungsmeldung gegen das halten, wovon ein Teil des Bildschirms abhängt
   // (`application/aenderungsmeldung.ts`): entscheidet nur, OB er neu fragt — gerechnet wird
   // dabei nichts aus dem Bestand, die Meldung kam fertig vom Ort der Daten.
-  meldung: ["betrifft", "buchungslisteBetroffen"],
+  meldung: ["betrifft"],
 };
 
 const ANWENDUNG = join(SRC, "application");

@@ -58,16 +58,6 @@ export interface Vorsorgesicht {
   readonly ohneSparenMonatlich: Cent;
 }
 
-/** `null`, solange kein Ziel angelegt ist. */
-export async function vorsorgeLaden(deps: VorsorgeDeps, heute: string): Promise<Vorsorgesicht | null> {
-  const [ziele, annahmen, bestand] = await Promise.all([
-    deps.vorsorgeRepo.ziele(),
-    deps.vorsorgeRepo.annahmen(),
-    vermoegensbestandLaden(deps),
-  ]);
-  return vorsorgeAus(ziele, annahmen, bestand, heute);
-}
-
 /** Dieselbe Rechnung für jede Seite, die sie zeigt; geladen hat der Aufrufer. */
 export function vorsorgeAus(
   ziele: readonly Vorsorgeziel[],

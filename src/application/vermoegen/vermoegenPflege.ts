@@ -20,7 +20,6 @@ import {
   istCent,
   parseIso,
   type Cent,
-  type Depot,
   type Verbindlichkeit,
   type Verbindlichkeitsart,
   type Vermoegensart,
@@ -88,27 +87,6 @@ export function baueGegenstand(e: VermoegenswertEingabe, id: string, aktiv: bool
 export async function gegenstandHolen(repo: VermoegenRepository, id: string): Promise<Vermoegensgegenstand> {
   const g = (await repo.gegenstaende()).find((x) => x.id === id);
   if (!g) throw new FachlicherFehler("vermoegen.unbekannt");
-  return g;
-}
-
-export async function vermoegenswertAnlegen(
-  deps: VermoegenPflegeDeps,
-  e: VermoegenswertEingabe,
-): Promise<Vermoegensgegenstand> {
-  const g = baueGegenstand(e, crypto.randomUUID(), true);
-  await deps.vermoegenRepo.gegenstandSpeichern(g);
-  return g;
-}
-
-/** Ändert Bezeichnung und Art. Ob er noch geführt wird, bleibt, wie es war. */
-export async function vermoegenswertAendern(
-  deps: VermoegenPflegeDeps,
-  id: string,
-  e: VermoegenswertEingabe,
-): Promise<Vermoegensgegenstand> {
-  const bisher = await gegenstandHolen(deps.vermoegenRepo, id);
-  const g = baueGegenstand(e, id, bisher.aktiv !== false);
-  await deps.vermoegenRepo.gegenstandSpeichern(g);
   return g;
 }
 
@@ -190,23 +168,6 @@ export async function verbindlichkeitHolen(repo: VermoegenRepository, id: string
   return v;
 }
 
-export async function schuldAnlegen(deps: VermoegenPflegeDeps, e: SchuldEingabe): Promise<Verbindlichkeit> {
-  const v = await baueVerbindlichkeit(deps, e, crypto.randomUUID(), true);
-  await deps.vermoegenRepo.verbindlichkeitSpeichern(v);
-  return v;
-}
-
-export async function schuldAendern(
-  deps: VermoegenPflegeDeps,
-  id: string,
-  e: SchuldEingabe,
-): Promise<Verbindlichkeit> {
-  const bisher = await verbindlichkeitHolen(deps.vermoegenRepo, id);
-  const v = await baueVerbindlichkeit(deps, e, id, bisher.aktiv !== false);
-  await deps.vermoegenRepo.verbindlichkeitSpeichern(v);
-  return v;
-}
-
 /** Stilllegen oder wieder aufnehmen — der Weg für „abgezahlt". */
 export async function schuldFuehren(deps: VermoegenPflegeDeps, id: string, aktiv: boolean): Promise<void> {
   const bisher = await verbindlichkeitHolen(deps.vermoegenRepo, id);
@@ -259,26 +220,3 @@ export interface DepotPflegeDeps {
   readonly kontoRepo: ZahlungskontoRepository;
 }
 
-export interface DepotEingabe {
-  /** Das Verrechnungskonto. Fehlt die Angabe, hat das Depot keines — die Maske schickt immer den ganzen Stand. */
-  verrechnungskontoId?: string;
-  /** Das Vorsorgeziel, zu dem es zählt. Fehlt die Angabe, zählt es zu keinem. */
-  vorsorgezielId?: string;
-}
-
-export async function depotAendern(deps: DepotPflegeDeps, id: string, e: DepotEingabe): Promise<Depot> {
-  const bisher = (await deps.depotRepo.alle()).find((d) => d.id === id);
-  if (!bisher) throw new FachlicherFehler("vermoegen.unbekannt");
-  if (e.verrechnungskontoId && !(await deps.kontoRepo.alle()).some((k) => k.id === e.verrechnungskontoId)) {
-    throw new FachlicherFehler("vermoegen.verrechnungskontoUnbekannt");
-  }
-  // Bewusst KEINE Prüfung der Kontoklasse: ein Verrechnungskonto, das nicht zur Vorsorge
-  // zählt, ist eine zulässige Wahl. Die Oberfläche sagt dazu, dass es so nicht mitzählt.
-  const depot: Depot = {
-    ...bisher,
-    verrechnungskontoId: e.verrechnungskontoId || undefined,
-    vorsorgezielId: e.vorsorgezielId || undefined,
-  };
-  await deps.depotRepo.speichern(depot);
-  return depot;
-}

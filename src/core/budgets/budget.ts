@@ -24,7 +24,7 @@
 //
 // **Verträge zählen NICHT.** Ein Budget steuert Verhalten — „diesen Monat noch 120 € für
 // Auswärtsessen". Eine Vertragsrate kann man nicht steuern; sie ist anderswo geplant und
-// steht im Monatsausblick in ihrer eigenen Zeile. Zählte sie zusätzlich gegen das Budget,
+// steht im Ausblick in ihrer eigenen Zeile. Zählte sie zusätzlich gegen das Budget,
 // stünde dieselbe Zahlung zweimal in der Aufrechnung, und ein Rahmen, der (wie der
 // Budgetvorschlag ihn errechnet) den Vertragsanteil schon abgezogen hat, würde gegen
 // einen Verbrauch mitsamt Verträgen gemessen — ein Rahmen, der eingehalten ist, stünde
@@ -188,14 +188,6 @@ export function artIm(budget: Budget, monat: string): Budgetart {
   return treffer;
 }
 
-/** Ist es in wenigstens einem Monat von `vonMonat` bis `bisMonat` monatlich? */
-export function monatlichZwischen(budget: Budget, vonMonat: string, bisMonat: string): boolean {
-  return (
-    artIm(budget, vonMonat) === "monatlich" ||
-    (budget.artwechsel ?? []).some((w) => w.art === "monatlich" && w.abMonat > vonMonat && w.abMonat <= bisMonat)
-  );
-}
-
 /** Hat es mit Übertrag begonnen? Dann hat es einen festen Start, ab dem es sammelt. */
 export function beginntMitUebertrag(budget: Budget): boolean {
   return budget.art === "uebertrag";
@@ -294,11 +286,6 @@ export function budgetKategorien(
     for (const id of kategorieUnterbaum(kategorien, kind.kategorieId)) eigene.delete(id);
   }
   return eigene;
-}
-
-/** Geglätteter erwarteter Abfluss pro Monat (negativ) — was Planung und Monatsausblick je Monat einrechnen. */
-export function geglaetteterMonatsabfluss(budget: Budget, monat: string): Cent {
-  return -betragImMonat(budget, monat);
 }
 
 /**

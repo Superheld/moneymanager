@@ -40,10 +40,9 @@ import * as dienste from "./dienste";
 import { meldungZu, SCHREIBWEGE } from "./aenderungen";
 import { SCHREIBEND } from "../testwerkzeug/schreibwege";
 import { AENDERUNGSBEREICHE, type Aenderungsbereich, type Aenderungsmeldung, type IstBuchung, type Reichweite } from "../application";
-import { zuruecksetzen, type Umsatz } from "../application/import";
+import { type Umsatz } from "../application/import";
+import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
 import { sqliteUmsatzRepository } from "./persistence/sqliteImportRepositories";
-import { sqliteRuecklagenRepository } from "./persistence/sqliteRuecklagenRepository";
-import { sqliteKategorieRepository } from "./persistence/sqliteStammdatenRepositories";
 
 /** Fester Stichtag, wie im Wächter über den Spielstand (`seed.test.ts`). */
 const STICHTAG = new Date(2026, 5, 15);
@@ -262,7 +261,7 @@ function fehlt(m: Aenderungsmeldung, e: Erwartung): string[] {
 // --- Die Fälle ------------------------------------------------------------------
 
 async function buchung(id: string): Promise<IstBuchung> {
-  const b = await dienste.buchungLaden(id);
+  const [b] = await sqliteLedgerRepository.nachIds([id]);
   if (!b) throw new Error(`Buchung ${id} fehlt im Spielstand`);
   return b;
 }
@@ -277,6 +276,7 @@ function gebuchtMitBeleg(n = 0): string {
 /** Dieselbe Frage, aber nichts kam von der Bank: was sie geliefert hat, löscht kein Weg. */
 async function ausDatei(n = 0): Promise<string> {
   db.run("UPDATE import_lauf SET quelle = 'finanzguru' WHERE quelle = 'fints'");
+  db.run("DELETE FROM bankkonto_zuordnung");
   return gebuchtMitBeleg(n);
 }
 async function belegVon(buchungId: string): Promise<Umsatz> {
@@ -284,10 +284,7 @@ async function belegVon(buchungId: string): Promise<Umsatz> {
   if (!u) throw new Error(`Kein Beleg an ${buchungId}`);
   return u;
 }
-async function offen(): Promise<Umsatz[]> {
-  return (await sqliteUmsatzRepository.alle()).filter((u) => u.status === "neu");
-}
-/** Was in der Inbox wartet: `offen` nennt auch Zeilen eines Bankabrufs, die nicht dorthin gehören. */
+/** Was in der Inbox wartet. */
 async function entwuerfe() {
   return (await dienste.entwuerfe(INBOX_FILTER, { ab: 0, anzahl: 20 })).zeilen;
 }
@@ -308,18 +305,12 @@ interface Fall {
 const fall = <V,>(vorher: () => Promise<V>, aufruf: (v: V) => Promise<unknown>): Fall => ({ vorher, aufruf: aufruf as (v: never) => Promise<unknown> });
 const direkt = (aufruf: () => Promise<unknown>): Fall => ({ aufruf });
 
-const KESSELMANN = {
-  anbieter: "Kesselmann", beginn: "2025-12-01", verlaengerung: "keine", betrag: 2390, rhythmus: "monatlich",
-  charakter: "Aufwand", kontoId: "konto-giro", ersteZahlung: "2026-01-07",
-} as const;
-
 const FAELLE: Readonly<Record<string, Fall>> = {
   budgetLoeschen: direkt(() => dienste.budgetLoeschen("budget-freizeit")),
   budgetBetragLoeschen: fall(
     async () => String(zeilen("SELECT ab_monat FROM budget_betrag WHERE budget_id = 'budget-lebensmittel' ORDER BY ab_monat DESC")[0].ab_monat),
     (ab) => dienste.budgetBetragLoeschen("budget-lebensmittel", ab),
   ),
-  budgetAnlegen: direkt(() => dienste.budgetAnlegen({ kategorieId: "kat-steuern", betragProMonat: 5000, start: "2026-06-01", abMonat: "2026-06", kontoId: "konto-giro" })),
   budgetErstellen: direkt(() => dienste.budgetErstellen({ wofuer: { neu: "Ohlert" }, art: "monatlich", betrag: 5000, kontoId: "konto-giro", abMonat: "2026-06" })),
   budgetAendern: direkt(() => dienste.budgetAendern("budget-freizeit", { betrag: { cent: 21000, abMonat: "2026-06" }, art: { art: "uebertrag", abMonat: "2026-06" }, kontoId: "konto-tagesgeld" })),
   vertragErstellen: direkt(() => dienste.vertragErstellen({ name: "Ohlert", art: "ausgabe", betrag: 1300, rhythmus: "monatlich", naechste: "2026-07-05", kontoId: "konto-giro" }, HEUTE)),
@@ -333,7 +324,6 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   personAnlegen: direkt(() => dienste.personAnlegen({ name: "Vibora" })),
   kontoAnlegen: direkt(() => dienste.kontoAnlegen({ bezeichnung: "Kasse", typ: "Bargeld" })),
   kontoAendern: direkt(() => dienste.kontoAendern("konto-giro", { name: "Umbenannt" })),
-  bereichskontenSetzen: direkt(() => dienste.bereichskontenSetzen("ruecklage", ["konto-tagesgeld", "konto-sparen"])),
   kategorieAnlegen: direkt(() => dienste.kategorieAnlegen({ name: "Probe", defaultCharakter: "Aufwand" })),
   kategorieAendern: direkt(() => dienste.kategorieAendern("kat-sport", { name: "Bewegung", elternId: null })),
   standardkategorienAnlegen: { aufruf: () => dienste.standardkategorienAnlegen(), ohneWirkung: true },
@@ -342,7 +332,6 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   bankkontenUebernehmen: direkt(() => dienste.bankkontenUebernehmen("zugang-giro", [{ schluessel: "neu|", neu: { name: "Probekonto", klasse: "ruecklage" } }])),
   umsatzformatSetzen: direkt(() => dienste.umsatzformatSetzen("zugang-giro", "99999901/1002004", "MT940")),
   bankzugangLoeschen: direkt(() => dienste.bankzugangLoeschen("zugang-giro")),
-  kontozuordnungSpeichern: fall(async () => (await dienste.kontozuordnungen())[0], (z) => dienste.kontozuordnungSpeichern({ ...z, letzterAbrufBis: "2026-06-01" })),
   kontozuordnungLoeschen: direkt(() => dienste.kontozuordnungLoeschen("zugang-giro", "99999901/1002004")),
   personLoeschen: direkt(() => dienste.personLoeschen("person-1")),
   kategorieLoeschen: direkt(() => dienste.kategorieLoeschen("kat-sport")),
@@ -356,36 +345,21 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   vorsorgezielLoeschen: direkt(() => dienste.vorsorgezielLoeschen()),
   vorsorgeAendern: direkt(() => dienste.vorsorgeAendern("vorsorge-1", { abMonat: "2026-06", renditeBp: 100 })),
   vorsorgeAnnahmeLoeschen: direkt(() => dienste.vorsorgeAnnahmeLoeschen("vorsorge-1", "2026-03", HEUTE)),
-  depotAendern: direkt(() => dienste.depotAendern("depot-1", { verrechnungskontoId: "konto-giro" })),
   depotAngabenAendern: direkt(() => dienste.depotAngabenAendern("depot-1", { verrechnungskontoId: "konto-giro" })),
   vermoegenswertErstellen: direkt(() => dienste.vermoegenswertErstellen({ name: "Werkhof", art: "immobilie", stichtag: HEUTE, betrag: 100 }, HEUTE)),
   vermoegenswertAngabenAendern: direkt(() => dienste.vermoegenswertAngabenAendern("gegenstand-fahrzeug", { name: "Transporter" })),
   schuldErstellen: direkt(() => dienste.schuldErstellen({ name: "Darlehen", art: "privat", stichtag: HEUTE, betrag: 100 }, HEUTE)),
   schuldAngabenAendern: direkt(() => dienste.schuldAngabenAendern("schuld-privat", { name: "Darlehen" })),
   vorsorgeZaehlt: direkt(() => dienste.vorsorgeZaehlt({ art: "konto", id: "konto-giro" }, true)),
-  vermoegenswertAnlegen: direkt(() => dienste.vermoegenswertAnlegen({ bezeichnung: "Werkhof", art: "immobilie" })),
-  vermoegenswertAendern: direkt(() => dienste.vermoegenswertAendern("gegenstand-fahrzeug", { bezeichnung: "Transporter", art: "fahrzeug" })),
   vermoegenswertFuehren: direkt(() => dienste.vermoegenswertFuehren("gegenstand-fahrzeug", false)),
   vermoegenswertLoeschen: direkt(() => dienste.vermoegenswertLoeschen("gegenstand-beteiligung")),
   wertEintragen: direkt(() => dienste.wertEintragen("gegenstand-fahrzeug", { stichtag: "2026-06-01", betrag: 1000000 }, HEUTE)),
   wertEntfernen: direkt(() => dienste.wertEntfernen("gegenstand-versicherung", "2022-06-01")),
-  schuldAnlegen: direkt(() => dienste.schuldAnlegen({ bezeichnung: "Darlehen", art: "privat" })),
-  schuldAendern: direkt(() => dienste.schuldAendern("schuld-privat", { bezeichnung: "Umbenannt", art: "privat" })),
   schuldFuehren: direkt(() => dienste.schuldFuehren("schuld-privat", false)),
   schuldLoeschen: direkt(() => dienste.schuldLoeschen("schuld-privat")),
   restschuldEintragen: direkt(() => dienste.restschuldEintragen("schuld-ratenkredit", { stichtag: "2026-06-01", betrag: 500000 }, HEUTE)),
   restschuldEntfernen: direkt(() => dienste.restschuldEntfernen("schuld-ratenkredit", "2022-12-01")),
   uebertragvorschlagVerwerfen: direkt(() => dienste.uebertragvorschlagVerwerfen("kat-sport")),
-  ruecklageAnlegen: direkt(() => dienste.ruecklageAnlegen({
-    bezeichnung: "Werkbank", ziel: 60000, fristMonate: 12, beginn: "2026-06-01", kategorieId: "kat-haushalt", kontoId: "konto-tagesgeld",
-  })),
-  ruecklageAktualisieren: fall(
-    async () => (await sqliteRuecklagenRepository.alle()).find((r) => r.id === "rue-fall-reise")!,
-    (r) => dienste.ruecklageAktualisieren(r.id, {
-      bezeichnung: "Umbenannt", ziel: r.ziel, fristMonate: r.fristMonate, rate: r.ziel ? undefined : r.rate,
-      beginn: r.beginn, kategorieId: r.kategorieId, kontoId: r.kontoId,
-    }, HEUTE),
-  ),
   ruecklageErstellen: direkt(() => dienste.ruecklageErstellen({ name: "Ohlert", form: { ziel: 60000, bis: "2026-12" }, seit: "2026-03", angespart: 10000, kontoId: "konto-tagesgeld" })),
   ruecklageAendern: direkt(() => dienste.ruecklageAendern("rue-fall-lager", { name: "Lager", jeMonat: { cent: 4000, abMonat: "2026-06" }, kontoId: null })),
   ersatzErstellen: direkt(() => dienste.ersatzErstellen({ name: "Werkbank", sache: { wert: 60000, am: "2025-06-01", haelt: 60 } }, HEUTE)),
@@ -400,42 +374,18 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   ),
   ruecklageZuordnen: direkt(() => dienste.ruecklageZuordnen({ istbuchungId: "buchung-fall-05", kategorieId: "kat-sport", ruecklageId: "rue-fall-rennrad" })),
   ruecklageAbschliessen: direkt(() => dienste.ruecklageAbschliessen("rue-fall-reise", { datum: HEUTE, folge: "ende" }, HEUTE)),
-  ruecklageAusbuchen: fall(
-    // Ausgebucht wird nur noch der Altbestand (ohne Kategorie und ohne Fundfenster).
-    async () => ({
-      r: (await sqliteRuecklagenRepository.alle()).find((r) => r.id === "rue-fall-kueche")!,
-      kauf: gebuchtMitBeleg(2),
-    }),
-    ({ r, kauf }) => dienste.ruecklageAusbuchen(r, { datum: HEUTE, istbuchungId: kauf }),
-  ),
   ruecklageLoeschen: direkt(() => dienste.ruecklageLoeschen("rue-fall-rennrad")),
-  vertragAnlegen: direkt(() => dienste.vertragAnlegen(KESSELMANN)),
-  vertragAktualisieren: fall(async () => (await dienste.vertragAnlegen(KESSELMANN)).vertrag.id, (id) => dienste.vertragAktualisieren(id, { ...KESSELMANN, betrag: 2490 }, HEUTE)),
   vertragLoeschen: direkt(() => dienste.vertragLoeschen("vertrag-internet")),
   vertragsvorschlagIgnorieren: direkt(() => dienste.vertragsvorschlagIgnorieren("probe")),
   vertragskategorieUebertragen: fall(
     async () => db.run(`UPDATE ist_buchung SET kategorie_id = 'kat-sport' WHERE id = '${vertragsbeleg()}'`),
     () => dienste.vertragskategorieUebertragen("vertrag-miete"),
   ),
-  vertragserkennungSpeichern: fall(
-    async () => (await dienste.vertragserkennungen()).find((e) => e.vertragId === "vertrag-internet")!,
-    (regel) => dienste.vertragserkennungSpeichern({ ...regel, merkmale: [{ art: "empfaenger", muster: "Niemand" }] }),
-  ),
   vertragsregelAendern: direkt(() => dienste.vertragsregelAendern("vertrag-internet", { merkmale: [{ art: "empfaenger", muster: "Niemand" }] })),
   importUebernehmen: direkt(() => dienste.importUebernehmen({
     quelle: "csv", zeitpunkt: `${HEUTE}T10:00:00`, konten: [{ quelleKey: "giro", kontoId: "konto-giro" }],
     rohUmsaetze: [{ buchungstag: "2026-06-12", betrag: -2390, waehrung: "EUR", gegenpartei: "Kesselmann", verwendungszweck: "", kontoName: "giro", quelle: "csv" }],
   } as unknown as Parameters<typeof dienste.importUebernehmen>[0])),
-  umsatzSpeichern: fall(async () => belegVon(await ausDatei()), (u) => dienste.umsatzSpeichern(zuruecksetzen(u))),
-  umsaetzeSammelKategorisieren: fall(
-    async () => ({ u: (await offen())[0], k: (await sqliteKategorieRepository.alle()).find((k) => k.id === "kat-sport")! }),
-    ({ u, k }) => dienste.umsaetzeSammelKategorisieren([u], k),
-  ),
-  umsaetzeSammelVerwerfen: fall(async () => (await offen())[0], (u) => dienste.umsaetzeSammelVerwerfen([u])),
-  umsaetzeBuchen: fall(
-    async () => (await offen()).find((u) => u.vorschlag)!,
-    (u) => dienste.umsaetzeBuchen([u]),
-  ),
   inboxVerbuchen: direkt(() => dienste.inboxVerbuchen()),
   inboxRestVerwerfen: fall(
     // Der Eingang des Spielstands trägt überall einen Vorschlag; verworfen wird nur, was keinen hat.
@@ -484,10 +434,6 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     ([a, b]) => dienste.dublettenFreigabeAufheben(a.id, b.id),
   ),
   umbuchungErfassen: direkt(() => dienste.umbuchungErfassen({ vonKontoId: "konto-giro", nachKontoId: "konto-sparen", datum: "2026-06-04", betrag: 5000 })),
-  buchungenSammelbearbeiten: fall(
-    async () => ({ b: await buchung(gebuchtMitBeleg()), k: await sqliteKategorieRepository.alle() }),
-    ({ b, k }) => dienste.buchungenSammelbearbeiten([b], { kategorieId: "kat-steuern" }, k),
-  ),
   kategorieSetzen: fall(
     async () => {
       const ids = [gebuchtMitBeleg(0), gebuchtMitBeleg(1)];
@@ -496,13 +442,7 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     },
     (ids) => dienste.kategorieSetzen(ids, "kat-steuern"),
   ),
-  buchungenLoeschen: fall(
-    async () => [await buchung(await ausDatei(0)), await buchung(await ausDatei(1))],
-    (b) => dienste.buchungenLoeschen(b, new Set()),
-  ),
   buchungErfassen: direkt(() => dienste.buchungErfassen({ kontoId: "konto-bar", datum: "2026-06-04", betrag: -1500, charakter: "Aufwand" })),
-  buchungBearbeiten: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungBearbeiten(b, { datum: b.datum, betrag: -9990, charakter: b.charakter })),
-  buchungLoeschen: fall(() => ausDatei(), (id) => dienste.buchungLoeschen(id)),
   pruefmarkerSetzen: direkt(() => dienste.pruefmarkerSetzen(gebuchtMitBeleg(), true)),
   buchungenAbhaken: fall(
     async () => {
@@ -512,37 +452,7 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     },
     (ids) => dienste.buchungenAbhaken(ids),
   ),
-  umbuchungLoeschen: direkt(() => dienste.umbuchungLoeschen("transfer-18")),
-  bankzeileVerwerfen: fall(() => ausDatei(), (id) => dienste.bankzeileVerwerfen(id)),
-  buchungSplitten: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungSplitten(b, [
-    { betrag: b.betrag - Math.trunc(b.betrag / 2), kategorieId: "kat-steuern" },
-    { betrag: Math.trunc(b.betrag / 2), kategorieId: "kat-haushalt" },
-  ])),
-  splitAufheben: fall(
-    async () => {
-      const b = await buchung(gebuchtMitBeleg());
-      await dienste.buchungSplitten(b, [
-        { betrag: b.betrag - Math.trunc(b.betrag / 2), kategorieId: "kat-steuern" },
-        { betrag: Math.trunc(b.betrag / 2), kategorieId: "kat-haushalt" },
-      ]);
-      return buchung(b.id);
-    },
-    (b) => dienste.splitAufheben(b),
-  ),
-  buchungenPaaren: fall(
-    async () => {
-      await dienste.paarungLoesen("transfer-18");
-      return [await buchung("buchung-0007"), await buchung("buchung-0008")];
-    },
-    ([a, b]) => dienste.buchungenPaaren(a, b),
-  ),
-  gegenbeinErzeugen: fall(
-    () => dienste.buchungErfassen({ kontoId: "konto-bar", datum: "2026-06-04", betrag: -1500, charakter: "Aufwand" }),
-    (b) => dienste.gegenbeinErzeugen(b, "konto-sparen"),
-  ),
-  umbuchungsBeinBearbeiten: fall(async () => buchung("buchung-0007"), (b) => dienste.umbuchungsBeinBearbeiten(b, { datum: "2026-06-13" })),
   vertragZuordnenVonHand: direkt(() => dienste.vertragZuordnenVonHand(gebuchtMitBeleg(), "vertrag-internet")),
-  vertraegeSammelZuordnen: direkt(() => dienste.vertraegeSammelZuordnen([vertragsbeleg()], { art: "keiner" })),
   vertragZuordnungZuruecksetzen: fall(
     async () => {
       const id = vertragsbeleg();
@@ -550,16 +460,6 @@ const FAELLE: Readonly<Record<string, Fall>> = {
       return id;
     },
     (id) => dienste.vertragZuordnungZuruecksetzen(id),
-  ),
-  paarungLoesen: direkt(() => dienste.paarungLoesen("transfer-18")),
-  buchungZuruecksetzen: fall(
-    async () => {
-      // Zurück geht nur, was seine Entstehung im Journal hat — der Spielstand schreibt keins.
-      const b = await dienste.buchungErfassen({ kontoId: "konto-bar", datum: "2026-06-04", betrag: -1500, charakter: "Aufwand" });
-      await dienste.buchungBearbeiten(b, { datum: b.datum, betrag: -9990, charakter: b.charakter });
-      return buchung(b.id);
-    },
-    (b) => dienste.buchungZuruecksetzen(b),
   ),
   buchungAendern: direkt(() => dienste.buchungAendern(gebuchtMitBeleg(), { kontoId: "konto-kk", kategorieId: "kat-steuern" })),
   buchungAufteilen: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungAufteilen(b.id, [
@@ -589,7 +489,6 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     (id) => dienste.buchungsaenderungenZuruecknehmen(id),
   ),
   appStarten: { aufruf: () => dienste.appStarten(), ohneWirkung: true },
-  letztesKontoMerken: direkt(() => dienste.letztesKontoMerken("konto-kk")),
 };
 
 /**
@@ -597,37 +496,16 @@ const FAELLE: Readonly<Record<string, Fall>> = {
  * „nur die Zeile" bleibt: meldete einer davon mehr, lüde der Kontoauszug wieder ganz.
  */
 const GENAU: Readonly<Record<string, { fall: Fall; reichweite: Reichweite }>> = {
-  "Notiz über den Sammeldialog": {
-    fall: fall(
-      async () => ({ b: await buchung(gebuchtMitBeleg()), k: await sqliteKategorieRepository.alle() }),
-      ({ b, k }) => dienste.buchungenSammelbearbeiten([b], { notiz: "Neu" }, k),
-    ),
-    reichweite: "zeile",
-  },
-  "Notiz im Buchungsdialog": {
-    fall: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungBearbeiten(b, {
-      datum: b.datum, betrag: b.betrag, charakter: b.charakter, kategorieId: b.kategorieId, notiz: "Neu",
-    })),
-    reichweite: "zeile",
-  },
+  "Notiz einer Buchung": { fall: direkt(() => dienste.buchungAendern(gebuchtMitBeleg(), { notiz: "Neu" })), reichweite: "zeile" },
+  "Betrag einer Buchung": { fall: fall(() => ausDatei(), (id) => dienste.buchungAendern(id, { betrag: -9990 })), reichweite: "lage" },
   "Prüf-Marker": { fall: direkt(() => dienste.pruefmarkerSetzen(gebuchtMitBeleg(), true)), reichweite: "zeile" },
   // Die zweite trägt keinen Marker mehr: sie wird nicht geschrieben und deshalb nicht gemeldet.
   "Abhaken": {
     fall: fall(() => dienste.pruefmarkerSetzen(gebuchtMitBeleg(), true), () => dienste.buchungenAbhaken([gebuchtMitBeleg(), gebuchtMitBeleg(1)])),
     reichweite: "zeile",
   },
-  "Kategorie im Buchungsdialog": {
-    fall: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungBearbeiten(b, {
-      datum: b.datum, betrag: b.betrag, charakter: b.charakter, kategorieId: "kat-steuern", notiz: b.notiz,
-    })),
-    reichweite: "einordnung",
-  },
   "Kategorie zuordnen": { fall: direkt(() => dienste.kategorieSetzen([gebuchtMitBeleg()], "kat-steuern")), reichweite: "einordnung" },
   "Vertrag von Hand": { fall: direkt(() => dienste.vertragZuordnenVonHand(gebuchtMitBeleg(), "vertrag-internet")), reichweite: "einordnung" },
-  "Betrag im Buchungsdialog": {
-    fall: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungBearbeiten(b, { datum: b.datum, betrag: -9990, charakter: b.charakter })),
-    reichweite: "lage",
-  },
 };
 
 /** Spielt einen Fall durch: Meldung und Erwartung. */
@@ -667,16 +545,16 @@ describe("Die Änderungsmeldung jedes Schreibwegs", () => {
 
   it.each(Object.keys(GENAU))("%s meldet genau seine Reichweite und nur die eine Buchung", async (label) => {
     const { fall: f, reichweite } = GENAU[label];
-    const name = label.startsWith("Notiz über") ? "buchungenSammelbearbeiten"
-      : label === "Prüf-Marker" ? "pruefmarkerSetzen"
+    const name = label === "Prüf-Marker" ? "pruefmarkerSetzen"
       : label === "Abhaken" ? "buchungenAbhaken"
       : label === "Kategorie zuordnen" ? "kategorieSetzen"
-      : label === "Vertrag von Hand" ? "vertragZuordnenVonHand" : "buchungBearbeiten";
+      : label === "Vertrag von Hand" ? "vertragZuordnenVonHand" : "buchungAendern";
     const { m, e } = await durchspielen(name, f);
     expect(fehlt(m, e)).toEqual([]);
     expect(m.reichweite).toBe(reichweite);
     expect(m.buchungen).toEqual([gebuchtMitBeleg()]);
     expect(m.konten).toEqual(["konto-giro"]);
-    expect(m.bereiche).toEqual([]);
+    // `buchungAendern` nennt den Import immer: mit dem Konto zöge auch der Beleg um.
+    expect(m.bereiche).toEqual(name === "buchungAendern" ? ["import"] : []);
   });
 });

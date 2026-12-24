@@ -1,7 +1,7 @@
 // Was die Dublettenprüfung beim HINSEHEN sagt — für alle Anzeigen dieselbe Antwort.
 //
 // Die Prüfung hing an zwei Stellen: das Register rechnete sie in `kontensichten`, der
-// Buchungsdialog noch einmal für sich. Beide riefen denselben Finder, aber mit anderem
+// Dialog einer Buchung noch einmal für sich. Beide riefen denselben Finder, aber mit anderem
 // Bestand — und gaben deshalb verschiedene Auskünfte über dieselbe Buchung. Gemeldet
 // wurde es an der schmerzhaften Stelle: der Zwilling war längst gelöscht, das Register
 // schwieg, der Dialog mahnte weiter.

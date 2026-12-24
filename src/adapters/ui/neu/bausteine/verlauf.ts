@@ -16,12 +16,11 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import type { BereichId } from "./rahmenKontext";
 
-/** Wo man gerade ist. `alt`: die alte Oberfläche ist nur für diesen Bereich offen. */
+/** Wo man gerade ist. */
 export interface Ort {
   readonly bereich: BereichId;
   /** Was der Bereich zeigen soll, z. B. die Kennung eines Kontos. */
   readonly angabe?: string;
-  readonly alt?: boolean;
   /** Das Training ist offen, aus den Einstellungen heraus (`TrainingBesuch.tsx`). */
   readonly training?: boolean;
 }
@@ -62,12 +61,12 @@ function ortLesen(): Ort {
 }
 
 function gleich(a: Ort, b: Ort): boolean {
-  return a.bereich === b.bereich && a.angabe === b.angabe && !!a.alt === !!b.alt && !!a.training === !!b.training;
+  return a.bereich === b.bereich && a.angabe === b.angabe && !!a.training === !!b.training;
 }
 
 function ortSetzen(neu: Ort): void {
   if (gleich(ortLesen(), neu)) return;
-  ort = { bereich: neu.bereich, angabe: neu.angabe, alt: neu.alt, training: neu.training };
+  ort = { bereich: neu.bereich, angabe: neu.angabe, training: neu.training };
   for (const h of [...hoerer]) h();
 }
 
@@ -160,11 +159,6 @@ export function zurUebersicht(): void {
   const e = eintrag();
   if (!unterwegs && e.blatt === 0 && e.davor === "uebersicht") window.history.back();
   else gehe({ bereich: "uebersicht" });
-}
-
-/** Aus der alten Oberfläche dorthin zurück, wo man in der neuen war. */
-export function altVerlassen(): void {
-  if (ortLesen().alt) window.history.back();
 }
 
 /** Aus dem Training zurück in die Einstellungen. */

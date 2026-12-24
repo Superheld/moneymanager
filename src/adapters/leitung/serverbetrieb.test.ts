@@ -31,7 +31,7 @@ describe("Seiten im Server-Betrieb", () => {
     expect(seiteImServerbetrieb("bankzugangPruefen")).toBe("auftrag");
     for (const n of ["abrufAdapterFuer", "bankAbrufenMit", "bankzugangPruefenMit"]) expect(seiteImServerbetrieb(n), n).toBe("nichtDa");
     // Die Bankzugänge und ihre Zuordnungen gehen seit 3b zum Server.
-    for (const n of ["bankzugaenge", "bankzugangSpeichern", "bankzugangLoeschen", "kontozuordnungen", "kontozuordnungenNachZugang", "kontozuordnungSpeichern", "kontozuordnungLoeschen"]) {
+    for (const n of ["bankzugaenge", "bankzugangSpeichern", "bankzugangLoeschen", "bankkontenUebernehmen", "kontozuordnungLoeschen"]) {
       expect(seiteImServerbetrieb(n), n).toBe("server");
     }
     expect(seiteImServerbetrieb("bestandExport")).toBe("nichtDa");

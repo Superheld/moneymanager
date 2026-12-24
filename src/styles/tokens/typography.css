@@ -26,7 +26,6 @@
   --fs-ui:      12.5px; /* Bedienteile: Knöpfe, Umschalter, Untertitel */
   --fs-xs:      12px;
   --fs-2xs:     11px;
-  --fs-eyebrow: 10.5px; /* uppercase labels */
 
   /* weights */
   --fw-regular: 400;
@@ -43,7 +42,6 @@
   /* letter-spacing */
   --ls-tight:   -0.03em; /* display numbers */
   --ls-h:       -0.015em;
-  --ls-eyebrow:  0.05em;
 }
 
 /* tabular figures helper for any aligned number */

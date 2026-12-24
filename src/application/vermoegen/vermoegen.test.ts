@@ -1,13 +1,13 @@
-// Pflege und Sicht des Vermögens. Alle Werte erfunden; echt sind die Konstellationen:
+// Pflege des Vermögens und der Bestand, über den gerechnet wird. Alle Werte erfunden; echt sind die Konstellationen:
 // ein Tippfehler, der am selben Stichtag korrigiert werden soll, ein Kredit, der auf ein
 // gelöschtes Haus zeigt, und ein Konto, dessen Stand ein abgerufenes Depot ist.
 
 import { describe, expect, it } from "vitest";
 import {
   FachlicherFehler,
+  nettovermoegen,
   type Depot,
   type Depotwert,
-  type IstBuchung,
   type Verbindlichkeit,
   type Verbindlichkeitsstand,
   type Vermoegensgegenstand,
@@ -17,21 +17,21 @@ import {
 } from "../../core";
 import type { DepotRepository, LedgerPort, VermoegenRepository, VertragRepository, ZahlungskontoRepository } from "../ports";
 import {
-  depotAendern,
+  baueGegenstand,
+  baueVerbindlichkeit,
   restschuldEintragen,
   restschuldEntfernen,
-  schuldAendern,
-  schuldAnlegen,
   schuldFuehren,
   schuldLoeschen,
-  vermoegenswertAendern,
-  vermoegenswertAnlegen,
   vermoegenswertFuehren,
   vermoegenswertLoeschen,
   wertEintragen,
   wertEntfernen,
+  type SchuldEingabe,
+  type VermoegenPflegeDeps,
+  type VermoegenswertEingabe,
 } from "./vermoegenPflege";
-import { vermoegenLaden, type VermoegenDeps } from "./vermoegensichten";
+import { vermoegensbestandLaden, type VermoegensbestandDeps } from "./vermoegensichten";
 
 const HEUTE = "2026-06-15";
 const JETZT = "2026-06-15T09:00:00.000Z";
@@ -121,6 +121,19 @@ async function erwarteFehler(tat: Promise<unknown>, code: string) {
   expect((fehler as FachlicherFehler).code).toBe(code);
 }
 
+let laufend = 0;
+/** Ein Eintrag ohne Betrag, geprüft wie beim Anlegen und Ändern. */
+async function vermoegenswertAnlegen(deps: VermoegenPflegeDeps, e: VermoegenswertEingabe) {
+  const g = baueGegenstand(e, `g-${++laufend}`, true);
+  await deps.vermoegenRepo.gegenstandSpeichern(g);
+  return g;
+}
+async function schuldAnlegen(deps: VermoegenPflegeDeps, e: SchuldEingabe) {
+  const v = await baueVerbindlichkeit(deps, e, `v-${++laufend}`, true);
+  await deps.vermoegenRepo.verbindlichkeitSpeichern(v);
+  return v;
+}
+
 describe("Vermögenswert pflegen", () => {
   it("legt an und führt ihn von Anfang an", async () => {
     const { deps, stand } = aufbau();
@@ -138,14 +151,6 @@ describe("Vermögenswert pflegen", () => {
     expect(stand.gegenstaende).toHaveLength(0);
   });
 
-  it("ändert am selben Eintrag und lässt die Stilllegung stehen", async () => {
-    const { deps, stand } = aufbau();
-    const g = await vermoegenswertAnlegen(deps, { bezeichnung: "Transporter", art: "fahrzeug" });
-    await vermoegenswertFuehren(deps, g.id, false);
-    await vermoegenswertAendern(deps, g.id, { bezeichnung: "Transporter (alt)", art: "sonstiges" });
-    expect(stand.gegenstaende).toEqual([{ id: g.id, bezeichnung: "Transporter (alt)", art: "sonstiges", aktiv: false }]);
-  });
-
   it("nimmt einen stillgelegten wieder auf", async () => {
     const { deps, stand } = aufbau();
     const g = await vermoegenswertAnlegen(deps, { bezeichnung: "Transporter", art: "fahrzeug" });
@@ -156,7 +161,6 @@ describe("Vermögenswert pflegen", () => {
 
   it("kennt keinen Eintrag, den es nicht gibt", async () => {
     const { deps } = aufbau();
-    await erwarteFehler(vermoegenswertAendern(deps, "weg", { bezeichnung: "X", art: "sonstiges" }), "vermoegen.unbekannt");
     await erwarteFehler(vermoegenswertFuehren(deps, "weg", false), "vermoegen.unbekannt");
   });
 
@@ -258,13 +262,12 @@ describe("Schuld pflegen", () => {
     expect(stand.verbindlichkeiten).toHaveLength(0);
   });
 
-  it("ändert, legt still und löscht samt Reihe", async () => {
+  it("legt still und löscht samt Reihe", async () => {
     const { deps, stand } = aufbau();
     const v = await schuldAnlegen(deps, { bezeichnung: "Ratenkauf", art: "ratenkredit" });
     await restschuldEintragen(deps, v.id, { stichtag: "2025-12-31", betrag: 3_000_00 }, HEUTE, JETZT);
     await schuldFuehren(deps, v.id, false);
-    await schuldAendern(deps, v.id, { bezeichnung: "Ratenkauf Küche", art: "sonstiges" });
-    expect(stand.verbindlichkeiten[0]).toMatchObject({ bezeichnung: "Ratenkauf Küche", art: "sonstiges", aktiv: false });
+    expect(stand.verbindlichkeiten[0]).toMatchObject({ bezeichnung: "Ratenkauf", aktiv: false });
 
     await schuldLoeschen(deps, v.id);
     expect(stand.verbindlichkeiten).toHaveLength(0);
@@ -314,178 +317,19 @@ describe("Restschuld eintragen", () => {
   });
 });
 
-describe("vermoegenLaden", () => {
-  function sichtDeps(over: {
-    konten?: Zahlungskonto[];
-    buchungen?: IstBuchung[];
-    depots?: Depot[];
-    depotwerte?: Depotwert[];
-    vertraege?: Vertrag[];
-    zuordnungen?: { zugangId: string; schluessel: string; zahlungskontoId: string }[];
-  } = {}) {
-    const { repo, stand } = fakeVermoegen();
-    const deps: VermoegenDeps = {
-      vermoegenRepo: repo,
-      vertragRepo: fakeVertraege(over.vertraege ?? []),
-      kontoRepo: { alle: async () => over.konten ?? [] } as unknown as ZahlungskontoRepository,
-      ledger: { alle: async () => over.buchungen ?? [] } as unknown as LedgerPort,
-      depotRepo: {
-        alle: async () => over.depots ?? [],
-        werte: async () => over.depotwerte ?? [],
-      } as unknown as DepotRepository,
-      kontozuordnungen: over.zuordnungen ? async () => over.zuordnungen! : undefined,
-    };
-    return { deps, stand };
-  }
-
-  const giro: Zahlungskonto = { id: "giro", bezeichnung: "Giro", typ: "Giro", klasse: "liquide", inhaberIds: [], saldo: 2_000_00 };
-
-  it("zeigt ohne Einträge den Stand aus Konten und Depots und keinen Verlauf", async () => {
-    const { deps } = sichtDeps({
-      konten: [giro],
-      depotwerte: [{ depotId: "d1", stichtag: "2026-06-01", gesamtwert: 5_000_00 }],
-    });
-    const sicht = await vermoegenLaden(deps, HEUTE);
-    expect(sicht.netto).toMatchObject({ konten: 2_000_00, depots: 5_000_00, vermoegenswerte: 0, schulden: 0, netto: 7_000_00 });
-    expect(sicht.verlauf).toEqual([]);
-    expect(sicht.vermoegenswerte).toEqual([]);
-    expect(sicht.schulden).toEqual([]);
-  });
-
-  it("führt je Eintrag die Reihe, jüngste zuerst, und rechnet das Nettovermögen", async () => {
-    const { deps } = sichtDeps({ konten: [giro], vertraege: [vertrag("ver1", "Talmberger Bank")] });
-    const pflege = { vermoegenRepo: deps.vermoegenRepo, vertragRepo: deps.vertragRepo };
-    const g = await vermoegenswertAnlegen(pflege, { bezeichnung: "Wohnung Lindenhof", art: "immobilie" });
-    await wertEintragen(pflege, g.id, { stichtag: "2024-12-31", betrag: 240_000_00 }, HEUTE, JETZT);
-    await wertEintragen(pflege, g.id, { stichtag: "2025-12-31", betrag: 250_000_00 }, HEUTE, JETZT);
-    const v = await schuldAnlegen(pflege, {
-      bezeichnung: "Darlehen Lindenhof", art: "immobilienkredit", vertragId: "ver1", gegenstandId: g.id,
-    });
-    await restschuldEintragen(pflege, v.id, { stichtag: "2025-12-31", betrag: 170_000_00 }, HEUTE, JETZT);
-
-    const sicht = await vermoegenLaden(deps, HEUTE);
-    expect(sicht.vermoegenswerte[0].aktuell).toEqual({ stichtag: "2025-12-31", betrag: 250_000_00 });
-    expect(sicht.vermoegenswerte[0].reihe.map((b) => b.stichtag)).toEqual(["2025-12-31", "2024-12-31"]);
-    expect(sicht.schulden[0]).toMatchObject({
-      aktuell: { stichtag: "2025-12-31", betrag: 170_000_00 },
-      vertragName: "Talmberger Bank",
-      gegenstandName: "Wohnung Lindenhof",
-    });
-    expect(sicht.netto.netto).toBe(2_000_00 + 250_000_00 - 170_000_00);
-    expect(sicht.vertraege).toEqual([{ id: "ver1", name: "Talmberger Bank" }]);
-
-    // Der Verlauf beginnt im Monat der ersten Beobachtung und endet auf dem Stand von heute.
-    expect(sicht.verlauf[0].stichtag).toBe("2024-12-31");
-    expect(sicht.verlauf[0].netto).toBe(2_000_00 + 240_000_00);
-    expect(sicht.verlauf[sicht.verlauf.length - 1]).toEqual(sicht.netto);
-  });
-
-  it("zeigt einen stillgelegten Eintrag weiter, zählt ihn aber nicht mehr", async () => {
-    const { deps } = sichtDeps();
-    const pflege = { vermoegenRepo: deps.vermoegenRepo, vertragRepo: deps.vertragRepo };
-    const g = await vermoegenswertAnlegen(pflege, { bezeichnung: "Transporter", art: "fahrzeug" });
-    await wertEintragen(pflege, g.id, { stichtag: "2025-12-31", betrag: 9_000_00 }, HEUTE, JETZT);
-    await vermoegenswertFuehren(pflege, g.id, false);
-
-    const sicht = await vermoegenLaden(deps, HEUTE);
-    expect(sicht.vermoegenswerte[0].gefuehrt).toBe(false);
-    expect(sicht.vermoegenswerte[0].aktuell?.betrag).toBe(9_000_00);
-    expect(sicht.netto.vermoegenswerte).toBe(0);
-    expect(sicht.verlauf[0].vermoegenswerte).toBe(9_000_00);
-  });
-
+describe("Der Bestand, über den gerechnet wird", () => {
   it("zählt ein Konto, dessen Stand ein abgerufenes Depot ist, nur als Depot", async () => {
-    const depotkonto: Zahlungskonto = {
-      id: "dk", bezeichnung: "Depotkonto", typ: "Depot", klasse: "investment", inhaberIds: [], saldo: 4_000_00,
+    const giro: Zahlungskonto = { id: "giro", bezeichnung: "Giro", typ: "Giro", klasse: "liquide", inhaberIds: [], saldo: 2_000_00 };
+    const depotkonto: Zahlungskonto = { id: "dk", bezeichnung: "Depotkonto", typ: "Depot", klasse: "investment", inhaberIds: [], saldo: 4_000_00 };
+    const depots: Depot[] = [{ id: "d1", zugangId: "z1", schluessel: "s1", bezeichnung: "Depot" }];
+    const werte: Depotwert[] = [{ depotId: "d1", stichtag: "2026-06-01", gesamtwert: 5_000_00 }];
+    const deps: VermoegensbestandDeps = {
+      vermoegenRepo: fakeVermoegen().repo,
+      kontoRepo: { alle: async () => [giro, depotkonto] } as unknown as ZahlungskontoRepository,
+      ledger: { alle: async () => [] } as unknown as LedgerPort,
+      depotRepo: { alle: async () => depots, werte: async () => werte } as unknown as DepotRepository,
+      kontozuordnungen: async () => [{ zugangId: "z1", schluessel: "s1", zahlungskontoId: "dk" }],
     };
-    const { deps } = sichtDeps({
-      konten: [giro, depotkonto],
-      depots: [{ id: "d1", zugangId: "z1", schluessel: "s1", bezeichnung: "Depot" }],
-      depotwerte: [{ depotId: "d1", stichtag: "2026-06-01", gesamtwert: 5_000_00 }],
-      zuordnungen: [{ zugangId: "z1", schluessel: "s1", zahlungskontoId: "dk" }],
-    });
-    const sicht = await vermoegenLaden(deps, HEUTE);
-    expect(sicht.netto.konten).toBe(2_000_00);
-    expect(sicht.netto.depots).toBe(5_000_00);
-  });
-
-  it("begrenzt den Verlauf auf zehn Jahre", async () => {
-    const { deps } = sichtDeps();
-    const pflege = { vermoegenRepo: deps.vermoegenRepo, vertragRepo: deps.vertragRepo };
-    const g = await vermoegenswertAnlegen(pflege, { bezeichnung: "Wohnung Lindenhof", art: "immobilie" });
-    await wertEintragen(pflege, g.id, { stichtag: "2001-12-31", betrag: 100_000_00 }, HEUTE, JETZT);
-    const sicht = await vermoegenLaden(deps, HEUTE);
-    expect(sicht.verlauf).toHaveLength(120);
-    expect(sicht.verlauf[0].stichtag).toBe("2016-07-31");
-  });
-
-  it("zeigt je Depot den Depotwert, sein Verrechnungskonto und die Summe", async () => {
-    const verrechnung: Zahlungskonto = {
-      id: "vk", bezeichnung: "Verrechnung", typ: "Giro", klasse: "liquide", inhaberIds: [], saldo: 300_00,
-    };
-    const depotkonto: Zahlungskonto = {
-      id: "dk", bezeichnung: "Depotkonto", typ: "Depot", klasse: "investment", inhaberIds: [], saldo: 0,
-    };
-    const alt: Zahlungskonto = { ...giro, id: "alt", bezeichnung: "Alt", aktiv: false };
-    const { deps } = sichtDeps({
-      konten: [giro, verrechnung, depotkonto, alt],
-      buchungen: [{ id: "b", datum: "2026-06-02", betrag: -50_00, kontoId: "vk", charakter: "Umschichtung", quelle: "import" }],
-      depots: [
-        { id: "d1", zugangId: "z1", schluessel: "s1", bezeichnung: "Erstdepot", verrechnungskontoId: "vk" },
-        // Ein Verweis auf ein Konto, das es nicht mehr gibt: kein Verrechnungskonto.
-        { id: "d2", zugangId: "z1", schluessel: "s2", bezeichnung: "Zweitdepot", verrechnungskontoId: "weg" },
-      ],
-      depotwerte: [
-        { depotId: "d1", stichtag: "2026-06-01", gesamtwert: 5_000_00 },
-        { depotId: "d1", stichtag: "2026-07-01", gesamtwert: 9_000_00 },
-      ],
-      zuordnungen: [{ zugangId: "z1", schluessel: "s2", zahlungskontoId: "dk" }],
-    });
-    const sicht = await vermoegenLaden(deps, HEUTE);
-    expect(sicht.depots[0]).toMatchObject({
-      aktuell: { stichtag: "2026-06-01", betrag: 5_000_00 },
-      verrechnungskonto: { id: "vk", stand: 250_00, zaehltZurVorsorge: false, klasse: "liquide" },
-      summe: 5_250_00,
-    });
-    expect(sicht.depots[1]).toMatchObject({ aktuell: undefined, verrechnungskonto: undefined, summe: 0 });
-    // Zur Wahl: die geführten Konten, ohne das, dessen Stand ein Depot ist.
-    expect(sicht.kontenZurWahl.map((k) => k.id)).toEqual(["giro", "vk"]);
-  });
-});
-
-describe("depotAendern", () => {
-  function depotDeps(depots: Depot[], konten: Zahlungskonto[]) {
-    let stand = [...depots];
-    const deps = {
-      depotRepo: {
-        alle: async () => [...stand],
-        speichern: async (d: Depot) => {
-          stand = [...stand.filter((x) => x.id !== d.id), d];
-        },
-      } as unknown as DepotRepository,
-      kontoRepo: { alle: async () => konten } as unknown as ZahlungskontoRepository,
-    };
-    return { deps, stand: () => stand };
-  }
-  const depot: Depot = { id: "d1", zugangId: "z", schluessel: "s", bezeichnung: "Erstdepot", vorsorgezielId: "ziel" };
-  const konto = { id: "vk", bezeichnung: "Verrechnung", typ: "Giro", klasse: "liquide", inhaberIds: [], saldo: 0 } as Zahlungskonto;
-
-  it("setzt Verrechnungskonto und Vorsorgeziel und lässt den Rest stehen", async () => {
-    const { deps, stand } = depotDeps([depot], [konto]);
-    await depotAendern(deps, "d1", { verrechnungskontoId: "vk", vorsorgezielId: "ziel" });
-    expect(stand()).toEqual([{ ...depot, verrechnungskontoId: "vk", vorsorgezielId: "ziel" }]);
-  });
-
-  it("nimmt beides wieder heraus, wenn die Angabe fehlt", async () => {
-    const { deps, stand } = depotDeps([{ ...depot, verrechnungskontoId: "vk" }], [konto]);
-    await depotAendern(deps, "d1", {});
-    expect(stand()[0].verrechnungskontoId).toBeUndefined();
-    expect(stand()[0].vorsorgezielId).toBeUndefined();
-  });
-
-  it("weist ein unbekanntes Depot und ein unbekanntes Konto ab", async () => {
-    const { deps } = depotDeps([depot], [konto]);
-    await erwarteFehler(depotAendern(deps, "fehlt", {}), "vermoegen.unbekannt");
-    await erwarteFehler(depotAendern(deps, "d1", { verrechnungskontoId: "weg" }), "vermoegen.verrechnungskontoUnbekannt");
+    expect(nettovermoegen(await vermoegensbestandLaden(deps), HEUTE)).toMatchObject({ konten: 2_000_00, depots: 5_000_00, netto: 7_000_00 });
   });
 });

@@ -27,7 +27,7 @@ export interface UebernahmeKonto {
     readonly bezeichnung: string;
     readonly typ: Zahlungskonto["typ"];
     readonly iban?: string;
-    /** Wofür es da ist. Fehlt die Angabe (die alte Maske fragt nicht), wird sie aus dem Typ geraten. */
+    /** Wofür es da ist. Fehlt die Angabe, wird sie aus dem Typ geraten. */
     readonly klasse?: Kontoklasse;
   };
 }

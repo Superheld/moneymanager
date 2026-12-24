@@ -1,7 +1,7 @@
-// Eine Buchung mit dem, was dazugehört — das Blatt der neuen Oberfläche, nur zum Lesen.
+// Eine Buchung mit dem, was dazugehört — das Blatt der Oberfläche, nur zum Lesen.
 //
-// Neben `buchungsdetailLaden` und nicht statt dessen: jener trägt die Auswahlen der alten
-// Maske (Konten, Kategorienbaum, Verträge), den Dublettenverdacht und den Beleg. Hier steht
+// Neben `buchungsdetailLaden` und nicht statt dessen: jener trägt die Auswahlen des
+// Änderns (Konten, Kategorienbaum, Verträge), den Dublettenverdacht und den Beleg. Hier steht
 // nur, was das Blatt zeigt.
 //
 // **Liegt direkt in `src/application/`**, weil Konto, Budget und Vertrag zusammenkommen.

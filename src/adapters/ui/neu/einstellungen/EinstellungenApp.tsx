@@ -10,7 +10,6 @@ import { APP_IST_VORAB, APP_VERSION } from "../../../../version";
 import { fensterAbmelden, zeitsperre } from "../../../dienstzugang";
 import { useRegionUmschalter } from "../../bausteine/einstellungenKontext";
 import { oberflaecheNeuLaden } from "../../bausteine/neuladen";
-import { oberflaecheWaehlen } from "../../bausteine/oberflaechenwahl";
 import { sperrfristSetzen } from "../../bausteine/sperrfrist";
 import { Aufklapper } from "../bausteine/Bedienung";
 import { useFrisch } from "../bausteine/frisch";
@@ -45,9 +44,6 @@ export function EinstellungenApp() {
           </Liste>
         )}
       </Block>
-      <Knopf zweit onKlick={() => oberflaecheWaehlen("alt")}>
-        {t("neu.zurAlten")}
-      </Knopf>
       <Aufklapper>
         <Liste>
           <Zeile name={t("neu.einstellungen.personen")} weiter={t("neu.oeffnen")} onKlick={() => setOffen("personen")} />

@@ -8,6 +8,7 @@ import type { Database } from "sql.js";
 import { frischeDb, pluginApi, sqlLaden } from "../testwerkzeug/harness";
 import { seedEinspielen } from "../testwerkzeug/seedDaten";
 import * as dienste from "./dienste";
+import { belegstandSpeichern } from "../application/buchung/bankbuchung";
 import { zuruecksetzen } from "../application/import";
 import { sqliteUmsatzRepository } from "./persistence/sqliteImportRepositories";
 import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
@@ -154,13 +155,10 @@ describe("Was die Bank geliefert hat, löscht kein Weg", () => {
     for (const weg of [
       () => dienste.buchungEntfernen("bank"),
       () => dienste.buchungEntfernen("bank", true),
-      () => dienste.buchungLoeschen("bank"),
-      () => dienste.bankzeileVerwerfen("bank"),
       // Ohne ihren Beleg wüsste niemand mehr, woher sie kam.
-      () => dienste.umsatzSpeichern(zuruecksetzen(beleg)),
+      () => belegstandSpeichern(sqliteUmsatzRepository, zuruecksetzen(beleg)),
     ])
       await expect(weg()).rejects.toMatchObject({ code: "buchung.bankBleibt" });
-    expect(await dienste.buchungenLoeschen([davor], new Set())).toEqual({ geloescht: 0, gesperrt: 1 });
     expect(await buchung("bank")).toEqual(davor);
     await steht("bank");
   });
@@ -183,7 +181,6 @@ describe("Was die Bank geliefert hat, löscht kein Weg", () => {
     await dienste.buchungUmbuchen("bank", { kontoId: "konto-bar" });
     const hand = (await dienste.buchungsbearbeitung("bank"))!.gegenbuchung!.id;
     expect(await dienste.buchungsbearbeitung(hand)).toMatchObject({ vonDerBank: false, zurueckInDenEingang: false, gegenbuchung: { id: "bank", vonDerBank: true } });
-    await expect(dienste.umbuchungLoeschen((await buchung("bank")).transferId!)).rejects.toMatchObject({ code: "buchung.bankBleibt" });
     await expect(dienste.buchungEntfernen("bank")).rejects.toMatchObject({ code: "buchung.bankBleibt" });
     expect(await buchung(hand)).toBeDefined();
     await dienste.buchungEntfernen(hand);

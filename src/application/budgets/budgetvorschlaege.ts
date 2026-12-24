@@ -13,16 +13,8 @@
 // (`./ausgabenvorschlaege.ts`), nicht hier.
 
 import { ignorierenVermerken, ignorierteLesen } from "../einstellungen";
-import type { Budgetvorschlag, Ruecklage } from "../../core";
-import { ausgabenvorschlaegeLaden, ohneVerworfene, SCHLUESSEL_BUDGETVORSCHLAG_IGNORIERT } from "./ausgabenvorschlaege";
-import type {
-  BudgetRepository,
-  EinstellungenRepository,
-  KategorieRepository,
-  LedgerPort,
-  UmsatzRepository,
-  VertragszuordnungRepository,
-} from "../ports";
+import { SCHLUESSEL_BUDGETVORSCHLAG_IGNORIERT } from "./ausgabenvorschlaege";
+import type { EinstellungenRepository } from "../ports";
 
 export async function ignorierteBudgetvorschlaege(
   repo: EinstellungenRepository,
@@ -37,30 +29,3 @@ export async function budgetvorschlagIgnorieren(
   await ignorierenVermerken(repo, SCHLUESSEL_BUDGETVORSCHLAG_IGNORIERT, kategorieId);
 }
 
-/**
- * Budgetvorschläge für Hauptkategorien ohne Budget und ohne Rücklage.
- *
- * `bisMonat` ist „YYYY-MM" — der letzte Monat des Auswertungsfensters. `heute` braucht
- * nur die Vertragserkennung, um laufende von beendeten Verträgen zu trennen.
- */
-export async function budgetvorschlaegeLaden(
-  ledger: LedgerPort,
-  umsatzRepo: UmsatzRepository,
-  kategorieRepo: KategorieRepository,
-  budgetRepo: BudgetRepository,
-  bisMonat: string,
-  heute: string,
-  ignoriert: ReadonlySet<string> = new Set(),
-  /** Die erfassten Buchung↔Vertrag-Verknüpfungen; ohne sie zählen nur die Kandidaten. */
-  zuordnungRepo?: VertragszuordnungRepository,
-  /** Die Anteile, die eine Rücklage trägt oder die warten (`gebundeneAnteile`). */
-  vonRuecklagen: ReadonlySet<string> = new Set(),
-  /** Die laufenden Rücklagen: an ihrer Kategorie wird kein Budget vorgeschlagen. */
-  ruecklagen: readonly Pick<Ruecklage, "kategorieId">[] = [],
-): Promise<Budgetvorschlag[]> {
-  const { budgets } = await ausgabenvorschlaegeLaden(
-    { ledger, umsatzRepo, kategorieRepo, budgetRepo, zuordnungRepo },
-    bisMonat, heute, vonRuecklagen, ruecklagen,
-  );
-  return ohneVerworfene(budgets, ignoriert);
-}

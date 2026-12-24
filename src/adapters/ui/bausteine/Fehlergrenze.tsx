@@ -27,7 +27,7 @@ interface Props {
   children: ReactNode;
   /**
    * Wechselt dieser Wert, wird der Fehler vergessen und neu gezeichnet. Für die Grenze
-   * um einen Screen ist das die `ScreenId`: wer woanders hinnavigiert, soll dort
+   * um eine Seite ist das ihr Name: wer woanders hinnavigiert, soll dort
    * ankommen und nicht weiter vor der Meldung des vorigen Screens stehen.
    */
   ruecksetzenBei?: unknown;

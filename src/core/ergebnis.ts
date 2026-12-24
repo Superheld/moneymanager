@@ -9,7 +9,7 @@
 //
 //   • Fixkosten werden PERIODISIERT. Ein Jahresbeitrag kostet zwölf Monate lang ein
 //     Zwölftel, ab dem Monat seiner Zahlung (vorschüssig). Das ist die Vorgabe; die
-//     Übersicht und die Planrechnung der Analyse (`planrechnung` unten) fragen NACH
+//     Übersicht fragt NACH
 //     FÄLLIGKEIT (`ErgebnisOptionen`): dort steht der Vertrag im Monat, in dem er fällig
 //     wird, mit dem ganzen Betrag.
 //   • Eine RÜCKLAGE kostet ihre Rate. Was aus ihr bezahlt wird, ist eine Entnahme und
@@ -525,10 +525,9 @@ export function monatsanteil(betrag: Cent, teile: number, index: number): Cent {
  * `nachFaelligkeit` stellt jeden Vertrag in den Monat, in dem er fällig wird bzw. gezahlt
  * wurde, mit dem GANZEN Betrag — ein Quartalsbeitrag steht dann in einem Monat mit
  * allem und in den beiden anderen gar nicht. Das ist die Frage nach vorn — „was steht
- * an?" —, und so fragen die Übersicht (drei Monate) und die Planrechnung (zwölf). Ohne
- * die Angabe wird periodisiert (oben im Kopf), und das bleibt die Vorgabe für jede
- * Rechnung über vergangene Monate: Kostensicht, Bericht, Reichweite und die
- * Umstellungsprobe lesen weiter die Kosten.
+ * an?" —, und so fragt die Übersicht (drei Monate). Ohne die Angabe wird periodisiert (oben im Kopf), und das bleibt die Vorgabe für jede
+ * Rechnung über vergangene Monate: Kostensicht und Umstellungsprobe
+ * lesen weiter die Kosten.
  *
  * Nur die Verträge ändern sich. Einnahmen und Daueraufträge in die Vorsorge stehen
  * ohnehin in ihrem Monat, Budgets und die Raten von Rücklagen und Vorsorgeziel haben
@@ -949,112 +948,6 @@ export function monatsErgebnisse(basis: Ergebnisbasis, anzahl = 3, optionen: Erg
   return Array.from({ length: Math.max(0, Math.floor(anzahl)) }, (_, i) =>
     monatsErgebnis(basis, toIso({ ...addMonate(start, i), d: 1 }), optionen),
   );
-}
-
-// ------------------------------------------------------------------ Planrechnung
-//
-// Der PLAN der Ergebnisrechnung über die nächsten Monate, NACH FÄLLIGKEIT wie die
-// Monatskarten der Übersicht: was in einem Monat ansteht, wenn alles so kommt, wie es
-// geplant ist. Sie beantwortet „reichen die Einnahmen für alles, was geplant ist, und was
-// bleibt dabei übrig?" — über das Jahr in der Summe, und Monat für Monat mit dem, was der
-// Monat wirklich trägt.
-//
-// Vom 2026-11-22 bis zum 2026-12-01 rechnete sie anteilig (ein Quartalsvertrag mit einem
-// Drittel in jedem Monat). Das ist zurückgenommen: zwölf gleich grosse Monate sahen aus,
-// als sei jeder Monat gleich, und verbargen genau das, wofür man Monat für Monat
-// nachsieht — in welchem es eng wird. Geglättet wird hier nichts; was ein Monat anteilig
-// KOSTET, bleibt die Frage der Rechnungen über vergangene Monate (Kostensicht, Bericht,
-// Reichweite).
-
-/**
- * Wie viele Monate die Planrechnung zeigt: ein Jahr. Darin wird jeder Vertrag bis zum
- * jährlichen mindestens einmal fällig, und die Summe trägt damit alles, was er in einem
- * Jahr verlangt; eine Einnahme, die einmal im Jahr kommt, steht in genau einem der Monate.
- */
-export const PLANRECHNUNG_MONATE = 12;
-
-/**
- * Die Zeilen der Planrechnung — alle ausser „ungeplant": dessen Plan ist immer null, und
- * eine Zeile voller Nullen sähe aus, als sei nichts Ungeplantes zu erwarten.
- */
-export const PLANZEILEN = ["einnahmen", "fixkosten", "laufend", "abschreibungen", "vorsorge", "tilgung"] as const;
-export type PlanZeileId = (typeof PLANZEILEN)[number];
-
-/** Die Planzahlen eines Monats oder ihre Summe, vorzeichenbehaftet wie die Ergebnisrechnung. */
-export interface Planwerte {
-  readonly zeilen: Readonly<Record<PlanZeileId, Cent>>;
-  readonly nachPflichten: Cent;
-  readonly nachAlltag: Cent;
-  readonly ergebnis: Cent;
-}
-
-export interface Planmonat extends Planwerte {
-  /** „YYYY-MM". */
-  readonly label: string;
-  readonly jahr: number;
-  readonly monat: number;
-  readonly laufend: boolean;
-}
-
-export interface Planrechnung {
-  /** Ab dem laufenden Monat, ältester zuerst. */
-  readonly monate: readonly Planmonat[];
-  /** Über alle Monate. Eine Summe der Monate, Zeile für Zeile — deshalb geht sie exakt auf. */
-  readonly summe: Planwerte;
-  /**
-   * Die Zeilen, die dastehen: die ersten drei immer (wie in der Ergebnisrechnung), die
-   * übrigen nur, wenn sie in einem der Monate einen Plan tragen.
-   */
-  readonly zeilen: readonly PlanZeileId[];
-  /** Ist in irgendeinem Monat etwas geplant? Ohne Plan gibt es nichts zu zeigen. */
-  readonly hatPlan: boolean;
-  /** Steht in keinem Monat eine Einnahme? Dann ist „bleibt frei" nur die Summe der Kosten. */
-  readonly ohneEinnahmen: boolean;
-}
-
-/**
- * Der Plan der nächsten `anzahl` Monate ab dem laufenden — aus `monatsErgebnisse`, mit
- * den Verträgen nach Fälligkeit (`ErgebnisOptionen`): dieselbe Rechnung, mit der die
- * Übersicht ihre Monatskarten füllt, nur über mehr Monate. Es zählt je Zeile der PLAN,
- * auch im laufenden Monat: was schon gebucht ist, beantwortet eine andere Frage, und
- * neben dem Plan der elf Monate danach mischte ein halbes Ist zwei Rechnungen.
- *
- * Die Summe ist, was in den zwölf Monaten FÄLLIG wird — nicht, was sie anteilig kosten.
- * Für einen Vertrag, der durchläuft, ist das dasselbe. Am Rand des Fensters nicht: ein
- * Jahresvertrag, der im Fenster beginnt, steht mit dem ganzen Beitrag da (anteilig nur
- * mit den Monaten bis zum Ende des Fensters), und einer, dessen letzte Zahlung davor
- * lag, gar nicht mehr (anteilig noch mit den Monaten, für die sie galt).
- */
-export function planrechnung(basis: Ergebnisbasis, anzahl = PLANRECHNUNG_MONATE): Planrechnung {
-  const monate = monatsErgebnisse(basis, anzahl, { nachFaelligkeit: true }).map((m): Planmonat => {
-    const zeilen = {} as Record<PlanZeileId, Cent>;
-    for (const id of PLANZEILEN) zeilen[id] = m.zeilen.find((z) => z.id === id)?.plan ?? 0;
-    return {
-      label: m.label,
-      jahr: m.jahr,
-      monat: m.monat,
-      laufend: m.laufend,
-      zeilen,
-      nachPflichten: m.nachPflichten.plan,
-      nachAlltag: m.nachAlltag.plan,
-      ergebnis: m.ergebnis.plan,
-    };
-  });
-  const zeilen = {} as Record<PlanZeileId, Cent>;
-  for (const id of PLANZEILEN) zeilen[id] = summe(monate.map((m) => m.zeilen[id]));
-  const gezeigt = PLANZEILEN.filter((id, i) => i < 3 || monate.some((m) => m.zeilen[id] !== 0));
-  return {
-    monate,
-    summe: {
-      zeilen,
-      nachPflichten: summe(monate.map((m) => m.nachPflichten)),
-      nachAlltag: summe(monate.map((m) => m.nachAlltag)),
-      ergebnis: summe(monate.map((m) => m.ergebnis)),
-    },
-    zeilen: gezeigt,
-    hatPlan: monate.some((m) => PLANZEILEN.some((id) => m.zeilen[id] !== 0)),
-    ohneEinnahmen: monate.every((m) => m.zeilen.einnahmen === 0),
-  };
 }
 
 // ------------------------------------------------------------------ über mehrere Monate

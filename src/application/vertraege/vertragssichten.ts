@@ -56,9 +56,7 @@ import {
   type Vertragszuordnung,
   type Zahlungsspur,
   type Zahlungsregel,
-  standardErkennung,
   vertragsstatus,
-  type Regelvorlage,
   type Vertragsstatus,
 } from "../../core";
 import { ignorierteSchluessel, vertragsvorschlaege } from "./vertragsvorschlaege";
@@ -382,38 +380,6 @@ export interface Erkennungsprobe {
   readonly spanne?: { von: Cent; bis: Cent };
 }
 
-/**
- * Die Vertrags-Id einer Regel, die es noch nicht gibt.
- *
- * Eine Erkennung braucht sie als Feld, ein Entwurf hat aber noch keinen Vertrag. Zum
- * Probieren spielt sie keine Rolle — `erkennungProbieren` fragt nur, welche Zahlungen die
- * Merkmale treffen. Beim Speichern setzt der Aufrufer die echte ein; dieser Wert erreicht
- * den Bestand nie.
- */
-export const ENTWURF_VERTRAG_ID = "entwurf";
-
-/**
- * Die Regel, die für einen noch nicht angelegten Vertrag ENTSTEHEN würde.
- *
- * Sie gibt es, damit die Maske beim Anlegen dasselbe zeigen kann, was `vertragAnlegen`
- * sonst still im Hintergrund schreibt. Bis 2026-09-13 erschien der Erkennungsabschnitt
- * erst beim Bearbeiten: wer einen Vertrag von Hand erfasste, bekam eine Regel
- * zugeschrieben, ohne sie je zu sehen — und kam erst nach dem Speichern und erneuten
- * Öffnen an sie heran.
- *
- * Dieselbe Funktion wie beim Speichern (`standardErkennung`), damit Vorschau und Ergebnis
- * nicht auseinanderlaufen können. Zwei Fassungen davon wären zwei Regeln, die zufällig
- * gleich aussehen, bis eine von beiden angefasst wird.
- */
-export function erkennungsentwurf(
-  anbieter: string,
-  betrag: Cent,
-  glaeubigerId?: string,
-  vorlage?: Regelvorlage,
-): Vertragserkennung {
-  return standardErkennung(ENTWURF_VERTRAG_ID, anbieter, betrag, glaeubigerId, vorlage);
-}
-
 export function erkennungProbieren(
   regel: Vertragserkennung | null,
   spuren: readonly Zahlungsspur[],
@@ -498,31 +464,6 @@ export function merkmaleVorschlagen(
 // Server-Betrieb also nicht mehr jede Zahlungsspur des Bestands, sobald jemand einen
 // Vertrag öffnet.
 // ---------------------------------------------------------------------------
-
-/** Eine Seite der Zahlungen eines Vertrags, neueste zuerst, mit der Zahl aller. */
-export interface Vertragszahlungen {
-  readonly zeilen: readonly IstBuchung[];
-  readonly treffer: number;
-}
-
-/**
- * Die zugeordneten Zahlungen EINES Vertrags, seitenweise — für die Liste unter der
- * Vertragszeile.
- *
- * Die Zahl an der Zeile sagt „die Regel greift", diese Liste sagt WAS sie greift. Erst
- * daran sieht man einen Fehlgriff: eine fremde Zahlung an denselben Empfänger zählt genauso
- * mit und macht aus einer falschen Zuordnung eine gute Kennzahl.
- */
-export async function vertragszahlungenLaden(
-  deps: Pick<VertragsichtDeps, "ledger" | "zuordnungRepo">,
-  vertragId: string,
-  seite: Seitenwahl,
-): Promise<Vertragszahlungen> {
-  seitePruefen(seite);
-  const [zuordnungen, buchungen] = await Promise.all([deps.zuordnungRepo.alle(), deps.ledger.alle()]);
-  const alle = zahlungenJeVertragAus(zuordnungen, buchungen).get(vertragId) ?? [];
-  return { zeilen: alle.slice(seite.ab, seite.ab + seite.anzahl), treffer: alle.length };
-}
 
 /** Eine Seite der Zuordnungskandidaten eines Vertrags, jüngste zuerst, mit der Zahl aller. */
 export interface Zuordnungsvorschlaege {

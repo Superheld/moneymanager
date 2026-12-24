@@ -2,11 +2,11 @@
 
 Gilt für alles, was eine Buchung protokolliert, zurücksetzt oder löscht. Was überall gilt, steht in der `CLAUDE.md` des Projekts.
 
-## Zwei Sätze von Schreibwegen, eine Regel
+## Der Schreibweg der Oberfläche
 
-`buchungPflege.ts` bedient das Buchungsblatt der neuen Oberfläche: hinein kommen Kennung und
-Änderung, gelesen wird frisch. Es ruft die Use-Cases der alten Maske und hält dazu, was dort nur die
-Maske hielt:
+`buchungPflege.ts` bedient das Buchungsblatt: hinein kommen Kennung und Änderung, gelesen wird
+frisch. Es ruft die einzelnen Use-Cases (`buchungErfassen`, `buchungSplitten`,
+`umbuchungAusBuchung`, `buchungshistorie`) und hält dazu, was sie nicht wissen:
 
 - **Tag und Betrag stehen auf einem Konto an der Bank fest**, auch auf dem Weg dorthin oder von dort
   weg (`buchung.vonDerBank`).
@@ -17,9 +17,6 @@ Maske hielt:
 - **Löschen** (`buchungEntfernen`): eine Umbuchung geht ganz, was aus einer Datei kam, zurück in
   den Eingang. Eine von zwei gleichen geht allein (`nurDiese`). Was die Bank geliefert hat, bleibt
   (unten).
-
-Fällt die alte Oberfläche weg, bleiben die Use-Cases darunter; ihre Aufrufe mit ganzen Buchungen in
-`adapters/dienste.ts` gehen mit ihr.
 
 ## Was die Bank geliefert hat, wird nie gelöscht
 
@@ -82,9 +79,9 @@ gelöscht wurde. Deshalb trägt die Tabelle bewusst **keinen** Fremdschlüssel a
 
 ### Und seit 2026-08-28 ist es lesbar
 
-Das Journal steht im Buchungsdialog unter **Verlauf** — die Einträge, der Unterschied zum
-Stand bei der Entstehung, und ein Weg zurück; in der neuen Oberfläche im Aufklapper des
-Buchungsblatts unter „Was geändert wurde" (`buchungsverlauf`). Im Kontoauszug trägt eine Zeile mit Einträgen
+Das Journal steht im Aufklapper des Buchungsblatts unter „Was geändert wurde"
+(`buchungsverlauf`): die Einträge, der Unterschied zum Stand bei der Entstehung, und ein Weg
+zurück. In einer Liste trägt eine Zeile mit Einträgen
 keine Marke: fast jede Zeile hat welche, und eine Marke an fast jeder Zeile sagt nichts.
 
 **Es gibt ZWEI Wege zurück, und sie bedeuten Verschiedenes.** Gebaut ist bislang der erste:

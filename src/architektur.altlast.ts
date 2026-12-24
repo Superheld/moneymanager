@@ -109,19 +109,7 @@ export interface GroessenAusnahme {
 }
 
 export const GROESSE_AUSNAHMEN: readonly GroessenAusnahme[] = [
-  { aufruf: "herkunftszeilen", warum: "Eine Seite von hundert Rohzeilen, jede mit allen Belegen und den Bankfeldern, die die Herkunft zeigt." },
-  { aufruf: "kontoauszug", warum: "Eine Seite von hundert Zeilen; jede trägt die ganze Buchung, weil die Sammelbearbeitung sie zurückschreibt." },
-  { aufruf: "analysebefunde", warum: "Alle Karten des Registers Befunde aus einer Nachfrage, damit sie denselben Bestand meinen; die Grossposten sind der grösste Teil." },
-  { aufruf: "analysebuchungen", warum: "Eine begrenzte Liste von Buchungen unter einer Kategorie, je Zeile mit Namen und Einordnung." },
-  { aufruf: "budgetbereich", warum: "Kategoriezeilen über alle Budgets, dazu Kategorienbaum, Konten und Kontonamen für die Masken des Bereichs." },
-  { aufruf: "uebersicht", warum: "Drei Monatsergebnisse mit ihren Zeilen, Stände, Vorschau und Vermögen — alles, was die Übersicht beim Öffnen zeigt." },
-  { aufruf: "ruecklagen", warum: "Rücklagen mit ihren Zeilen und der Deckung, dazu Kategorienbaum und Konten für die Masken des Bereichs." },
   { aufruf: "wortbestand", warum: "Eine Seite von fünfzig Wörtern, jedes mit seiner Verteilung über die Kategorien." },
-  { aufruf: "budgetuebersicht", warum: "Kategoriezeilen über alle Budgets eines Monats, wie der Bereich Budgets sie zeigt." },
-  { aufruf: "vertraege", warum: "Alle Verträge mit Regeln und Vorschlägen, dazu der Kategorienbaum für die Maske eines Vertrags." },
-  { aufruf: "buchungsdetail", warum: "Die Auswahlen der Maske (Konten, Kategorienbaum, Verträge) neben der einen Zeile, die der Dialog zeigt." },
-  { aufruf: "analyseausblick", warum: "Beide Karten des Ausblicks aus einer Nachfrage; die Liquiditätsvorschau trägt jeden Tag des Fensters." },
   { aufruf: "stammdaten", warum: "Personen, Konten mit Stand und der Kategorienbaum — die Stammdaten sind diese drei Listen." },
-  { aufruf: "vermoegen", warum: "Der Verlauf des Nettovermögens je Monat neben allen Einträgen, die man daneben pflegt." },
   { aufruf: "merkmalskonfiguration", warum: "Die Konfiguration der Merkmale und jeder Ausschluss, den die Werkbank als Liste zeigt." },
 ];

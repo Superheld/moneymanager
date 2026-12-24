@@ -1,18 +1,12 @@
-// Die schlanken Sichten — `uebersicht`, `budgetbereich` und `ruecklagen` tragen seit
-// 2026-12-06 nur noch, was der Bildschirm sofort zeigt; was er dazu nachfragt, rechnen
-// eigene Use-Cases am Ort der Daten.
+// Die schlanken Sichten — `uebersicht` und `ruecklagen` tragen nur Ergebnisse und keine Listen
+// über den Bestand. Sie bedienen die Werkzeuge unter `/mcp`; die Oberfläche hat ihre eigenen Seiten.
 //
 // Zwei Zusicherungen, gegen den erfundenen Spielstand:
 //
-// 1. **Dieselben Zahlen wie vorher.** Jeder neue Aufruf liefert, was die Oberfläche bis
-//    dahin selbst aus der mitgeschickten Sicht rechnete. Die Referenz baut die Sicht hier
-//    aus den Repositories so, wie `uebersichtLaden` und `ruecklagenLaden` sie bauten und
-//    mitschickten, und ruft darauf dieselben reinen Funktionen wie früher der Screen. Ein
-//    neuer Rechenweg in einem der Use-Cases fiele hier auf.
-// 2. **Der Wächter:** keine der drei Sichten trägt wieder eine Buchungsliste oder einen
-//    Zeilenkontext. Im Server-Betrieb ging damit bei jedem Öffnen der ganze Kontoauszug
-//    über die Leitung; ein Feld, das „nur kurz" die Sicht wieder mitnimmt, ist genau der
-//    Rückweg dorthin.
+// 1. **Dieselben Zahlen wie aus dem ganzen Bestand.** Die Referenz baut die Sicht hier aus den
+//    Repositories und ruft darauf dieselben reinen Funktionen. Ein neuer Rechenweg in einem der
+//    Use-Cases fiele hier auf.
+// 2. **Der Wächter:** keine der Sichten trägt wieder eine Buchungsliste oder einen Zeilenkontext.
 
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
@@ -23,32 +17,14 @@ import { pluginApi } from "../testwerkzeug/harness";
 import * as dienste from "./dienste";
 import { kodieren } from "./leitung/kodierung";
 import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
-import { sqliteKategorieRepository, sqliteZahlungskontoRepository } from "./persistence/sqliteStammdatenRepositories";
+import { sqliteKategorieRepository } from "./persistence/sqliteStammdatenRepositories";
 import { sqliteBudgetRepository } from "./persistence/sqliteBudgetRepository";
 import { sqliteVertragszuordnungRepository } from "./persistence/sqliteVertragZuordnungRepositories";
-import { sqliteVertragRepository } from "./persistence/sqliteVertragRepository";
 import { sqliteRuecklagenRepository } from "./persistence/sqliteRuecklagenRepository";
 import { sqliteRuecklagenzuordnungRepository } from "./persistence/sqliteRuecklagenzuordnungRepository";
 import { sqliteUmsatzRepository } from "./persistence/sqliteImportRepositories";
-import {
-  begonneneUebertragstaende,
-  budgetstaende,
-  budgetVerlauf,
-  budgetzeilenImMonat,
-} from "../application/budgets/budgetsichten";
-import {
-  abschlussvorschau,
-  buchungswahlFuer,
-  kaufbuchungswahl,
-  ruecklagenVerlauf,
-  ruecklagenWertverlust,
-  ruecklagenzeilenImMonat,
-  type Kaufbuchung,
-} from "../application/ruecklagen/ruecklagensichten";
-import { zeilenkontext } from "../application/buchung/buchungszeile";
+import { abschlussvorschau, buchungswahlFuer, kaufbuchungswahl, type Kaufbuchung } from "../application/ruecklagen/ruecklagensichten";
 import { spurenAus } from "../application/buchung/zahlungsspuren";
-import { empfaengerJeBuchung } from "../application/buchung/belegZuBuchung";
-import { vertragsnamenLaden } from "../application/vertraege/vertragszuordnung";
 import type { Zustaendigkeitssicht } from "../core";
 
 const halter = vi.hoisted(() => {
@@ -60,7 +36,6 @@ vi.mock("./persistence/db", () => ({ getDb: async () => halter.lesen() }));
 /** Fester Stichtag, wie im Wächter über den Spielstand (`seed.test.ts`). */
 const STICHTAG = new Date(2026, 5, 15);
 const HEUTE = "2026-06-15";
-const DIESER_MONAT = HEUTE.slice(0, 7);
 
 let SQL: SqlJsStatic;
 beforeAll(async () => {
@@ -76,8 +51,7 @@ function mitSeed(): Database {
 }
 
 /**
- * Die Sicht, wie die Übersicht und der Bereich Rücklagen sie bis 2026-12-06 bauten und
- * mitschickten — hier von Hand aus den Repositories, damit die Referenz nicht über die
+ * Der ganze Bestand als Sicht — hier von Hand aus den Repositories, damit die Referenz nicht über die
  * Use-Cases läuft, die sie prüfen soll.
  */
 async function volleSicht(): Promise<Zustaendigkeitssicht> {
@@ -102,133 +76,7 @@ async function volleSicht(): Promise<Zustaendigkeitssicht> {
   };
 }
 
-/** Der Zeilenkontext, der bis dahin mit `uebersicht` und `budgetbereich` kam. */
-async function vollerKontext(sicht: Zustaendigkeitssicht) {
-  const [umsaetze, konten, vertragsnamen] = await Promise.all([
-    sqliteUmsatzRepository.alle(),
-    sqliteZahlungskontoRepository.alle(),
-    vertragsnamenLaden(sqliteVertragszuordnungRepository, sqliteVertragRepository),
-  ]);
-  return zeilenkontext(umsaetze, konten, sicht.kategorien, vertragsnamen);
-}
-
-/** Ein Monat mit Buchungen im Budget — sonst bewiese der Vergleich zweier leerer Listen nichts. */
-function monatMitBuchungen<T extends { verbraucht: number; von: string; bis: string }>(monate: readonly T[]): T {
-  const m = [...monate].reverse().find((x) => x.verbraucht !== 0);
-  expect(m, "kein Monat mit Verbrauch im Spielstand").toBeDefined();
-  return m!;
-}
-
-describe("Was die Übersicht und der Bereich Budgets nachfragen", () => {
-  it("budgetmonat: ein vergangener Monat wie früher aus der mitgeschickten Sicht", async () => {
-    halter.setzen(pluginApi(mitSeed()));
-    const sicht = await volleSicht();
-    for (const monat of ["2026-04", "2026-05"]) {
-      const am = `${monat}-28`;
-      const neu = await dienste.budgetmonat(am);
-      expect(neu.staende).toEqual(budgetstaende(sicht, am));
-      expect(neu.uebertrag).toEqual(begonneneUebertragstaende(sicht, am));
-      expect(neu.staende.length).toBeGreaterThan(0);
-    }
-  });
-
-  it("budgetmonat für den laufenden Monat ist dasselbe, was die Übersicht beim Öffnen zeigt", async () => {
-    halter.setzen(pluginApi(mitSeed()));
-    const daten = await dienste.uebersicht(HEUTE);
-    const neu = await dienste.budgetmonat(`${DIESER_MONAT}-28`);
-    expect(neu.staende).toEqual(daten.staende);
-    expect(neu.uebertrag).toEqual(daten.uebertrag);
-  });
-
-  it("budgetverlauf: zwölf Monate eines Budgets, beide Arten", async () => {
-    halter.setzen(pluginApi(mitSeed()));
-    const sicht = await volleSicht();
-    const monatlich = sicht.budgets.find((b) => b.art !== "uebertrag");
-    const mitUebertrag = sicht.budgets.find((b) => b.art === "uebertrag");
-    expect(monatlich && mitUebertrag).toBeTruthy();
-    expect(await dienste.budgetverlauf(monatlich!.id, HEUTE)).toEqual(budgetVerlauf(sicht, monatlich!, HEUTE, 12));
-    expect(await dienste.budgetverlauf(mitUebertrag!.id, HEUTE)).toEqual(budgetVerlauf(sicht, mitUebertrag!, HEUTE, 12));
-    expect(await dienste.budgetverlauf("gibt-es-nicht", HEUTE)).toEqual([]);
-  });
-
-  it("budgetzeilen: die Buchungen eines aufgeklappten Budgets, mit Namen und Konto", async () => {
-    halter.setzen(pluginApi(mitSeed()));
-    const sicht = await volleSicht();
-    const kontext = await vollerKontext(sicht);
-    let verglichen = 0;
-    for (const budget of sicht.budgets) {
-      const verlauf = budgetVerlauf(sicht, budget, HEUTE, 12);
-      const m = [...verlauf].reverse().find((x) => x.verbraucht !== 0);
-      if (!m) continue;
-      const neu = await dienste.budgetzeilen(budget.id, m.von, m.bis);
-      expect(neu, budget.id).toEqual(budgetzeilenImMonat(sicht, budget, m, kontext));
-      verglichen += neu.length;
-    }
-    expect(verglichen).toBeGreaterThan(0);
-  });
-
-  it("buchungLaden: die Buchung hinter einer Zeile der Monatskarten, null wenn es sie nicht gibt", async () => {
-    halter.setzen(pluginApi(mitSeed()));
-    const daten = await dienste.uebersicht(HEUTE);
-    const istId = daten.ergebnisse.flatMap((e) => e.zeilen.flatMap((z) => z.posten.flatMap((p) => (p.istId ? [p.istId] : []))))[0];
-    expect(istId).toBeDefined();
-    const alle = await sqliteLedgerRepository.alle();
-    expect(await dienste.buchungLaden(istId!)).toEqual(alle.find((b) => b.id === istId));
-    expect(await dienste.buchungLaden("gibt-es-nicht")).toBeNull();
-  });
-
-  it("die Übersicht nennt Empfänger nur zu den Buchungen, die ihre Karten zeigen — und dieselben wie vorher", async () => {
-    halter.setzen(pluginApi(mitSeed()));
-    const daten = await dienste.uebersicht(HEUTE);
-    const vorher = empfaengerJeBuchung(await sqliteUmsatzRepository.alle());
-    const genannt = new Set(daten.ergebnisse.flatMap((e) => e.zeilen.flatMap((z) => z.posten.flatMap((p) => (p.istId ? [p.istId] : [])))));
-    expect(daten.empfaenger.size).toBeGreaterThan(0);
-    expect(daten.empfaenger.size).toBeLessThan(vorher.size);
-    for (const [id, name] of daten.empfaenger) {
-      expect(genannt.has(id), id).toBe(true);
-      expect(name).toBe(vorher.get(id));
-    }
-    // Jede genannte Buchung, die einen Empfänger HAT, steht auch da.
-    for (const id of genannt) if (vorher.has(id)) expect(daten.empfaenger.get(id), id).toBe(vorher.get(id));
-  });
-});
-
-describe("Was der Bereich Rücklagen nachfragt", () => {
-  it("ruecklageVerlauf: Verlauf und Wertverlust einer Rücklage", async () => {
-    halter.setzen(pluginApi(mitSeed()));
-    const sicht = await volleSicht();
-    for (const id of ["rue-fall-reise", "rue-fall-fernseher"]) {
-      const r = sicht.ruecklagen!.find((x) => x.id === id)!;
-      expect(r, id).toBeDefined();
-      const neu = await dienste.ruecklageVerlauf(id, HEUTE);
-      expect(neu.monate).toEqual(ruecklagenVerlauf({ verlaufsicht: sicht }, r, HEUTE, 12));
-      expect(neu.wertverlust).toEqual(ruecklagenWertverlust(r, HEUTE, 12));
-    }
-    expect(await dienste.ruecklageVerlauf("gibt-es-nicht", HEUTE)).toEqual({ monate: [], wertverlust: [] });
-  });
-
-  it("die Linie in der Zeile einer Sparrate ist das Ende desselben Verlaufs", async () => {
-    halter.setzen(pluginApi(mitSeed()));
-    const bereich = await dienste.ruecklagen(HEUTE);
-    const sparraten = bereich.zeilen.filter((z) => z.gruppe === "sparrate");
-    expect(sparraten.length).toBeGreaterThan(0);
-    for (const z of sparraten) {
-      const verlauf = await dienste.ruecklageVerlauf(z.ruecklage.id, HEUTE);
-      expect(z.linie, z.ruecklage.id).toEqual(verlauf.monate.map((m) => m.rest));
-    }
-  });
-
-  it("ruecklagezeilen: die Buchungen, die eine Rücklage in einem Monat getragen hat", async () => {
-    halter.setzen(pluginApi(mitSeed()));
-    const sicht = await volleSicht();
-    const kontext = await vollerKontext(sicht);
-    const r = sicht.ruecklagen!.find((x) => x.id === "rue-fall-reise")!;
-    const m = monatMitBuchungen(ruecklagenVerlauf({ verlaufsicht: sicht }, r, HEUTE, 12));
-    const neu = await dienste.ruecklagezeilen(r.id, m.von, m.bis);
-    expect(neu.length).toBeGreaterThan(0);
-    expect(neu).toEqual(ruecklagenzeilenImMonat({ verlaufsicht: sicht, zeilenkontext: kontext }, r, m));
-  });
-
+describe("Was die Rücklagen nachfragen", () => {
   it("abschlussvorschau: was ein Abschluss an einem Tag ergäbe", async () => {
     halter.setzen(pluginApi(mitSeed()));
     const sicht = await volleSicht();
@@ -312,12 +160,11 @@ function buchungenDarin(wert: unknown, gesehen = new Set<unknown>()): { einzeln:
   return summe;
 }
 
-describe("Der Wächter: die drei Sichten tragen keinen Kontoauszug mehr", () => {
+describe("Der Wächter: die Sichten tragen keinen Kontoauszug mehr", () => {
   const VERBOTEN = ["sicht", "zeilenkontext", "verlaufsicht", "buchungswahl", "kaufwahl"];
 
   it.each([
     ["uebersicht", () => dienste.uebersicht(HEUTE)],
-    ["budgetbereich", () => dienste.budgetbereich(HEUTE)],
     ["ruecklagen", () => dienste.ruecklagen(HEUTE)],
   ] as const)("%s: kein Feld für Sicht oder Zeilenkontext, keine Buchungsliste", async (_name, laden) => {
     halter.setzen(pluginApi(mitSeed()));

@@ -1,5 +1,5 @@
-/* App-Shell — schlanke Hülle im Design-System-Stil (Tokens via tokens.css).
-   Bewusst minimal für P0: Sidebar + Inhaltsfläche, Marke, Formularfelder. */
+/* Grundlagen und die Bausteine aus `ui/bausteine/` (Tokens via tokens.css). Der Rahmen, die
+   Navigation und alles, was `n-` heisst, steht in `ui/neu/neu.css`. */
 
 *,
 *::before,
@@ -35,8 +35,7 @@ body {
 }
 
 /* --- Bewegung: wer sie abgeschaltet hat, bekommt keine ---
-   Eine Regel fuer alles statt einer je Stelle: die Schublade hatte ihre eigene, Dialoge,
-   Aufklapper und Schalter keine. Uebergaenge laufen dann in einem Augenblick ab — nicht
+   Eine Regel fuer alles statt einer je Stelle. Uebergaenge laufen dann in einem Augenblick ab — nicht
    `none`, weil Base UI beim Schliessen auf das Ende eines Uebergangs wartet und ein
    fehlender nie endet. */
 @media (prefers-reduced-motion: reduce) {
@@ -50,294 +49,9 @@ body {
   }
 }
 
-/* ============================================================
-   Die Navigation in drei Stufen — mobile first.
-
-   Die GRUNDFORM ist die schmale, und das ist seit 2026-09-02 wörtlich zu nehmen: was
-   ohne Medienabfrage dasteht, gilt auf dem Handy. Die beiden breiteren Stufen kommen
-   per `min-width` dazu.
-
-     bis 699 px   Leiste unten mit vier Bereichen und „Mehr"; „Mehr" holt die
-                  Schublade herein, die links AUSSERHALB des Bildes liegt. Oben eine
-                  Kopfleiste mit dem Namen des Bereichs. Beschriftungen sind in der
-                  Schublade vollständig da: eine Schublade hat Platz, ein Streifen nicht.
-     ab 700 px    feste Spalte im Raster, 68 px, nur Icons.
-     ab 1100 px   dieselbe Spalte mit 248 px und Beschriftung.
-
-   **Die mittlere Stufe steht als BEREICH da** (`min-width` und `max-width` zusammen) und
-   nicht als Kette aus Setzen und Zurücknehmen. Der Icon-Streifen ist weder der schmale
-   noch der breite Fall, sondern ein eigener dazwischen; ihn aus dem einen zu setzen und
-   im anderen sieben Regeln lang wieder abzuräumen wäre kürzer zu schreiben und beim
-   nächsten Anbau die Stelle, an der man eine Rücknahme vergisst.
-
-   Warum es die mittlere Stufe überhaupt gibt: 248 px sind bei einem breiten Fenster ein
-   Viertel und bei einem schmalen ein Drittel. Eingeklappt bleibt die Navigation
-   vollständig erreichbar — sie kostet nur keinen Platz mehr, den der Inhalt braucht.
-   ============================================================ */
-.app {
-  display: grid;
-  grid-template-columns: 1fr;
-  /* Kopfleiste, der Inhalt, die Leiste unten. Ab 700 px wird daraus wieder eine einzige
-     Zeile. Die Leiste steht IM Raster und nicht fixiert darüber: so endet der
-     Scrollbereich `.main` an ihrer Oberkante, und kein Inhalt verschwindet unter ihr —
-     ohne einen Abstand, der ihre Höhe nachrechnen müsste. */
-  grid-template-rows: auto 1fr auto;
-  /* `dvh` statt `vh`: auf einem Handy zählt `vh` die Adressleiste mit, und die Seite
-     ist dann höher als das, was man sieht — die letzte Zeile liegt unter dem Rand.
-     `vh` bleibt als Rückfall für Browser ohne `dvh` davor stehen. */
-  height: 100vh;
-  height: 100dvh;
-}
-
-/* --- Die Kopfleiste: nur schmal, und dort das Einzige, was immer sichtbar ist --- */
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-  /* Die Einkerbung oben (Notch, Statusleiste) gehört zur Polsterung, nicht zum Inhalt.
-     Ohne `env()` liegt der Titel unter der Uhr. */
-  padding-top: calc(var(--sp-2) + env(safe-area-inset-top));
-  padding-bottom: var(--sp-2);
-  padding-left: calc(var(--sp-4) + env(safe-area-inset-left));
-  padding-right: calc(var(--sp-4) + env(safe-area-inset-right));
-}
-/* Die Höhe, die bis 2026-11-22 der Griff (☰) vorgab, hält jetzt der Titel selbst — die
-   Leiste soll nicht zusammenfallen, nur weil ihr Knopf nach unten gewandert ist. Links
-   fluchtet er mit dem Inhalt darunter (`.main` polstert schmal ebenfalls mit `--sp-4`). */
-.topbar-titel {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  font-weight: var(--fw-bold);
-  letter-spacing: var(--ls-h);
-}
-
-/* --- Die Fläche neben der offenen Schublade ---
-   Sie schliesst beim Antippen und macht die Schublade als „darüberliegend" lesbar.
-   `visibility` wird mit überblendet, damit die geschlossene Fläche keine Klicks mehr
-   abfängt — allein über `opacity` läge ein unsichtbares Tuch über der ganzen App. */
-.side-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  background: oklch(0.3 0.02 60 / 0.34);
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 0.22s ease, visibility 0.22s;
-}
-.side-scrim[data-offen="true"] {
-  opacity: 1;
-  visibility: visible;
-}
-
-/* --- Sidebar --- */
-.side {
-  background: var(--surface);
-  border-right: 1px solid var(--line);
-  padding: var(--sp-5);
-  padding-bottom: calc(var(--sp-5) + env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-5);
-
-  /* Schmal ist sie eine Schublade: aus dem Fluss heraus, links neben dem Bild geparkt.
-     `visibility` fährt mit — sonst bliebe die geschlossene Leiste mit der Tabulatortaste
-     erreichbar, und man tabbte in etwas hinein, das niemand sieht. Sie wechselt erst am
-     ENDE der Überblendung (so interpoliert CSS sie), die Leiste fährt also sichtbar
-     hinaus statt zu verschwinden. */
-  position: fixed;
-  inset: 0 auto 0 0;
-  z-index: 41;
-  width: min(300px, 86vw);
-  overflow-y: auto;
-  transform: translateX(-100%);
-  visibility: hidden;
-  box-shadow: var(--shadow-pop);
-  transition: transform 0.22s ease, visibility 0.22s;
-}
-.side[data-offen="true"] {
-  transform: none;
-  visibility: visible;
-}
-/* Reduzierte Bewegung: die Regel ganz oben gilt auch hier. */
-
-/* Der sichtbare Weg zurück. Der Scrim allein reicht nicht: die Schublade nimmt fast die
-   ganze Breite, und der Streifen daneben liest sich nicht als Bedienteil. */
-.side-zu {
-  margin-left: auto;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  flex: 0 0 auto;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--ink-3);
-  cursor: pointer;
-}
-
-/* --- Die Leiste unten: nur schmal (siehe AppShell, `LEISTE`) ---
-   Vier Bereiche und „Mehr". Sie steht als letzte Zeile im Raster von `.app`, nicht
-   fixiert — der Scrollbereich darüber endet deshalb an ihrer Kante.
-
-   Die Höhe steht als Variable, weil eine zweite Stelle sie kennen muss: die Meldungen
-   unten schweben schmal ÜBER der Leiste und nicht auf ihr (unten, „Meldungen"). Die
-   Wischleiste des Telefons (`safe-area-inset-bottom`) kommt als Polsterung dazu, die
-   Trefferflächen bleiben davon unberührt.
-
-   Über ihr liegt alles, was sich öffnet: der Scrim der Schublade (z 40), die Schublade
-   (41) und die Dialoge (50 aufwärts) — sie selbst trägt keinen z-Index. */
-:root {
-  --leiste-hoehe: 56px;
-}
-.leiste {
-  display: flex;
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
-}
-/* Fünf gleich breite Felder über die ganze Breite: bei 360 px sind das 72 px je Eintrag,
-   die ganze Fläche ist das Ziel, nicht nur Icon und Wort. */
-.leiste-eintrag {
-  flex: 1 1 0;
-  min-width: 0;
-  min-height: var(--leiste-hoehe);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: var(--sp-1) 2px;
-  border: none;
-  background: none;
-  color: var(--ink-3);
-  font-family: var(--font-ui);
-  font-size: var(--fs-xs);
-  font-weight: var(--fw-semi);
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-/* Das Wort darf nicht umbrechen — „Rücklagen" auf zwei Zeilen schöbe das Icon aus der
-   Reihe der anderen. Reicht der Platz nicht, endet es mit Ellipse. */
-.leiste-eintrag span {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Aktiv: dieselbe Farbe wie der aktive Eintrag der Schublade (`.nav a.on`). „Mehr"
-   trägt sie, wenn der Bereich, in dem man steht, keinen eigenen Eintrag hat. */
-.leiste-eintrag[aria-current] {
-  color: var(--accent-deep);
-}
-.leiste-eintrag:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-}
-.brand .mk {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r-md);
-  background: var(--accent);
-  color: var(--auf-akzent);
-  font-weight: var(--fw-black);
-  display: grid;
-  place-items: center;
-  font-size: 19px; /* das Zeichen im Logo — Marke, keine Textstufe */
-}
-.brand .nm {
-  font-weight: var(--fw-bold);
-  letter-spacing: var(--ls-h);
-}
-.brand .sub {
-  font-size: var(--fs-xs);
-  color: var(--ink-3);
-}
-
-.nlbl {
-  font-size: var(--fs-eyebrow);
-  text-transform: uppercase;
-  letter-spacing: var(--ls-eyebrow);
-  font-weight: var(--fw-bold);
-  color: var(--ink-3);
-}
-
-.nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.nav a {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding: 9px 11px;
-  /* Schmal ist das eine Zeile, die ein Finger treffen muss. Beide breiteren Stufen
-     nehmen es zurueck: dort zeigt eine Maus. */
-  min-height: 44px;
-  border-radius: var(--r-md);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-semi);
-  color: var(--ink-2);
-  text-decoration: none;
-  cursor: pointer;
-}
-.nav a .dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-  border: 1.6px solid currentColor;
-  opacity: 0.5;
-  flex: 0 0 auto;
-}
-.nav a.on {
-  background: var(--accent-wash);
-  color: var(--accent-deep);
-}
-.nav a.on .dot {
-  background: var(--accent);
-  border-color: var(--accent);
-  opacity: 1;
-}
-.nav a.disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-/* Kleines Kennzeichen in der Seitenleiste — Navigationseintrag oder Fußzeile. */
-.side .bdg {
-  font-size: var(--fs-2xs);
-  font-weight: var(--fw-bold);
-  color: var(--accent-deep);
-  border: 1px solid var(--accent);
-  border-radius: var(--r-pill);
-  padding: 0 7px;
-  line-height: 1.5;
-}
-.nav a .bdg {
-  margin-left: auto;
-}
-
-.side .foot {
-  margin-top: auto;
-  font-size: var(--fs-xs);
-  color: var(--ink-3);
-}
-
-/* --- Der Aktualisierungs-Knopf in der Seitenleiste (siehe bausteine/AktualisierungKnopf.tsx) ---
-   Er steht neben einer Zeile, die sich NIE aendert („Moneymanager 0.19.0 Alpha"), und ist
-   das einzige dort, was sich je bewegt. Deshalb bekommt er Akzentfarbe und eine Flaeche:
-   in gedaempftem Grau neben zwei gedaempft grauen Zeilen wuerde er schlicht uebersehen.
+/* --- Der Aktualisierungs-Knopf in der Leiste (siehe bausteine/AktualisierungKnopf.tsx) ---
+   Er steht unter Eintraegen, die sich NIE aendern, und ist das einzige dort, was sich je
+   bewegt. Deshalb bekommt er Akzentfarbe und eine Flaeche: gedaempft wuerde er uebersehen.
    Gleichzeitig bleibt er klein — er unterbricht nichts, er wartet. */
 .aktualisierung {
   margin-top: var(--sp-2);
@@ -372,22 +86,11 @@ body {
   color: var(--warn-deep);
 }
 
-/* Der Hinweis „Server“ in der Fusszeile (siehe bausteine/AppShell.tsx): ein Icon und ein Wort,
-   in der Akzentfarbe, damit man ihn nicht mit dem „Lokal · keine Cloud“ verwechselt, das er
-   ersetzt. Schmal bleibt das Icon (siehe die Ausnahme in der schmalen Fusszeile unten). */
-.serverhinweis {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--accent);
-}
-
-/* --- Main --- */
+/* --- Die Flaeche des Trainings (neu/TrainingBesuch.tsx) --- */
 .main {
   overflow: auto;
   /* Schmal knapp, ab 700 px die Bildschirmrinne: 40 px links und rechts sind auf einem
      Handy ein Fuenftel der Breite. */
-  /* Den Rand unten (Wischleiste) trägt schmal die Leiste darunter, nicht der Inhalt. */
   padding: var(--sp-4);
   /* Ein Rasterkind waechst per Vorgabe mit seinem Inhalt (`min-width: auto`). Eine
      breite Tabelle zieht sonst die ganze Spalte auf und mit ihr die Seite — der
@@ -401,19 +104,8 @@ body {
 }
 /* Die Inhaltsbreite.
  *
- * Lange bei 1040 px — der klassische Lesedeckel. Der war hier aber am falschen Inhalt
- * gemessen: diese App liest man nicht, man sucht darin. Konten, Analyse, Vertraege,
- * Ruecklagen, Import und die Verwaltung fuehren alle mit einer Tabelle, und jede von ihnen
- * war schmaler, als sie sein musste.
- *
- * **Formulare halten das aus, und zwar ohne Zutun.** Das war der Einwand gegen mehr Breite
- * — ein 600 px breites Eingabefeld taugt nichts —, und er greift hier nicht: JEDES
- * `form-grid` der App sitzt in einem Modal, und die Dialoge deckeln bei 680 px. Auf einem
- * Screen steht kein einziges Formular. Nachgesehen, nicht angenommen; beim ersten Anlauf
- * war es andersherum angenommen und hat eine Sonderbreite fuer einen einzigen Bereich
- * gekostet.
- *
- * Was bleibt, ist die Prosa darunter.
+ * 1280 px statt des klassischen Lesedeckels: hier liest man nicht, man sucht darin, und jede
+ * Seite fuehrt mit einer Tabelle. Was bleibt, ist die Prosa darunter.
  */
 .screen {
   max-width: 1280px;
@@ -426,8 +118,7 @@ body {
 /* Ein Absatz braucht eine Zeilenlaenge, eine Tabelle nicht.
  *
  * Bei 1280 px liefe ein Erklaertext auf rund 200 Zeichen je Zeile, und beim Zeilenwechsel
- * verliert man die Spur. `<p>` steht in dieser Codebasis ausschliesslich fuer Prosa (15
- * Stellen), nie fuer Tabellen- oder Zeilentext — deshalb greift die Regel genau dort und
+ * verliert man die Spur. `<p>` steht hier ausschliesslich fuer Prosa, nie fuer Tabellen- oder Zeilentext — deshalb greift die Regel genau dort und
  * sonst nirgends. Modale trifft sie nicht: die haengen per Portal am `body` und liegen
  * ausserhalb von `.screen`. */
 .screen p {
@@ -441,35 +132,6 @@ body {
   margin: 0;
 }
 
-/* Schmal steht der Bereichsname schon in der Kopfleiste — zwei Zentimeter darueber.
- *
- * Auf 400 px sind zwei Ueberschriften desselben Wortes die ersten hundert Pixel der
- * Seite, und die Kopfleiste ist die bessere von beiden: sie bleibt stehen, waehrend
- * `.main` scrollt, und beantwortet „wo bin ich" auch weiter unten. Die `h1` beantwortet
- * sie nur ganz oben.
- *
- * Sie wird deshalb nur fuer AUGEN entfernt und bleibt fuer Vorlesehilfen stehen: eine
- * Seite ohne `h1` haette keine Gliederung mehr, und die Kopfleiste traegt einen `span`,
- * keine Ueberschrift. Der Untertitel bleibt sichtbar — er traegt an mehreren Stellen die
- * Einschraenkung, die die Zahlen darunter ehrlich haelt.
- *
- * Und WARUM hier ausnahmsweise `max-width` steht, wo sonst die schmale Form die Grundform
- * ist: die sichtbare `h1` aus der versteckten zurueckzuholen kostet sieben Ruecknahmen
- * (position, width, height, margin, overflow, clip-path, white-space). Genau davor warnt
- * die Regel zur Icon-Stufe — eine Kette aus Setzen und Zuruecknehmen ist die Stelle, an
- * der man beim naechsten Anbau eine Ruecknahme vergisst. */
-@media (max-width: 699.98px) {
-  .phead h1 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
 .phead .psub {
   color: var(--ink-3);
   font-size: var(--fs-sm);
@@ -525,74 +187,6 @@ select.field {
   background-repeat: no-repeat;
   background-position: right 12px center;
 }
-/* Schmal EINE Spalte: zwei Felder nebeneinander auf einem Handy sind zwei Felder, in
-   die nichts hineinpasst. Ab 700 px die zwei Spalten, auf die die Masken gebaut sind. */
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: var(--sp-4);
-}
-@media (min-width: 700px) {
-  .form-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-/*
- * Zwei Karten nebeneinander, die auch allein bestehen.
- *
- * `1fr 1fr` mit `auto-fit` statt fester Spalten: steht nur eine Karte darin, nimmt sie
- * die volle Breite, ohne dass jemand die Klasse umschalten muss. Ein leerer Platzhalter
- * daneben wäre die Alternative gewesen und hätte an jeder Stelle bedacht werden müssen,
- * an der eine der beiden Karten fehlen kann.
- *
- * `minmax(320px, 1fr)` bricht die Spalten auf schmalen Fenstern untereinander — eine
- * Positionsliste oder ein Budgetbalken in 160 Pixel Breite ist nicht mehr lesbar.
- */
-.karten-paar {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: var(--gap-card);
-  align-items: start;
-  margin-top: var(--gap-card);
-}
-
-
-/* ============================================================
-   Eine Buchungszeile in einer aufgeklappten Liste.
-
-   Wo einzelne Buchungen stehen — unter einem Budget, unter einer Ausblickzeile, unter
-   einer Kategorie in der Analyse —, fuehrt der Klick in den Buchungsdialog. Das ist die
-   Stelle, an der man den Fehler SIEHT: eine Zeile in der falschen Kategorie faellt beim
-   Durchsehen einer Auswertung auf, nicht im Kontoauszug. Ohne den Weg von hier aus musste
-   man sie sich merken und im Auszug wiederfinden.
-
-   **Man muss der Zeile ansehen, dass sie einer ist.** Ein blosser `cursor: pointer` ist
-   kein Hinweis — er zeigt sich erst, wenn der Zeiger schon draufsteht, und in einer Liste
-   probiert niemand jede Zeile durch. Die Flaeche beim Ueberfahren ist der Hinweis; sie
-   kostet nichts und ist dieselbe wie in jeder anderen Liste der App.
-
-   Der Knopf-Reset ist noetig, weil die Zeilen ECHTE Knoepfe sind und keine `div`s mit
-   Klick: nur so sind sie mit der Tastatur erreichbar. Ein `div onClick` sieht im Browser
-   gleich aus und ist fuer jeden, der nicht mit der Maus arbeitet, gar nicht da.
-   ============================================================ */
-.buchungszeile {
-  width: 100%;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  border-radius: var(--r-sm);
-}
-.buchungszeile:hover {
-  background: var(--accent-wash);
-}
-.buchungszeile:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
 /* --- DataTable (bausteine/DataTable.tsx) ---
    Eine klickbare Zeile traegt den Fokus selbst (Tab, Enter, Leertaste). Der Rahmen liegt
    INNEN, weil `overflow` am Tabellenrahmen einen aeusseren abschneiden wuerde. */
@@ -602,13 +196,6 @@ select.field {
    ohnehin inline-flex. */
 .datentabelle-bezeichner {
   color: var(--accent-deep);
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-  text-decoration-thickness: 1px;
-}
-/* Steht der Name in einer eigenen Hülle (Einrückung, Marke daneben), trägt `zeilenname`
-   die Unterstreichung selbst — über eine inline-block-Hülle kommt sie nicht hinweg. */
-.datentabelle-bezeichner .zeilenname {
   text-decoration: underline;
   text-underline-offset: 0.15em;
   text-decoration-thickness: 1px;
@@ -730,238 +317,6 @@ tr.datentabelle-zeile--klickbar:focus-visible {
   }
 }
 
-/* --- Zeilenauswahl (bausteine/Zeilenauswahl.tsx) ---
-   So gross wie eine Pille daneben — breit. Schmal gilt für sie, was für jedes Feld gilt:
-   16 px Schrift, sonst zoomt iOS beim Antippen (ein natives `select` zählt dazu), und
-   44 px Höhe (unten, „Trefferflächen"). Die Masse standen bis 2026-11-22 inline am
-   Element, und ein Inline-Stil kennt keine Breite. */
-.zeilenauswahl {
-  font: inherit;
-  font-size: 16px; /* NICHT als Token: unter 16 px zoomt iOS beim Fokus (ui/CLAUDE.md) */
-  padding: 2px 6px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--ink-2);
-  cursor: pointer;
-  max-width: 100%;
-}
-.zeilenauswahl:disabled {
-  cursor: default;
-}
-@media (min-width: 700px) {
-  .zeilenauswahl {
-    font-size: var(--fs-xs);
-  }
-}
-
-/* --- Die Tabelle der Inbox (review/ReviewScreen.tsx) ---
-   Sie ist keine DataTable, weil ihre Zellen umbrechen müssen (Gründe einer Dublette, die
-   Herkunft eines Vorschlags) — die DataTable kürzt jede Zelle auf eine Zeile. Damit fiel
-   sie schmal auch nicht auf deren zwei Spalten zusammen und lief seitlich aus dem Bild.
-
-   Schmal ordnet CSS dieselben Zellen deshalb so an, wie die DataTable es mit ihren tut:
-   oben Empfänger und Betrag, darunter Datum, Konto, Kategorie und die Aktionen. Die Zeile
-   wird dafür ein Flex-Behälter; `::after` und `::before` mit voller Breite erzwingen Umbrüche nach dem
-   Betrag und vor der Kategorie. Die Abfrage steht als `max-width`, nicht als Grundform: die Tabelle aus einem
-   Flex-Stapel breit wieder zur Tabelle zu machen hiesse, jede Regel einzeln
-   zurückzunehmen — dieselbe Ausnahme wie bei der `h1` des `PageHead`. */
-.inbox-tabelle th {
-  text-align: left;
-  font-size: var(--fs-2xs);
-  font-weight: var(--fw-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ink-3);
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--line);
-}
-.inbox-tabelle td {
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--line-soft);
-  color: var(--ink);
-}
-@media (max-width: 699.98px) {
-  .inbox-tabelle,
-  .inbox-tabelle thead,
-  .inbox-tabelle tbody {
-    display: block;
-  }
-  .inbox-tabelle tr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: var(--sp-2);
-    row-gap: var(--sp-1);
-    padding: 10px 0;
-    border-bottom: 1px solid var(--line-soft);
-  }
-  .inbox-tabelle thead tr {
-    border-bottom-color: var(--line);
-    padding: 8px 0;
-  }
-  /* Zwei erzwungene Umbrüche: nach dem Betrag und nach Datum und Konto. */
-  .inbox-tabelle tbody tr::after,
-  .inbox-tabelle tbody tr::before {
-    content: "";
-    order: 3;
-    flex-basis: 100%;
-  }
-  .inbox-tabelle tbody tr::before {
-    order: 5;
-  }
-  .inbox-tabelle th,
-  .inbox-tabelle td {
-    display: block;
-    padding: 0;
-    border-bottom: 0;
-  }
-  /* Schmal stehen nur die Köpfe der beiden Spalten, die oben stehen — wie in der
-     DataTable. Die Auswahl aller bleibt, sie ist eine Handlung. */
-  .inbox-tabelle th.inbox-datum,
-  .inbox-tabelle th.inbox-konto,
-  .inbox-tabelle th.inbox-kategorie,
-  .inbox-tabelle th.inbox-aktionen {
-    display: none;
-  }
-  .inbox-tabelle .inbox-auswahl {
-    order: 0;
-    align-self: center;
-  }
-  .inbox-tabelle .inbox-gegenpartei {
-    order: 1;
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .inbox-tabelle .inbox-betrag {
-    order: 2;
-    white-space: nowrap;
-  }
-  .inbox-tabelle td.inbox-datum,
-  .inbox-tabelle td.inbox-konto {
-    order: 4;
-    font-size: var(--fs-xs);
-    color: var(--ink-3);
-  }
-  .inbox-tabelle td.inbox-konto::before {
-    content: "· ";
-  }
-  .inbox-tabelle td.inbox-kategorie {
-    order: 6;
-    flex: 1 1 0;
-    min-width: 0;
-  }
-  .inbox-tabelle td.inbox-aktionen {
-    order: 7;
-  }
-}
-
-/* In `Aufklapptabelle` ist die Zeile ein `tr` und kann kein Knopf sein — sie traegt
-   deshalb role="button", tabIndex und reagiert auf Enter/Leertaste. Die Klasse liefert
-   nur Flaeche und Fokusrahmen. */
-tr.buchungszeile {
-  display: table-row;
-  border-radius: 0;
-}
-
-/* ============================================================
-   Tabellenfilter — kleiner als ein Formularfeld, und aus gutem Grund.
-
-   Ein `.field` ist auf ein Formular ausgelegt: volle Breite, grosse Innenabstände, eigene
-   Zeile. Über einer Tabelle steht es dagegen NEBEN der Tabelle und konkurriert mit ihr um
-   Aufmerksamkeit — die Filterleiste wirkte dort wie das Hauptereignis der Karte, obwohl
-   sie nur einstellt, was darunter zu sehen ist.
-
-   Deshalb dieselbe Verkleinerung wie bei `Zeilenauswahl`: Schriftgrad der Tabelle
-   (13 px), knappere Polsterung. Die Masse sind nicht erfunden — die Filterleiste der
-   Import-Durchsicht hatte sie längst als eigenen Inline-Stil, und die sah als einzige
-   richtig aus. Hier ist daraus eine Klasse geworden.
-
-   Sie wirkt am CONTAINER **und** direkt am Feld: eine Leiste mit fünf Feldern beschriftet
-   man einmal, ein einzelner Monatswähler in einer Kartenkopfzeile braucht dafür keine
-   Hülle, die es sonst nicht gäbe.
-   ============================================================ */
-.tabellenfilter .field,
-.field.tabellenfilter {
-  padding: 5px 9px;
-  border-radius: var(--r-md);
-}
-/* Der kleinere Schriftgrad erst ab 700 px: schmal gilt die 16-px-Regel von `.field`
-   auch für einen Filter — iOS zoomt beim Fokus, egal wie klein das Feld gemeint ist.
-   Bis 2026-11-22 stand er ohne Abfrage da und hob die Regel für jedes Suchfeld über
-   einer Tabelle wieder auf. */
-@media (min-width: 700px) {
-  .tabellenfilter .field,
-  .field.tabellenfilter,
-  .tabellenfilter .datumsfeld-eingabe {
-    font-size: var(--fs-tabelle);
-  }
-}
-.tabellenfilter select.field,
-select.field.tabellenfilter {
-  padding-right: 26px;
-  background-position: right 8px center;
-}
-/* Der Kalenderknopf sitzt IN der Hülle und bringt seine eigene Grösse mit. */
-.tabellenfilter .datumsfeld-huelle {
-  padding: 0 4px 0 9px;
-}
-.tabellenfilter .datumsfeld-eingabe {
-  padding: 5px 0;
-}
-.tabellenfilter .datumsfeld-knopf {
-  width: 22px;
-  height: 22px;
-}
-.tabellenfilter .auswahl-trigger {
-  padding-right: 9px;
-  /* Ein `.field` nimmt die volle Breite — in einer Filterleiste heisst das: die Auswahl
-     bricht in eine eigene Zeile um und sieht aus wie ein Formularfeld unter der Leiste
-     statt wie ein Filter darin. So stand es im Kontoauszug beim Kategoriefilter. */
-  width: auto;
-  flex: 0 1 14rem;
-  min-width: 10rem;
-}
-
-/* ============================================================
-   FELDZEILE — ein Feld und der Knopf, der dazugehoert, NEBENEINANDER.
-
-   Ein Knopf unter einem einzelnen Feld sieht aus, als schloesse er ein Formular ab.
-   Steht er neben dem Feld, liest er sich als das, was er ist: eine zweite Moeglichkeit
-   an derselben Stelle — „waehl einen Vertrag ODER leg einen neuen an".
-
-   Zwei Dinge daran sind der eigentliche Inhalt dieser Klasse, und beide fehlten:
-
-   `align-items: flex-end`, weil ein `FormField` die BESCHRIFTUNG ueber das Feld setzt.
-   Mittig ausgerichtet stuende der Knopf auf halber Hoehe zwischen Label und Feld und
-   damit auf keiner Linie mit irgendetwas.
-
-   Und `min-width: 0` am Feld. `.field` ist `width: 100%` — in einem Flex-Container
-   heisst das: es nimmt die ganze Zeile, und der Knopf wird umgebrochen. Genau das ist
-   im Vertragsblock passiert, wo `display: flex` laengst dastand und trotzdem nichts
-   nebeneinander lag. Ein Flex-Container allein reicht nicht, wenn das Kind auf seiner
-   vollen Breite besteht.
-   ============================================================ */
-.feldzeile {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-}
-.feldzeile > .feldzeile-feld {
-  flex: 1 1 12rem;
-  min-width: 0;
-}
-.feldzeile > .feldzeile-knopf {
-  flex: 0 0 auto;
-}
-
-.form-actions {
-  margin-top: var(--sp-4);
-  display: flex;
-  gap: var(--sp-3);
-  align-items: center;
-}
 .err {
   color: var(--warn-deep);
   font-size: var(--fs-sm);
@@ -974,112 +329,10 @@ select.field.tabellenfilter {
 /* --- Kleinbausteine (bausteine/Anordnung.tsx) ---
    `.hinweis` ist der kleine graue Erklaertext. Er stand als
    `className="muted" style={{ fontSize: "var(--fs-xs)" }}` ueber hundertmal da — dieselbe
-   Absicht, jedes Mal zusammengesetzt. Was eine Stelle an Abstand dazu braucht, bleibt dort.
-
-   `.abschnitt` ist ein Block mit Linie darueber, wie ihn Dialoge und Karten fuer einen
-   zweiten Teil setzen. */
+   Absicht, jedes Mal zusammengesetzt. Was eine Stelle an Abstand dazu braucht, bleibt dort. */
 .hinweis {
   color: var(--ink-3);
   font-size: var(--fs-xs);
-}
-.abschnitt {
-  margin-top: var(--sp-4);
-  padding-top: var(--sp-3);
-  border-top: 1px solid var(--line);
-}
-.trenner {
-  border: 0;
-  height: 1px;
-  background: var(--line);
-}
-.trenner-mit-text {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ink-3);
-  font-size: var(--fs-2xs);
-  font-weight: var(--fw-bold);
-  text-transform: uppercase;
-  letter-spacing: var(--ls-eyebrow);
-}
-.trenner-mit-text > .trenner {
-  flex: 1;
-}
-.row-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-
-/* --- Kategorie-Baum (Hauptgruppe → Unterkategorien) --- */
-.katgroup {
-  margin-bottom: var(--sp-2);
-}
-.katrow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line-soft);
-}
-/* Name und Pille brechen um, die Knöpfe bleiben ganz: in einer eingerückten Zeile
-   drückten Name, Pille und zwei Knöpfe die Knöpfe schmal über den Kartenrand. Wo Platz
-   ist (breit immer), bricht nichts um, und es sieht aus wie vorher. */
-.katrow .nm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-.katrow-aktionen {
-  display: flex;
-  flex-shrink: 0;
-  gap: var(--sp-3);
-}
-.katmain .nm {
-  font-weight: var(--fw-bold);
-}
-/* Die Einrueckung folgt der EBENE, nicht der Tatsache „ist ein Kind".
-   Vorher gab es genau zwei Klassen, weil die Liste genau zwei Ebenen zeichnete — ein
-   Enkel wurde gar nicht erst gerendert und lag unsichtbar in der Datenbank. Die Tiefe
-   kommt jetzt als Variable von der Zeile; das CSS muss dafuer nichts mehr wissen. */
-.katchild {
-  padding-left: calc(var(--sp-6) * var(--kat-ebene, 1));
-}
-.katchild .nm {
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
-}
-.katchild .nm::before {
-  content: "└ ";
-  color: var(--ink-3);
-}
-
-/* Klickbare Zeile im Kategorie-Picker (Button-Reset) */
-.pickrow {
-  background: none;
-  border: none;
-  border-bottom: 1px solid var(--line-soft);
-  font-family: var(--font-ui);
-  font-size: var(--fs-body);
-  text-align: left;
-  cursor: pointer;
-}
-/* EINE Markierung, egal ob Maus oder Tastatur.
-
-   Ein eigener `:hover` daneben brachte beide gleichzeitig aufs Bild: die Zeile unter dem
-   Zeiger und die, auf der die Pfeiltasten stehen — zwei Antworten auf dieselbe Frage
-   („wo landet die Eingabe"), und man sah nicht mehr, welche gilt. Deshalb gibt es hier
-   keinen `:hover`: die Maus SETZT `data-markiert` (siehe `Pickzeile`), statt daneben eine
-   zweite Auszeichnung zu malen.
-
-   Genau dieselbe Entscheidung steht ein Stueck weiter oben bei `.auswahl-item`, wo Base
-   UI `data-highlighted` fuer beides setzt. Der Fehler ist hier ein zweites Mal gemacht
-   und ein zweites Mal aufgefallen. */
-.pickrow[data-markiert] {
-  background: var(--accent-wash);
-  box-shadow: inset 2px 0 0 var(--accent);
 }
 /* --- Der Knopf (siehe bausteine/Button.tsx) ---
    Bis 2026-11-10 stand sein Aussehen inline am Element, und ein Inline-Stil kennt keine
@@ -1174,102 +427,6 @@ select.field.tabellenfilter {
   border-color: transparent;
 }
 
-/* --- Schalter in den Einstellungen (einstellungen/EinstellungenScreen.tsx) ---
-   Base UI `Switch`; an heisst `[data-checked]`. Groesse so, dass er neben einer
-   fetten Titelzeile steht, ohne sie zu ueberragen. */
-.schalterzeile {
-  display: flex;
-  gap: var(--sp-3);
-  align-items: flex-start;
-  cursor: pointer;
-}
-.schalter {
-  position: relative;
-  flex: 0 0 auto;
-  width: 32px;
-  height: 18px;
-  margin-top: 2px;
-  padding: 0;
-  border: 1.5px solid var(--ink-3);
-  border-radius: var(--r-pill);
-  background: var(--surface);
-  cursor: pointer;
-}
-.schalter[data-checked] {
-  background: var(--accent-deep);
-  border-color: var(--accent-deep);
-}
-.schalter:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.schalter-knopf {
-  position: absolute;
-  top: 1.5px;
-  left: 2px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--ink-3);
-}
-.schalter-knopf[data-checked] {
-  left: 15px;
-  background: var(--auf-akzent);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .schalter-knopf {
-    transition: left 120ms ease;
-  }
-}
-
-/* --- Umschalter (bausteine/Umschalter.tsx) ---
-   Masse aus den drei Leisten, die vorher von Hand dastanden. Gedrueckt heisst bei Base UI
-   `[data-pressed]`. */
-/* Schmal bricht die Beschriftung eines Knopfs um, statt die Leiste breiter als den
-   Bildschirm zu machen: „Wofür ging Geld raus?" neben „Was hat der Monat gekostet?" lief
-   in der Analyse seitlich aus dem Bild. Die Leiste endet an der Kante ihres Behälters,
-   die Knöpfe teilen sich den Platz und werden dafür zweizeilig. Ab 700 px wieder eine
-   Zeile je Knopf, wie vorher. */
-.umschalter {
-  display: inline-flex;
-  max-width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  overflow: hidden;
-  background: var(--surface);
-}
-.umschalter-knopf {
-  padding: 6px 12px;
-  font-size: var(--fs-ui);
-  font-weight: var(--fw-semi);
-  font-family: var(--font-ui);
-  border: none;
-  background: transparent;
-  color: var(--ink-2);
-  cursor: pointer;
-  white-space: normal;
-}
-@media (min-width: 700px) {
-  .umschalter {
-    max-width: none;
-  }
-  .umschalter-knopf {
-    white-space: nowrap;
-  }
-}
-.umschalter-knopf + .umschalter-knopf {
-  border-left: 1px solid var(--line-soft);
-}
-.umschalter-knopf[data-pressed] {
-  font-weight: var(--fw-bold);
-  background: var(--accent-wash);
-  color: var(--accent-deep);
-}
-.umschalter-knopf:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-
 /* --- Registerleiste (bausteine/Registerleiste.tsx) ---
    Masse unveraendert aus dem frueheren Inline-Stil; der aktive Reiter heisst bei Base UI
    `[data-active]`. */
@@ -1297,8 +454,7 @@ select.field.tabellenfilter {
   scroll-padding-inline-end: var(--sp-7);
 }
 /* Schmal: ein Verlauf an der rechten Kante sagt, dass dort noch Reiter kommen. Am
-   Telefon passen die Reiter der Analyse und der Einstellungen nicht in eine Zeile, und
-   eine Rollleiste ohne Balken sieht aus, als ende sie an der Kante — der letzte
+   Telefon passen die Reiter des Trainings nicht in eine Zeile, und eine Rollleiste ohne Balken sieht aus, als ende sie an der Kante — der letzte
    sichtbare Reiter schliesst oft glatt ab. Umbrechen statt rollen wäre die andere Wahl
    gewesen; zwei Reiterzeilen über einer Trennlinie lesen sich aber als zwei Ebenen.
 
@@ -1370,13 +526,12 @@ select.field.tabellenfilter {
   color: var(--ink-3);
 }
 
-/* --- Kaestchen und Optionsfelder (bausteine/Kaestchen.tsx, bausteine/Optionsgruppe.tsx) ---
-   Base UI rendert beide als `span` mit Rolle und haengt ein verstecktes `input` daneben;
+/* --- Kaestchen (bausteine/Kaestchen.tsx) ---
+   Base UI rendert es als `span` mit Rolle und haengt ein verstecktes `input` daneben;
    das Aussehen haengt deshalb an den Datenattributen (`data-checked`, `data-disabled`),
    nicht an `:checked`. Vorher das native Feld, eingefaerbt per `accentColor` — an manchen
    Stellen, an anderen nicht, und damit in zwei Farben. */
-.kaestchen,
-.option {
+.kaestchen {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
@@ -1388,12 +543,10 @@ select.field.tabellenfilter {
 .kaestchen--oben .kaestchen-feld {
   margin-top: 3px;
 }
-.kaestchen[data-disabled],
-.option[data-disabled] {
+.kaestchen[data-disabled] {
   cursor: not-allowed;
 }
-.kaestchen-feld,
-.optionsfeld {
+.kaestchen-feld {
   display: inline-grid;
   place-items: center;
   flex: 0 0 auto;
@@ -1407,334 +560,17 @@ select.field.tabellenfilter {
   border-radius: 4px;
   color: var(--auf-akzent);
 }
-.optionsfeld {
-  border-radius: 50%;
-}
 .kaestchen-feld[data-checked] {
   background: var(--accent-deep);
   border-color: var(--accent-deep);
 }
-.optionsfeld[data-checked] {
-  border-color: var(--accent-deep);
-}
-.optionsfeld-punkt {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent-deep);
-}
-.kaestchen-feld:focus-visible,
-.optionsfeld:focus-visible {
+.kaestchen-feld:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.kaestchen-feld[data-disabled],
-.optionsfeld[data-disabled] {
+.kaestchen-feld[data-disabled] {
   opacity: 0.5;
   cursor: not-allowed;
-}
-
-/* --- Der Bezeichner einer Zeile, der weiterfuehrt ---
-   Nicht zu verwechseln mit `Button variant="link"`, und der Unterschied ist Absicht:
-   der Link-Knopf ist eine gedaempfte NEBENAKTION in einer Zeile („Profil ansehen") und soll
-   sich zurueckhalten. Dies hier ist der Weg weiter und muss sich zeigen — Akzentfarbe und
-   Unterstrich, damit man ueberhaupt sieht, dass es etwas zu klicken gibt. Ohne das steht
-   eine Tabelle stumm da, und niemand probiert die Zeilen durch. */
-.zeilenlink {
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  text-align: inherit;
-  color: var(--accent-deep);
-  text-decoration: underline;
-  text-underline-offset: 0.15em;
-  cursor: pointer;
-  /* Ohne das reisst ein langer Bezeichner die Spaltenbreite auf, die `DataTable` sonst
-     kappt: der Knopf ist ein eigener Block und erbt die Kappung nicht. */
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.zeilenlink:hover {
-  color: var(--accent);
-}
-
-/* --- Übersicht schmal: „Damit die Zahlen stimmen" als eine Zeile ---
-   (uebersicht/EinrichtungKarte.tsx, `alsZeile`). Nur schmal gerendert, deshalb ohne
-   Medienabfrage. Die ganze Zeile ist der Knopf, mindestens 44 px hoch; Titel links, der
-   Stand rechts. Reicht die Breite nicht, bricht der Stand unter den Titel, statt ihn
-   abzuschneiden. */
-.einrichtung-zeile {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 var(--sp-3);
-  width: 100%;
-  min-height: 44px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.einrichtung-zeile-titel {
-  font-size: var(--fs-title);
-  font-weight: var(--fw-bold);
-  letter-spacing: var(--ls-h);
-}
-.einrichtung-zeile-stand {
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-}
-
-/* --- Schmal eingeklappt: was in Buchungen und Rücklagen unter die Arbeit rückt ---
-   (bausteine/SchmalKlappblock.tsx). Nur schmal gerendert, deshalb ohne Medienabfrage.
-   Darin stehen Karten; sie halten untereinander denselben Abstand wie auf der Seite.
-   Folgen mehrere Zeilen aufeinander, trennt sie die Linie von `.abschnitt` — der
-   Kartenabstand der Seite darüber käme doppelt, deshalb hier ohne eigenen Rand oben. */
-.screen > .abschnitt {
-  margin-top: 0;
-  padding-top: var(--sp-2);
-}
-/* Auf der Seite ist die Zeile die Überschrift dessen, was darunter aufgeht, und keine
-   Nebenaktion wie im Dialog: über die ganze Breite (der Finger trifft sie überall),
-   linksbündig auch beim Umbruch, und in der Farbe des Fliesstexts statt gedämpft. */
-.screen > .abschnitt > .btn--link {
-  display: block;
-  width: 100%;
-  padding-inline: 0;
-  text-align: left;
-  color: var(--ink-2);
-  font-size: var(--fs-body);
-  font-weight: var(--fw-semi);
-}
-.schmal-klappblock-inhalt {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-card);
-  padding-top: var(--sp-2);
-}
-
-/* Rücklagen schmal: je Rücklage eine Zeile mit Name, Stand und Balken; die ganze Zeile
-   ist der Knopf (ruecklagen/RuecklagenScreen.tsx, Liste `.ruecklagen-liste`). Die Mindesthöhe trägt
-   `.aufklappzeile` unten bei den Trefferflächen. */
-.ruecklagen-liste .aufklappzeile {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.ruecklage-kurz-kopf {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--sp-3);
-}
-.ruecklage-kurz-kopf > b {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-/* Rücklagen breit: je Rücklage EINE Zeile — Name mit Herkunft · Zeichnung · Stand · Knöpfe.
-   Die Zeichnung (Balken oder Linie) nimmt, was übrig bleibt; Stand und Knöpfe so viel, wie
-   sie brauchen. `min-width: 0` an den beiden ersten Spalten, sonst zöge ein langer Name die
-   Karte auf. */
-.ruecklage-zeile {
-  display: grid;
-  /* Stand und Knöpfe mit FESTER Breite: mit `auto` läge jede Zeile auf ihrem eigenen
-     Raster, und die Zeichnungen stünden nicht untereinander. */
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 104px 84px;
-  gap: var(--sp-1) var(--sp-3);
-  align-items: center;
-}
-.ruecklage-zeile-herkunft {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-/* Die eine Zeile über den Rücklagen, wenn Ausgaben auf eine Zuordnung warten. */
-.ruecklagen-wartet {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--sp-3);
-  flex-wrap: wrap;
-  padding: var(--sp-2) var(--sp-4);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  background: var(--warn-wash);
-  font-size: var(--fs-sm);
-}
-
-/* Der Wertverlust schmal: eine kleine Zeile unter Stand und Balken, rechtsbuendig wie der
-   Stand, auf den sie sich bezieht. Klein, damit die Zeile der Rücklage nicht wächst. */
-.ruecklage-kurz-wertverlust {
-  display: block;
-  margin-top: 4px;
-  text-align: right;
-}
-
-/* --- Monatsausblick: drei Karten im goldenen Schnitt ---
-   Der laufende Monat trägt eine Zahlenspalte mehr und bekommt die breite Seite
-   (38,2 %); die beiden Vorschauen teilen sich den Rest. Eine hälftige Aufteilung
-   liesse den Vorschauen bei 1040 px Screen-Breite nur rund 110 px für die
-   Beschriftung — dort steht dann alles als Ellipse.
-   Unter 900 px stapeln die Karten; nebeneinander wären sie nicht mehr lesbar. */
-.ausblick-karten {
-  display: grid;
-  grid-template-columns: 1.236fr 1fr 1fr;
-  gap: var(--gap-card);
-  align-items: start;
-}
-@media (max-width: 900px) {
-  .ausblick-karten {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* --- Zeilen-Aktionen als Icon (siehe ui/IconButton.tsx) ---
-   Zurückhaltend im Ruhezustand, damit 25 Tabellenzeilen nicht wie ein Werkzeugkasten
-   aussehen; erst beim Hovern bekommt das Icon Kontrast und eine Fläche darunter.
-   Die Trefferfläche ist bewusst grösser als das 16-px-Icon — mit Maus trifft man sonst
-   zwischen zwei Aktionen. */
-.iconbtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  border-radius: var(--r-md);
-  background: none;
-  color: var(--ink-3);
-  cursor: pointer;
-}
-.iconbtn:hover:not([data-disabled]) {
-  background: var(--surface-2);
-  color: var(--accent-deep);
-}
-.iconbtn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-.iconbtn[data-disabled] {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-.iconbtn-gefahr:hover:not([data-disabled]) {
-  color: var(--warn-deep);
-}
-
-/* ============================================================
-   Stufe 2 — ab 700 px steht die Leiste wieder im Raster.
-
-   Aus der Schublade wird eine Spalte: die Kopfleiste faellt weg, der Scrim auch, und
-   alles, was die Schublade ausmacht (fixierte Lage, Schatten, Ueberblendung), wird hier
-   zurueckgenommen. Es ist die einzige Stelle, an der zurueckgenommen wird — und sie
-   nimmt genau die sechs Eigenschaften zurueck, die drei Absaetze weiter oben gesetzt
-   sind.
-
-   Der NAME haengt am `title` jedes Eintrags (siehe AppShell) — ein Icon ohne Namen
-   ist ein Raetsel, und geraten wird in einer Finanz-App ungern.
-
-   DIESE SCHWELLE STEHT ZWEIMAL DA: hier und als `SCHMAL_ABFRAGE` in
-   `ui/bausteine/useSchmal.ts`, wo die DataTable sie braucht, um schmal ein anderes
-   MARKUP zu bauen (zwei Spalten statt sechs). Eine Medienabfrage kann keine
-   CSS-Variable lesen — das ist die Spezifikation, nicht ein Rueckstand der Browser.
-   Wer sie hebt, hebt sie an beiden Stellen.
-   ============================================================ */
-@media (min-width: 700px) {
-  .app {
-    grid-template-columns: 68px 1fr;
-    grid-template-rows: 1fr;
-  }
-
-  .topbar,
-  .leiste,
-  .side-scrim,
-  .side-zu { display: none; }
-
-  .side {
-    position: static;
-    width: auto;
-    transform: none;
-    visibility: visible;
-    box-shadow: none;
-    transition: none;
-    z-index: auto;
-    overflow-y: auto;
-  }
-
-  /* Zeigergroesse statt Fingergroesse. */
-  .nav a { min-height: 0; }
-}
-
-/* ============================================================
-   Stufe 2a — der Icon-Streifen, 700 bis 1099 px.
-
-   Ein eigener BEREICH und kein Anhaengsel: der Streifen ist weder der schmale noch der
-   breite Fall. Der Mechanismus ist eine einzige Klasse — **was `.lbl` traegt,
-   verschwindet hier.** Wer der Shell etwas hinzufuegt, kapselt die Beschriftung
-   entsprechend und haengt den Namen zusaetzlich an `title`.
-   ============================================================ */
-@media (min-width: 700px) and (max-width: 1099.98px) {
-  .side {
-    padding: var(--sp-5) 9px;
-    align-items: center;
-    gap: var(--sp-4);
-  }
-
-  /* Alles, was nur Beschriftung ist, weicht. Die Icons bleiben. */
-  .side .lbl,
-  .side .nlbl { display: none; }
-
-  /* Ein QUADRAT um das Icon, kein Streifen ueber die ganze Breite.
-     Aufgeklappt liegen um das Icon 9px oben und unten und 11px links — die Markierung
-     hat also ringsum Luft. Eingeklappt behielt sie die Polsterung nur oben und unten
-     (`padding: 10px 0`) und wurde vom `align-items: stretch` der Spalte auf die volle
-     Breite der Leiste gezogen: links und rechts sass sie dann direkt am Icon.
-     Deshalb hier eine feste Kantenlaenge (17px Icon + 2x9px) statt Polsterung, und die
-     Spalte zentriert ihre Eintraege, statt sie zu dehnen. */
-  .nav { align-items: center; }
-  .nav a {
-    justify-content: center;
-    padding: 0;
-    width: 35px;
-    height: 35px;
-  }
-  /* Das Kennzeichen sass per `margin-left: auto` am rechten Rand — ohne Beschriftung
-     daneben draengt es das Icon aus der Mitte. */
-  .nav a .bdg { display: none; }
-
-  .brand { justify-content: center; }
-
-  /* In der Fusszeile bleibt der Aktualisierungsknopf, der Rest ist Text.
-     Die Ausnahme ist woertlich zu nehmen: `.aktualisierung` ist selbst ein `div` und
-     waere von einem pauschalen `.foot > div` mit ausgeblendet worden — der Knopf haette
-     bei schmalem Fenster gefehlt, und ein Update, von dem niemand erfaehrt, ist keines.
-     **Auskunft darf weichen, eine Handlung nicht.** */
-  .side .foot > div:not(.aktualisierung):not(.serverhinweis) { display: none; }
-  .serverhinweis { justify-content: center; }
-  .side .foot { text-align: center; }
-  .aktualisierungbtn { justify-content: center; }
-}
-
-/* ============================================================
-   Stufe 3 — ab 1100 px die volle Leiste.
-   ============================================================ */
-@media (min-width: 1100px) {
-  .app { grid-template-columns: 248px 1fr; }
-  .side { padding: var(--sp-6) var(--sp-5); }
 }
 
 /* ============================================================
@@ -1893,9 +729,8 @@ select.field.tabellenfilter {
   position: fixed;
   z-index: calc(var(--z-schwebend) + 10);
   right: max(16px, env(safe-area-inset-right));
-  /* Schmal über der Leiste unten, nicht auf ihr: eine Meldung, die „Mehr" verdeckt,
-     sperrt den Weg in die übrigen Bereiche, bis sie verschwindet. */
-  bottom: calc(var(--leiste-hoehe) + var(--sp-3) + env(safe-area-inset-bottom));
+  /* Am Handy hebt `neu.css` sie über die Leiste unten. */
+  bottom: max(16px, env(safe-area-inset-bottom));
   left: 16px;
   display: flex;
   flex-direction: column;
@@ -1907,7 +742,6 @@ select.field.tabellenfilter {
   .meldungen {
     left: auto;
     width: 380px;
-    bottom: max(16px, env(safe-area-inset-bottom));
   }
 }
 .meldung {
@@ -1974,7 +808,7 @@ select.field.tabellenfilter {
   z-index: var(--z-schwebend);
 }
 
-/* Vorschlagsliste unter einem Suchfeld (konten/BankSuche.tsx, Base UI `Combobox`).
+/* Vorschlagsliste unter einem Suchfeld (neu/fints/BankSuche.tsx, Base UI `Combobox`).
    So breit wie das Feld (`--anchor-width` setzt Base UI), markiert heisst
    `[data-highlighted]` — Maus und Pfeiltasten setzen dieselbe Markierung. */
 .vorschlagsliste {
@@ -2288,11 +1122,7 @@ select.field.tabellenfilter {
    `ui/trefferflaechen.test.ts`.
    ============================================================ */
 .btn,
-.iconbtn,
-.umschalter-knopf,
 .registerleiste-reiter,
-.zeilenlink,
-.zeilenauswahl,
 .auswahl-trigger,
 .field,
 .kaestchen,
@@ -2302,15 +1132,13 @@ select.field.tabellenfilter {
   min-height: var(--trefferflaeche);
 }
 /* Die Breite nur dort, wo der Inhalt schmaler sein kann als ein Finger: Symbole, die
-   Glyphen der Seitensteuerung („‹"), ein kurzer Name, ein kurzer Reiter wie „Depot".
+   Glyphen der Seitensteuerung („‹"), ein kurzer Reiter wie „Daten".
 
    NICHT an jedem Knopf, und das ist gemessen: `min-width` ersetzt in einer Flex-Zeile den
    Ausgangswert `auto`, der einen Knopf nie schmaler werden lässt als seine Beschriftung.
    Mit 44 px statt `auto` schrumpfte „+ Budget anlegen" im Seitenkopf unter seinen Text,
    und die Seite lief seitlich aus dem Bild. Aus demselben Grund hält der Reiter sein
    Schrumpfen selbst an — die Leiste rollt, statt die Reiter zu stauchen. */
-.iconbtn,
-.zeilenlink,
 .registerleiste-reiter,
 .datentabelle-seiten .btn,
 .datentabelle-seitenfeld,
@@ -2320,39 +1148,6 @@ select.field.tabellenfilter {
 }
 .registerleiste-reiter {
   flex-shrink: 0;
-}
-/* Eine Zeile, die aufklappt, ist selbst das Bedienteil — und kein Baustein, sondern je
-   Bereich gebaut: die Zeilen der Monatskarten in der Übersicht (40 px) und die Kopfzeile
-   je Konto im Abgleich (23 px), schmal dazu die Zeile je Rücklage. Der Inhalt rückt in die Mitte der gewonnenen Höhe; ohne
-   `align-content` stünde die Abgleichzeile (Flex mit Umbruch) oben und darunter Leere. */
-.aufklappzeile,
-.buchungszeile {
-  min-height: var(--trefferflaeche);
-  align-content: center;
-}
-/* Die Buchungszeile unter einer Auswertung ist als Knopf (Monatskarten) ein Grid, das
-   `min-height` trägt, und als `tr` in `Aufklapptabelle` eine Tabellenzeile, die dafür
-   `height` braucht: an einer Tabellenzeile gilt sie als Mindesthöhe, `min-height` dagegen
-   nicht. Beide stellen dieselbe Fläche her. */
-tr.buchungszeile {
-  height: var(--trefferflaeche);
-}
-/* Die Kategorie in einer Tabellenzeile bleibt als Pille klein zu sehen (so gross wie eine
-   `Zeilenauswahl` breit) — als 44er Kasten sähe sie aus wie ein Knopf, und die Zeilen
-   würden höher. Die Fläche liegt unsichtbar darum, mittig zur Pille, wie beim Kästchen
-   ohne Text. Sie reicht nur nach oben und unten: die Breite der Pille trägt ein Finger.
-   Sie bleibt innerhalb der Zeile, die schmal ohnehin zwei Zeilen hoch ist, und
-   überdeckt damit keine Nachbarin. */
-.kategorie-pille {
-  position: relative;
-}
-.kategorie-pille::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc((100% - var(--trefferflaeche)) / 2);
-  bottom: calc((100% - var(--trefferflaeche)) / 2);
 }
 /* Ein Kästchen ohne Text bleibt 16 px gross zu sehen — als 44er Kasten sähe es aus wie
    ein Knopf. Die Fläche liegt deshalb unsichtbar darum. Mit Text trifft man das Label,
@@ -2367,11 +1162,7 @@ tr.buchungszeile {
 }
 @media (min-width: 700px) {
   .btn,
-  .iconbtn,
-  .umschalter-knopf,
   .registerleiste-reiter,
-  .zeilenlink,
-  .zeilenauswahl,
   .auswahl-trigger,
   .field,
   .kaestchen,
@@ -2380,8 +1171,6 @@ tr.buchungszeile {
   .dialog-schliessen {
     min-height: auto;
   }
-  .iconbtn,
-  .zeilenlink,
   .registerleiste-reiter,
   .datentabelle-seiten .btn,
   .datentabelle-seitenfeld,
@@ -2392,267 +1181,7 @@ tr.buchungszeile {
   .registerleiste-reiter {
     flex-shrink: 1;
   }
-  .aufklappzeile,
-  .buchungszeile {
-    min-height: auto;
-    align-content: normal;
-  }
-  tr.buchungszeile {
-    height: auto;
-  }
-  .kategorie-pille::after {
-    content: none;
-  }
   .kaestchen-feld:not(.kaestchen > .kaestchen-feld)::after {
     content: none;
-  }
-}
-
-/* --- Kategorienliste im Bereich Budgets (ui/budgets/KategorienListe.tsx) ---
-   Ein Raster statt einer Tabelle, weil die Schiene am linken Rand über die Zeilen hinweg
-   durchlaufen muss: sie zeigt, wie weit ein Budget reicht. Punkt = hier hängt es,
-   Strich = gehört dazu, blasser Strich = diese Zeile trägt das Budget nicht. Die Schiene
-   ist das einzige Zeichen dafür — eine Hervorhebung unter dem Zeiger gibt es nicht. */
-.kliste-kopf,
-.kliste-zeile {
-  display: grid;
-  grid-template-columns: var(--kliste-schiene, 18px) minmax(0, 1.25fr) minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(96px, auto) 60px;
-  column-gap: var(--sp-3);
-  align-items: center;
-}
-.kliste-kopf {
-  font-size: var(--fs-2xs);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-weight: var(--fw-bold);
-  color: var(--ink-3);
-  padding-bottom: var(--sp-2);
-  border-bottom: 1px solid var(--line);
-}
-.kliste-rechts {
-  text-align: right;
-}
-.kliste-zeile {
-  min-height: 40px;
-  border-bottom: 1px solid var(--line-soft);
-}
-.kliste-haupt {
-  border-top: 1px solid var(--line);
-  margin-top: -1px;
-}
-.kliste-klickbar {
-  cursor: pointer;
-}
-.kliste-zeile:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-.kliste-offen {
-  background: var(--accent-wash);
-}
-.kliste-name {
-  overflow-wrap: anywhere;
-  color: var(--ink-2);
-}
-.kliste-haupt .kliste-name {
-  font-weight: var(--fw-bold);
-  color: var(--ink);
-}
-.kliste-klickbar .kliste-name {
-  color: var(--accent-deep);
-  font-weight: var(--fw-semi);
-}
-.kliste-wer {
-  font-size: var(--fs-sm);
-  color: var(--ink-2);
-  min-width: 0;
-}
-.kliste-wer b {
-  color: var(--ink);
-  font-weight: var(--fw-semi);
-}
-.kliste-wer-niemand {
-  color: var(--ink-3);
-}
-.kliste-mess {
-  min-width: 0;
-}
-.kliste-messtext {
-  display: block;
-  font-size: var(--fs-2xs);
-  color: var(--ink-3);
-  margin-top: 3px;
-}
-.kliste-drueber {
-  color: var(--warn-deep);
-  font-weight: var(--fw-semi);
-}
-.kliste-teil {
-  display: block;
-  height: 8px;
-  border-radius: var(--r-pill);
-  background: var(--surface-2);
-  overflow: hidden;
-}
-.kliste-teil i {
-  display: block;
-  height: 100%;
-  border-radius: var(--r-pill);
-  background: var(--accent);
-  opacity: 0.45;
-}
-.kliste-betrag {
-  text-align: right;
-  white-space: nowrap;
-  font-weight: var(--fw-semi);
-}
-.kliste-betrag small {
-  display: block;
-  font-weight: var(--fw-regular);
-  font-size: var(--fs-2xs);
-  color: var(--ink-3);
-}
-.kliste-tun {
-  display: flex;
-  justify-content: flex-end;
-}
-.kliste-schiene {
-  position: relative;
-  align-self: stretch;
-}
-.kliste-strich {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  background: var(--accent);
-}
-.kliste-strich-kopf {
-  top: 50%;
-}
-.kliste-strich-ende {
-  bottom: 50%;
-}
-.kliste-strich-fremd {
-  opacity: 0.25;
-}
-.kliste-marke {
-  position: absolute;
-  top: 50%;
-  width: 12px;
-  height: 12px;
-  margin-top: -6px;
-  box-sizing: border-box;
-}
-.kliste-marke-budget {
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--surface);
-}
-/* Budget mit Übertrag: derselbe Punkt wie ein Budget, mit Ring — es IST ein Budget, nur
-   sammelt es. Der Ring als `outline`, weil die Legende den Schatten abräumt. */
-.kliste-marke-uebertrag {
-  border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid var(--surface);
-  outline: 1.5px solid var(--accent);
-}
-.kliste-marke-niemand {
-  border-radius: 50%;
-  border: 1.5px dashed var(--ink-3);
-  background: var(--surface);
-}
-.kliste-legende {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-4);
-  padding-top: var(--sp-3);
-  font-size: var(--fs-2xs);
-  color: var(--ink-2);
-}
-.kliste-legende span {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-.kliste-legende .kliste-marke,
-.kliste-legende .kliste-strich {
-  position: static;
-  margin: 0;
-  box-shadow: none;
-}
-.kliste-strich-legende {
-  height: 12px;
-}
-.kliste-null {
-  color: var(--ink-3);
-  font-weight: var(--fw-regular);
-}
-@media (max-width: 699.98px) {
-  .kliste-kopf {
-    display: none;
-  }
-  /* Schmal: Name, Betrag und Knöpfe in einer Zeile, Träger und Balken darunter. */
-  .kliste-zeile {
-    grid-template-columns: var(--kliste-schiene, 18px) minmax(0, 1fr) auto auto;
-    row-gap: 2px;
-    padding-block: var(--sp-2);
-  }
-  .kliste-schiene {
-    grid-row: 1 / span 3;
-    margin-block: calc(-1 * var(--sp-2));
-  }
-  .kliste-name {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .kliste-betrag {
-    grid-column: 3;
-    grid-row: 1;
-  }
-  .kliste-tun {
-    grid-column: 4;
-    grid-row: 1;
-  }
-  .kliste-wer {
-    grid-column: 2 / 5;
-    grid-row: 2;
-  }
-  .kliste-mess {
-    grid-column: 2 / 5;
-    grid-row: 3;
-  }
-  .kliste-mess:empty {
-    display: none;
-  }
-}
-
-/* Server verwalten (einstellungen/ServerVerwaltung): Zeilen mit Name links und Knöpfen rechts,
-   schmal untereinander. Handy zuerst: Knöpfe und Felder haben hier 44 px Trefferfläche. */
-.verwaltung .btn,
-.verwaltung .field {
-  min-height: var(--trefferflaeche);
-}
-.verwaltung-zeile {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  padding: var(--sp-2) 0;
-  border-top: 1px solid var(--line);
-}
-.verwaltung-knoepfe {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-}
-@media (min-width: 700px) {
-  .verwaltung-zeile {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .verwaltung .btn,
-  .verwaltung .field {
-    min-height: auto;
   }
 }

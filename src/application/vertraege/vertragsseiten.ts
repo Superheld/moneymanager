@@ -1,8 +1,8 @@
-// Die Seiten der Verträge in der neuen Oberfläche: Stand, Details, das Blatt eines Vertrags und
+// Die Seiten der Verträge: Stand, Details, das Blatt eines Vertrags und
 // was das Formular „Neuer Vertrag" annimmt. Je Seite ein Aufruf, und er trägt nur, was dort steht.
 //
 // Keine Zahl entsteht hier: was abging und was noch abgeht, kommt aus `vertragskosten`, der
-// nächste Termin aus `offeneZahlungen` wie in der alten Liste und in der Übersicht. Dass sie
+// nächste Termin aus `offeneZahlungen` wie in der Übersicht. Dass sie
 // überall gleich sind, prüft `adapters/vertragsseiten.test.ts`.
 
 import {

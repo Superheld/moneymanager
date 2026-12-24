@@ -5,7 +5,7 @@
 // samt Cookie steht in `server/fenster.test.ts`.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Database } from "sql.js";
 
@@ -17,10 +17,17 @@ vi.mock("./adapters/persistence/db", () => ({ getDb: async () => halter.lesen() 
 const neuladen = vi.hoisted(() => ({ aufgerufen: vi.fn() }));
 vi.mock("./adapters/ui/bausteine/neuladen", () => ({ oberflaecheNeuLaden: neuladen.aufgerufen }));
 
+// Lokal fragt der Start das Tor der App; im Test gibt es kein Rust.
+const zugang = vi.hoisted(() => ({ stand: null as null | { eingerichtet: boolean; offen: boolean; altbestand: boolean } }));
+vi.mock("./adapters/dienste", async () => {
+  const echt = await vi.importActual<typeof import("./adapters/dienste")>("./adapters/dienste");
+  return { ...echt, zugangsstand: async () => zugang.stand ?? echt.zugangsstand(), zeitsperre: async () => 0, aktualisierungSuchen: async () => null };
+});
+
 import * as dienste from "./adapters/dienste";
 import { betriebSetzen } from "./adapters/dienstzugang";
-import { frischeDb, pluginApi, registerWaehlen, rendere, sqlLaden } from "./testwerkzeug/harness";
-import { EinstellungenScreen } from "./adapters/ui/einstellungen/EinstellungenScreen";
+import { frischeDb, pluginApi, sqlLaden } from "./testwerkzeug/harness";
+import { gehe } from "./adapters/ui/neu/bausteine/verlauf";
 import { leitungsattrappe } from "./testwerkzeug/leitungsattrappe";
 import { geraetenameVorschlag } from "./adapters/ui/zugang/FensterAnmeldung";
 import App from "./App";
@@ -34,7 +41,10 @@ beforeEach(() => {
   db = frischeDb();
   halter.setzen(pluginApi(db));
   neuladen.aufgerufen.mockClear();
+  zugang.stand = null;
   betriebSetzen({ art: "fenster", adresse: "http://localhost:3999" });
+  // Der Ort lebt in der History und damit über die Tests hinweg.
+  act(() => gehe({ bereich: "uebersicht" }));
 });
 afterEach(() => {
   betriebSetzen({ art: "lokal" });
@@ -99,12 +109,12 @@ describe("Startbild im Fenster", () => {
     // „Freigabe prüfen“, noch nicht freigegeben.
     await nutzer.click(screen.getByRole("button", { name: i18n.t("server.pruefen") }));
     expect(await screen.findByText(i18n.t("server.nochNicht"))).toBeInTheDocument();
-    expect(screen.queryByText(i18n.t("shell.gruppeUeberblick"))).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
 
     // Der Betreiber gibt frei, „Freigabe prüfen“ führt in die App.
     zustand.freigegeben = true;
     await nutzer.click(screen.getByRole("button", { name: i18n.t("server.pruefen") }));
-    await waitFor(() => expect(screen.getAllByText(i18n.t("shell.gruppeUeberblick")).length).toBeGreaterThan(0));
+    await screen.findByRole("navigation", { name: i18n.t("neu.bereiche") });
 
     // Und nichts, was nur die Desktop-App hat, wurde je gerufen.
     const namen = aufrufNamen(netz);
@@ -118,7 +128,7 @@ describe("Startbild im Fenster", () => {
     const { zustand } = serverMitFreigabe();
     zustand.freigegeben = true;
     render(<App />);
-    await waitFor(() => expect(screen.getAllByText(i18n.t("shell.gruppeUeberblick")).length).toBeGreaterThan(0));
+    await screen.findByRole("navigation", { name: i18n.t("neu.bereiche") });
     expect(screen.queryByText(i18n.t("fenster.titel"))).toBeNull();
   });
 
@@ -126,12 +136,11 @@ describe("Startbild im Fenster", () => {
     const { zustand } = serverMitFreigabe();
     zustand.freigegeben = true;
     render(<App />);
-    await waitFor(() => expect(screen.getAllByText(i18n.t("shell.gruppeUeberblick")).length).toBeGreaterThan(0));
+    await screen.findByRole("navigation", { name: i18n.t("neu.bereiche") });
     zustand.freigegeben = false;
     // Ein Aufruf in der App scheitert mit 401 (hier: ein erneutes Laden über die Tür).
-    await dienste.letztesKonto().catch(() => {});
-    const { letztesKonto } = await import("./adapters/dienstzugang");
-    await letztesKonto().catch(() => {});
+    const { experimente } = await import("./adapters/dienstzugang");
+    await experimente().catch(() => {});
     expect(await screen.findByText(i18n.t("fenster.titel"))).toBeInTheDocument();
     expect(screen.queryByText(i18n.t("server.stoerung.titel"))).toBeNull();
   });
@@ -154,32 +163,33 @@ describe("Startbild im Fenster", () => {
 });
 
 describe("Was es im Fenster nicht gibt", () => {
-  it("Einstellungen: weder Verschlüsselung noch Updater noch Karte „Server“ — dafür „Dieses Gerät“ mit Abmelden", async () => {
+  // Je Betriebsart einzeln steht es in `ui/neu/einstellungen.test.tsx`; hier mit dem echten Betrieb.
+  async function einstellungen() {
+    const nutzer = userEvent.setup();
+    render(<App />);
+    await screen.findByRole("navigation");
+    act(() => gehe({ bereich: "einstellungen" }));
+    await screen.findByText(e("fassung"));
+    return nutzer;
+  }
+  const e = (k: string) => String(i18n.t(`neu.einstellungen.${k}`));
+
+  it("Einstellungen: weder Passphrase noch Zeitsperre noch Updater, dafür Abmelden", async () => {
     const { zustand } = serverMitFreigabe();
     zustand.freigegeben = true;
-    const nutzer = userEvent.setup();
-    rendere(<EinstellungenScreen />);
-    // Das Register der Verschlüsselung gibt es nicht.
-    await screen.findByText(i18n.t("einstellungen.titel"));
-    expect(screen.queryByRole("tab", { name: i18n.t("zugang.kartenTitel") })).toBeNull();
+    const nutzer = await einstellungen();
+    for (const k of ["passphrase", "sperrtNach", "beimStart", "suchen"]) expect(screen.queryByText(e(k)), k).toBeNull();
 
-    await registerWaehlen(nutzer, i18n.t("einstellungen.app.titel"));
-    expect(await screen.findByText(i18n.t("fenster.karteTitel"))).toBeInTheDocument();
-    expect(screen.queryByText(i18n.t("server.titel"))).toBeNull();
-    expect(screen.queryByText(i18n.t("einstellungen.aktualisierung.titel"))).toBeNull();
-
-    await nutzer.click(screen.getByRole("button", { name: i18n.t("fenster.abmelden") }));
+    await nutzer.click(screen.getByRole("button", { name: new RegExp(`^${e("abmelden")}`) }));
+    await nutzer.click(await screen.findByRole("button", { name: e("abmeldenKnopf") }));
     await waitFor(() => expect(neuladen.aufgerufen).toHaveBeenCalledTimes(1));
   });
 
   it("lokal steht dagegen alles da (Gegenprobe)", async () => {
     betriebSetzen({ art: "lokal" });
-    const nutzer = userEvent.setup();
-    rendere(<EinstellungenScreen />);
-    expect(await screen.findByRole("tab", { name: i18n.t("zugang.kartenTitel") })).toBeInTheDocument();
-    await registerWaehlen(nutzer, i18n.t("einstellungen.app.titel"));
-    expect(await screen.findByText(i18n.t("server.titel"))).toBeInTheDocument();
-    expect(screen.getByText(i18n.t("einstellungen.aktualisierung.titel"))).toBeInTheDocument();
-    expect(screen.queryByText(i18n.t("fenster.karteTitel"))).toBeNull();
+    zugang.stand = { eingerichtet: true, offen: true, altbestand: false };
+    await einstellungen();
+    for (const k of ["passphrase", "sperrtNach", "beimStart", "suchen"]) expect(await screen.findByText(e(k)), k).toBeInTheDocument();
+    expect(screen.queryByText(e("abmelden"))).toBeNull();
   });
 });

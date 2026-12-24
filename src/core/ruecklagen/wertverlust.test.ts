@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Kaufangabe } from "./ruecklage";
-import { wertverlustAm, wertverlustNeben, wertverlustVerlauf } from "./wertverlust";
+import { wertverlustAm, wertverlustNeben } from "./wertverlust";
 
 const kauf: Kaufangabe = { datum: "2024-03-15", preis: 120000, nutzungsdauerMonate: 60 };
 
@@ -34,21 +34,6 @@ describe("wertverlustAm", () => {
 
   it("rundet auf ganze Cent", () => {
     expect(wertverlustAm({ datum: "2026-01-01", preis: 10000, nutzungsdauerMonate: 3 }, "2026-02-01")).toBe(3333);
-  });
-});
-
-describe("wertverlustVerlauf", () => {
-  it("beginnt im Monat des Kaufs, auch wenn das Fenster früher anfängt, und nimmt im laufenden Monat heute", () => {
-    const v = wertverlustVerlauf(kauf, "2024-01", "2024-06", "2024-06-10");
-    expect(v.map((p) => p.monat)).toEqual(["2024-03", "2024-04", "2024-05", "2024-06"]);
-    // März: am 31.03. kein voller Monat; April am 30.04. einer; Juni am 10.06. zwei (nicht drei).
-    expect(v.map((p) => p.betrag)).toEqual([0, 2000, 4000, 4000]);
-  });
-
-  it("schneidet vorn am Fenster ab, wenn der Kauf davor liegt — über den Jahreswechsel", () => {
-    const v = wertverlustVerlauf(kauf, "2025-11", "2026-02", "2026-03-01");
-    expect(v.map((p) => p.monat)).toEqual(["2025-11", "2025-12", "2026-01", "2026-02"]);
-    expect(v[0].betrag).toBe(wertverlustAm(kauf, "2025-11-30"));
   });
 });
 

@@ -1,6 +1,6 @@
-// Einen Vertrag anlegen, ändern und beenden, wie es die neue Oberfläche tut.
+// Einen Vertrag anlegen, ändern und beenden, wie es die Oberfläche tut.
 //
-// Zwei Unterschiede zu `vertragAnlegen`, das weiter die alte Maske bedient: beim Ändern kommen
+// Zwei Unterschiede zu `vertragAnlegen`, das die Regeln hält: beim Ändern kommen
 // Kennung und Änderung herein, gelesen wird der frische Stand, und was nicht genannt ist,
 // bleibt. Und beim Anlegen kommt nur, was im Formular steht: was die Buchungen über die Zahlung
 // sagen (seit wann, die Gläubiger-ID, Betragsspanne und Fenster für die Erkennung), liest der

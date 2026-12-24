@@ -1,26 +1,21 @@
 // Die Farbregel der Auswertung als ausführbare Zusicherung.
 //
-// Sie steht als Prosa im Kopf von `bausteine/geldFarbe.ts`, und genau deshalb gibt es
-// diesen Test: die Regel ist erst entstanden, NACHDEM zwei Farbsprachen nebeneinander
-// gewachsen waren, jede Stelle für sich plausibel. Ein `color: "var(--warn-deep)"` ist
-// beim Schreiben der naheliegende Griff und beim Lesen nicht von der anderen Sprache zu
-// unterscheiden — ein Kommentar in einer anderen Datei hält das nicht auf.
+// Eine Zahl wird nicht gefärbt (`CLAUDE.md` dieses Ordners, „Zahlen anzeigen"): was sie
+// bedeutet, steht als Wort daneben. Ein `color: "var(--warn-deep)"` ist beim Schreiben der
+// naheliegende Griff, und ein Kommentar in einer anderen Datei hält ihn nicht auf.
 //
-// **Geprüft werden die drei Bereiche, die AUSWERTEN**, nicht die ganze Oberfläche. Ein
-// Dialog, der seinen Verwerfen-Knopf amber färbt, sagt damit nichts über Geld; die
-// Verwechslung, um die es geht, entsteht nur dort, wo Zahlen nebeneinander stehen und
-// eine Farbe eine Aussage über sie macht. Ein Wächter, der überall meldet, wird
-// abgeschaltet statt gelesen.
+// **Geprüft werden die Bereiche, die AUSWERTEN**, nicht die ganze Oberfläche: die Verwechslung,
+// um die es geht, entsteht nur dort, wo Zahlen nebeneinander stehen und eine Farbe eine Aussage
+// über sie macht. Ein Wächter, der überall meldet, wird abgeschaltet statt gelesen.
 //
-// **Und nur an ZAHLEN und FLÄCHEN**, also `color:` und `fill=`. Ein `borderColor` an einer
-// Karte ist kein Betrag — eine Karte, die so gerahmt ist, IST die Warnung.
+// **Und nur an ZAHLEN und FLÄCHEN**, also `color:` und `fill=`. Balken färbt der Baustein, in CSS.
 
 import { describe, expect, it } from "vitest";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** Die Bereiche, in denen die Regel gilt. */
-const AUSWERTUNG = ["analyse", "uebersicht", "budgets"];
+const AUSWERTUNG = ["neu/analyse", "neu/uebersicht", "neu/budgets", "neu/vermoegen", "neu/vorsorge", "neu/ruecklagen", "neu/vertraege"];
 
 const TOKENS = ["--ok-deep", "--warn-deep", "--ok", "--warn"];
 
@@ -56,19 +51,16 @@ function verstoesse(inhalt: string): string[] {
 }
 
 describe("Farbregel der Auswertung", () => {
-  it("färbt Zahlen und Flächen nur über bausteine/geldFarbe", () => {
+  it("färbt keine Zahl und keine Fläche von Hand", () => {
     const gefunden: string[] = [];
-    // In der neuen Oberfläche (`neu/`) gibt es die drei Ordner erst, wenn sie gebaut sind.
-    const ordner = [...AUSWERTUNG, ...AUSWERTUNG.map((b) => `neu/${b}`).filter((b) => existsSync(join("src/adapters/ui", b)))];
-    for (const bereich of ordner) {
+    for (const bereich of AUSWERTUNG) {
       for (const pfad of dateien(join("src/adapters/ui", bereich))) {
         for (const zeile of verstoesse(readFileSync(pfad, "utf8"))) {
           gefunden.push(`${pfad}:${zeile}`);
         }
       }
     }
-    // Die Liste bleibt leer. Wer eine Farbe braucht, die `geldFarbe` nicht hergibt, hat
-    // eine neue Klasse von Aussage gefunden — die gehört dorthin, nicht hierher.
+    // Die Liste bleibt leer: wer eine Farbe braucht, gibt sie dem Baustein.
     expect(gefunden).toEqual([]);
   });
 

@@ -1,5 +1,5 @@
-// Eine Rücklage anlegen und ändern, wie es die neue Oberfläche tut. Neben `ruecklagenPflege`,
-// das weiter die alte Maske bedient: dort kommt beim Ändern jedes Feld herein, hier nur die
+// Eine Rücklage anlegen und ändern, wie es die Oberfläche tut. Neben `ruecklagenPflege`,
+// das die Regeln hält: dort kommt beim Ändern jedes Feld herein, hier nur die
 // Kennung und was sich ändert; gelesen wird der frische Stand, und was nicht genannt ist, bleibt.
 //
 // Was seltener wechselt (die Sache, die ersetzt wird, die Kategorie, Ziel oder fester Betrag, das

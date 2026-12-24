@@ -1,6 +1,6 @@
 // Die Frist der Zeitsperre ändern, so dass sie sofort gilt.
 //
-// Die Sperre selbst läuft in `App.tsx`, über beiden Oberflächen; gestellt wird sie in den
+// Die Sperre selbst läuft in `App.tsx`, über der ganzen Oberfläche; gestellt wird sie in den
 // Einstellungen. Ohne diese Meldung läse die App die Frist nur beim Entsperren: wer sie
 // verkürzt, weil er den Rechner gleich allein lässt, hätte bis dahin noch die lange.
 

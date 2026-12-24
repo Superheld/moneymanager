@@ -57,9 +57,8 @@ function buche(id: string, datum: string, betrag: number, kategorie: string, kon
 
 /** Was jeder Monat des Jahres bis Mai gekostet hat. */
 async function kosten(): Promise<Map<string, number>> {
-  const raus = new Map<string, number>();
-  for (const m of ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"]) raus.set(m, (await dienste.analysebericht("monat", m, HEUTE)).bericht!.ergebnis.ergebnis.jetzt);
-  return raus;
+  const { monate } = await dienste.analysekosten("jahr", HEUTE);
+  return new Map(monate.filter((m) => m.monat >= "2026-01" && m.monat <= "2026-05").map((m) => [m.monat, m.ergebnis]));
 }
 
 describe("Dieselbe Zahl wie überall", () => {
@@ -88,10 +87,10 @@ describe("Dieselbe Zahl wie überall", () => {
       expect(x).toMatchObject({ offen: b.angespart, ueber: b.imMinus });
       expect(x.verlauf[x.verlauf.length - 1].danach).toBe(b.angespart - b.imMinus);
       if (x.kontoId) expect(zurueckgelegt.get(b.id) ?? 0, b.name).toBe(b.angespart);
-      const eine = (await dienste.budgetzeilen(b.id, "2025-07-01", "2026-07-01"))[0];
+      const eine = x.uebrige.zeilen[0];
       if (!eine) continue;
       anBuchung++;
-      expect((await dienste.buchungsblatt(eine.buchung.id, HEUTE))!.budgets).toContainEqual(expect.objectContaining({ id: b.id, offen: b.angespart }));
+      expect((await dienste.buchungsblatt(eine.id, HEUTE))!.budgets).toContainEqual(expect.objectContaining({ id: b.id, offen: b.angespart }));
     }
     expect(anBuchung).toBeGreaterThan(0);
   });
@@ -168,8 +167,6 @@ describe("Was die App für ein neues Budget annimmt", () => {
     const { ideen } = await dienste.budgetsstand(HEUTE);
     expect(ideen.map((i) => i.art).sort()).toEqual(["monatlich", "uebertrag"]);
     for (const i of ideen) expect((await dienste.budgetannahme(i.kategorieId, HEUTE)).schnitt).toEqual({ art: i.art, betrag: i.betrag });
-    const alt = [...(await dienste.budgetbereich(HEUTE)).vorschlaege, ...(await dienste.uebertragvorschlaege(HEUTE))];
-    expect(ideen.map((i) => [i.kategorieId, i.betrag]).sort()).toEqual(alt.map((v) => [v.kategorieId, v.vorschlag]).sort());
     await dienste.budgetvorschlagVerwerfen(ideen.find((i) => i.art === "monatlich")!.kategorieId);
     expect((await dienste.budgetsstand(HEUTE)).ideen.map((i) => i.art)).toEqual(["uebertrag"]);
   });
@@ -304,9 +301,6 @@ describe("Ändern", () => {
     const ab = b.verlauf.filter((m) => m.art === "uebertrag");
     expect(ab.map((m) => m.monat)).toEqual(["2026-04", "2026-05", "2026-06"]);
     expect(summe(ab, (m) => m.dazu - m.ausgegeben)).toBe(b.offen - b.ueber);
-    // Das alte Budgetblatt und die alte Liste kommen damit zurecht.
-    expect((await dienste.budgetbereich(HEUTE)).uebertrag.map((u) => u.budget.id)).toContain("budget-freizeit");
-    expect((await dienste.budgetverlauf("budget-freizeit", HEUTE)).map((m) => m.monat)).toHaveLength(12);
   });
 
   it("von „Sammelt sich an“ zu „Jeden Monat neu“: das Angesparte ist auf dem Konto wieder frei", async () => {
@@ -320,11 +314,10 @@ describe("Ändern", () => {
     expect((await gehtAuf("budget-fall-beitraege")).art).toBe("monatlich");
   });
 
-  it("Betrag und Art zusammen, und die alte Maske verliert beim Speichern nichts davon", async () => {
+  it("Betrag und Art zusammen, und eine spätere Änderung verliert nichts davon", async () => {
     const id = await dienste.budgetErstellen({ wofuer: { neu: "Ohlert" }, art: "uebertrag", betrag: 5000, kontoId: "konto-giro", abMonat: "2026-03", angespart: 30000 });
     await dienste.budgetAendern(id, { betrag: { cent: 8000, abMonat: "2026-05" }, art: { art: "monatlich", abMonat: "2026-05" } });
-    const [[kategorieId]] = zeilen(`SELECT kategorie_id FROM budget WHERE id = '${id}'`);
-    await dienste.budgetAnlegen({ kategorieId: String(kategorieId), kontoId: "konto-tagesgeld", betragProMonat: 9000, start: "2026-06-01", abMonat: "2026-06" }, id);
+    await dienste.budgetAendern(id, { betrag: { cent: 9000, abMonat: "2026-06" }, kontoId: "konto-tagesgeld" });
     expect(zeilen(`SELECT start, anfangsbestand, art, traegt_ab, konto_id FROM budget WHERE id = '${id}'`)).toEqual([["2026-03-01", 30000, "uebertrag", "2026-03-01", "konto-tagesgeld"]]);
     expect(wechsel(id)).toEqual([["2026-05", "monatlich"]]);
     expect(reihe(id)).toEqual([["2026-03", 5000], ["2026-05", 8000], ["2026-06", 9000]]);

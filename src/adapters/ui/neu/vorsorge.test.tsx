@@ -34,7 +34,6 @@ const spion = (f: unknown) => f as ReturnType<typeof vi.fn>;
 const aufrufe = (f: unknown) => spion(f).mock.calls;
 
 let db: Database;
-const alterScreen = vi.fn();
 const reihe = () => db.exec("SELECT ab_monat, ziel_monat, wunsch_monatlich, rente_monatlich, entnahme_monate, rendite_bp FROM vorsorgeziel_annahme ORDER BY ab_monat")[0]?.values ?? [];
 
 beforeAll(sqlLaden);
@@ -43,7 +42,6 @@ beforeEach(async () => {
   db?.close();
   db = frischeDb();
   halter.setzen(pluginApi(db));
-  alterScreen.mockClear();
   act(() => gehe({ bereich: "uebersicht" }));
   await new Promise((r) => setTimeout(r, 20));
 });
@@ -56,7 +54,7 @@ const spielstand = () => seedEinspielen(db, new Date(2026, 5, 15));
 function oeffnen() {
   act(() => gehe({ bereich: "vorsorge" }));
   vi.clearAllMocks();
-  rendere(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} />);
+  rendere(<NeueOberflaeche sperren={() => {}} />);
   return userEvent.setup();
 }
 
@@ -242,7 +240,6 @@ describe("Details", () => {
     await u.click(await wahl.findByRole("button", { name: /^Kapitalversicherung/ }));
     await u.click(wahl.getByRole("button", { name: t("neu.schliessen") }));
     await waitFor(() => expect(screen.queryByText("Kapitalversicherung")).toBeNull());
-    expect(alterScreen).not.toHaveBeenCalled();
   });
 
   it("öffnet den Vertrag, der einzahlt, und das Konto", async () => {

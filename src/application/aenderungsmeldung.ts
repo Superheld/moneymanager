@@ -135,24 +135,3 @@ export function betrifft(m: Aenderungsmeldung, a: Abhaengigkeit): boolean {
   return trifftKonten(m.konten, b.konten);
 }
 
-/**
- * Wie die Liste der Buchungen EINES Kontos (ein Kontoauszug) von einer Meldung betroffen ist:
- * gar nicht, nur in einzelnen Zeilen (die dann neu gefragt werden — samt der Frage, ob sie noch
- * zum Filter passen), oder ganz (Reihenfolge, Saldo oder Zahl der Zeilen können sich verschoben
- * haben, oder ein Bereich hat sich geändert, aus dem jede Zeile etwas zeigt).
- */
-export type Listenbetroffenheit =
-  | { readonly art: "nichts" }
-  | { readonly art: "zeilen"; readonly buchungen: readonly string[] }
-  | { readonly art: "ganz" };
-
-export function buchungslisteBetroffen(
-  m: Aenderungsmeldung,
-  kontoId: string,
-  bereiche: readonly Aenderungsbereich[],
-): Listenbetroffenheit {
-  if (bereiche.some((b) => m.bereiche.includes(b))) return { art: "ganz" };
-  if (!m.reichweite || !trifftKonten(m.konten, [kontoId])) return { art: "nichts" };
-  if (m.reichweite === "lage" || m.buchungen === "alle") return { art: "ganz" };
-  return m.buchungen.length > 0 ? { art: "zeilen", buchungen: m.buchungen } : { art: "nichts" };
-}

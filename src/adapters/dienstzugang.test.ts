@@ -40,7 +40,7 @@ describe("Die Tür", () => {
   it("lokal ruft sie die Funktion aus dienste.ts (auch eine ersetzte)", async () => {
     // Der Test mockt über `vi.spyOn` den Namensraum nicht (ESM); er prüft stattdessen,
     // dass ein Aufruf ohne Datenbank genau den Fehler von dort bringt und nicht den der Leitung.
-    const e = await tuer.uebersicht("2026-12-06").catch((x: unknown) => x);
+    const e = await tuer.uebersichtsstand("2026-12-06").catch((x: unknown) => x);
     expect((e as Error).name).not.toBe("LeitungFehler");
   });
 
@@ -49,7 +49,7 @@ describe("Die Tür", () => {
     const verbindung = vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("kein Netz"));
     const gemeldet: string[] = [];
     const ab = tuer.beiLeitungsstoerung((f) => gemeldet.push(f.art));
-    const e = await tuer.uebersicht("2026-12-06").catch((x: unknown) => x);
+    const e = await tuer.uebersichtsstand("2026-12-06").catch((x: unknown) => x);
     ab();
     expect(e).toBeInstanceOf(tuer.LeitungFehler);
     expect(verbindung).toHaveBeenCalledTimes(1);

@@ -49,7 +49,6 @@ const seite = () => document.querySelector<HTMLElement>("main")!;
 const steht = (text: string) => waitFor(() => expect(glatt(seite().textContent)).toContain(text));
 
 let db: Database;
-const alterScreen = vi.fn();
 const wert = (sql: string) => String(db.exec(sql)[0].values[0][0]);
 const zeile = async (id: string) => (await sqliteLedgerRepository.nachIds([id]))[0];
 
@@ -60,7 +59,6 @@ beforeEach(async () => {
   db?.close();
   db = frischeDb();
   halter.setzen(pluginApi(db));
-  alterScreen.mockClear();
   act(() => gehe({ bereich: "uebersicht" }));
   await new Promise((r) => setTimeout(r, 20));
 });
@@ -74,7 +72,7 @@ const spielstand = () => seedEinspielen(db, new Date(2026, 5, 15));
 function oeffnen(bereich: Parameters<typeof gehe>[0]["bereich"], angabe?: string) {
   act(() => gehe({ bereich, angabe }));
   vi.clearAllMocks();
-  rendere(<NeueOberflaeche sperren={() => {}} onAlterScreen={alterScreen} />);
+  rendere(<NeueOberflaeche sperren={() => {}} />);
   return userEvent.setup();
 }
 
@@ -284,7 +282,6 @@ describe("Übersicht", () => {
     const u = oeffnen("uebersicht");
     await u.click(await screen.findByRole("button", { name: t("neu.konten.leerKnopf") }));
     expect(await screen.findByRole("dialog", { name: t("neu.konto.neu") })).toBeInTheDocument();
-    expect(alterScreen).not.toHaveBeenCalled();
   });
 
   it("nennt, was der App noch fehlt, in einer Zeile, und führt dorthin; fehlt nichts, fehlt die Zeile", async () => {
@@ -739,12 +736,12 @@ describe("Das Blatt einer Buchung", () => {
 
   it("nennt das Budget mit dem offenen Betrag und wechselt zu einer weiteren vom selben Empfänger", async () => {
     spielstand();
-    const budget = (await dienste.budgetmonat(HEUTE)).staende.find((s) => s.budget.kategorieId === "kat-lebensmittel")!;
-    const id = (await dienste.budgetzeilen(budget.budget.id, "2026-06-01", "2026-07-01"))[0].buchung.id;
+    const budget = (await dienste.budgetblatt("budget-lebensmittel", { ab: 0, anzahl: 12 }, HEUTE))!;
+    const id = budget.uebrige.zeilen[0].id;
     const soll = (await dienste.buchungsblatt(id, HEUTE))!;
     expect(soll.weitere.length).toBeGreaterThan(0);
     const { u, blatt } = await vomKonto(id);
-    await waitFor(() => expect(glatt(screen.getByRole("dialog").textContent)).toContain(euro(Math.max(0, budget.rest))));
+    await waitFor(() => expect(glatt(screen.getByRole("dialog").textContent)).toContain(euro(budget.offen)));
     const weitere = within(blatt.getByRole("heading", { name: t("neu.buchung.weitere") }).closest("section")!);
     await u.click(weitere.getAllByRole("button")[0]);
     await waitFor(() => expect(spion(dienste.buchungsblatt).mock.lastCall![0]).toBe(soll.weitere[0].id));

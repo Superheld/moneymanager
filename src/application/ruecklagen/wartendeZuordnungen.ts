@@ -1,4 +1,4 @@
-// Was auf eine Zuordnung wartet — die Karte „Wartet auf Zuordnung" im Bereich Rücklagen.
+// Was auf eine Zuordnung wartet — im Bereich Rücklagen.
 //
 // Hängen mehrere Rücklagen an derselben Kategorie, wartet eine Buchung dort, bis jemand
 // sagt, welche sie trägt (ADR-0006, Entscheidung 5). Solange zählt sie als ungeplant, und
@@ -6,9 +6,9 @@
 // Kontoauszug, und wer wissen wollte, was offen ist, musste ihn durchsehen.
 //
 // **Hier wird nicht entschieden, was wartet.** Das sagt die Einordnung (`wartetAuf`), aus
-// derselben Funktion wie die Pille im Kontoauszug (`einordnungJeBuchung`) — eine zweite
+// derselben Funktion wie die Einordnung am Buchungsblatt (`einordnungJeBuchung`) — eine zweite
 // Regel stünde irgendwann neben der ersten und zählte anders. Was zur Wahl steht, kommt
-// aus derselben Funktion wie im Buchungsdialog (`ruecklagenwahlJeBuchung`). Diese Datei
+// aus derselben Funktion wie im Buchungsblatt (`ruecklagenwahlJeBuchung`). Diese Datei
 // sammelt nur die wartenden Anteile ein und hängt an, was die Zeile zeigt.
 
 import { kategorieAnteile, type Cent } from "../../core";

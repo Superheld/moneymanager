@@ -33,16 +33,6 @@ import type {
 } from "./ports";
 import { seitePruefen, type Seitenwahl } from "./seitenwahl";
 
-/** Was ein Lauf FÜR DIESES KONTO gebracht hat — nicht insgesamt. */
-export interface Laufbefund {
-  readonly lauf: ImportLauf;
-  /** Zeilen dieses Kontos aus diesem Lauf. */
-  readonly zeilen: number;
-  readonly verbucht: number;
-  readonly weggelegt: number;
-  readonly offen: number;
-}
-
 /** Eine Rohzeile mit dem, was aus ihr geworden ist. */
 export interface Herkunftszeile {
   readonly umsatz: Umsatz;
@@ -83,13 +73,6 @@ export interface Herkunftsseite {
   readonly treffer: number;
   /** Welche Quellen dieses Konto überhaupt gespeist haben — nur die stehen zur Wahl. */
   readonly quellen: readonly string[];
-}
-
-/** Ein Ausschnitt der Importe eines Kontos, neueste zuerst. */
-export interface Laufseite {
-  readonly laeufe: readonly Laufbefund[];
-  /** Wie viele Importe es für dieses Konto (unter diesem Zugang) gibt — über alle Seiten. */
-  readonly treffer: number;
 }
 
 export interface HerkunftDeps {
@@ -152,26 +135,6 @@ export async function herkunftszeilenLaden(
 }
 
 /**
- * Die Importe EINES Kontos mit dem, was jeder für dieses Konto gebracht hat — unter einem
- * Bankzugang nur die über IHN gelaufenen. Seitenweise wie die Zeilen: jeder Abruf ist ein
- * Lauf, und ein Zugang, der täglich abruft, bringt jedes Jahr Hunderte.
- */
-export async function herkunftslaeufeLaden(
-  deps: Pick<HerkunftDeps, "umsatzRepo" | "laufRepo">,
-  kontoId: string,
-  zugangId: string | undefined,
-  seite: Seitenwahl,
-): Promise<Laufseite> {
-  seitePruefen(seite);
-  const [umsaetze, laeufe] = await Promise.all([deps.umsatzRepo.alle(), deps.laufRepo.alle()]);
-  const laufJeId = new Map(laeufe.map((l) => [l.id, l]));
-  const alle = laufbefunde(eigeneZeilen(umsaetze, kontoId), laufJeId).filter(
-    (l) => !zugangId || l.lauf.zugangId === zugangId,
-  );
-  return { laeufe: alle.slice(seite.ab, seite.ab + seite.anzahl), treffer: alle.length };
-}
-
-/**
  * Die Rohzeilen eines Kontos, neueste zuerst: wer hier hereinschaut, sucht meistens etwas
  * Jüngeres. Bei gleichem Tag entscheidet die Id, damit die Reihenfolge zwischen zwei
  * Aufrufen stabil bleibt — sonst rutschte beim Nachladen eine Zeile über die Seitengrenze.
@@ -182,31 +145,7 @@ function eigeneZeilen(umsaetze: readonly Umsatz[], kontoId: string): Umsatz[] {
     .sort((a, b) => b.buchungstag.localeCompare(a.buchungstag) || b.id.localeCompare(a.id));
 }
 
-function laufbefunde(
-  umsaetze: readonly Umsatz[],
-  laufJeId: ReadonlyMap<string, ImportLauf>,
-): Laufbefund[] {
-  const zaehler = new Map<string, { zeilen: number; verbucht: number; weggelegt: number; offen: number }>();
-  for (const u of umsaetze) {
-    const z = zaehler.get(u.laufId) ?? { zeilen: 0, verbucht: 0, weggelegt: 0, offen: 0 };
-    z.zeilen++;
-    if (u.status === "verbucht") z.verbucht++;
-    else if (u.status === "neu") z.offen++;
-    else z.weggelegt++; // verworfen und duplikat: beides „liegt da, zählt nicht mit"
-    zaehler.set(u.laufId, z);
-  }
-
-  return [...zaehler]
-    .flatMap(([laufId, z]) => {
-      const lauf = laufJeId.get(laufId);
-      // Ein Lauf ohne Protokoll ist eine Altlast, kein Fehler — er wird übergangen statt
-      // mit einem leeren Platzhalter angezeigt.
-      return lauf ? [{ lauf, ...z }] : [];
-    })
-    .sort((a, b) => b.lauf.zeitpunkt.localeCompare(a.lauf.zeitpunkt));
-}
-
-// ── Das Blatt der neuen Oberfläche ───────────────────────────────────────────────────
+// ── Das Blatt der Oberfläche ───────────────────────────────────────────────────
 //
 // Dieselben Zeilen und Läufe, gekürzt auf das, was dort steht: die Zeile oben trägt jeden Beleg
 // mit allen Bankfeldern. Die Frage ist „fehlt eine Buchung?", und dafür zählen zwei Dinge, die

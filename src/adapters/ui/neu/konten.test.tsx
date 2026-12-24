@@ -49,7 +49,7 @@ afterEach(() => {
 
 function oeffnen(bereich: Parameters<typeof gehe>[0]["bereich"], angabe?: string) {
   act(() => gehe({ bereich, angabe }));
-  rendere(<NeueOberflaeche sperren={() => {}} onAlterScreen={() => {}} />);
+  rendere(<NeueOberflaeche sperren={() => {}} />);
   return userEvent.setup();
 }
 

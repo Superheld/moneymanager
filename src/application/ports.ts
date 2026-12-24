@@ -159,7 +159,7 @@ export interface ZuordnungenNachBuchung {
   zuBuchungen(istbuchungIds: readonly string[]): Promise<Vertragszuordnung[]>;
 }
 
-// ── Gezielt lesen: was der Kontoauszug und der Buchungsdialog brauchen ───────────────
+// ── Gezielt lesen: was der Kontoauszug und das Buchungsblatt brauchen ───────────────
 //
 // `kontoauszugLaden`, `kontoauszugzeilenLaden` (`kontensichten.ts`) und
 // `buchungsdetailLaden` (`buchungsdetail.ts`) zeigen EIN Konto bzw. EINE Buchung und lasen
@@ -216,7 +216,7 @@ export interface BelegeImUmfeld {
    * liest `ledgerVerdacht` nicht.
    */
   umfeldDesKontos(kontoId: string): Promise<Umsatz[]>;
-  /** Dasselbe für einzelne Buchungen (der Buchungsdialog). */
+  /** Dasselbe für einzelne Buchungen (das Buchungsblatt). */
   umfeldDerBuchungen(istbuchungIds: readonly string[]): Promise<Umsatz[]>;
   /**
    * Für „ist dieser Entwurf schon bekannt?" (`entwurfVerdacht`): der Entwurf, alles auf seinem

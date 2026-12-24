@@ -1,4 +1,4 @@
-// Die Seiten des Vermögens in der neuen Oberfläche: Stand, Details, das Blatt eines Eintrags
+// Die Seiten des Vermögens: Stand, Details, das Blatt eines Eintrags
 // oder Depots und die Auswahl, was zur Vorsorge zählt. Je Seite ein Aufruf, und er trägt nur,
 // was dort steht.
 //

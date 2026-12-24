@@ -5,8 +5,7 @@
 // Frage ohne Antwort. Die Zahl daneben sagt, dass die Liste nicht vollständig ist: wer
 // sonst ans Ende scrollt, hielte die letzte Zeile für die älteste des Kontos.
 //
-// Eigener Namensraum (`weitereLaden.*`): Kontoauszug, Kontenverwaltung, Verträge und Review benutzen ihn, und
-// ein Baustein trägt keinen Bereich in einen anderen (`CLAUDE.md` dieses Ordners).
+// Eigener Namensraum (`weitereLaden.*`): ein Baustein trägt keinen Bereich in einen anderen (`CLAUDE.md` dieses Ordners).
 
 import { useTranslation } from "react-i18next";
 import { Button } from "./Button";

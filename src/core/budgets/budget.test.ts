@@ -8,7 +8,6 @@ import {
   budgetVerbrauch,
   elternBudget,
   ersterBudgetmonat,
-  geglaetteterMonatsabfluss,
   kindBudgets,
   monatsFenster,
   verbrauchsFenster,
@@ -104,7 +103,7 @@ describe("Verschachtelung", () => {
     const tanken = budget({ id: "tanken", kategorieId: "urlaub", betragProMonat: euroZuCent(100) });
     expect(zufuehrungIm(mobil, "2026-06")).toBe(euroZuCent(50));
     expect(budgetRahmen(mobil, "2026-03-15")).toBe(euroZuCent(50));
-    expect(geglaetteterMonatsabfluss(mobil, "2026-06") + geglaetteterMonatsabfluss(tanken, "2026-06")).toBe(euroZuCent(-150));
+    expect(zufuehrungIm(mobil, "2026-06") + zufuehrungIm(tanken, "2026-06")).toBe(euroZuCent(150));
   });
 
 });

@@ -1,4 +1,4 @@
-// Eine Strichzeichnung der neuen Oberfläche, 24 × 24, Farbe vom Text. Die Pfade kommen
+// Eine Strichzeichnung der Oberfläche, 24 × 24, Farbe vom Text. Die Pfade kommen
 // herein: das Symbol eines Bereichs steht bei seinem Eintrag (`neu/bereiche.tsx`).
 
 import type { ReactNode } from "react";

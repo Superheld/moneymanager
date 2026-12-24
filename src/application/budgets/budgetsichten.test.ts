@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { Budget, Zustaendigkeitssicht, Kategorie, Ruecklage } from "../../core";
-import { budgetstaende, kategoriezeilen, uebertragstaende, budgetVerlauf } from "./budgetsichten";
+import { budgetstaende, uebertragstaende, budgetVerlauf } from "./budgetsichten";
 
 const kategorien: Kategorie[] = [
   { id: "freizeit", name: "Freizeit", defaultCharakter: "Aufwand" },
@@ -54,78 +54,6 @@ describe("budgetstaende — was eine Rücklage darunter dem Budget abnimmt", () 
   });
 });
 
-describe("kategoriezeilen — alle Kategorien, und welches Budget sie trägt", () => {
-  const zeilen = (budgets: Budget[], ruecklagen: Ruecklage[]) => {
-    const s = sicht(budgets, ruecklagen);
-    return kategoriezeilen(s, budgetstaende(s, "2026-03-15"), "2026-03-15");
-  };
-
-  it("führt jede Ausgabenkategorie in Baumordnung, auch die ohne Träger", () => {
-    const z = zeilen([budget("b-freizeit", "freizeit")], []);
-    expect(z.map((x) => [x.name, x.tiefe])).toEqual([["Essen", 0], ["Freizeit", 0], ["Kino", 1], ["Urlaub", 1]]);
-    expect(z[0].traeger).toEqual({ art: "niemand" });
-    expect(z[0].anlegbar).toBe(true);
-  });
-
-  it("unterscheidet das Budget an der Kategorie von dem, zu dem sie nur gehört", () => {
-    const z = zeilen([budget("b-freizeit", "freizeit")], []);
-    expect(z.find((x) => x.name === "Freizeit")).toMatchObject({ traeger: { art: "budget", budgetId: "b-freizeit", eigen: true }, budgetRahmen: 10000 });
-    expect(z.find((x) => x.name === "Freizeit")?.stand?.budget.id).toBe("b-freizeit");
-    const kino = z.find((x) => x.name === "Kino");
-    expect(kino).toMatchObject({ traeger: { art: "budget", name: "Freizeit", eigen: false }, budgetRahmen: 10000 });
-    expect(kino?.stand).toBeUndefined();
-  });
-
-  it("nennt am Dach die Kategorien, die es nicht trägt — Unterbudget wie Rücklage", () => {
-    const z = zeilen([budget("b-freizeit", "freizeit"), budget("b-kino", "kino")], [ruecklage({ id: "Tellwick", kategorieId: "urlaub" })]);
-    expect(z.find((x) => x.name === "Freizeit")?.ohne).toEqual(["Kino", "Urlaub"]);
-    expect(z.find((x) => x.name === "Kino")?.ohne).toBeUndefined();
-  });
-
-  /**
-   * Die Liste ist eine Budgetübersicht: eine Rücklage ist dort kein Träger. Ihre
-   * Kategorie hat kein Budget — und bekommt an dieser Stelle auch keines, weil
-   * `budgetAnlegen` es abwiese.
-   */
-  it("führt die Kategorie einer Rücklage als ohne Budget, und nennt die Rücklage als Grund daran", () => {
-    const z = zeilen([budget("b-freizeit", "freizeit")], [ruecklage({ id: "Tellwick", kategorieId: "urlaub" })]);
-    const urlaub = z.find((x) => x.name === "Urlaub");
-    expect(urlaub).toMatchObject({ traeger: { art: "niemand" }, anlegbar: false });
-    expect(urlaub?.budgetRahmen).toBeUndefined();
-    // Sie ist kein Träger, steht aber an der Zeile — und nur an der ihrer Kategorie.
-    expect(JSON.stringify(z.map((x) => x.traeger))).not.toContain("Tellwick");
-    expect(urlaub?.ruecklage).toEqual({ id: "Tellwick", name: "Tellwick" });
-    expect(z.filter((x) => x.ruecklage).map((x) => x.name)).toEqual(["Urlaub"]);
-    // Ohne Rücklage und ohne eigenes Budget liesse sich hier eines anlegen; am Budget selbst nicht.
-    expect(z.find((x) => x.name === "Kino")?.anlegbar).toBe(true);
-    expect(z.find((x) => x.name === "Freizeit")?.anlegbar).toBe(false);
-  });
-
-  it("zählt je Zeile nur, was gegen ein Budget zählt: ohne Vertragsraten, ohne was die Rücklage trägt", () => {
-    const aus = (id: string, kategorieId: string, betrag: number) =>
-      ({ id, datum: "2026-03-10", betrag, kontoId: "giro", kategorieId, charakter: "Aufwand" as const, quelle: "manuell" as const });
-    const s: Zustaendigkeitssicht = {
-      ...sicht([budget("b-freizeit", "freizeit")], [ruecklage({ id: "Tellwick", kategorieId: "urlaub" })]),
-      buchungen: [aus("k", "kino", -1900), aus("v", "kino", -1300), aus("u", "urlaub", -42000), aus("e", "essen", -2700), aus("w", "essen", -5500)],
-      vertragsBuchungen: new Set(["v", "w"]),
-    };
-    const staende = budgetstaende(s, "2026-03-15");
-    const z = kategoriezeilen(s, staende, "2026-03-15");
-    // Mit Budget: die Zahl der Zeile ist der Verbrauch des Budgets.
-    expect(z.find((x) => x.name === "Freizeit")).toMatchObject({ budgetwirksam: 1900, getragen: 1900 });
-    expect(staende[0].verbraucht).toBe(1900);
-    expect(z.find((x) => x.name === "Kino")).toMatchObject({ budgetwirksam: 1900, getragen: 1900 });
-    expect(z.find((x) => x.name === "Urlaub")).toMatchObject({ budgetwirksam: 0, getragen: 0 });
-    // Ohne Budget: was eines hier zählte.
-    expect(z.find((x) => x.name === "Essen")).toMatchObject({ budgetwirksam: 2700, getragen: 0 });
-  });
-
-  it("lässt eine Einnahmenkategorie weg, solange nichts an ihr hängt", () => {
-    const s: Zustaendigkeitssicht = { ...sicht([], []), kategorien: [...kategorien, { id: "lohn", name: "Lohn", defaultCharakter: "Ertrag" }] };
-    expect(kategoriezeilen(s, [], "2026-03-15").some((x) => x.name === "Lohn")).toBe(false);
-  });
-});
-
 describe("das Budget mit Übertrag — ein eigener Stand, kein monatlicher", () => {
   const mitUebertrag = (id: string, kategorieId: string, over: Partial<Budget> = {}): Budget => ({
     id, kategorieId, art: "uebertrag", start: "2026-01-01", betraege: [{ abMonat: "2026-01", betrag: 5000 }], ...over,
@@ -153,10 +81,6 @@ describe("das Budget mit Übertrag — ein eigener Stand, kein monatlicher", () 
     const staende = budgetstaende(s, "2026-03-15");
     expect(staende.map((x) => x.budget.id)).toEqual(["b-freizeit"]);
     expect(staende[0].verbraucht).toBe(1000);
-    const z = kategoriezeilen(s, staende, "2026-03-15", uebertragstaende(s, "2026-03-15"));
-    expect(z.find((x) => x.name === "Urlaub")).toMatchObject({ traeger: { art: "uebertrag", budgetId: "b-urlaub", name: "Urlaub", eigen: true }, getragen: 3000 });
-    expect(z.find((x) => x.name === "Urlaub")?.uebertrag?.budget.id).toBe("b-urlaub");
-    expect(z.find((x) => x.name === "Freizeit")?.ohne).toEqual(["Urlaub"]);
   });
 
   it("schreibt den Verlauf Monat für Monat fort", () => {

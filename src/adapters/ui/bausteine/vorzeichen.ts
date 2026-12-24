@@ -1,5 +1,4 @@
-// Das Vorzeichen eines getippten Betrags — für beide Oberflächen: `Richtungswahl` in der alten
-// Maske, `Betragsfeld` in der neuen. Warum Höhe und Richtung zwei Angaben sind, steht in
+// Das Vorzeichen eines getippten Betrags (`Betragsfeld` in `neu/bausteine/`). Warum Höhe und Richtung zwei Angaben sind, steht in
 // `src/core/buchung/CLAUDE.md`, „Das Vorzeichen ist die Richtung".
 
 /** Ab- oder Zufluss — die Richtung als eigene Grösse neben der Höhe. */

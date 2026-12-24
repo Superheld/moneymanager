@@ -1,18 +1,12 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Budget, IstBuchung, Kategorie } from "../../core";
 import type { Umsatz } from "../import/umsatz";
-import type {
-  BudgetRepository,
-  EinstellungenRepository,
-  KategorieRepository,
-  LedgerPort,
-  UmsatzRepository,
-} from "../ports";
+import type { EinstellungenRepository } from "../ports";
 import {
-  budgetvorschlaegeLaden,
   budgetvorschlagIgnorieren,
   ignorierteBudgetvorschlaege,
 } from "./budgetvorschlaege";
+import { ausgabenvorschlaegeAus, ohneVerworfene } from "./ausgabenvorschlaege";
 
 const HEUTE = "2026-08-16";
 const BIS = "2026-08";
@@ -66,25 +60,19 @@ function einkaufsreihe(praefix: string, kategorieId: string, monatssumme: number
   }
 }
 
-function fakes(budgets: Budget[] = []) {
-  return {
-    ledger: { async alle() { return buchungen; } } as LedgerPort,
-    umsatzRepo: { async alle() { return umsaetze; } } as UmsatzRepository,
-    kategorieRepo: { async alle() { return KATEGORIEN; } } as KategorieRepository,
-    budgetRepo: { async alle() { return budgets; } } as BudgetRepository,
-  };
-}
-
 beforeEach(() => {
   buchungen.length = 0;
   umsaetze.length = 0;
 });
 
-describe("budgetvorschlaegeLaden", () => {
+/** Wie `budgetseiten.ts` sie zeigt: die monatlichen, ohne die weggeklickten. */
+const vorschlagen = (budgets: Budget[] = [], ignoriert: ReadonlySet<string> = new Set()) =>
+  ohneVerworfene(ausgabenvorschlaegeAus({ buchungen, umsaetze, kategorien: KATEGORIEN, budgets, zugeordnet: [], ruecklagen: [] }, BIS, HEUTE, new Set()).budgets, ignoriert);
+
+describe("Vorschläge für ein monatliches Budget", () => {
   it("schlägt eine Hauptkategorie mit steuerbaren Ausgaben vor", async () => {
     einkaufsreihe("a", "essen", 43700, "Nordhoff");
-    const f = fakes();
-    const v = await budgetvorschlaegeLaden(f.ledger, f.umsatzRepo, f.kategorieRepo, f.budgetRepo, BIS, HEUTE);
+    const v = vorschlagen();
     expect(v).toHaveLength(1);
     expect(v[0].name).toBe("Lebenshaltung");
     expect(v[0].proMonat).toBe(43700);
@@ -100,25 +88,20 @@ describe("budgetvorschlaegeLaden", () => {
   it("zieht erkannte Vertragszahlungen ab und lässt reine Vertragskategorien weg", async () => {
     vertragsreihe("m", "miete", 47000, "SWB Wohnungsvermietung");
     einkaufsreihe("e", "essen", 43700, "Nordhoff");
-    const f = fakes();
 
-    const v = await budgetvorschlaegeLaden(f.ledger, f.umsatzRepo, f.kategorieRepo, f.budgetRepo, BIS, HEUTE);
+    const v = vorschlagen();
     expect(v.map((x) => x.name)).toEqual(["Lebenshaltung"]);
   });
 
   /** Ein Budget auf der Unterkategorie deckt die Hauptkategorie mit ab. */
   it("schlägt nichts vor, wofür schon ein Budget auf einer Unterkategorie läuft", async () => {
     einkaufsreihe("a", "essen", 43700, "Nordhoff");
-    const f = fakes([{ id: "b1", kategorieId: "essen", kontoId: "giro", betraege: [{ abMonat: "2026-01", betrag: 40000 }], art: "monatlich", start: "2026-01-01" }]);
-    expect(await budgetvorschlaegeLaden(f.ledger, f.umsatzRepo, f.kategorieRepo, f.budgetRepo, BIS, HEUTE)).toEqual([]);
+    expect(vorschlagen([{ id: "b1", kategorieId: "essen", kontoId: "giro", betraege: [{ abMonat: "2026-01", betrag: 40000 }], art: "monatlich", start: "2026-01-01" }])).toEqual([]);
   });
 
   it("blendet weggeklickte Kategorien aus", async () => {
     einkaufsreihe("a", "essen", 43700, "Nordhoff");
-    const f = fakes();
-    const v = await budgetvorschlaegeLaden(
-      f.ledger, f.umsatzRepo, f.kategorieRepo, f.budgetRepo, BIS, HEUTE, new Set(["leben"]),
-    );
+    const v = vorschlagen([], new Set(["leben"]));
     expect(v).toEqual([]);
   });
 
