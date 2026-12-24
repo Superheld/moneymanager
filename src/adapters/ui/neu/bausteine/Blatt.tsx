@@ -10,6 +10,9 @@
 // `Drawer`: der brächte vor allem das Wegwischen nach unten, und das kennt der Entwurf nicht.
 // In einem langen Blatt läge es zudem auf derselben Geste wie das Scrollen.
 //
+// Schliessen steht oben neben dem Titel, und der Kopf bleibt beim Scrollen stehen: ein langes Blatt
+// geht zu, ohne dass jemand bis ans Ende muss.
+//
 // Ein Blatt in einem Blatt (Ändern aus dem Ansehen heraus) wird IM äusseren gezeichnet, dann
 // gehört Escape nur dem oberen. Der Zurück-Knopf schliesst es ebenso (`verlauf.ts`).
 
@@ -19,7 +22,7 @@ import { useTranslation } from "react-i18next";
 import { useTouch } from "../../bausteine/useTouch";
 import { ImBlatt } from "./blattwechsel";
 import { useForm, zweispaltig } from "./form";
-import { Knopf, Rundknopf } from "./Knopf";
+import { Rundknopf } from "./Knopf";
 import { useBlattImVerlauf } from "./verlauf";
 import { Zeichen } from "./Zeichen";
 
@@ -58,7 +61,7 @@ export function Blatt({
 
   // Mit dem Finger geht der Fokus auf das Blatt selbst: ein Schreibfeld liesse die
   // Bildschirmtastatur aufspringen und verdeckte, was man gerade geöffnet hat. Am Rechner
-  // ins erste Feld; ohne Feld wieder aufs Blatt, nicht auf „Schließen" am Ende.
+  // ins erste Feld; ohne Feld wieder aufs Blatt, nicht auf „Schließen" im Kopf.
   const ersterFokus = () => {
     const feld = touch ? null : kasten.current?.querySelector<HTMLElement>('input:not([disabled]):not([aria-hidden="true"]):not([tabindex="-1"])');
     return feld ?? kasten.current ?? true;
@@ -98,11 +101,13 @@ export function Blatt({
                   </Zeichen>
                 </Rundknopf>
               )}
+              <Rundknopf name={t("neu.schliessen")} onKlick={onSchliessen}>
+                <Zeichen>
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </Zeichen>
+              </Rundknopf>
             </div>
             {children}
-            <Knopf zweit onKlick={onSchliessen}>
-              {t("neu.schliessen")}
-            </Knopf>
           </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>

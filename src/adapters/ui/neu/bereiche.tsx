@@ -21,6 +21,7 @@ import { UebersichtDetails } from "./uebersicht/UebersichtDetails";
 import { UebersichtStand } from "./uebersicht/UebersichtStand";
 import { VermoegenDetails } from "./vermoegen/VermoegenDetails";
 import { VermoegenStand } from "./vermoegen/VermoegenStand";
+import { VertraegeAlle } from "./vertraege/VertraegeAlle";
 import { VertraegeDetails } from "./vertraege/VertraegeDetails";
 import { VertraegeStand } from "./vertraege/VertraegeStand";
 import { VorsorgeDetails } from "./vorsorge/VorsorgeDetails";
@@ -48,6 +49,8 @@ export interface Bereichseintrag {
 
 const STAND = { id: "stand", name: "neu.seite.stand" };
 const DETAILS = { id: "details", name: "neu.seite.details" };
+/** Alles, was es in dem Bereich gibt, zum Ändern. */
+const ALLE = { id: "alle", name: "neu.seite.alle" };
 
 export const BEREICHE: readonly Bereichseintrag[] = [
   {
@@ -62,7 +65,7 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     name: "neu.bereich.vertraege",
     symbol: <path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7" />,
     platz: "fuss",
-    seiten: [{ ...STAND, Seite: VertraegeStand }, { ...DETAILS, Seite: VertraegeDetails }],
+    seiten: [{ ...STAND, Seite: VertraegeStand }, { ...DETAILS, Seite: VertraegeDetails }, { ...ALLE, Seite: VertraegeAlle }],
   },
   {
     id: "budgets",

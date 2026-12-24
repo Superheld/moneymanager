@@ -625,6 +625,7 @@ const de = {
     seite: {
       stand: "Stand",
       details: "Details",
+      alle: "Alle",
       buchungen: "Buchungen",
       ausgaben: "Ausgaben",
       verlauf: "Verlauf",
@@ -2693,6 +2694,7 @@ const en: typeof de = {
     seite: {
       stand: "Status",
       details: "Details",
+      alle: "All",
       buchungen: "Transactions",
       ausgaben: "Spending",
       verlauf: "History",
