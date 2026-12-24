@@ -1,5 +1,5 @@
-// Die Seiten der Budgets: Stand, Details, das Blatt eines Budgets und
-// was das Formular „Neues Budget" annimmt. Je Seite ein Aufruf, und er trägt nur, was dort steht.
+// Die Seiten der Budgets: Stand, Details (ein Jahr, einer seiner Monate, was auf den Konten sein
+// muss), alle, das Blatt eines Budgets und was das Formular „Neues Budget" annimmt. Je Seite ein Aufruf, und er trägt nur, was dort steht.
 //
 // Keine Zahl entsteht hier: Stände, Verläufe und Buchungen kommen aus denselben Funktionen wie
 // in Übersicht, Buchungsblatt und „frei je Konto" (`budgetstaende`, `uebertragstaende`,
@@ -25,6 +25,8 @@ import {
   parseIso,
   toIso,
   ueblichesKonto,
+  uebertragEntnahmenAus,
+  uebertragFortschreibung,
   verlaufsfenster,
   type Artwechsel,
   type Budget,
@@ -34,6 +36,7 @@ import {
   type Kategorie,
   type Ruecklage,
 } from "../../core";
+import { freiJeKontoLaden, type FreiJeKontoDeps } from "../freiJeKonto";
 import { getrageneZeilen, type GetrageneZeilen } from "../getrageneZeilen";
 import { eindeutigeNamen } from "../kategorien/kategorienamen";
 import { budgetname } from "../kontobelegung";
@@ -167,7 +170,121 @@ export async function budgetsstandLaden(deps: BudgetsstandDeps, heute: string): 
   };
 }
 
-// ── Details: ein Monat, und alle zusammen ────────────────────────────────────────────
+// ── Details: ein Jahr ────────────────────────────────────────────────────────────────
+
+/** Ein Monat aller Budgets. Kommende tragen den Plan, der laufende, was bis heute gebucht ist. */
+export interface Budgetjahresmonat {
+  /** „YYYY-MM". */
+  readonly monat: string;
+  /** `dazu` + `verbraucht`. */
+  readonly summe: Cent;
+  /** „Sammelt sich an": was dazukommt. */
+  readonly dazu: Cent;
+  /** „Jeden Monat neu": was verbraucht ist; in einem kommenden Monat der Betrag. */
+  readonly verbraucht: Cent;
+  /** „Jeden Monat neu": die Beträge dieses Monats. */
+  readonly betrag: Cent;
+  readonly kommt?: true;
+}
+
+export interface Budgetjahr {
+  readonly jahr: number;
+  readonly davor: boolean;
+  readonly danach: boolean;
+  readonly summe: Cent;
+  /** Je Monat, gerechnet ab dem ersten mit einem Budget. */
+  readonly schnitt: Cent;
+  /** Zwölf, Januar zuerst. */
+  readonly monate: readonly Budgetjahresmonat[];
+  /** Es gibt gar kein Budget. */
+  readonly leer?: true;
+}
+
+/** So weit reicht der Blick nach vorn. */
+const JAHRE_VORAUS = 1;
+
+export async function budgetjahrLaden(deps: BudgetsichtDeps, jahr: number, heute: string): Promise<Budgetjahr> {
+  const dieses = Number(heute.slice(0, 4));
+  if (!Number.isInteger(jahr) || jahr < 1900 || jahr > dieses + JAHRE_VORAUS) throw new Error(`Ungültiges Jahr: ${jahr}`);
+  const sicht = await budgetsichtLaden(deps);
+  const dieser = monatVon(heute);
+  const [von, bis] = [`${jahr}-01`, `${jahr}-12`];
+  const entnahmen = uebertragEntnahmenAus(sicht);
+  // Dieselben Fortschreibungen, aus denen auch der Stand eines Budgets kommt.
+  const monatlich = sicht.budgets.flatMap((b) => budgetFortschreibung(sicht, b, von, bis)).filter((m) => !m.ohnePlan);
+  const sammelnd = sicht.budgets.flatMap((b) => uebertragFortschreibung(b, entnahmen.get(b.id) ?? [], von, bis));
+  const monate = Array.from({ length: 12 }, (_, i): Budgetjahresmonat => {
+    const monat = monatVon(toIso({ y: jahr, m: i + 1, d: 1 }));
+    const kommt = monat > dieser;
+    const eigene = monatlich.filter((m) => m.monat === monat);
+    const betrag = summe(eigene, (m) => m.zufuehrung);
+    const verbraucht = kommt ? betrag : summe(eigene, (m) => m.verbraucht);
+    const dazu = summe(sammelnd.filter((m) => m.monat === monat), (m) => m.zufuehrung);
+    return { monat, summe: dazu + verbraucht, dazu, verbraucht, betrag, ...(kommt ? { kommt: true as const } : {}) };
+  });
+  const gesamt = summe(monate, (m) => m.summe);
+  const nochKeines = monate.filter((m) => !sicht.budgets.some((b) => ersterPlanmonat(b) <= m.monat)).length;
+  return {
+    jahr,
+    davor: sicht.budgets.some((b) => ersterPlanmonat(b) < von),
+    danach: jahr < dieses + JAHRE_VORAUS,
+    summe: gesamt,
+    schnitt: Math.round(gesamt / Math.max(1, 12 - nochKeines)),
+    monate,
+    ...(sicht.budgets.length === 0 ? { leer: true as const } : {}),
+  };
+}
+
+// ── Details: was auf den Konten sein muss ────────────────────────────────────────────
+
+/** Was die Budgets heute auf einem Konto beanspruchen, neben dem, was dort ist. */
+export interface Budgetbedarf {
+  readonly kontoId: string;
+  readonly name: string;
+  /** Angespartes und noch Offenes. */
+  readonly summe: Cent;
+  readonly stand: Cent;
+  /** Was auf demselben Konto schon für Rücklagen da ist: für die Budgets steht es nicht bereit. */
+  readonly ruecklagen: Cent;
+  /** Eine Umbuchung hierher, die diesen Monat noch aussteht (`FreiesGeld.unterwegs`). */
+  readonly kommtNoch: Cent;
+  /** Was für beides zusammen fehlt; 0, wenn es reicht. */
+  readonly fehlt: Cent;
+}
+
+export interface Budgetbedarfe {
+  /** Nur Konten, auf denen ein Budget etwas beansprucht. */
+  readonly konten: readonly Budgetbedarf[];
+  /** Was zu keinem geführten Konto gehört. */
+  readonly ohneKonto: Cent;
+}
+
+/** Aus derselben Rechnung wie `frei`: hier stehen nur deren Posten, je Konto zusammengezählt. */
+export async function budgetbedarfLaden(deps: FreiJeKontoDeps, heute: string): Promise<Budgetbedarfe> {
+  const { konten, ohneKonto } = await freiJeKontoLaden(deps, heute);
+  const von = (posten: readonly { readonly quelle: string; readonly betrag: Cent }[], quelle: "budget" | "ruecklage") =>
+    summe(posten.filter((p) => p.quelle === quelle), (p) => p.betrag);
+  return {
+    konten: konten
+      .map((k): Budgetbedarf => {
+        const posten = k.gruppen.flatMap((g) => g.posten);
+        const [budgets, ruecklagen] = [von(posten, "budget"), von(posten, "ruecklage")];
+        return {
+          kontoId: k.kontoId,
+          name: k.bezeichnung,
+          summe: budgets,
+          stand: k.stand,
+          ruecklagen,
+          kommtNoch: k.unterwegs,
+          fehlt: Math.max(0, budgets + ruecklagen - k.stand - k.unterwegs),
+        };
+      })
+      .filter((k) => k.summe > 0),
+    ohneKonto: von(ohneKonto, "budget"),
+  };
+}
+
+// ── Details: ein Monat ───────────────────────────────────────────────────────────────
 
 export interface Budgetdetails {
   /** „YYYY-MM". */
@@ -179,6 +296,7 @@ export interface Budgetdetails {
   readonly monatlich: readonly Monatsbudget[];
   readonly sammelnd: readonly Sammelbudget[];
   /**
+   * Zeigt die Oberfläche nicht mehr; ein Gerät mit einer älteren Fassung der Leitung 14 liest es noch.
    * Alle monatlichen zusammen, sechs Monate bis zum gezeigten; ohne die Monate vor dem ersten
    * Budget. Der letzte ist die Summe von `monatlich`.
    */
@@ -209,6 +327,54 @@ export async function budgetdetailsLaden(deps: BudgetsichtDeps, monat: string, h
     monatlich: budgetstaende(sicht, am).filter(gabEs).map((s) => monatsbudget(s, monat, namen)),
     sammelnd: uebertragstaende(sicht, am).filter(gabEs).map((s) => sammelbudget(s, monat)),
     zusammen: [...zusammen.values()].sort((a, b) => a.monat.localeCompare(b.monat)),
+  };
+}
+
+// ── Alle ─────────────────────────────────────────────────────────────────────────────
+
+/** Ein Budget in der Liste aller. */
+export interface Budgetkurz {
+  readonly id: string;
+  readonly name: string;
+  /** Wie bei `Monatsbudget`; bei „Sammelt sich an" immer 0. */
+  readonly tiefe: number;
+  /** Je Monat, was gerade gilt; vor dem Beginn der erste. */
+  readonly betrag: Cent;
+  /** Der erste Monat, „YYYY-MM". */
+  readonly beginn: string;
+  /** Es hat noch nicht begonnen. */
+  readonly kommt?: true;
+  /** Der Name des Kontos. */
+  readonly konto?: string;
+}
+
+export interface Budgetliste {
+  readonly monatlich: readonly Budgetkurz[];
+  readonly sammelnd: readonly Budgetkurz[];
+}
+
+/** Jedes Budget, auch eines, das erst beginnt; in der Reihenfolge des Stands. */
+export async function budgetlisteLaden(deps: BudgetsichtDeps & { readonly kontoRepo: ZahlungskontoRepository }, heute: string): Promise<Budgetliste> {
+  const [sicht, konten] = await Promise.all([budgetsichtLaden(deps), deps.kontoRepo.alle()]);
+  const dieser = monatVon(heute);
+  const namen = namenVon(sicht.kategorien);
+  const kontonamen = new Map(konten.map((k) => [k.id, k.bezeichnung]));
+  const kurz = (b: Budget, tiefe: number): Budgetkurz => {
+    const beginn = ersterPlanmonat(b);
+    const konto = b.kontoId && kontonamen.get(b.kontoId);
+    return {
+      id: b.id,
+      name: budgetname(b, namen),
+      tiefe,
+      betrag: betragImMonat(b, beginn > dieser ? beginn : dieser),
+      beginn,
+      ...(beginn > dieser ? { kommt: true as const } : {}),
+      ...(konto ? { konto } : {}),
+    };
+  };
+  return {
+    monatlich: budgetstaende(sicht, heute).map((s) => kurz(s.budget, s.tiefe)),
+    sammelnd: uebertragstaende(sicht, heute).map((s) => kurz(s.budget, 0)),
   };
 }
 

@@ -7,6 +7,7 @@ import { Ausblick } from "./analyse/Ausblick";
 import { Ausgaben } from "./analyse/Ausgaben";
 import { Verlauf } from "./analyse/Verlauf";
 import type { BereichId } from "./bausteine/rahmenKontext";
+import { BudgetsAlle } from "./budgets/BudgetsAlle";
 import { BudgetsDetails } from "./budgets/BudgetsDetails";
 import { BudgetsStand } from "./budgets/BudgetsStand";
 import { EinstellungenAgent } from "./einstellungen/EinstellungenAgent";
@@ -15,12 +16,14 @@ import { EinstellungenDaten } from "./einstellungen/EinstellungenDaten";
 import { KontenBuchungen } from "./kontoauszug/KontenBuchungen";
 import { KontenStand } from "./kontoauszug/KontenStand";
 import { Aufgaben, AufgabenMarke } from "./review/Aufgaben";
+import { RuecklagenAlle } from "./ruecklagen/RuecklagenAlle";
 import { RuecklagenDetails } from "./ruecklagen/RuecklagenDetails";
 import { RuecklagenStand } from "./ruecklagen/RuecklagenStand";
 import { UebersichtDetails } from "./uebersicht/UebersichtDetails";
 import { UebersichtStand } from "./uebersicht/UebersichtStand";
 import { VermoegenDetails } from "./vermoegen/VermoegenDetails";
 import { VermoegenStand } from "./vermoegen/VermoegenStand";
+import { VertraegeAlle } from "./vertraege/VertraegeAlle";
 import { VertraegeDetails } from "./vertraege/VertraegeDetails";
 import { VertraegeStand } from "./vertraege/VertraegeStand";
 import { VorsorgeDetails } from "./vorsorge/VorsorgeDetails";
@@ -48,6 +51,8 @@ export interface Bereichseintrag {
 
 const STAND = { id: "stand", name: "neu.seite.stand" };
 const DETAILS = { id: "details", name: "neu.seite.details" };
+/** Alles, was es in dem Bereich gibt, zum Ändern. */
+const ALLE = { id: "alle", name: "neu.seite.alle" };
 
 export const BEREICHE: readonly Bereichseintrag[] = [
   {
@@ -62,7 +67,7 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     name: "neu.bereich.vertraege",
     symbol: <path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7" />,
     platz: "fuss",
-    seiten: [{ ...STAND, Seite: VertraegeStand }, { ...DETAILS, Seite: VertraegeDetails }],
+    seiten: [{ ...STAND, Seite: VertraegeStand }, { ...DETAILS, Seite: VertraegeDetails }, { ...ALLE, Seite: VertraegeAlle }],
   },
   {
     id: "budgets",
@@ -74,14 +79,14 @@ export const BEREICHE: readonly Bereichseintrag[] = [
       </>
     ),
     platz: "fuss",
-    seiten: [{ ...STAND, Seite: BudgetsStand }, { ...DETAILS, Seite: BudgetsDetails }],
+    seiten: [{ ...STAND, Seite: BudgetsStand }, { ...DETAILS, Seite: BudgetsDetails }, { ...ALLE, Seite: BudgetsAlle }],
   },
   {
     id: "ruecklagen",
     name: "neu.bereich.ruecklagen",
     symbol: <path d="M4 10h16v10H4zM8 10V7a4 4 0 0 1 8 0v3" />,
     platz: "fuss",
-    seiten: [{ ...STAND, Seite: RuecklagenStand }, { ...DETAILS, Seite: RuecklagenDetails }],
+    seiten: [{ ...STAND, Seite: RuecklagenStand }, { ...DETAILS, Seite: RuecklagenDetails }, { ...ALLE, Seite: RuecklagenAlle }],
   },
   {
     id: "vorsorge",

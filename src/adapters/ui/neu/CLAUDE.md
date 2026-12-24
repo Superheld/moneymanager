@@ -102,7 +102,10 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   weg, sobald eines gewählt ist, setzt die Auswahl (Base UI) sich auf den alten Wert zurück.
 - **Rücklagen: was fehlt, misst sich am Zurückgelegten, nicht am Stand.** Ist schon etwas
   ausgegeben, liegt der Stand darunter, die Raten enden trotzdem am Ziel. Deshalb steht das
-  Ausgegebene dabei. Der Stand ist EINE Liste, nach Arten getrennt stehen sie in den Details.
+  Ausgegebene dabei. Der Stand ist EINE Liste, nach Arten getrennt stehen sie unter „Alle“.
+- **Rücklagen, Details:** eine Säule ist der Stand am Monatsende, keine Summe des Monats; die des
+  laufenden ist „Zurückgelegt" im Stand. Die Karten zählen, was dazukam, im laufenden Jahr bis
+  heute. Was noch aussteht, gilt allen zusammen: keine Buchung sagt, für welche Rücklage sie ist.
 - **Rücklagen: ein fester Betrag und ein geändertes Ziel gelten beide ab einem Monat.** Was bis
   dahin zurückgelegt ist, bleibt; das und den Betrag ab dann sagt das Formular vor dem Speichern
   (`zielaenderungsplan`, dieselbe Rechnung wie danach), auch, was es für heute heisst, wenn ein
@@ -121,8 +124,12 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   Gespeichert ordnet sie den ganzen Bestand neu zu, ausser dem von Hand Zugeordneten. Eine Umbuchung
   hat keine: die App erkennt sie an Konten, Betrag und Tag.
 - **Der Weg zum ersten Konto führt in den Bereich Konten**, von überall gleich.
-- **Budgets, Details:** die sechs Säulen enden mit dem gezeigten Monat, nicht mit dem laufenden.
-  Die letzte ist so immer die Summe der Liste darüber.
+- **Budgets, Details:** jede Säule ist, was bei „Sammelt sich an“ dazukommt, und darüber, was bei
+  „Jeden Monat neu“ verbraucht ist; in einem kommenden Monat dessen Betrag. Der laufende Monat zeigt
+  damit, was bis heute gebucht ist, wie der Stand, nicht den Plan.
+- **Budgets: „So viel muss auf den Konten sein“ steht nur beim laufenden Monat**, denn es gilt für
+  heute. Was auf demselben Konto für Rücklagen da ist, steht für die Budgets nicht bereit, und eine
+  Umbuchung, die diesen Monat noch kommt, gilt nicht als fehlend (`budgetbedarf`).
 - **Vorsorge: was je Monat dazukommt, fragt niemand ab**, es steht in den Verträgen; was
   mitzählt, ändert das Blatt `VorsorgeWahl` aus dem Vermögen (Knopf in den Details). Eine Schätzung ist
   als solche zu erkennen: „voraussichtlich" über der grossen Zahl, `Liste` mit `geplant` in „So
@@ -212,7 +219,7 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
 | `quer`, Tablet quer | 1000 px | schmale Leiste | zwei | rechts, statt der Details |
 | `breit`, Rechner | 1200 px, nicht mit dem Finger | links, Namen neben den Zeichen | zwei, zusammen höchstens 1100 px | rechts, statt der Details |
 
-**Hat ein Bereich drei Seiten** (Analyse, Einstellungen), steht in zwei Spalten die erste links,
+**Hat ein Bereich drei Seiten** (Verträge, Budgets, Analyse, Einstellungen), steht in zwei Spalten die erste links,
 und die übrigen teilen sich die rechte, mit der Seitenwahl darüber, die nur sie nennt. Das löst
 der Rahmen; ein Bereich trägt seine Seiten ein und merkt nichts davon. Geladen wird rechts nur,
 was gewählt ist oder war; die nicht gewählte bleibt samt Eingaben und Scrollstelle stehen. Ein
@@ -276,7 +283,7 @@ Alle in `neu/bausteine/`, einzeln importiert. Beträge kommen als `Betrag` oder 
 | was noch nicht passiert oder nur geschätzt ist | `Liste` mit `geplant`; mehrere Listen im ersten Blick: mit `dicht` |
 | Liste mit Zeilen | `Liste` mit `Zeile` (`Liste`): als Ganzes ein Knopf (`onKlick`) ODER Anzeige mit Knöpfen darunter (`aktionen`), nie beides |
 | Zeile mit Balken | `BalkenZeile`, mit einem Strich zum Vergleich: `marke`; ein Balken allein: `Balken` mit `name` (`Liste`) |
-| Säulen je Monat | `Saeulen`: bis sechs mit Zahlen; antippbar mit `onWahl`, bei mehr als sechs immer |
+| Säulen je Monat | `Saeulen`: bis sechs mit Zahlen; antippbar mit `onWahl`, bei mehr als sechs immer; aus zwei Teilen mit `teile`, dann mit Legende |
 | Einzelposten unter einer Summe; eine Zeile unter einer anderen | `Zeile` mit `posten`; mit `tiefe` |
 | eine Buchung als Zeile, und ihr Blatt | `Buchungszeile`, `BuchungBlatt` (Kennung und Name genügen) |
 | zwei Buchungen vergleichen, die womöglich dieselbe sind | `DoppelteBlatt` |

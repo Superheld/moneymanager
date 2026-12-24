@@ -16,7 +16,7 @@ vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 vi.mock("../../dienste", async (importOriginal) => {
   const echt = await importOriginal<typeof import("../../dienste")>();
   const namen = [
-    "ruecklagenseite", "ruecklagendetails", "ruecklageblatt", "ruecklageErstellen", "ruecklageAendern", "ruecklageAbschliessen",
+    "ruecklagenseite", "ruecklagenjahr", "ruecklagenmonat", "ruecklagendetails", "ruecklageblatt", "ruecklageErstellen", "ruecklageAendern", "ruecklageAbschliessen",
     "ruecklageLoeschen", "ruecklageRateLoeschen", "ruecklageZuordnen", "ruecklagengeschichte",
     "ersatzErstellen", "ersatzAendern", "ruecklageKategorieAendern", "ruecklageFormAendern", "ruecklageAlsSparziel", "altruecklageAusbuchen",
   ] as const;
@@ -149,7 +149,8 @@ describe("Stand", () => {
 
   it.each([
     ["Stand", null, () => dienste.ruecklagenseite],
-    ["Details", "details", () => dienste.ruecklagendetails],
+    ["Details", "details", () => dienste.ruecklagenjahr],
+    ["Alle", "alle", () => dienste.ruecklagendetails],
   ] as const)("%s sagt, wenn es nicht geklappt hat, und holt es auf Wunsch noch einmal", async (_n, reiter, aufruf) => {
     spielstand();
     oeffnen("aufgaben");
@@ -508,41 +509,97 @@ describe("Ändern", () => {
   });
 });
 
-describe("Details", () => {
+describe("Details und Alle", () => {
+  const reiter = async (u: Nutzer, id: "details" | "alle") => {
+    await u.click(await screen.findByRole("tab", { name: t(`neu.seite.${id}`) }));
+    return within(await screen.findByRole("tabpanel", { name: t(`neu.seite.${id}`) }));
+  };
+
+  it("das Jahr: zwölf Säulen, und der gewählte Monat mit dem, was dazukam, herausging und noch aussteht", async () => {
+    spielstand();
+    const [j, juni] = [await dienste.ruecklagenjahr(2026, HEUTE), await dienste.ruecklagenmonat("2026-06", HEUTE)];
+    const u = oeffnen();
+    const seite = await reiter(u, "details");
+    const saeulen = within(await seite.findByRole("group", { name: t("neu.ruecklagen.jahr.saeulen", { jahr: 2026, symbol: "€" }) }));
+    expect(saeulen.getAllByRole("button")).toHaveLength(12);
+    expect(saeulen.getByRole("button", { name: /^Juni/ })).toHaveAttribute("aria-pressed", "true");
+    const block = async (titel: string) => within((await seite.findByRole("heading", { name: (n) => glatt(n) === glatt(titel) })).closest("section")!);
+    const heute = await block(t("neu.ruecklagen.monat.heute", { betrag: euro(j.monate[5]!.stand) }));
+    const aussteht = glatt((await heute.findByText(t("neu.ruecklagen.monat.stehtAus"))).closest("li")!.textContent);
+    expect(aussteht).toContain(euro(juni.fluss!.offen));
+    expect(aussteht).toContain(t("neu.ruecklagen.monat.eingegangen", { eingegangen: euro(juni.fluss!.eingegangen), vorgesehen: euro(juni.fluss!.vorgesehen) }));
+    expect(heute.getByText(t("neu.ruecklagen.monat.stehtAus")).closest("ul")).toHaveAttribute("data-geplant");
+    for (const r of juni.ruecklagen) expect(heute.getByRole("button", { name: new RegExp(`^${r.name}`) })).toBeInTheDocument();
+
+    // Ein kommender Monat steht als Ganzes gestrichelt da, nach Plan.
+    await u.click(saeulen.getByRole("button", { name: /^September/ }));
+    const september = await block(t("neu.ruecklagen.monat.ende", { monat: "September", betrag: euro(j.monate[8]!.stand) }));
+    expect((await september.findByRole("button", { name: /^Teleskop/ })).closest("ul")).toHaveAttribute("data-geplant");
+    expect(september.queryByText(t("neu.ruecklagen.monat.stehtAus"))).toBeNull();
+    await u.click(september.getByRole("button", { name: /^Teleskop/ }));
+    expect((await blatt("Teleskop")).getByRole("button", { name: t("neu.bearbeiten", { name: "Teleskop" }) })).toBeInTheDocument();
+  });
+
+  it("eine Buchung steht unter ihrer Rücklage und öffnet ihr Blatt; blättern wechselt das Jahr", async () => {
+    spielstand();
+    const m = await dienste.ruecklagenmonat("2026-05", HEUTE);
+    const r = m.ruecklagen.find((x) => x.buchungen.length > 0)!;
+    const u = oeffnen();
+    const seite = await reiter(u, "details");
+    await u.click(await seite.findByRole("button", { name: /^Mai:/ }));
+    await seite.findByRole("button", { name: new RegExp(`^${r.buchungen[0]!.name}`) });
+    const zeile = seite.getByRole("button", { name: new RegExp(`^${r.name}`) }).closest("li")!;
+    const darunter = zeile.nextElementSibling as HTMLElement;
+    expect(darunter).toHaveAttribute("data-tiefe", "1");
+    await u.click(within(darunter).getByRole("button", { name: new RegExp(`^${r.buchungen[0]!.name}`) }));
+    expect(blaetter()).toHaveLength(1);
+    act(() => history.back());
+    await waitFor(() => expect(blaetter()).toHaveLength(0));
+    await u.click(seite.getByRole("button", { name: t("neu.weiter") }));
+    expect(await seite.findByText(t("neu.ruecklagen.jahr.ganz"))).toBeInTheDocument();
+    expect(seite.getByText(t("neu.ruecklagen.jahr.titel", { jahr: 2027 }))).toBeInTheDocument();
+    expect(seite.getByRole("button", { name: t("neu.weiter") })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("Alle: nach Arten getrennt, mit Betrag, Ziel, Konto und Stand", async () => {
+    spielstand();
+    const d = await dienste.ruecklagendetails(HEUTE);
+    const u = oeffnen();
+    const seite = await reiter(u, "alle");
+    for (const g of d.gruppen) {
+      const block = within((await seite.findByRole("heading", { name: t(`neu.ruecklagen.art.${g.art}`) })).closest("section")!);
+      expect(block.getAllByRole("listitem")).toHaveLength(g.ruecklagen.length);
+    }
+    const r = d.gruppen[0]!.ruecklagen.find((x) => x.name === "Sommerreise")!;
+    const reise = glatt(seite.getByRole("button", { name: /^Sommerreise/ }).textContent);
+    for (const wort of [
+      t("neu.ruecklagen.betragJeMonat", { betrag: euro(r.jeMonat) }),
+      t("neu.ruecklagen.geschafftIm", { monat: "August 2026" }),
+      t("neu.ruecklagen.aufKonto", { konto: "Tagesgeld 2" }),
+      euro(r.stand),
+      t("neu.ruecklagen.von", { betrag: euro(240000) }),
+    ]) expect(reise).toContain(wort);
+    await u.click(seite.getByRole("button", { name: /^Sommerreise/ }));
+    expect(await (await blatt("Sommerreise")).findByRole("meter")).toBeInTheDocument();
+  });
+
   it("was schon abgeschlossen ist, steht zugeklappt am Ende, auch von einer, die es nicht mehr gibt", async () => {
     spielstand();
     const soll = await dienste.ruecklagengeschichte();
     const u = oeffnen();
-    await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
-    const panel = within(await screen.findByRole("tabpanel", { name: t("neu.seite.details") }));
-    const zeile = await panel.findByRole("button", { name: new RegExp(t("neu.ruecklagen.geschichte.titel", { count: soll.length })) });
+    const seite = await reiter(u, "alle");
+    const zeile = await seite.findByRole("button", { name: new RegExp(t("neu.ruecklagen.geschichte.titel", { count: soll.length })) });
     expect(gezaehlt(dienste.ruecklagengeschichte)).toBe(0);
     await u.click(zeile);
-    const fest = glatt((await panel.findByText("Familienfest")).closest("li")!.textContent);
+    const fest = glatt((await seite.findByText("Familienfest")).closest("li")!.textContent);
     expect(fest).toContain(t("neu.ruecklagen.geschichte.erledigt"));
     expect(fest).toContain(euro(69500));
-    await u.click(panel.getAllByRole("button", { name: /^Kuechenmaschine/ }).find((x) => x.textContent!.includes("Sandmeyer"))!);
+    await u.click(seite.getAllByRole("button", { name: /^Kuechenmaschine/ }).find((x) => x.textContent!.includes("Sandmeyer"))!);
     expect(blaetter()).toHaveLength(1);
   });
 
-  it("trennt die Arten, zeigt alle zusammen und was diesen Monat eingegangen ist", async () => {
-    spielstand();
-    const d = await dienste.ruecklagendetails(HEUTE);
+  it("leer: auf beiden Seiten derselbe Satz", async () => {
     const u = oeffnen();
-    await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
-    const panel = within(await screen.findByRole("tabpanel", { name: t("neu.seite.details") }));
-    for (const g of d.gruppen) {
-      const block = within((await panel.findByRole("heading", { name: t(`neu.ruecklagen.art.${g.art}`) })).closest("section")!);
-      expect(block.getAllByRole("listitem")).toHaveLength(g.ruecklagen.length);
-    }
-    const reise = glatt(panel.getByRole("button", { name: /^Sommerreise/ }).textContent);
-    expect(reise).toContain(t("neu.ruecklagen.aufKonto", { konto: "Tagesgeld 2" }));
-    expect(reise).toContain("Aug. 2026");
-    expect(within(panel.getByRole("list", { name: t("neu.ruecklagen.zusammen", { symbol: "€" }) })).getAllByRole("listitem")).toHaveLength(6);
-    const monat = glatt(panel.getByRole("heading", { name: t("neu.ruecklagen.imMonat", { monat: "Juni" }) }).closest("section")!.textContent);
-    expect(monat).toContain(t("neu.ruecklagen.vorgesehen") + euro(d.monat.vorgesehen));
-    expect(monat).toContain(t("neu.ruecklagen.eingegangen") + euro(d.monat.eingegangen));
-    await u.click(panel.getByRole("button", { name: /^Sommerreise/ }));
-    expect(await (await blatt("Sommerreise")).findByRole("meter")).toBeInTheDocument();
+    for (const id of ["details", "alle"] as const) expect(await (await reiter(u, id)).findByText(t("neu.ruecklagen.leer"))).toBeInTheDocument();
   });
 });

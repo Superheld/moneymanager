@@ -78,14 +78,14 @@ const aufklappen = (u: ReturnType<typeof userEvent.setup>, b: Blatt, text = `${t
 const betragsfeld = (b: Blatt) => b.getByRole("textbox", { name: t("neu.inWaehrung", { name: t("neu.vertraege.betrag"), symbol: "€" }) });
 const speichern = (b: Blatt) => b.getByRole("button", { name: t("neu.speichern") });
 
-async function details() {
+async function alleVertraege() {
   const u = oeffnen();
-  await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
+  await u.click(await screen.findByRole("tab", { name: t("neu.seite.alle") }));
   return { u, alle: await abschnitt(t("neu.vertraege.alle")) };
 }
 
 async function vertragOeffnen(name: string) {
-  const { u, alle } = await details();
+  const { u, alle } = await alleVertraege();
   await u.click(alle.getByRole("button", { name: new RegExp(`^${name}`) }));
   const b = await blatt(name);
   await b.findByRole("heading", { name: t("neu.vertraege.bisher") });
@@ -137,7 +137,7 @@ describe("Stand", () => {
 
   it.each([
     ["Stand", null, () => dienste.vertragsstand],
-    ["Details", "details", () => dienste.vertragsuebersicht],
+    ["Alle", "alle", () => dienste.vertragsuebersicht],
     ["das Jahr", "details", () => dienste.vertragsjahr],
     ["der Monat", "details", () => dienste.vertragsmonat],
   ] as const)("%s: sagt, wenn es nicht geklappt hat, und holt es auf Wunsch noch einmal", async (_n, reiter, aufruf) => {
@@ -251,11 +251,12 @@ describe("Neuer Vertrag", () => {
   });
 });
 
-describe("Details", () => {
+describe("Details und Alle", () => {
   it("ein angetippter Monat zeigt seine Zahlungen; blättern wechselt das Jahr", async () => {
     spielstand();
     const jahr = await dienste.vertragsjahr(2026, HEUTE);
-    const { u } = await details();
+    const u = oeffnen();
+    await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
     const text = () => glatt(seite().textContent);
     await waitFor(() => expect(text()).toContain(t("neu.vertraege.imJahr") + euro(jahr.summe)));
     expect(text()).toContain(t("neu.vertraege.imSchnitt") + euro(jahr.schnitt));
@@ -265,6 +266,12 @@ describe("Details", () => {
     await u.click(saeulen.getByRole("button", { name: /^März/ }));
     const maerz = await abschnitt(t("neu.vertraege.monatssumme", { monat: "März", betrag: geldFormatierenMitSymbol(jahr.monate[2].summe) }));
     expect(await maerz.findByRole("button", { name: /^Steenbeck/ })).toHaveTextContent(t("neu.vertraege.am", { datum: "01.03." }));
+    // Im laufenden Monat steht für sich, was noch abgeht.
+    await u.click(saeulen.getByRole("button", { name: /^Juni/ }));
+    const s = await dienste.vertragsstand(HEUTE);
+    const liste = async (titel: string) => within((await screen.findByRole("heading", { level: 3, name: titel })).nextElementSibling as HTMLElement).getAllByRole("listitem");
+    expect(await liste(t("neu.vertraege.nochOffen"))).toHaveLength(s.offene.length);
+    expect(await liste(t("neu.vertraege.abgegangen"))).toHaveLength(s.abgegangene.length);
     await u.click(screen.getByRole("button", { name: t("neu.weiter") }));
     expect(await screen.findByText(t("neu.vertraege.jahr", { jahr: 2027 }))).toBeInTheDocument();
     await screen.findByRole("group", { name: t("neu.vertraege.jeMonat", { jahr: 2027, symbol: "€" }) });
@@ -274,7 +281,7 @@ describe("Details", () => {
   it("filtert, und ein beendeter Vertrag steht eingeklappt darunter", async () => {
     spielstand();
     db.run("UPDATE vertrag SET ende = '2026-05-31' WHERE id = 'vertrag-versicherung'");
-    const { u, alle } = await details();
+    const { u, alle } = await alleVertraege();
     const namen = () => alle.getAllByRole("listitem").map((z) => z.querySelector(".n-zeile-name")!.firstChild!.textContent);
     expect(namen()).toHaveLength(5);
     const filter = within(alle.getByRole("group", { name: t("neu.vertraege.filtern") }));
@@ -430,7 +437,7 @@ describe("Das Blatt", () => {
 
   it("sagt, wenn es den Vertrag nicht mehr gibt", async () => {
     spielstand();
-    const { u, alle } = await details();
+    const { u, alle } = await alleVertraege();
     spion(dienste.vertragsblatt).mockResolvedValueOnce(null);
     await u.click(alle.getByRole("button", { name: /^Halvern/ }));
     expect(await screen.findByText(t("neu.vertraege.weg"))).toBeInTheDocument();

@@ -1,5 +1,5 @@
 // Übersicht, Stand: was ist frei, was ist zu tun, was ist zuletzt passiert, was kommt noch.
-// Danach Konten und Budgets. Von hier aus geht es in die Konten und zu den Aufgaben. Gerechnet wird nichts, `uebersichtsstand` bringt jede Zahl.
+// Danach Budgets und Konten. Von hier aus geht es in die Konten und zu den Aufgaben. Gerechnet wird nichts, `uebersichtsstand` bringt jede Zahl.
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -57,17 +57,17 @@ export function UebersichtStand() {
                 <Zuletztliste zeilen={s.zuletzt} onWahl={setOffen} />
               </Block>
               <KommtBlock kommt={s.kommt} onWahl={setOffen} />
-              <Block titel={t("neu.bereich.konten")}>
-                <Liste>
-                  {s.konten.map((k) => (
-                    <Kontozeile key={k.id} k={k} onKlick={() => oeffnen("konten", { seite: "stand", angabe: k.id })} />
-                  ))}
-                </Liste>
-              </Block>
               <Block titel={t("neu.bereich.budgets")}>
                 <Liste leer={t("neu.uebersicht.keineBudgets")}>
                   {s.budgets.map((b) => (
                     <Budgetzeile key={b.id} b={b} onKlick={() => setBudget(b)} />
+                  ))}
+                </Liste>
+              </Block>
+              <Block titel={t("neu.bereich.konten")}>
+                <Liste>
+                  {s.konten.map((k) => (
+                    <Kontozeile key={k.id} k={k} onKlick={() => oeffnen("konten", { seite: "stand", angabe: k.id })} />
                   ))}
                 </Liste>
               </Block>

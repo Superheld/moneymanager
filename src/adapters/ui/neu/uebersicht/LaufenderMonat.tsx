@@ -4,6 +4,7 @@
 // Im zweiten steht rechts das Monatsende, darunter klein, wie viel davon schon gebucht ist und was noch
 // erwartet wird. Drei Spalten mit Beträgen passen am Handy nicht nebeneinander.
 
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Monatsplanung, Planungszeile } from "../../../../application";
 import { monatsplan } from "../../../dienstzugang";
@@ -13,6 +14,7 @@ import { Block, Liste, Zeile } from "../bausteine/Liste";
 import { Betrag } from "../bausteine/Zahlen";
 import { heute, useMonat } from "../bausteine/zeit";
 import { Geladenes } from "../bausteine/Zustaende";
+import { VertragsmonatBlatt } from "../vertraege/Vertragsmonat";
 
 const NAME = {
   einnahmen: "einnahmen",
@@ -65,6 +67,7 @@ function Monatsende({ p }: { p: Monatsplanung }) {
   const { t } = useTranslation();
   const datum = useDatum();
   const name = useName();
+  const [vertraege, setVertraege] = useState(false);
   const zusammen = (w: Pick<Planungszeile, "gebucht" | "erwartet">) => (
     <>
       {t("neu.uebersicht.gebucht")} <Betrag cent={w.gebucht} />
@@ -84,11 +87,13 @@ function Monatsende({ p }: { p: Monatsplanung }) {
         {p.zeilen
           .filter((z) => z.art === "einnahmen" || z.gebucht !== 0 || z.erwartet !== 0)
           .map((z) => (
-            <Zeile key={z.art} name={name(z)} klein={zusammen(z)} wert={<Betrag cent={z.ende} />} />
+            // Hinter den Verträgen steht, welche schon abgingen und welche noch kommen.
+            <Zeile key={z.art} name={name(z)} klein={zusammen(z)} wert={<Betrag cent={z.ende} />} {...(z.art === "vertraege" ? { onKlick: () => setVertraege(true) } : {})} />
           ))}
         <Zeile stark name={t("neu.uebersicht.uebrigAmEnde")} klein={zusammen(p.uebrig)} wert={<Betrag cent={p.uebrig.ende} />} />
       </Liste>
       <p className="n-leise">{t("neu.uebersicht.monatsendeText")}</p>
+      {vertraege && <VertragsmonatBlatt onSchliessen={() => setVertraege(false)} />}
     </Block>
   );
 }

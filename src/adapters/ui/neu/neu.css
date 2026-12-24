@@ -596,6 +596,49 @@ button > .n-saeule-flaeche:has(> .n-saeule-zahl) {
 .n-saeule-flaeche > i[data-kommt][data-ueber] {
   border-color: var(--warn);
 }
+/* Zwei Teile: unten voll, oben hell mit Rand. So trennt sie die Helligkeit, nicht der Farbton. */
+.n-saeule-flaeche > i[data-teil="2"],
+.n-legende i[data-teil="2"] {
+  background: color-mix(in oklab, var(--accent) 28%, var(--surface));
+  border: 2px solid var(--accent);
+}
+.n-saeule-flaeche > i[data-teil="2"][data-ueber] {
+  background: color-mix(in oklab, var(--warn) 28%, var(--surface));
+  border-color: var(--warn);
+}
+/* Noch nicht passiert: beide nur Umriss, der obere schraffiert. */
+.n-saeule-flaeche > i[data-teil="2"][data-kommt] {
+  background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--accent) 45%, transparent) 0 2px, transparent 2px 6px);
+}
+.n-saeule-flaeche > i[data-teil="1"][data-gestapelt] {
+  border-radius: 0 0 2px 2px;
+}
+.n-saeule-flaeche > i[data-teil="2"][data-gestapelt] {
+  border-radius: 5px 5px 0 0;
+}
+.n-saeulen-mit {
+  display: grid;
+  gap: 8px;
+}
+.n-app .n-legende {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+}
+.n-legende > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.n-legende i {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--accent);
+}
 .n-saeule-zahl {
   position: absolute;
   left: 50%;
@@ -616,6 +659,14 @@ button > .n-saeule-flaeche:has(> .n-saeule-zahl) {
   background: var(--accent-wash);
   color: var(--ink);
   font-weight: var(--fw-bold);
+}
+
+/* Eine Zwischenzeile innerhalb eines Abschnitts. */
+.n-app .n-unter {
+  margin: 4px 0 -4px;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semi);
 }
 
 /* --- Bedienteile --- */
@@ -848,7 +899,8 @@ button > .n-saeule-flaeche:has(> .n-saeule-zahl) {
   gap: 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 20px var(--n-rand-rechts) max(20px, env(safe-area-inset-bottom, 0px)) var(--n-rand-links);
+  --n-blatt-oben: 14px;
+  padding: var(--n-blatt-oben) var(--n-rand-rechts) max(20px, env(safe-area-inset-bottom, 0px)) var(--n-rand-links);
   border-radius: 20px 20px 0 0;
   background: var(--cream);
   color: var(--ink);
@@ -858,13 +910,21 @@ button > .n-saeule-flaeche:has(> .n-saeule-zahl) {
 .n-blatt > * {
   flex-shrink: 0;
 }
+/* Er bleibt beim Scrollen stehen, und mit ihm der Knopf zum Schliessen. */
 .n-blatt-kopf {
+  position: sticky;
+  /* Gemessen wird ab dem Innenabstand des Blatts, nicht ab seinem Rand. */
+  top: calc(-1 * var(--n-blatt-oben));
+  z-index: 1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+  margin: calc(-1 * var(--n-blatt-oben)) 0 -8px;
+  padding: var(--n-blatt-oben) 0 8px;
+  background: var(--cream);
 }
 .n-blatt-kopf > h2 {
+  flex: 1;
   min-width: 0;
   font-size: var(--fs-h2);
   font-weight: var(--fw-bold);
@@ -1126,7 +1186,8 @@ button > .n-saeule-flaeche:has(> .n-saeule-zahl) {
   max-width: none;
   max-height: none;
   margin: 0;
-  padding: var(--n-oben) var(--n-rand) 28px calc(var(--n-abstand-spalten) / 2);
+  --n-blatt-oben: var(--n-oben);
+  padding: var(--n-blatt-oben) var(--n-rand) 28px calc(var(--n-abstand-spalten) / 2);
   border-left: 1px solid var(--line);
   border-radius: 0;
   animation: none;

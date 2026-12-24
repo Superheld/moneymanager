@@ -505,10 +505,95 @@ describe("Was seltener wechselt", () => {
   });
 });
 
+describe("Ein Jahr und seine Monate", () => {
+  const monate = (jahr: number) => Array.from({ length: 12 }, (_, i) => `${jahr}-${String(i + 1).padStart(2, "0")}`);
+
+  it("der laufende Monat ist der Stand, und die sechs Säulen von früher stehen im Jahr", async () => {
+    const [s, d, j] = [await dienste.ruecklagenseite(HEUTE), await dienste.ruecklagendetails(HEUTE), await dienste.ruecklagenjahr(2026, HEUTE)];
+    expect(j).toMatchObject({ leer: false, jahr: 2026, danach: true, bisHeute: true });
+    expect(j.monate.map((m) => m.monat)).toEqual(monate(2026));
+    expect(j.monate[5]).toEqual({ monat: "2026-06", stand: s.zurueckgelegt });
+    expect(j.monate.slice(0, 6)).toEqual(d.zusammen);
+    expect(j.monate.map((m) => !!m.kommt)).toEqual(monate(2026).map((m) => m > "2026-06"));
+    const m = await dienste.ruecklagenmonat("2026-06", HEUTE);
+    expect(m.ruecklagen.map((r) => [r.id, r.stand, r.imMinus])).toEqual(s.ruecklagen.map((r) => [r.id, r.stand, r.imMinus]));
+    expect(m.fluss).toEqual({ ...d.monat, offen: Math.max(0, d.monat.vorgesehen - d.monat.eingegangen) });
+  });
+
+  it("jede Säule ist die Summe ihrer Zeilen, jede Zeile geht auf, und ihre Buchungen sind das Ausgegebene", async () => {
+    const vorher = new Map<string, number>();
+    let [mitBuchungen, abgeschlossen] = [0, 0];
+    for (const jahr of [2024, 2025, 2026, 2027]) {
+      const j = await dienste.ruecklagenjahr(jahr, HEUTE);
+      const dazu: number[] = [];
+      for (const { monat, stand } of j.monate) {
+        const { ruecklagen, fluss } = await dienste.ruecklagenmonat(monat, HEUTE);
+        expect(summe(ruecklagen, (r) => r.stand), monat).toBe(stand);
+        expect(!!fluss, monat).toBe(monat === "2026-06");
+        dazu.push(summe(ruecklagen, (r) => r.dazu));
+        for (const r of ruecklagen) {
+          const danach = r.stand - r.imMinus;
+          expect((vorher.get(r.id) ?? r.schonDa ?? 0) + r.dazu - r.ausgegeben - (r.abgeschlossen ?? 0), `${r.name} ${monat}`).toBe(danach);
+          expect(-summe(r.buchungen, (z) => z.betrag) || 0, `${r.name} ${monat}`).toBe(r.ausgegeben);
+          vorher.set(r.id, danach);
+          if (r.buchungen.length > 0) mitBuchungen++;
+          if (r.abgeschlossen) abgeschlossen++;
+        }
+      }
+      const gezaehlt = jahr === 2026 ? dazu.slice(0, 6) : dazu;
+      expect(j.zurueckgelegt, String(jahr)).toBe(summe(gezaehlt, (x) => x));
+      if (j.davor) expect(j.schnitt).toBe(Math.round(j.zurueckgelegt / gezaehlt.length));
+    }
+    expect(mitBuchungen).toBeGreaterThan(5);
+    expect(abgeschlossen).toBeGreaterThan(0);
+  });
+
+  it("ein kommender Monat ist, was der Stand an seinem letzten Tag sagen wird", async () => {
+    const j = await dienste.ruecklagenjahr(2026, HEUTE);
+    expect(j.monate[8]!.stand).toBeGreaterThan(j.monate[5]!.stand);
+    expect((await dienste.ruecklagenseite("2026-09-30")).zurueckgelegt).toBe(j.monate[8]!.stand);
+    expect((await dienste.ruecklagenseite("2027-03-31")).zurueckgelegt).toBe((await dienste.ruecklagenjahr(2027, HEUTE)).monate[2]!.stand);
+  });
+
+  it("eine beendete steht in ihren Monaten mit dem, was frei wurde, und danach nicht mehr", async () => {
+    const ende = String(zeilen("SELECT beendet_am FROM ruecklage WHERE id = 'rue-fall-fest'")[0]![0]).slice(0, 7);
+    const im = async (monat: string) => (await dienste.ruecklagenmonat(monat, HEUTE)).ruecklagen.find((r) => r.id === "rue-fall-fest");
+    expect(await im(ende)).toMatchObject({ beendet: true, stand: 0 });
+    expect(await im("2026-06")).toBeUndefined();
+  });
+
+  it("wer im Lauf des Jahres beginnt: der Schnitt ist der Betrag je Monat, der Beginn drückt ihn nicht", async () => {
+    db.run("DELETE FROM ruecklage");
+    expect(await dienste.ruecklagenjahr(2026, HEUTE)).toMatchObject({ leer: true, davor: false, zurueckgelegt: 0, schnitt: 0 });
+    await dienste.ruecklageErstellen(neu({ seit: "2026-02" }));
+    expect(await dienste.ruecklagenjahr(2026, HEUTE)).toMatchObject({ leer: false, davor: false, zurueckgelegt: 20000, schnitt: 5000 });
+    expect(await dienste.ruecklagenjahr(2027, HEUTE)).toMatchObject({ davor: true, danach: false, zurueckgelegt: 60000, schnitt: 5000 });
+  });
+
+  it("was erst nach heute gebucht ist, zählt noch nicht", async () => {
+    await dienste.ruecklageErstellen(neu({ seit: "2026-04", kategorieId: "kat-steuern" }));
+    const alles = async () => [await dienste.ruecklagenjahr(2026, HEUTE), await dienste.ruecklagenmonat("2026-06", HEUTE), await dienste.ruecklagenmonat("2026-07", HEUTE)];
+    const vorher = await alles();
+    buche("spaeter", "2026-06-20", -7000, "kat-steuern");
+    buche("nochspaeter", "2026-07-20", -7000, "kat-steuern");
+    expect(await alles()).toEqual(vorher);
+    // Die Gegenprobe: dieselbe Buchung mit dem Tag von heute zählt.
+    buche("heute", HEUTE, -7000, "kat-steuern");
+    expect(await alles()).not.toEqual(vorher);
+  });
+
+  it("ein Jahr oder ein Monat, den es nicht gibt, wird abgewiesen", async () => {
+    for (const jahr of [2028, 1.5, Number.NaN]) await expect(dienste.ruecklagenjahr(jahr, HEUTE)).rejects.toThrow();
+    for (const monat of ["2026-13", "2028-01", "Juni"]) await expect(dienste.ruecklagenmonat(monat, HEUTE)).rejects.toThrow();
+  });
+});
+
 describe("Jeder Aufruf liest jede grosse Tabelle höchstens einmal ganz", () => {
   const ganz = (tabelle: string) => abfragen.filter((s) => new RegExp(`FROM ${tabelle}\\b`).test(s) && !/\bWHERE\b/.test(s)).length;
   it.each<[string, () => Promise<unknown>, number]>([
     ["ruecklagenseite", () => dienste.ruecklagenseite(HEUTE), 1],
+    ["ruecklagenjahr", () => dienste.ruecklagenjahr(2026, HEUTE), 1],
+    ["ruecklagenmonat", () => dienste.ruecklagenmonat("2026-06", HEUTE), 1],
     ["ruecklagendetails", () => dienste.ruecklagendetails(HEUTE), 1],
     ["ruecklageblatt", () => blatt("rue-fall-lager"), 1],
     ["ruecklagenformular", () => dienste.ruecklagenformular(), 0],

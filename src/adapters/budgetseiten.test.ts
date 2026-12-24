@@ -134,6 +134,98 @@ describe("Details: ein Monat", () => {
   });
 });
 
+describe("Details: ein Jahr", () => {
+  it("jeder Monat ist die Summe seiner Liste, und der laufende ist der Stand", async () => {
+    const s = await dienste.budgetsstand(HEUTE);
+    for (const jahr of [2025, 2026, 2027]) {
+      const j = await dienste.budgetjahr(jahr, HEUTE);
+      expect(j.monate).toHaveLength(12);
+      expect(j.summe).toBe(summe(j.monate, (m) => m.summe));
+      for (const m of j.monate) {
+        const d = await dienste.budgetdetails(m.monat, HEUTE);
+        const kommt = m.monat > "2026-06";
+        expect(m, m.monat).toEqual({
+          monat: m.monat,
+          summe: m.dazu + m.verbraucht,
+          dazu: summe(d.sammelnd, (b) => b.jeMonat),
+          verbraucht: summe(d.monatlich, (b) => (kommt ? b.betrag : b.verbraucht)),
+          betrag: summe(d.monatlich, (b) => b.betrag),
+          ...(kommt ? { kommt: true } : {}),
+        });
+      }
+    }
+    const juni = (await dienste.budgetjahr(2026, HEUTE)).monate[5];
+    expect(juni.dazu).toBeGreaterThan(0);
+    expect([juni.verbraucht, juni.dazu]).toEqual([summe(s.monatlich, (b) => b.verbraucht), summe(s.sammelnd, (b) => b.jeMonat)]);
+  });
+
+  it("blättert vom nächsten Jahr bis zum ersten Budget, und dort zählt der Schnitt erst ab ihm", async () => {
+    let j = await dienste.budgetjahr(2027, HEUTE);
+    expect([j.davor, j.danach, j.schnitt]).toEqual([true, false, Math.round(j.summe / 12)]);
+    while (j.davor) j = await dienste.budgetjahr(j.jahr - 1, HEUTE);
+    const erster = j.monate.findIndex((m) => m.betrag + m.dazu > 0);
+    expect(erster).toBeGreaterThan(0);
+    expect(j.schnitt).toBe(Math.round(j.summe / (12 - erster)));
+    for (const jahr of [2028, 1.5, Number.NaN]) await expect(dienste.budgetjahr(jahr, HEUTE)).rejects.toThrow();
+  });
+
+  it("eines, das erst beginnt oder die Art wechselt, zählt in jedem Monat, wie es dort gilt", async () => {
+    const vorher = (await dienste.budgetjahr(2026, HEUTE)).monate;
+    const id = await dienste.budgetErstellen({ wofuer: { neu: "Ohlert" }, art: "monatlich", betrag: 5000, kontoId: "konto-giro", abMonat: "2026-08" });
+    await dienste.budgetAendern(id, { art: { art: "uebertrag", abMonat: "2026-10" } });
+    const nachher = (await dienste.budgetjahr(2026, HEUTE)).monate;
+    expect(nachher.map((m, i) => [m.verbraucht - vorher[i].verbraucht, m.dazu - vorher[i].dazu])).toEqual([
+      ...Array(7).fill([0, 0]), [5000, 0], [5000, 0], [0, 5000], [0, 5000], [0, 5000],
+    ]);
+    db.run("DELETE FROM budget_artwechsel");
+    db.run("DELETE FROM budget_betrag");
+    db.run("DELETE FROM budget");
+    expect(await dienste.budgetjahr(2026, HEUTE)).toMatchObject({ leer: true, summe: 0, schnitt: 0, davor: false });
+  });
+});
+
+describe("Was auf den Konten sein muss", () => {
+  it("ist je Konto, was `frei` dort für Budgets abzieht, und zusammen der Stand der Budgets", async () => {
+    const [s, x] = [await dienste.budgetsstand(HEUTE), await dienste.budgetbedarf(HEUTE)];
+    expect(x.konten.length).toBeGreaterThan(1);
+    expect(summe(x.konten, (k) => k.summe) + x.ohneKonto).toBe(s.offen + s.angespart);
+    for (const k of x.konten) {
+      const konto = (await dienste.kontostand(k.kontoId, HEUTE)).konto!;
+      const posten = konto.gruppen.flatMap((g) => g.posten);
+      const von = (quelle: string) => summe(posten.filter((p) => p.quelle === quelle), (p) => p.betrag);
+      expect(k).toMatchObject({ summe: von("budget"), ruecklagen: von("ruecklage"), stand: konto.stand, fehlt: Math.max(0, von("budget") + von("ruecklage") - konto.stand - k.kommtNoch) });
+    }
+  });
+
+  it("ohne Konto steht es für sich, und was dem Konto fehlt, wird genannt", async () => {
+    const angespart = (await blatt("budget-fall-beitraege")).offen;
+    const vorher = await dienste.budgetbedarf(HEUTE);
+    await dienste.budgetAendern("budget-fall-beitraege", { kontoId: null });
+    expect((await dienste.budgetbedarf(HEUTE)).ohneKonto).toBe(vorher.ohneKonto + angespart);
+    const giro = async () => (await dienste.budgetbedarf(HEUTE)).konten.find((k) => k.kontoId === "konto-giro")!;
+    const k = await giro();
+    expect(k.fehlt).toBe(0);
+    // Eine Buchung ohne Kategorie leert das Konto bis auf einen Euro.
+    db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, charakter, quelle, zu_pruefen) VALUES ('leer', '2026-06-10', ?, 'konto-giro', 'Aufwand', 'manuell', 0)", [100 - k.stand]);
+    expect(await giro()).toMatchObject({ summe: k.summe, stand: 100, fehlt: k.summe + k.ruecklagen - 100 - k.kommtNoch });
+  });
+});
+
+describe("Alle", () => {
+  it("trägt jedes Budget einmal, mit Betrag und Beginn wie auf seinem Blatt, auch ein kommendes", async () => {
+    const id = await dienste.budgetErstellen({ wofuer: { neu: "Ohlert" }, art: "uebertrag", betrag: 5000, kontoId: "konto-giro", abMonat: "2026-08" });
+    const l = await dienste.budgetliste(HEUTE);
+    const alle = [...l.monatlich, ...l.sammelnd];
+    expect(alle.map((b) => b.id).sort()).toEqual(zeilen("SELECT id FROM budget ORDER BY id").map((z) => z[0]));
+    for (const b of alle) {
+      const x = await blatt(b.id);
+      expect([b.name, b.betrag, b.beginn, b.konto]).toEqual([x.name, x.betrag, x.beginn, x.konten.find((k) => k.id === x.kontoId)?.name]);
+      expect(l.monatlich.includes(b)).toBe(x.art === "monatlich");
+    }
+    expect(alle.filter((b) => b.kommt).map((b) => b.id)).toEqual([id]);
+  });
+});
+
 describe("Das Blatt eines Budgets", () => {
   it("trennt, was anzusehen ist; der Verlauf mit Übertrag geht Monat für Monat auf", async () => {
     for (let i = 0; i < 10; i++) buche(`neu-${i}`, "2026-06-13", -100, "kat-lebensmittel", "konto-giro", 1);
@@ -344,7 +436,10 @@ describe("Jeder Aufruf liest jede grosse Tabelle höchstens einmal ganz", () => 
   const ganz = (tabelle: string) => abfragen.filter((s) => new RegExp(`FROM ${tabelle}\\b`).test(s) && !/\bWHERE\b/.test(s)).length;
   it.each<[string, () => Promise<unknown>, number]>([
     ["budgetsstand", () => dienste.budgetsstand(HEUTE), 1],
+    ["budgetjahr", () => dienste.budgetjahr(2026, HEUTE), 0],
     ["budgetdetails", () => dienste.budgetdetails("2026-06", HEUTE), 0],
+    ["budgetbedarf", () => dienste.budgetbedarf(HEUTE), 0],
+    ["budgetliste", () => dienste.budgetliste(HEUTE), 0],
     ["budgetblatt", () => blatt("budget-lebensmittel"), 0],
     ["budgetwahl", () => dienste.budgetwahl(HEUTE), 0],
     ["budgetannahme", () => dienste.budgetannahme("kat-steuern", HEUTE), 1],

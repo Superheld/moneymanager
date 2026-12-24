@@ -21,7 +21,7 @@ import { Betrag, GrosseZahl } from "../bausteine/Zahlen";
 import { heute, useMonat } from "../bausteine/zeit";
 import { Fehlgeschlagen, Laedt } from "../bausteine/Zustaende";
 import { RuecklageAendern } from "./RuecklageAendern";
-import { alsSatz } from "./teile";
+import { useBewegung } from "./teile";
 import { WartendeBuchungen } from "./Wartende";
 import { Zuordnen } from "./Zuordnen";
 
@@ -163,7 +163,7 @@ function Verlauf({ b }: { b: Ruecklageblatt }) {
   const monat = useMonat();
   if (b.verlauf.length === 0) return null;
   const titel = t("neu.ruecklagen.blatt.verlauf", { symbol: geld.symbol });
-  const wort = (schluessel: string, cent: number) => t(`neu.ruecklagen.blatt.${schluessel}`, { betrag: geld.formatMitSymbol(cent) });
+  const bewegung = useBewegung();
   return (
     <Block titel={titel}>
       <Saeulen name={titel} saeulen={b.verlauf.map((m) => ({ id: m.monat, kurz: monat.kurz(m.monat), name: monat.mitJahr(m.monat), cent: m.danach }))} />
@@ -173,12 +173,7 @@ function Verlauf({ b }: { b: Ruecklageblatt }) {
             <Zeile
               key={m.monat}
               name={monat.mitJahr(m.monat)}
-              klein={alsSatz([
-                m.schonDa && wort("schonDa", m.schonDa),
-                wort("dazu", m.dazu),
-                m.ausgegeben > 0 ? wort("ausgegeben", m.ausgegeben) : m.ausgegeben < 0 && wort("kamZurueck", -m.ausgegeben),
-                m.abgeschlossen ? wort(m.abgeschlossen > 0 ? "abgeschlossen" : "abgeschlossenMinus", Math.abs(m.abgeschlossen)) : undefined,
-              ])}
+              klein={bewegung(m)}
               wert={m.danach < 0 ? <span className="n-falsch"><Betrag cent={m.danach} /></span> : <Betrag cent={m.danach} />}
             />
           ))}

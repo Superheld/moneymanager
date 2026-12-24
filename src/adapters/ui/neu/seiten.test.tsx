@@ -171,7 +171,7 @@ describe("Übersicht", () => {
     const u = oeffnen("uebersicht");
     await screen.findByRole("heading", { name: t("neu.uebersicht.zuletzt") });
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-      t("neu.uebersicht.zuletzt"), t("neu.uebersicht.kommt", { datum: "30.06." }), t("neu.bereich.konten"), t("neu.bereich.budgets"),
+      t("neu.uebersicht.zuletzt"), t("neu.uebersicht.kommt", { datum: "30.06." }), t("neu.bereich.budgets"), t("neu.bereich.konten"),
     ]);
     expect(zeilen(abschnitt(t("neu.uebersicht.zuletzt")))).toEqual(
       s.zuletzt.map((z) => `${z.name}${z.datum.slice(8)}.06. ${z.nach ? t("neu.uebersicht.vonNach", { von: z.kontoName, nach: z.nach }) : z.kontoName}${euro(z.betrag, !z.nach)}`),
@@ -294,6 +294,20 @@ describe("Übersicht", () => {
     for (const b of db.exec("SELECT id FROM budget")[0].values) await act(async () => void (await budgetLoeschen(String(b[0]))));
     await u.click(await screen.findByRole("button", { name: zeile("budgets") }));
     expect(await screen.findByRole("heading", { level: 1, name: t("neu.bereich.budgets") })).toBeInTheDocument();
+  });
+
+  it("Details: „Verträge“ zeigt, was abging und was noch kommt, mit denselben Summen", async () => {
+    spielstand();
+    const [plan, s] = [await dienste.monatsplan(HEUTE), await dienste.vertragsstand(HEUTE)];
+    const v = plan.zeilen.find((z) => z.art === "vertraege")!;
+    expect([Math.abs(v.gebucht), Math.abs(v.erwartet)]).toEqual([s.abgegangen, s.offen]);
+    const u = oeffnen("uebersicht");
+    await u.click(await screen.findByRole("tab", { name: t("neu.seite.details") }));
+    const ende = (await screen.findByRole("heading", { name: t("neu.uebersicht.monatsende", { datum: "30.06." }) })).closest("section")!;
+    await u.click(within(ende).getByRole("button", { name: /^Verträge/ }));
+    const b = within(await screen.findByRole("dialog", { name: t("neu.bereich.vertraege") }));
+    await b.findByRole("heading", { name: t("neu.vertraege.offenIm", { monat: "Juni" }) });
+    expect(b.getAllByRole("listitem")).toHaveLength(s.offene.length + s.abgegangene.length);
   });
 
   it("Details: der laufende Monat bis heute und die Monate davor", async () => {

@@ -25,13 +25,19 @@ import {
 } from "../application/budgets/budgetPflege";
 import {
   budgetannahmeLaden,
+  budgetbedarfLaden,
   budgetblattLaden,
   budgetdetailsLaden,
+  budgetjahrLaden,
+  budgetlisteLaden,
   budgetsstandLaden,
   budgetwahlLaden,
   type Budgetannahme,
+  type Budgetbedarfe,
   type Budgetblatt,
   type Budgetdetails,
+  type Budgetjahr,
+  type Budgetliste,
   type Budgetsstand,
   type Budgetwahl,
 } from "../application/budgets/budgetseiten";
@@ -158,10 +164,14 @@ import {
   ruecklageblattLaden,
   ruecklagendetailsLaden,
   ruecklagengeschichteLaden,
+  ruecklagenjahrLaden,
+  ruecklagenmonatLaden,
   ruecklagenformularLaden,
   ruecklagenseiteLaden,
   type Ruecklageblatt,
   type Ruecklagendetails,
+  type Ruecklagenjahr,
+  type Ruecklagenmonat,
   type Ruecklagenereignis,
   type Ruecklagenformular,
   type Ruecklagenseite,
@@ -485,7 +495,22 @@ export function budgetsstand(heute: string): Promise<Budgetsstand> {
   return budgetsstandLaden({ ...BUDGETZEILEN_DEPS, einstellungenRepo: sqliteEinstellungenRepository }, heute);
 }
 
-/** Budgets, Details: ein Monat („YYYY-MM") und alle monatlichen zusammen über sechs Monate. */
+/** Budgets, Details: ein Jahr Monat für Monat, höchstens das nächste. */
+export function budgetjahr(jahr: number, heute: string): Promise<Budgetjahr> {
+  return budgetjahrLaden(BUDGET_DEPS, jahr, heute);
+}
+
+/** Was die Budgets heute je Konto beanspruchen, und ob es dort ist. */
+export function budgetbedarf(heute: string): Promise<Budgetbedarfe> {
+  return budgetbedarfLaden(FREI_DEPS, heute);
+}
+
+/** Budgets, Alle: jedes Budget mit Betrag, Beginn und Konto. */
+export function budgetliste(heute: string): Promise<Budgetliste> {
+  return budgetlisteLaden(BUDGETZEILEN_DEPS, heute);
+}
+
+/** Die Budgets eines Monats („YYYY-MM"), auch eines kommenden. */
 export function budgetdetails(monat: string, heute: string): Promise<Budgetdetails> {
   return budgetdetailsLaden(BUDGET_DEPS, monat, heute);
 }
@@ -1001,7 +1026,17 @@ export function ruecklagenseite(heute: string): Promise<Ruecklagenseite> {
   return ruecklagenseiteLaden(RUECKLAGEN_DEPS, heute);
 }
 
-/** Rücklagen, Details: je Art, alle zusammen über sechs Monate, und was diesen Monat eingegangen ist. */
+/** Rücklagen, Details: ein Jahr nach Monaten, was am Ende jedes Monats zurückgelegt war. */
+export function ruecklagenjahr(jahr: number, heute: string): Promise<Ruecklagenjahr> {
+  return ruecklagenjahrLaden(RUECKLAGEN_DEPS, jahr, heute);
+}
+
+/** Ein Monat: was je Rücklage dazukam und herausging; im laufenden auch, was noch aussteht. */
+export function ruecklagenmonat(monat: string, heute: string): Promise<Ruecklagenmonat> {
+  return ruecklagenmonatLaden(RUECKLAGEN_DEPS, monat, heute);
+}
+
+/** Rücklagen, Alle: jede nach ihrer Art, und wie oft schon eine gebraucht wurde. */
 export function ruecklagendetails(heute: string): Promise<Ruecklagendetails> {
   return ruecklagendetailsLaden(RUECKLAGEN_DEPS, heute);
 }

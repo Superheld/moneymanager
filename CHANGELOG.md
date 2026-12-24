@@ -16,8 +16,19 @@ Vorsorge, Zu erledigen, Konten, Vermögen, Analyse, Einstellungen.
 **Neu:** **Zu erledigen** sammelt, was eine Antwort braucht: Buchungen zum Ansehen, vielleicht
 Doppelte, und die Zeilen einer eingelesenen Datei.
 
+**Neu:** Verträge, Budgets und Rücklagen haben eine eigene Seite **„Alle“**, und ein geöffnetes Blatt
+schliesst oben mit einem X.
+
 **Neu:** Je Konto steht, **was wirklich frei ist**: der Stand ohne das Zurückgelegte, ohne
 offene Verträge und ohne offene Budgets bis zum Monatsende.
+
+**Neu:** **Rücklagen über ein ganzes Jahr:** was am Ende jedes Monats zurückgelegt war und nach Plan
+sein wird; antippen zeigt je Rücklage, was dazukam und wofür sie gebraucht wurde. Alle Rücklagen
+stehen auf einer eigenen Seite.
+
+**Neu:** **Budgets über das ganze Jahr**, Monat für Monat, bis Ende des nächsten Jahres, getrennt in
+„Sammelt sich an“ und „Jeden Monat neu“. Dazu steht, wie viel dafür auf jedem Konto sein muss, und
+eine Seite zeigt alle Budgets.
 
 **Geändert:** **Buchungen, die von der Bank kamen, lassen sich nicht mehr löschen**, und ein
 Konto mit solchen Buchungen lässt sich nur stilllegen. Was du von Hand eingetragen hast,
