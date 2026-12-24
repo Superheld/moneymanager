@@ -86,6 +86,9 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
 - **Was feststeht, steht als Zeile da, nicht als gesperrtes Feld**, mit dem Grund darunter: Tag und
   Betrag von der Bank, der Betrag einer Umbuchung oder einer aufgeteilten Buchung.
 - **Beim Aufteilen bekommt der erste Teil den Rest.** So geht die Summe immer auf.
+- **Bei einer Buchung von der Bank fehlt das Löschen**, ohne ein Wort dazu, und unter „Vielleicht
+  doppelt“ steht „Diese entfernen“ nur an der Seite, die nicht von ihr kam. Die Regel hält der
+  Use-Case (`src/application/buchung/CLAUDE.md`).
 - **Von Hand eingetragen wird nur auf Konten ohne Bankzugang** (`eintragskonten`). Bares von der Bank
   geht über das Blatt der abgerufenen Zeile: „War nur eine Umbuchung".
 - **Als was eine Buchung zählt und warum, steht als EIN Satz oben im Aufklapper.** Er kommt aus der
@@ -106,6 +109,7 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   sind. Einnahmen und Umbuchungen stehen in den Details unter „Alle Verträge".
 - **Verträge: nach „Kündigen oder behalten" fragt niemand.** Der Termin ist eine Angabe im Blatt;
   „Vertrag beenden" steht dort darunter und noch einmal hinter dem Stift.
+- **Verträge: wem einer gehört, zeigt und fragt die App erst ab zwei Personen**, hinter dem Stift.
 - **Verträge, Details:** vergangene Monate zeigen das Gebuchte, kommende den Plan. Der laufende
   ist die Summe der beiden Karten im Stand.
 - **Eine Antwort, nach der die Frage verschwindet, gilt einmal** (`useAntwort`,

@@ -191,6 +191,19 @@ describe("Ändern: nur was genannt ist", () => {
     expect(vertrag("vertrag-internet")).toEqual({ ...vorher, ...erwartet });
   });
 
+  it("wem er gehört, steht erst zur Wahl und auf dem Blatt, wenn es zwei Personen gibt", async () => {
+    expect((await dienste.vertragswahl(HEUTE)).personen).toEqual([]);
+    expect((await blatt("vertrag-internet")).inhaber).toBeUndefined();
+    db.run("INSERT INTO person (id, name, rolle) VALUES ('person-2', 'Ostrander', 'erwachsen')");
+    expect((await dienste.vertragswahl(HEUTE)).personen.map((p) => p.id).sort()).toEqual(["person-1", "person-2"]);
+    const vorher = vertrag("vertrag-internet");
+    await dienste.vertragAendern("vertrag-internet", { inhaberId: "person-2" }, HEUTE);
+    expect(vertrag("vertrag-internet")).toEqual({ ...vorher, inhaber_id: "person-2" });
+    expect(await blatt("vertrag-internet")).toMatchObject({ inhaber: "Ostrander", angaben: { inhaberId: "person-2" } });
+    await dienste.vertragAendern("vertrag-internet", { inhaberId: null }, HEUTE);
+    expect(vertrag("vertrag-internet").inhaber_id).toBeNull();
+  });
+
   it("die Vertragsart bleibt, wie sie ist, auch wenn die Kündigung sich ändert", async () => {
     db.run("UPDATE vertrag SET art = 'dauervertrag' WHERE id = 'vertrag-internet'");
     await dienste.vertragAendern("vertrag-internet", { betrag: 4900, kuendigung: { fristMonate: 1, verlaengerungMonate: 12 } }, HEUTE);
@@ -251,6 +264,7 @@ describe("Ändern: nur was genannt ist", () => {
     [{ kontoId: "gibt-es-nicht" }, "konto.waehlen"],
     [{ kontoId: "konto-alt" }, "konto.waehlen"],
     [{ kategorieId: "gibt-es-nicht" }, "kategorie.waehlen"],
+    [{ inhaberId: "gibt-es-nicht" }, "person.fehlt"],
     [{ ende: "2001-01-01" }, "ende.vorBeginn"],
     [{ kuendigung: { fristMonate: 1.5 } }, "vertrag.monate"],
     [{ kuendigung: { fristMonate: 6000 } }, "vertrag.monate"],

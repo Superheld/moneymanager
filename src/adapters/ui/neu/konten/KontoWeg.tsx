@@ -1,6 +1,6 @@
 // Ein Konto loswerden: stilllegen, wieder aufnehmen oder löschen. Die Regel dahinter steht in
 // `core/konten/CLAUDE.md` („Ein Konto loswerden"): endgültig gelöscht wird nur ein stillgelegtes
-// oder ein leeres, und das Blatt IST die Rückfrage. Es nennt jede Folge, bevor etwas geschieht;
+// oder ein leeres, nie eines mit Buchungen von der Bank, und das Blatt IST die Rückfrage. Es nennt jede Folge, bevor etwas geschieht;
 // eine zweite Frage dahinter klickte man nach dem zweiten Mal weg.
 
 import type { TFunction } from "i18next";
@@ -40,7 +40,8 @@ export function KontoWeg({ konto, onGeloescht, onSchliessen }: { konto: { readon
         {(l) => {
           const leer = istLoeschbar(l);
           const f = folgen(t, l);
-          const loeschbar = konto.stillgelegt || leer;
+          const bank = l.vonDerBank > 0;
+          const loeschbar = !bank && (konto.stillgelegt || leer);
           return (
             <>
               {konto.stillgelegt ? (
@@ -59,7 +60,7 @@ export function KontoWeg({ konto, onGeloescht, onSchliessen }: { konto: { readon
                 </Block>
               )}
               <Klage fehler={fehler} />
-              {!loeschbar && <p className="n-leise">{t("neu.konto.erstStill")}</p>}
+              {!loeschbar && <p className="n-leise">{t(bank ? "neu.konto.bankBleibt" : "neu.konto.erstStill")}</p>}
               {loeschbar && (
                 <Block titel={t(leer ? "neu.konto.loeschen" : "neu.konto.endgueltig")}>
                   {leer ? (

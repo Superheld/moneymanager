@@ -1,6 +1,6 @@
 // Was man mit einer Buchung selten tut, hinter dem einen Aufklapper ihres Blatts: aufteilen,
 // umbuchen, einem Vertrag oder einer Rücklage geben, merken, nachsehen, woher sie kommt und was
-// geändert wurde, löschen. Geholt wird es erst beim Aufklappen.
+// geändert wurde, löschen (nie, was die Bank geliefert hat). Geholt wird es erst beim Aufklappen.
 //
 // Eine Zeile je Sache; was dazu zu wählen oder zu lesen ist, steht in einem eigenen Blatt.
 
@@ -54,6 +54,8 @@ function Zeilen({ b, name, onWechseln, onEntfernt }: { b: Buchungsbearbeitung; n
   const { laeuft, fehler, schreiben } = useSchreiben();
   const zu = () => setOffen(null);
   const gegen = b.gegenbuchung;
+  // Kam die andere Seite von der Bank, geht nur diese.
+  const loeschen = gegen && !gegen.vonDerBank ? "neu.buchung.umbuchungLoeschen" : "neu.buchung.loeschen";
   const v = b.vertrag;
   const nichtDoppelt = b.nichtDoppelt;
   const ruecklage = typeof offen === "object" && offen ? b.ruecklagen.find((w) => w.kategorieId === offen.ruecklage) : undefined;
@@ -99,9 +101,11 @@ function Zeilen({ b, name, onWechseln, onEntfernt }: { b: Buchungsbearbeitung; n
         {b.beleg && <Zeile name={t(b.vonDerBank ? "neu.buchung.vonDerBank" : "neu.buchung.ausDerDatei")} onKlick={() => setOffen("beleg")} />}
         <Zeile name={t("neu.buchung.verlauf")} onKlick={() => setOffen("verlauf")} />
       </Liste>
-      <Knopf zweit onKlick={() => setOffen("entfernen")}>
-        {t(b.vonDerBank ? "neu.buchung.verwerfen" : gegen ? "neu.buchung.umbuchungLoeschen" : "neu.buchung.loeschen")}
-      </Knopf>
+      {!b.vonDerBank && (
+        <Knopf zweit onKlick={() => setOffen("entfernen")}>
+          {t(loeschen)}
+        </Knopf>
+      )}
 
       {offen === "aufteilen" && <BuchungAufteilen id={b.id} onSchliessen={zu} />}
       {offen === "umbuchen" && <BuchungUmbuchen b={b} onSchliessen={zu} />}
@@ -117,7 +121,7 @@ function Zeilen({ b, name, onWechseln, onEntfernt }: { b: Buchungsbearbeitung; n
       {offen === "entfernen" && (
         <Rueckfrage
           titel={t("neu.buchung.wirklich", { name: benannt(name) })}
-          knopf={t(b.vonDerBank ? "neu.buchung.verwerfen" : gegen ? "neu.buchung.umbuchungLoeschen" : "neu.buchung.loeschen")}
+          knopf={t(loeschen)}
           onTun={() => buchungEntfernen(b.id)}
           onFertig={onEntfernt}
           onSchliessen={zu}
@@ -141,18 +145,10 @@ function zaehltWeil(e: Buchungsbearbeitung["einordnung"][number]) {
 
 function Folge({ b }: { b: Buchungsbearbeitung }) {
   const { t } = useTranslation();
-  const geld = useGeld();
-  if (b.vonDerBank) {
-    return (
-      <>
-        <p>{t("neu.buchung.folge.bank", { betrag: geld.formatMitSymbol(Math.abs(b.betrag)) })}</p>
-        {b.gegenbuchung && <p>{t("neu.buchung.folge.andereBleibt")}</p>}
-      </>
-    );
-  }
+  const gegen = b.gegenbuchung;
   return (
     <>
-      <p>{t(b.gegenbuchung ? "neu.buchung.folge.beide" : "neu.buchung.folge.weg")}</p>
+      <p>{t(!gegen ? "neu.buchung.folge.weg" : gegen.vonDerBank ? "neu.buchung.folge.andereBleibt" : "neu.buchung.folge.beide")}</p>
       {b.zurueckInDenEingang && <p>{t("neu.buchung.folge.datei")}</p>}
     </>
   );

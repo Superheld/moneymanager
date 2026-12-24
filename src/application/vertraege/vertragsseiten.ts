@@ -332,7 +332,7 @@ export interface Vertragsblatt {
   readonly kuendigung?: Kuendigungsangabe;
   readonly nummer?: string;
   readonly notizen?: string;
-  /** Fehlt auch, wenn es die Person nicht mehr gibt. */
+  /** Nur, wenn es mehr als eine Person gibt: sonst sagt es nichts. */
   readonly inhaber?: string;
   /** Was das Formular zum Ändern sonst noch braucht. */
   readonly angaben: {
@@ -342,6 +342,8 @@ export interface Vertragsblatt {
     readonly mindestMonate?: number;
     readonly fristMonate?: number;
     readonly verlaengerungMonate?: number;
+    /** Die Kennung der Person, der er gehört. */
+    readonly inhaberId?: string;
   };
   /** Die letzten Zahlungen, die älteste zuerst, ohne Vorzeichen; ohne Erstattungen. */
   readonly verlauf: readonly { readonly id: string; readonly datum: string; readonly betrag: Cent }[];
@@ -363,7 +365,7 @@ export async function vertragsblattLaden(deps: VertragsblattDeps, vertragId: str
   const [b, kategorien, personen] = await Promise.all([bestandLaden(deps, heute), deps.kategorieRepo.alle(), deps.personRepo.alle()]);
   const v = b.vertraege.find((x) => x.id === vertragId);
   if (!v) return null;
-  const inhaber = personen.find((p) => p.id === v.inhaberId)?.name;
+  const inhaber = personen.length > 1 ? personen.find((p) => p.id === v.inhaberId)?.name : undefined;
   const z = v.zahlung;
   const regel = b.regeln.find((r) => r.vertragId === v.id);
   const buchungen = buchungenJeVertrag(b).get(v.id) ?? [];
@@ -402,6 +404,7 @@ export async function vertragsblattLaden(deps: VertragsblattDeps, vertragId: str
       ...(v.mindestlaufzeitMonate ? { mindestMonate: v.mindestlaufzeitMonate } : {}),
       ...(v.kuendigungsfristMonate ? { fristMonate: v.kuendigungsfristMonate } : {}),
       ...(v.verlaengerung === "automatisch" && v.verlaengerungMonate ? { verlaengerungMonate: v.verlaengerungMonate } : {}),
+      ...(v.inhaberId ? { inhaberId: v.inhaberId } : {}),
     },
     verlauf: buchungen
       .filter((x) => x.datum <= heute && (!z || Math.sign(x.betrag) === Math.sign(z.betrag)))
@@ -432,9 +435,12 @@ export interface Vertragswahl {
   readonly kontoId?: string;
   /** Wer regelmässig Geld bekommt oder schickt und noch keinen Vertrag hat. */
   readonly namen: readonly string[];
+  /** Wem ein Vertrag gehören kann; leer, solange es nur eine Person gibt. */
+  readonly personen: readonly { readonly id: string; readonly name: string }[];
 }
 
 export interface VertragswahlDeps {
+  readonly personRepo: PersonRepository;
   readonly vertragRepo: VertragRepository;
   readonly kontoRepo: ZahlungskontoRepository;
   readonly ledger: LedgerPort;
@@ -445,8 +451,8 @@ export interface VertragswahlDeps {
 const NAMEN_HOECHSTENS = 20;
 
 export async function vertragswahlLaden(deps: VertragswahlDeps, heute: string): Promise<Vertragswahl> {
-  const [vertraege, alleKonten, buchungen, umsaetze] = await Promise.all([
-    deps.vertragRepo.alle(), deps.kontoRepo.alle(), deps.ledger.alle(), deps.umsatzRepo.alle(),
+  const [vertraege, alleKonten, buchungen, umsaetze, personen] = await Promise.all([
+    deps.vertragRepo.alle(), deps.kontoRepo.alle(), deps.ledger.alle(), deps.umsatzRepo.alle(), deps.personRepo.alle(),
   ]);
   const konten = alleKonten.filter(istAktiv);
   const kontoId = ueblichesVertragskonto(vertraege, konten);
@@ -455,6 +461,7 @@ export async function vertragswahlLaden(deps: VertragswahlDeps, heute: string): 
     konten: konten.map((k) => ({ id: k.id, name: k.bezeichnung })),
     ...(kontoId ? { kontoId } : {}),
     namen: [...new Set(kandidaten.map((k) => k.anbieter))].slice(0, NAMEN_HOECHSTENS),
+    personen: personen.length > 1 ? personen.map((p) => ({ id: p.id, name: p.name })) : [],
   };
 }
 

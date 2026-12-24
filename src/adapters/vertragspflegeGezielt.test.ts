@@ -142,6 +142,9 @@ async function umbuchungsbein(): Promise<IstBuchung> {
   throw new Error("Der Spielstand trägt keine erkannte Umbuchung");
 }
 
+/** Alles aus einer Datei: was die Bank geliefert hat, lässt sich nicht löschen. */
+const nichtsVonDerBank = () => db.run("UPDATE import_lauf SET quelle = 'finanzguru' WHERE quelle = 'fints'");
+
 describe("Gezielt gegen voll am Spielstand", () => {
   it("der Spielstand ist nach dem Start gepflegt und trägt, was die Fälle brauchen", async () => {
     expect(await vertraegePflegen(vertragspflegeDeps)).toEqual({ nachgezogen: 0, gesetzt: 0, entfernt: 0 });
@@ -165,6 +168,7 @@ describe("Gezielt gegen voll am Spielstand", () => {
   });
 
   it("buchungLoeschen, bankzeileVerwerfen und buchungenLoeschen", async () => {
+    nichtsVonDerBank();
     const b = await vertragszahlung();
     await gezieltWieVoll(() => dienste.buchungLoeschen(b.id));
     const zweite = await vertragszahlung();
@@ -174,6 +178,7 @@ describe("Gezielt gegen voll am Spielstand", () => {
   });
 
   it("umsatzSpeichern: der Beleg geht zurück in den Eingang und nimmt den Empfänger mit", async () => {
+    nichtsVonDerBank();
     const b = await vertragszahlung();
     const beleg = await belegVon(b.id);
     await gezieltWieVoll(() => dienste.umsatzSpeichern(zuruecksetzen(beleg)));

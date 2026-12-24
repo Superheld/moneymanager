@@ -14,6 +14,8 @@
 // deshalb nur an einem stillgelegten Konto — nicht als Vorsichtsmaßnahme, sondern damit
 // niemand ihn wählt, weil er der einzige sichtbare war.
 //
+// **Mit etwas von der Bank darauf gibt es nur den ersten** (`Kontoloeschung.vonDerBank`).
+//
 // **Und hier verschwindet erstmals ein Beleg auf Wunsch.** `umsatz_roh` ist seit dem
 // 06.09.2026 ausnahmslos unveränderlich; das bleibt es — dies ist ein LÖSCHEN, kein
 // Ändern. Trotzdem ist es die Stelle, an der die Unveränderbarkeit ihre Grenze hat, und
@@ -40,6 +42,12 @@ export interface Kontoloeschung {
   readonly belege: number;
   /** Eine Zuordnung zu einem Bankkonto. */
   readonly bankverbindung: boolean;
+
+  /**
+   * Zahlungen, die die Bank geliefert hat, auch früher verworfene. Mit ihnen lässt sich das Konto
+   * nur stilllegen: was die Bank geliefert hat, wird nie gelöscht (`buchung/bankbuchung.ts`).
+   */
+  readonly vonDerBank: number;
 
   // ── Folgen ─────────────────────────────────────────────────────────────────────────
   /**
@@ -102,8 +110,18 @@ export function kontoloeschungPruefen(
   return port.zaehlen(kontoId);
 }
 
+async function bankbuchungenSchuetzen(port: KontoentfernenPort, kontoId: string): Promise<void> {
+  if ((await port.zaehlen(kontoId)).vonDerBank > 0) throw new FachlicherFehler("konto.bankBleibt");
+}
+
+/** Löscht ein leeres Konto; hängt noch etwas daran, verhindert es der Fremdschlüssel. */
+export async function kontoLoeschen(deps: KontoentfernenDeps, kontoId: string): Promise<void> {
+  await bankbuchungenSchuetzen(deps.port, kontoId);
+  await deps.kontoRepo.loeschen(kontoId);
+}
+
 /**
- * Löscht ein Konto mit allem, was daran hängt.
+ * Löscht ein Konto mit allem, was daran hängt — ausser es liegt etwas von der Bank darauf.
  *
  * **Nur ein STILLGELEGTES Konto**, und diese Bedingung ist der Kern des Entwurfs, keine
  * Schikane: sie macht das Stilllegen zur vorgegebenen Antwort und das Zerstörende zu einer
@@ -122,5 +140,6 @@ export async function kontoVollstaendigLoeschen(
   const konto = (await deps.kontoRepo.alle()).find((k) => k.id === kontoId);
   if (!konto) throw new FachlicherFehler("konto.fehlt");
   if (istAktiv(konto)) throw new FachlicherFehler("konto.nichtStillgelegt");
+  await bankbuchungenSchuetzen(deps.port, kontoId);
   await deps.port.vollstaendig(kontoId);
 }

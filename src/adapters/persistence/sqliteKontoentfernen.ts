@@ -14,6 +14,7 @@
 // der die Unterabfrage liest, und ob SQLite sie vorher materialisiert, ist nichts, worauf
 // man eine Löschung stützen sollte.
 
+import { ABRUF_QUELLEN } from "../../application/import/importLauf";
 import { getDb } from "./db";
 import { journalAnweisung, standLesen } from "./sqliteLedgerRepository";
 import { inTransaktion, type Anweisung } from "./transaktion";
@@ -30,7 +31,7 @@ export const sqliteKontoentfernen: KontoentfernenPort = {
     const eine = async (sql: string, werte: unknown[] = [kontoId]) =>
       (await db.select<{ n: number }[]>(sql, werte))[0]?.n ?? 0;
 
-    const [buchungen, belege, bankverbindung, umbuchungspaare, budgets, ruecklagen, regeln, erkennungsregeln] =
+    const [buchungen, belege, bankverbindung, umbuchungspaare, budgets, ruecklagen, regeln, erkennungsregeln, vonDerBank] =
       await Promise.all([
         eine("SELECT COUNT(*) AS n FROM ist_buchung WHERE konto_id = $1"),
         // Gezählt werden ZAHLUNGEN, nicht Belege: seit dem 06.09.2026 kann eine Zahlung
@@ -53,6 +54,17 @@ export const sqliteKontoentfernen: KontoentfernenPort = {
         eine("SELECT COUNT(*) AS n FROM ruecklage WHERE konto_id = $1"),
         eine("SELECT COUNT(*) AS n FROM vertrag WHERE konto_id = $1 OR gegenkonto_id = $1"),
         eine("SELECT COUNT(*) AS n FROM vertrag_erkennung WHERE konto_id = $1"),
+        // Der Beleg oder seine Buchung liegt hier, und irgendein Beleg der Zahlung kam aus einem
+        // Abruf (`hatBankbeleg`).
+        eine(
+          `SELECT COUNT(*) AS n FROM umsatz_verarbeitung
+            WHERE (zahlungskonto_id = $1
+                   OR istbuchung_id IN (SELECT id FROM ist_buchung WHERE konto_id = $1))
+              AND umsatz_id IN (SELECT COALESCE(r.zahlung_id, r.id)
+                                  FROM umsatz_roh r JOIN import_lauf l ON l.id = r.lauf_id
+                                 WHERE l.quelle IN (${platzhalter(2, ABRUF_QUELLEN.size)}))`,
+          [kontoId, ...ABRUF_QUELLEN],
+        ),
       ]);
 
     return {
@@ -64,6 +76,7 @@ export const sqliteKontoentfernen: KontoentfernenPort = {
       ruecklagen,
       regeln,
       erkennungsregeln,
+      vonDerBank,
     } satisfies Kontoloeschung;
   },
 

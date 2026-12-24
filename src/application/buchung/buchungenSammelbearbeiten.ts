@@ -17,7 +17,7 @@
 // eine Buchung, deren Kategorie sich ändert, erbt ihn hier genauso.
 
 import { FachlicherFehler, type IstBuchung, type Kategorie } from "../../core";
-import { verwerfen, zuruecksetzen } from "../import";
+import { hatBankbeleg, verwerfen, zuruecksetzen } from "../import";
 import type { BuchungenNachId, BuchungenSammelspeichern, KategorieRepository, LedgerPort, UmsatzRepository } from "../ports";
 
 export interface SammelAenderung {
@@ -131,10 +131,8 @@ export async function buchungenSammelbearbeiten(
 }
 
 /**
- * Löscht mehrere Buchungen. `gesperrteIds` sind die Buchungen, die aus einem BANKABRUF
- * stammen: was die Bank geliefert hat, wird nicht von Hand entfernt — beim nächsten Abruf
- * käme es ohnehin zurück, und bis dahin stimmte der Saldo nicht mehr mit ihr überein.
- * Wer eine solche Zeile loswerden will, verwirft sie im Abruf.
+ * Löscht mehrere Buchungen. Was die Bank geliefert hat, bleibt (`bankbuchung.ts`), gleich was
+ * der Aufrufer sagt; `gesperrteIds` nimmt weitere aus.
  *
  * Gesperrt ist die HERKUNFT, nicht das Konto: eine Zeile aus einem Dateiimport oder von
  * Hand ist auch auf einem Bankkonto löschbar — die Bank kennt sie nicht und holt sie
@@ -155,10 +153,10 @@ export async function buchungenLoeschen(
   ledger: LedgerPort,
   buchungen: readonly IstBuchung[],
   gesperrteIds: ReadonlySet<string>,
-  /** Ohne ihn wird nur das Ledger geräumt — die Umsätze bleiben dann stehen. */
-  umsatzRepo?: UmsatzRepository,
+  umsatzRepo: Pick<UmsatzRepository, "alle" | "speichern">,
 ): Promise<{ geloescht: number; gesperrt: number }> {
-  const umsaetze = umsatzRepo ? await umsatzRepo.alle() : [];
+  const umsaetze = await umsatzRepo.alle();
+  const vonDerBank = new Set(umsaetze.filter(hatBankbeleg).map((u) => u.istbuchungId));
   // Für die Umbuchungen: das ganze Ledger, nicht nur die Auswahl. Das Gegenbein liegt auf
   // einem ANDEREN Konto und steht deshalb fast nie mit in der Markierung — der Auszug
   // zeigt ja immer nur eines.
@@ -187,7 +185,7 @@ export async function buchungenLoeschen(
     // Ist EIN Bein geschützt, bleibt das ganze Paar stehen. Ein halb gelöschtes Paar wäre
     // genau der Zustand, den dieser Block verhindert — und „das eine ging, das andere
     // nicht" ist keine Auskunft, mit der jemand etwas anfangen kann.
-    if (beine.some((x) => gesperrteIds.has(x.id))) {
+    if (beine.some((x) => gesperrteIds.has(x.id) || vonDerBank.has(x.id))) {
       gesperrt++;
       for (const x of beine) erledigt.add(x.id);
       continue;
@@ -196,7 +194,7 @@ export async function buchungenLoeschen(
     for (const x of beine) {
       await ledger.loeschen(x.id);
       const u = umsaetze.find((y) => y.istbuchungId === x.id && y.status === "verbucht");
-      if (u && umsatzRepo) await umsatzRepo.speichern(verwerfen(zuruecksetzen(u)));
+      if (u) await umsatzRepo.speichern(verwerfen(zuruecksetzen(u)));
       erledigt.add(x.id);
     }
     // Ein Paar zählt als EINE Löschung: der Nutzer hat eine Zeile markiert und eine

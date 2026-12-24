@@ -8,18 +8,17 @@
 // kennt, gilt für den nächsten nicht.
 
 import { FachlicherFehler, istGeteilt, type Cent, type IstBuchung } from "../../core";
-import { ABRUF_QUELLEN, zuruecksetzen } from "../import";
-import { bankzeileVerwerfen } from "../import/bankzeileVerwerfen";
+import { zuruecksetzen } from "../import";
 import type {
   BelegeNachBuchung,
   BuchungenNachId,
   JournalRepository,
   KategorieRepository,
-  LaeufeNachId,
   LedgerPort,
   UmsatzRepository,
   ZahlungskontoRepository,
 } from "../ports";
+import { vonDerBank } from "./bankbuchung";
 import { belegZuBuchung } from "./belegZuBuchung";
 import { buchungBearbeiten, buchungLoeschen } from "./buchungErfassen";
 import { buchungZuruecksetzen } from "./buchungshistorie";
@@ -143,36 +142,21 @@ export async function umbuchungLoesen(ledger: Ledger, id: string): Promise<void>
 }
 
 /**
- * Nimmt eine Buchung weg, auf dem Weg ihrer Herkunft: was die Bank geliefert hat, wird verworfen,
- * sonst holte es der nächste Abruf zurück; eine Umbuchung geht mit beiden Seiten; was aus einer
- * Datei kam, steht danach wieder im Eingang.
+ * Nimmt eine Buchung weg. Was die Bank geliefert hat, bleibt immer (`bankbuchung.ts`). Eine
+ * Umbuchung geht mit beiden Seiten; kam die andere von der Bank, geht nur diese, und jene steht
+ * danach einzeln da. Was aus einer Datei kam, steht danach wieder im Eingang.
  *
  * `nurDiese`: eine von zwei gleichen. Dann bleibt die andere Seite einer Umbuchung stehen, über
  * sie hat niemand etwas gesagt.
  */
-export async function buchungEntfernen(
-  deps: { readonly ledger: Ledger; readonly umsatzRepo: Belege; readonly laufRepo: LaeufeNachId },
-  id: string,
-  nurDiese = false,
-): Promise<void> {
+export async function buchungEntfernen(deps: { readonly ledger: Ledger; readonly umsatzRepo: Belege }, id: string, nurDiese = false): Promise<void> {
   const b = await holen(deps.ledger, id);
-  if (await kamVonDerBank(deps, id)) {
-    await bankzeileVerwerfen(deps, id);
-    return;
-  }
-  const paar = nurDiese ? undefined : b.transferId;
-  const weg = paar ? (await deps.ledger.alle()).filter((x) => x.transferId === paar).map((x) => x.id) : [id];
+  const seiten = b.transferId && !nurDiese ? (await deps.ledger.alle()).filter((x) => x.transferId === b.transferId).map((x) => x.id) : [id];
+  const weg = (await vonDerBank(deps.umsatzRepo, seiten)).size > 0 ? [id] : seiten;
   const belege = belegZuBuchung(await deps.umsatzRepo.zuBuchungen(weg));
-  if (paar) await umbuchungLoeschen(deps.ledger, paar);
-  else await buchungLoeschen(deps.ledger, id);
+  if (b.transferId && weg.length > 1) await umbuchungLoeschen(deps, b.transferId);
+  else await buchungLoeschen(deps, id);
   for (const u of belege.values()) await deps.umsatzRepo.speichern(zuruecksetzen(u));
-}
-
-/** Dieselbe Frage wie im Kontoauszug: stammt ein Beleg von ihr aus einem Abruf? */
-export async function kamVonDerBank(deps: { readonly umsatzRepo: BelegeNachBuchung; readonly laufRepo: LaeufeNachId }, id: string): Promise<boolean> {
-  const belege = await deps.umsatzRepo.zuBuchungen([id]);
-  if (belege.length === 0) return false;
-  return (await deps.laufRepo.nachIds(belege.map((u) => u.laufId))).some((l) => ABRUF_QUELLEN.has(l.quelle));
 }
 
 /** Zurück auf den Stand, in dem sie entstanden ist. */

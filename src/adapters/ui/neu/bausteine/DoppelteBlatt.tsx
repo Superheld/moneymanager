@@ -1,11 +1,10 @@
-// Zwei Buchungen, die womöglich dieselbe Zahlung sind, nebeneinander gelesen: welche soll weg?
+// Zwei Buchungen, die womöglich dieselbe Zahlung sind, nebeneinander gelesen.
 //
-// Welchen Weg die entfernte nimmt, entscheidet ihre Herkunft (`buchungEntfernen`): eine von der Bank
-// wird verworfen, sonst holte sie der nächste Abruf zurück; eine aus einer Datei steht danach wieder
-// im Import.
+// Entfernen lässt sich nur, was nicht von der Bank kam (`buchungEntfernen`); eine aus einer Datei
+// steht danach wieder im Import. Kamen beide von der Bank, bleibt „Es sind zwei".
 
 import { useTranslation } from "react-i18next";
-import { ABRUF_QUELLEN, type Dublettenvergleich, type Vergleichsseite } from "../../../../application";
+import type { Dublettenvergleich, Vergleichsseite } from "../../../../application";
 import { buchungEntfernen, dublettenFreigeben, dublettenvergleich } from "../../../dienstzugang";
 import { useDatum } from "../../bausteine/einstellungenKontext";
 import { Blatt } from "./Blatt";
@@ -15,8 +14,6 @@ import { Block, Liste, Zeile } from "./Liste";
 import { Klage, useSchreiben, type Schreiben } from "./Schreiben";
 import { Betrag } from "./Zahlen";
 import { Geladenes } from "./Zustaende";
-
-const vonDerBank = (s: Vergleichsseite) => !!s.lauf && ABRUF_QUELLEN.has(s.lauf.quelle);
 
 /**
  * Der Vergleich genau dieses Paars, sonst `null`; bei nur einer Kennung mit ihrem Zwilling, wer es
@@ -42,7 +39,7 @@ export function DoppelteBlatt({ ids, onEntfernt, onSchliessen }: { /** Das Paar,
     onEntfernt?.(s.buchung.id);
   };
   return (
-    <Blatt titel={t("neu.aufgaben.welche")} onSchliessen={onSchliessen}>
+    <Blatt titel={t("neu.aufgaben.doppelt")} onSchliessen={onSchliessen}>
       <Klage fehler={fehler} />
       <Geladenes stand={stand} onNochmal={nochmal}>
         {({ vergleich }) =>
@@ -51,12 +48,14 @@ export function DoppelteBlatt({ ids, onEntfernt, onSchliessen }: { /** Das Paar,
               {[vergleich.links, vergleich.rechts].map((s, i) => (
                 <Block key={s.buchung.id} titel={t(i === 0 ? "neu.aufgaben.dieErste" : "neu.aufgaben.dieZweite")}>
                   <Seite s={s} />
-                  <Knopf zweit gesperrt={laeuft} onKlick={() => void entfernen(s)}>
-                    {t("neu.aufgaben.dieseEntfernen")}
-                  </Knopf>
+                  {!s.vonDerBank && (
+                    <Knopf zweit gesperrt={laeuft} onKlick={() => void entfernen(s)}>
+                      {t("neu.aufgaben.dieseEntfernen")}
+                    </Knopf>
+                  )}
                 </Block>
               ))}
-              <p className="n-leise">{t("neu.aufgaben.folge")}</p>
+              {(!vergleich.links.vonDerBank || !vergleich.rechts.vonDerBank) && <p className="n-leise">{t("neu.aufgaben.folge")}</p>}
               <EsSindZwei v={vergleich} schreiben={schreiben} laeuft={laeuft} onFertig={onSchliessen} />
             </>
           ) : (
@@ -89,7 +88,7 @@ function Seite({ s }: { s: Vergleichsseite }) {
     ["zweck", s.umsatz?.verwendungszweck],
     ["notiz", s.buchung.notiz],
     ["kategorie", s.kategorieName],
-    ["herkunft", s.lauf && [t(vonDerBank(s) ? "neu.aufgaben.vonDerBank" : "neu.aufgaben.ausDatei"), s.lauf.dateiname, datum.mitJahr(s.lauf.zeitpunkt)].filter(Boolean).join(", ")],
+    ["herkunft", s.lauf && [t(s.vonDerBank ? "neu.aufgaben.vonDerBank" : "neu.aufgaben.ausDatei"), !s.vonDerBank && s.lauf.dateiname, datum.mitJahr(s.lauf.zeitpunkt)].filter(Boolean).join(", ")],
   ];
   return (
     <Liste>

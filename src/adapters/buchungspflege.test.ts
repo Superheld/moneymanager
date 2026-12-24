@@ -8,6 +8,8 @@ import type { Database } from "sql.js";
 import { frischeDb, pluginApi, sqlLaden } from "../testwerkzeug/harness";
 import { seedEinspielen } from "../testwerkzeug/seedDaten";
 import * as dienste from "./dienste";
+import { zuruecksetzen } from "../application/import";
+import { sqliteUmsatzRepository } from "./persistence/sqliteImportRepositories";
 import { sqliteLedgerRepository } from "./persistence/sqliteLedgerRepository";
 
 const halter = vi.hoisted(() => {
@@ -138,15 +140,70 @@ describe("buchungUmbuchen und umbuchungLoesen", () => {
   });
 });
 
-describe("buchungEntfernen nimmt den Weg der Herkunft", () => {
-  it("von der Bank: verworfen, damit der nächste Abruf sie nicht zurückholt", async () => {
+describe("Was die Bank geliefert hat, löscht kein Weg", () => {
+  const steht = async (id: string) => {
+    expect(await buchung(id)).toBeDefined();
+    expect(status(id)).toBe("verbucht");
+  };
+
+  it("keiner der Aufrufe, und danach steht alles wie vorher", async () => {
     eingelesen("bank", "fints");
+    const davor = await buchung("bank");
     expect(await dienste.buchungsbearbeitung("bank")).toMatchObject({ vonDerBank: true, zurueckInDenEingang: false });
-    await dienste.buchungEntfernen("bank");
-    expect(await buchung("bank")).toBeUndefined();
-    expect(status("bank")).toBe("verworfen");
+    const [beleg] = await sqliteUmsatzRepository.zuBuchungen(["bank"]);
+    for (const weg of [
+      () => dienste.buchungEntfernen("bank"),
+      () => dienste.buchungEntfernen("bank", true),
+      () => dienste.buchungLoeschen("bank"),
+      () => dienste.bankzeileVerwerfen("bank"),
+      // Ohne ihren Beleg wüsste niemand mehr, woher sie kam.
+      () => dienste.umsatzSpeichern(zuruecksetzen(beleg)),
+    ])
+      await expect(weg()).rejects.toMatchObject({ code: "buchung.bankBleibt" });
+    expect(await dienste.buchungenLoeschen([davor], new Set())).toEqual({ geloescht: 0, gesperrt: 1 });
+    expect(await buchung("bank")).toEqual(davor);
+    await steht("bank");
   });
 
+  it("auch nicht, wenn sie zuerst aus einer Datei kam und der Abruf sie bestätigt hat", async () => {
+    eingelesen("datei", "datei");
+    db.run(
+      `INSERT INTO umsatz_roh (id, lauf_id, zahlung_id, buchungstag, betrag, waehrung, gegenpartei, verwendungszweck, roh_hash)
+       VALUES ('u-abruf', (SELECT id FROM import_lauf WHERE quelle = 'fints' LIMIT 1), 'u-datei', '2026-06-08', -4321, 'EUR', 'Ohlert', 'Probe', 'h-abruf')`,
+    );
+    const b = (await dienste.buchungsbearbeitung("datei"))!;
+    expect(b).toMatchObject({ vonDerBank: true, zurueckInDenEingang: false });
+    expect(b.beleg!.datei).toBeUndefined();
+    await expect(dienste.buchungEntfernen("datei")).rejects.toMatchObject({ code: "buchung.bankBleibt" });
+    await steht("datei");
+  });
+
+  it("an einer Umbuchung geht nur die Seite von Hand, die andere steht danach einzeln da", async () => {
+    eingelesen("bank", "fints", -1500);
+    await dienste.buchungUmbuchen("bank", { kontoId: "konto-bar" });
+    const hand = (await dienste.buchungsbearbeitung("bank"))!.gegenbuchung!.id;
+    expect(await dienste.buchungsbearbeitung(hand)).toMatchObject({ vonDerBank: false, zurueckInDenEingang: false, gegenbuchung: { id: "bank", vonDerBank: true } });
+    await expect(dienste.umbuchungLoeschen((await buchung("bank")).transferId!)).rejects.toMatchObject({ code: "buchung.bankBleibt" });
+    await expect(dienste.buchungEntfernen("bank")).rejects.toMatchObject({ code: "buchung.bankBleibt" });
+    expect(await buchung(hand)).toBeDefined();
+    await dienste.buchungEntfernen(hand);
+    expect(await buchung(hand)).toBeUndefined();
+    expect(await buchung("bank")).toMatchObject({ betrag: -1500 });
+    expect((await buchung("bank")).transferId).toBeUndefined();
+    await steht("bank");
+  });
+
+  it("ein Konto, auf dem etwas von ihr liegt, lässt sich nur stilllegen", async () => {
+    const anzahl = () => wert("SELECT count(*) FROM ist_buchung WHERE konto_id = 'konto-giro'");
+    const vorher = anzahl();
+    await expect(dienste.kontoLoeschen("konto-giro")).rejects.toMatchObject({ code: "konto.bankBleibt" });
+    await dienste.kontoStilllegen("konto-giro");
+    await expect(dienste.kontoVollstaendigLoeschen("konto-giro")).rejects.toMatchObject({ code: "konto.bankBleibt" });
+    expect(anzahl()).toBe(vorher);
+  });
+});
+
+describe("buchungEntfernen bei allem anderen", () => {
   it("aus einer Datei: wieder im Eingang", async () => {
     eingelesen("datei", "datei");
     expect(await dienste.buchungsbearbeitung("datei")).toMatchObject({ vonDerBank: false, zurueckInDenEingang: true, beleg: { empfaenger: "Ohlert", zweck: "Probe" } });

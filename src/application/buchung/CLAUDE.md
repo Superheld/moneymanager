@@ -14,12 +14,33 @@ Maske hielt:
   ist (`split.erstAufheben`): sonst stimmte die Summe der Teile nicht, oder sie zählten an einer
   Umbuchung weiter.
 - **Zieht die Buchung um, zieht ihr Beleg mit.**
-- **Ihren Weg beim Löschen nimmt eine Zeile nach ihrer Herkunft** (`buchungEntfernen`): von der Bank
-  verworfen, eine Umbuchung ganz, was aus einer Datei kam, zurück in den Eingang. Eine von zwei
-  gleichen geht allein (`nurDiese`).
+- **Löschen** (`buchungEntfernen`): eine Umbuchung geht ganz, was aus einer Datei kam, zurück in
+  den Eingang. Eine von zwei gleichen geht allein (`nurDiese`). Was die Bank geliefert hat, bleibt
+  (unten).
 
 Fällt die alte Oberfläche weg, bleiben die Use-Cases darunter; ihre Aufrufe mit ganzen Buchungen in
 `adapters/dienste.ts` gehen mit ihr.
+
+## Was die Bank geliefert hat, wird nie gelöscht
+
+Entschieden vom Eigentümer am 2026-12-24: „bankbuchungen sollten nie gelöscht werden können. nur die
+händisch angelegten dinge sind rückgängigmachbar“. Der Grund: die Bank ist die Quelle. Ohne ihre
+Buchung wiche der Kontostand von ihrem ab, und nachholen lässt sie sich nur, solange das Institut sie
+noch vorhält.
+
+- **Jeder Löschweg fragt `bankbuchung.ts`**, bevor er schreibt: einzeln, als Umbuchung, viele
+  zugleich. Das Konto steht unter der Buchung und zählt selbst (`core/konten/CLAUDE.md`). Eine Maske
+  allein genügt nicht, ein Gerät am Server ruft den Use-Case; sie lässt nur den Knopf weg.
+- **Es zählt jeder Beleg der Zahlung** (`hatBankbeleg`), nicht nur der namengebende: eine Zeile aus
+  einer Datei, die ein Abruf bestätigt hat, ist eine von der Bank.
+- **An einer Umbuchung geht nur die Seite, die nicht von der Bank kam**; die andere steht danach
+  einzeln da, wie nach „Trennen“.
+- **Der Beleg löst sich nicht von seiner Buchung** (`belegstandSpeichern`): sonst wüsste niemand
+  mehr, woher sie kam, und sie liesse sich im nächsten Schritt löschen.
+- **Was jemand an ihr geändert hat, bleibt änderbar** und lässt sich zurücknehmen: Kategorie,
+  Bezeichnung, Aufteilung, Umbuchung.
+
+Früher liessen sich Zeilen von der Bank verwerfen. Was so verworfen ist, bleibt es.
 
 ## Wie weit die App den GoBD folgt
 
@@ -46,12 +67,12 @@ Fassung steht als eigener Beleg daneben, statt in die vorhandene Zeile geschrieb
 werden. Was eine Quelle geliefert hat, steht unverändert da.
 
 **Seit 2026-09-13 lässt er sich aber LÖSCHEN**, an genau einer Stelle: beim endgültigen
-Löschen eines stillgelegten Kontos (siehe `src/core/konten/CLAUDE.md`). Das ist kein Widerspruch zum Absatz darüber
+Löschen eines stillgelegten Kontos (siehe `src/core/konten/CLAUDE.md`), und seit 2026-12-24 nie
+ein Beleg von der Bank. Das ist kein Widerspruch zum Absatz darüber
 — unveränderlich heisst „nicht umgeschrieben", und eine gelöschte Zeile behauptet nichts
 Falsches. Es ist trotzdem die Grenze der Unveränderbarkeit, und sie gehört benannt statt
 beiläufig überschritten: der Inhalt der Buchungen bleibt im `buchung_journal`, der WORTLAUT
-der Bankzeile nicht. Die Rückfrage sagt es mit, weil ein Institut Umsätze nur begrenzt
-vorhält — nach der Frist ist diese Datei die einzige Stelle, an der sie standen.
+der eingelesenen Zeile nicht.
 
 **Änderungen an Buchungen sind protokolliert.** Jedes Anlegen, Ändern und Löschen schreibt
 einen Eintrag ins `buchung_journal` — mit dem ganzen Zustand vorher und nachher, nicht mit
@@ -103,7 +124,7 @@ weiter unten.
 
 ### Was offen ist, und warum
 
-- **Storno statt Löschen.** Eine gelöschte Buchung verschwindet weiterhin aus dem Ledger;
+- **Storno statt Löschen.** Eine gelöschte Buchung (von Hand oder aus einer Datei) verschwindet weiterhin aus dem Ledger;
   nur ihr letzter Stand bleibt im Journal. Streng genommen verlangen die GoBD, dass sie
   sichtbar bleibt und durch eine Gegenbuchung aufgehoben wird. Das ist eine
   Bedienentscheidung, keine technische — und sie ändert, wie sich die App anfühlt.

@@ -84,6 +84,20 @@ describe("zaehlen", () => {
     expect(l.bankverbindung).toBe(true);
   });
 
+  it("zählt, was von der Bank kam: am zweiten Beleg erkannt, und auch auf ein anderes Konto umgezogen", async () => {
+    bestand();
+    zahlungMitZweiBelegen("u1", "u1b");
+    expect((await sqliteKontoentfernen.zaehlen("alt")).vonDerBank).toBe(0);
+    // Erst aus einer Datei, dann vom Abruf bestätigt: der namengebende Lauf bleibt die Datei.
+    db.run("INSERT INTO import_lauf (id, quelle, zeitpunkt) VALUES ('l2','fints','2026-05-02T00:00:00.000Z')");
+    db.run("UPDATE umsatz_roh SET lauf_id = 'l2' WHERE id = 'u1b'");
+    expect((await sqliteKontoentfernen.zaehlen("alt")).vonDerBank).toBe(1);
+    expect((await sqliteKontoentfernen.zaehlen("neu")).vonDerBank).toBe(0);
+    buchung("b1", "neu");
+    db.run("UPDATE umsatz_verarbeitung SET istbuchung_id = 'b1' WHERE umsatz_id = 'u1'");
+    expect((await sqliteKontoentfernen.zaehlen("neu")).vonDerBank).toBe(1);
+  });
+
   it("zählt ein Gegenbein auf einem ANDEREN Konto als Paarung", async () => {
     bestand();
     buchung("b1", "alt", { transfer_id: "t1", gegenkonto_id: "neu" });

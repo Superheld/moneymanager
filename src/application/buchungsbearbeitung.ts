@@ -8,7 +8,7 @@
 // **Liegt direkt in `src/application/`**, weil Verträge und Rücklagen über der Buchung liegen.
 
 import { FachlicherFehler, istAktiv, unterschiede, waehlbareKonten, type Cent, type IstBuchung, type Journalart, type Vergleichsfeld } from "../core";
-import { ABRUF_QUELLEN } from "./import";
+import { ABRUF_QUELLEN, hatBankbeleg } from "./import";
 import { zeilenname } from "./buchung/buchungszeile";
 import { historieLaden, type Rueckwegstand } from "./buchung/buchungshistorie";
 import { buchungsdetailLaden, type BuchungsdetailDeps } from "./buchungsdetail";
@@ -37,7 +37,7 @@ export interface Buchungsbearbeitung {
   /** Nur bei einer aufgeteilten Buchung; die Beträge tragen das Vorzeichen der Buchung. */
   readonly teile?: readonly { readonly kategorieId: string; readonly betrag: Cent; readonly notiz?: string }[];
   /** Nur bei einer Umbuchung: ihre andere Seite. */
-  readonly gegenbuchung?: Benannt & { readonly konto: string };
+  readonly gegenbuchung?: Benannt & { readonly konto: string; /** Sie bleibt, auch wenn diese hier gelöscht wird. */ readonly vonDerBank?: true };
   /** Wo eine Gegenseite entstehen darf: nicht an der Bank, die meldet ihre selbst. */
   readonly gegenkonten: readonly Benannt[];
   /** Fehlt an der ankommenden Seite einer Umbuchung: ein Vertrag beschreibt, was abgeht. */
@@ -55,6 +55,7 @@ export interface Buchungsbearbeitung {
   readonly beleg?: { readonly empfaenger: string; readonly zweck: string; readonly am?: string; readonly datei?: string };
   /** Als was sie zählt und warum, je Teil einmal; dieselbe Einordnung, mit der die Übersicht rechnet. */
   readonly einordnung: readonly Buchungseinordnung[];
+  /** Dann lässt sie sich nicht löschen. */
   readonly vonDerBank: boolean;
   /** Nach dem Löschen steht wieder etwas im Eingang. */
   readonly zurueckInDenEingang: boolean;
@@ -67,8 +68,11 @@ export async function buchungsbearbeitungLaden(deps: BuchungsdetailDeps, istId: 
   if (!b) return null;
   const kategorieName = (id: string) => d.kategorien.find((k) => k.id === id)?.name ?? "";
   const kontoName = (id: string) => d.konten.find((k) => k.id === id)?.bezeichnung ?? "";
-  const vonDerBank = !!d.lauf && ABRUF_QUELLEN.has(d.lauf.quelle);
+  const vonDerBank = !!d.beleg && hatBankbeleg(d.beleg);
+  // Kam sie zuerst aus einer Datei und dann von der Bank, zählt hier der Abruf.
+  const geholt = d.beleg?.belege?.find((x) => ABRUF_QUELLEN.has(x.quelle))?.zeitpunkt ?? d.lauf?.zeitpunkt;
   const gegen = d.gegenbuchung;
+  const gegenBank = !!gegen && d.belege.some((u) => u.istbuchungId === gegen.id && hatBankbeleg(u));
   return {
     id: b.id,
     datum: b.datum,
@@ -80,7 +84,7 @@ export async function buchungsbearbeitungLaden(deps: BuchungsdetailDeps, istId: 
     ...(b.zuPruefen ? { ansehen: true as const } : {}),
     konten: waehlbareKonten(d.konten, b.kontoId).map((k) => ({ id: k.id, name: k.bezeichnung, ...(d.onlineKonten.has(k.id) ? { anDerBank: true as const } : {}) })),
     ...(b.aufteilungen?.length ? { teile: b.aufteilungen.map((a) => ({ kategorieId: a.kategorieId, betrag: a.betrag, ...(a.notiz ? { notiz: a.notiz } : {}) })) } : {}),
-    ...(gegen ? { gegenbuchung: { id: gegen.id, name: zeilenname(gegen, undefined), konto: kontoName(gegen.kontoId) } } : {}),
+    ...(gegen ? { gegenbuchung: { id: gegen.id, name: zeilenname(gegen, undefined), konto: kontoName(gegen.kontoId), ...(gegenBank ? { vonDerBank: true as const } : {}) } } : {}),
     gegenkonten: d.konten.filter((k) => k.id !== b.kontoId && istAktiv(k) && !d.onlineKonten.has(k.id)).map((k) => ({ id: k.id, name: k.bezeichnung })),
     ...(b.transferId && b.betrag > 0
       ? {}
@@ -98,14 +102,14 @@ export async function buchungsbearbeitungLaden(deps: BuchungsdetailDeps, istId: 
           beleg: {
             empfaenger: d.beleg.gegenpartei ?? "",
             zweck: d.beleg.verwendungszweck ?? "",
-            ...(d.lauf ? { am: d.lauf.zeitpunkt.slice(0, 10) } : {}),
-            ...(d.lauf?.dateiname ? { datei: d.lauf.dateiname } : {}),
+            ...(geholt ? { am: geholt.slice(0, 10) } : {}),
+            ...(!vonDerBank && d.lauf?.dateiname ? { datei: d.lauf.dateiname } : {}),
           },
         }
       : {}),
     einordnung: d.einordnung,
     vonDerBank,
-    zurueckInDenEingang: !vonDerBank && d.belege.length > 0,
+    zurueckInDenEingang: !vonDerBank && (gegenBank ? !!d.beleg : d.belege.length > 0),
   };
 }
 

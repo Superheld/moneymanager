@@ -44,6 +44,15 @@ export interface Beleg extends Belegfelder {
 }
 
 /**
+ * Hat die Bank diese Zahlung gemeldet? Gefragt sind ALLE ihre Belege, nicht nur der
+ * namengebende: wer erst eine Datei einliest und danach dieselben Monate abruft, hat eine
+ * Zahlung, deren Lauf die Datei nennt und die trotzdem bei der Bank steht.
+ */
+export function hatBankbeleg(u: Pick<Umsatz, "belege">): boolean {
+  return (u.belege ?? []).some((b) => ABRUF_QUELLEN.has(b.quelle));
+}
+
+/**
  * Der Rang einer Quelle — kleiner ist staerker.
  *
  * Die Ordnung ist keine Geschmacksfrage: die Bank ist die QUELLE einer Zahlung, eine

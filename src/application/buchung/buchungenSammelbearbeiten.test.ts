@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { IstBuchung, Kategorie } from "../../core";
 import type { Umsatz } from "../import";
-import type { LedgerPort, UmsatzRepository } from "../ports";
+import type { LedgerPort } from "../ports";
 import { buchungenLoeschen, buchungenSammelbearbeiten } from "./buchungenSammelbearbeiten";
 
 function memLedger(start: IstBuchung[] = []): LedgerPort & { daten: IstBuchung[] } {
@@ -19,6 +19,9 @@ function memLedger(start: IstBuchung[] = []): LedgerPort & { daten: IstBuchung[]
     },
   };
 }
+
+/** Von Hand eingetragen: keine Buchung hat einen Beleg. */
+const OHNE_BELEGE = { alle: async (): Promise<Umsatz[]> => [], speichern: async () => {} };
 
 const KATEGORIEN: Kategorie[] = [
   { id: "essen", name: "Lebensmittel", defaultCharakter: "Aufwand" },
@@ -94,7 +97,7 @@ describe("buchungenSammelbearbeiten", () => {
 describe("buchungenLoeschen", () => {
   it("löscht die gewählten Buchungen", async () => {
     const ledger = memLedger([b({ id: "1" }), b({ id: "2" })]);
-    const erg = await buchungenLoeschen(ledger, [...ledger.daten], new Set());
+    const erg = await buchungenLoeschen(ledger, [...ledger.daten], new Set(), OHNE_BELEGE);
     expect(erg).toEqual({ geloescht: 2, gesperrt: 0 });
     expect(ledger.daten).toHaveLength(0);
   });
@@ -112,7 +115,7 @@ describe("buchungenLoeschen", () => {
     const umsatzRepo = {
       async alle() { return umsaetze; },
       async speichern(u: Umsatz) { umsaetze[0] = u; },
-    } as unknown as UmsatzRepository;
+    };
 
     await buchungenLoeschen(ledger, [...ledger.daten], new Set(), umsatzRepo);
 
@@ -123,19 +126,20 @@ describe("buchungenLoeschen", () => {
     expect(umsaetze[0].istbuchungId).toBeUndefined();
   });
 
-  it("räumt ohne Umsatz-Repository nur das Ledger", async () => {
-    const ledger = memLedger([b({ id: "1" })]);
-    await buchungenLoeschen(ledger, [...ledger.daten], new Set());
-    expect(ledger.daten).toHaveLength(0);
+  it("lässt stehen, was von der Bank kam, auch wenn der Aufrufer es nicht sperrt", async () => {
+    const ledger = memLedger([b({ id: "1" }), b({ id: "2" })]);
+    const beleg = (id: string, quelle: string): Umsatz => {
+      const felder = { id: `u${id}`, laufId: "l1", buchungstag: "2026-08-11", betrag: -5700, waehrung: "EUR", gegenpartei: "Musterladen", verwendungszweck: "", rohHash: `h${id}` };
+      return { ...felder, zahlungskontoId: "giro", status: "verbucht", istbuchungId: id, belege: [{ ...felder, quelle, zeitpunkt: "2026-08-12" }] };
+    };
+    const umsatzRepo = { ...OHNE_BELEGE, alle: async () => [beleg("1", "fints"), beleg("2", "finanzguru")] };
+    expect(await buchungenLoeschen(ledger, [...ledger.daten], new Set(), umsatzRepo)).toEqual({ geloescht: 1, gesperrt: 1 });
+    expect(ledger.daten.map((x) => x.id)).toEqual(["1"]);
   });
 
-  it("lässt stehen, was aus einem Bankabruf kam — und nur das", async () => {
-    // Was die Bank geliefert hat, käme beim nächsten Abruf ohnehin zurück — und bis
-    // dahin stimmte der Saldo nicht mehr mit ihr überein. Gesperrt ist die HERKUNFT der
-    // Buchung, nicht ihr Konto: „2" liegt auf demselben Bankkonto, kam aber aus einer
-    // Datei und ist deshalb löschbar.
+  it("lässt stehen, was der Aufrufer sperrt", async () => {
     const ledger = memLedger([b({ id: "1", kontoId: "giro" }), b({ id: "2", kontoId: "giro" })]);
-    const erg = await buchungenLoeschen(ledger, [...ledger.daten], new Set(["2"]));
+    const erg = await buchungenLoeschen(ledger, [...ledger.daten], new Set(["2"]), OHNE_BELEGE);
     expect(erg).toEqual({ geloescht: 1, gesperrt: 1 });
     expect(ledger.daten.map((x) => x.id)).toEqual(["2"]);
   });
@@ -159,7 +163,7 @@ describe("buchungenLoeschen — Umbuchungen", () => {
 
   it("nimmt das Gegenbein mit, auch wenn nur eines markiert ist", async () => {
     const ledger = memLedger([bein("a", "giro", -5000), bein("b", "spar", 5000)]);
-    const erg = await buchungenLoeschen(ledger, [ledger.daten[0]], new Set());
+    const erg = await buchungenLoeschen(ledger, [ledger.daten[0]], new Set(), OHNE_BELEGE);
 
     expect(ledger.daten).toHaveLength(0);
     // EINE Loeschung, nicht zwei: markiert war eine Zeile, weggeworfen eine Umbuchung.
@@ -168,7 +172,7 @@ describe("buchungenLoeschen — Umbuchungen", () => {
 
   it("zaehlt ein Paar auch dann einmal, wenn beide Beine markiert sind", async () => {
     const ledger = memLedger([bein("a", "giro", -5000), bein("b", "spar", 5000)]);
-    const erg = await buchungenLoeschen(ledger, ledger.daten, new Set());
+    const erg = await buchungenLoeschen(ledger, ledger.daten, new Set(), OHNE_BELEGE);
     expect(ledger.daten).toHaveLength(0);
     expect(erg.geloescht).toBe(1);
   });
@@ -180,7 +184,7 @@ describe("buchungenLoeschen — Umbuchungen", () => {
    */
   it("laesst das Paar ganz stehen, wenn ein Bein geschuetzt ist", async () => {
     const ledger = memLedger([bein("a", "giro", -5000), bein("b", "spar", 5000)]);
-    const erg = await buchungenLoeschen(ledger, [ledger.daten[0]], new Set(["b"]));
+    const erg = await buchungenLoeschen(ledger, [ledger.daten[0]], new Set(["b"]), OHNE_BELEGE);
 
     expect(ledger.daten).toHaveLength(2);
     expect(erg).toEqual({ geloescht: 0, gesperrt: 1 });
@@ -192,7 +196,7 @@ describe("buchungenLoeschen — Umbuchungen", () => {
       bein("b", "spar", 5000),
       b({ id: "einzeln", kontoId: "giro" }),
     ]);
-    await buchungenLoeschen(ledger, [ledger.daten[0]], new Set());
+    await buchungenLoeschen(ledger, [ledger.daten[0]], new Set(), OHNE_BELEGE);
     expect(ledger.daten.map((x) => x.id)).toEqual(["einzeln"]);
   });
 });

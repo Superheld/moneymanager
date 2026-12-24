@@ -22,6 +22,9 @@ function memLedger(): LedgerPort & { daten: IstBuchung[] } {
   };
 }
 
+/** Keine Buchung hat einen Beleg. */
+const umsatzRepo = { zuBuchungen: async () => [] };
+
 describe("buchungErfassen", () => {
   it("legt eine manuelle Ausgabe an (Betrag negativ)", async () => {
     const ledger = memLedger();
@@ -97,7 +100,7 @@ describe("buchungErfassen", () => {
   it("buchungLoeschen entfernt die Buchung", async () => {
     const ledger = memLedger();
     const b = await buchungErfassen(ledger, { kontoId: "bar", datum: "2026-06-17", betrag: euroZuCent(5), charakter: "Aufwand" });
-    await buchungLoeschen(ledger, b.id);
+    await buchungLoeschen({ ledger, umsatzRepo }, b.id);
     expect(ledger.daten).toHaveLength(0);
   });
 });
@@ -335,7 +338,7 @@ describe("buchungLoeschen und Umbuchungen", () => {
     const ledger = memLedger();
     for (const b of paar()) await ledger.speichern(b);
 
-    await buchungLoeschen(ledger, "a");
+    await buchungLoeschen({ ledger, umsatzRepo }, "a");
 
     expect(ledger.daten).toHaveLength(1);
     const uebrig = ledger.daten[0];
@@ -352,7 +355,7 @@ describe("buchungLoeschen und Umbuchungen", () => {
   it("löscht das Gegenbein nicht mit", async () => {
     const ledger = memLedger();
     for (const b of paar()) await ledger.speichern(b);
-    await buchungLoeschen(ledger, "a");
+    await buchungLoeschen({ ledger, umsatzRepo }, "a");
     expect(ledger.daten.map((x) => x.id)).toEqual(["b"]);
     expect(ledger.daten[0].betrag).toBe(5000);
   });
@@ -361,7 +364,7 @@ describe("buchungLoeschen und Umbuchungen", () => {
     const ledger = memLedger();
     await ledger.speichern({ id: "x", datum: "2026-08-12", betrag: -900, kontoId: "giro",
       charakter: "Aufwand", quelle: "manuell" });
-    await buchungLoeschen(ledger, "x");
+    await buchungLoeschen({ ledger, umsatzRepo }, "x");
     expect(ledger.daten).toHaveLength(0);
   });
 });

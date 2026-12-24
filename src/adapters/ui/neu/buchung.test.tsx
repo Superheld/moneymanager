@@ -250,6 +250,22 @@ describe("Warum sie so zählt", () => {
 });
 
 describe("Die Notiz an einem Teil", () => {
+  it("lässt sich ändern und an einem anderen dazuschreiben", async () => {
+    const id = await bar(-1500);
+    await dienste.buchungAufteilen(id, [{ kategorieId: "kat-haushalt", betrag: 1000 }, { kategorieId: "kat-steuern", betrag: 500, notiz: "Kesselmann" }]);
+    const { u, blatt } = await mehrVon(id);
+    await u.click(blatt.getByRole("button", { name: anfang("neu.buchung.aufteilungAendern") }));
+    const d = await dialog(t("neu.buchung.aufteilen"));
+    const da = await d.findByRole("textbox", { name: t("neu.buchung.teilNotiz") });
+    await u.clear(da);
+    await u.type(da, "Vibora");
+    await u.click(d.getByRole("button", { name: anfang("neu.buchung.teilNotizDazu") }));
+    await u.type(d.getAllByRole("textbox", { name: t("neu.buchung.teilNotiz") })[1], "Ohlert");
+    await u.click(d.getByRole("button", { name: t("neu.speichern") }));
+    await nurEins();
+    expect(((await buchung(id)).aufteilungen ?? []).map((a) => [a.kategorieId, a.notiz]).sort()).toEqual([["kat-haushalt", "Ohlert"], ["kat-steuern", "Vibora"]]);
+  });
+
   it("steht im Blatt neben ihrer Kategorie", async () => {
     const id = await bar(-1500);
     await dienste.buchungAufteilen(id, [{ kategorieId: "kat-haushalt", betrag: 1000, notiz: "Kesselmann" }, { kategorieId: "kat-steuern", betrag: 500 }]);
@@ -342,7 +358,7 @@ describe("Vertrag, Rücklage, merken", () => {
 });
 
 describe("Woher, was geändert wurde, und weg damit", () => {
-  it("zeigt, was die Bank geschickt hat, und verwirft mit der Folge für den Kontostand", async () => {
+  it("zeigt, was die Bank geschickt hat, und bietet dort kein Löschen an", async () => {
     db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, charakter, quelle) VALUES ('bank', '2026-06-08', -4321, 'konto-giro', 'Aufwand', 'import')");
     db.run(
       `INSERT INTO umsatz_roh (id, lauf_id, zahlung_id, buchungstag, betrag, waehrung, gegenpartei, verwendungszweck, roh_hash)
@@ -355,14 +371,16 @@ describe("Woher, was geändert wurde, und weg damit", () => {
     expect(d.getByText("Ohlert")).toBeInTheDocument();
     expect(d.getByText("Probezweck")).toBeInTheDocument();
     await u.click(d.getByRole("button", { name: t("neu.schliessen") }));
-    await u.click(blatt.getByRole("button", { name: t("neu.buchung.verwerfen") }));
-    const frage = await dialog(t("neu.buchung.wirklich", { name: "Gesucht" }));
-    expect(glatt(screen.getByRole("dialog", { name: t("neu.buchung.wirklich", { name: "Gesucht" }) }).textContent)).toContain("43,21");
-    expect(await buchung("bank")).toBeDefined();
-    await u.click(frage.getByRole("button", { name: t("neu.buchung.verwerfen") }));
+    for (const k of ["loeschen", "umbuchungLoeschen"]) expect(blatt.queryByRole("button", { name: t(`neu.buchung.${k}`) })).toBeNull();
+  });
+
+  it("eine von Hand eingetragene lässt sich löschen", async () => {
+    const id = await bar();
+    const { u, blatt } = await mehrVon(id);
+    await u.click(blatt.getByRole("button", { name: t("neu.buchung.loeschen") }));
+    await u.click((await dialog(t("neu.buchung.wirklich", { name: "Gesucht" }))).getByRole("button", { name: t("neu.buchung.loeschen") }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await buchung("bank")).toBeUndefined();
-    expect(wert("SELECT status FROM umsatz_verarbeitung WHERE umsatz_id = 'u-bank'")).toBe("verworfen");
+    expect(await buchung(id)).toBeUndefined();
   });
 
   it("nennt die Änderungen und nimmt sie nach einer Rückfrage zurück", async () => {
@@ -394,7 +412,7 @@ describe("Woher, was geändert wurde, und weg damit", () => {
     });
     const { u, blatt } = await mehrVon("eins");
     await u.click(blatt.getByRole("button", { name: anfang("neu.buchung.doppelt") }));
-    const d = await dialog(t("neu.aufgaben.welche"));
+    const d = await dialog(t("neu.aufgaben.doppelt"));
     expect(await d.findAllByText("Tielbeck")).toHaveLength(2);
     await u.click(d.getByRole("button", { name: t("neu.aufgaben.esSindZwei") }));
     await nurEins();
