@@ -60,6 +60,11 @@ function Zeilen({ b, name, onWechseln, onEntfernt }: { b: Buchungsbearbeitung; n
   return (
     <>
       <Klage fehler={fehler} />
+      {b.einordnung.map((e, i) => (
+        <p className="n-leise" key={i}>
+          {t(`neu.buchung.zaehltWeil.${zaehltWeil(e)}`, { name: e.budgetName ?? e.vertragsname })}
+        </p>
+      ))}
       <Liste>
         {!gegen && <Zeile name={t(b.teile ? "neu.buchung.aufteilungAendern" : "neu.buchung.aufteilen")} klein={t("neu.buchung.aufteilenKlein")} onKlick={() => setOffen("aufteilen")} />}
         {/* Eine Umbuchung trägt keine Teile: die Aufteilung geht vorher weg. */}
@@ -122,6 +127,16 @@ function Zeilen({ b, name, onWechseln, onEntfernt }: { b: Buchungsbearbeitung; n
       )}
     </>
   );
+}
+
+/** Welcher Satz sagt, als was die Buchung zählt und warum. Entschieden ist es schon, hier wird nur gewählt. */
+function zaehltWeil(e: Buchungsbearbeitung["einordnung"][number]) {
+  if (e.wartetAuf) return "wartet";
+  if (e.art === "fixkosten" && !e.vertragsname) return "vertragOhneName";
+  if (e.art === "ruecklage" && !e.budgetName) return "ruecklageOhneName";
+  // Auf ein Konto für die Vorsorge überwiesen, oder ohne Gegenseite aus der App hinaus.
+  if (e.art === "vorsorge" && e.intern) return "vorsorgeKonto";
+  return e.art;
 }
 
 function Folge({ b }: { b: Buchungsbearbeitung }) {

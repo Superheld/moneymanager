@@ -29,7 +29,17 @@ const SEIT_WANN_ZURUECK = 36;
 
 const schluessel = (name: string) => name.trim().toLocaleLowerCase("de");
 
-export function BudgetNeu({ idee, onSchliessen }: { /** Ein angenommener Vorschlag: seine Kategorie, Art und sein Betrag stehen schon da. */ idee?: Budgetidee; onSchliessen: () => void }) {
+export function BudgetNeu({
+  idee,
+  kategorieId,
+  onSchliessen,
+}: {
+  /** Ein angenommener Vorschlag: seine Kategorie, Art und sein Betrag stehen schon da. */
+  idee?: Budgetidee;
+  /** Nur die Kategorie steht schon da; Art und Betrag nimmt die App wie sonst an. */
+  kategorieId?: string;
+  onSchliessen: () => void;
+}) {
   const { t } = useTranslation();
   const dazu = useKontoDazu({ text: "neu.budgets.erstKonto", bleiben: true });
   const { stand, nochmal } = useFrisch(() => budgetwahl(heute()), "wahl", HAENGT_AM_GELD);
@@ -40,7 +50,7 @@ export function BudgetNeu({ idee, onSchliessen }: { /** Ein angenommener Vorschl
           wahl.konten.length === 0 ? (
             dazu.leer
           ) : (
-            <Eingabe wahl={wahl} idee={idee} onFertig={onSchliessen} />
+            <Eingabe wahl={wahl} idee={idee} kategorieId={idee?.kategorieId ?? kategorieId} onFertig={onSchliessen} />
           )
         }
       </Geladenes>
@@ -49,12 +59,12 @@ export function BudgetNeu({ idee, onSchliessen }: { /** Ein angenommener Vorschl
   );
 }
 
-function Eingabe({ wahl, idee, onFertig }: { wahl: Budgetwahl; idee?: Budgetidee; onFertig: () => void }) {
+function Eingabe({ wahl, idee, kategorieId, onFertig }: { wahl: Budgetwahl; idee?: Budgetidee; kategorieId?: string; onFertig: () => void }) {
   const { t } = useTranslation();
   const monat = useMonat();
   const geld = useGeld();
   const dieser = heute().slice(0, 7);
-  const [name, setName] = useState(() => wahl.kategorien.find((k) => k.id === idee?.kategorieId)?.name ?? "");
+  const [name, setName] = useState(() => wahl.kategorien.find((k) => k.id === kategorieId)?.name ?? "");
   const kategorie = name.trim() ? wahl.kategorien.find((k) => schluessel(k.name) === schluessel(name)) : undefined;
   const fragt = kategorie && !kategorie.hindernis ? kategorie.id : null;
   const annahme = useNachladen(fragt ? () => budgetannahme(fragt, heute()) : null, [fragt]);

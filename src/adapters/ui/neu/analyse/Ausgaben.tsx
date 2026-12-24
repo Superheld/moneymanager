@@ -11,6 +11,7 @@ import { Block } from "../bausteine/Liste";
 import { heute, monatVersetzt, useMonat } from "../bausteine/zeit";
 import { Geladenes, Leer } from "../bausteine/Zustaende";
 import { KategorieBlatt, type Kategorieangabe } from "./KategorieBlatt";
+import { OhneBudget } from "./OhneBudget";
 import { Ausgabenkopf, Ausgabenzeilen, useStrichtext } from "./teile";
 
 export function Ausgaben() {
@@ -32,6 +33,8 @@ export function Ausgaben() {
       <Geladenes stand={stand} onNochmal={nochmal}>
         {(x) => <Monat m={x} onOeffnen={setOffen} />}
       </Geladenes>
+      {/* Neben dem Monat, nicht darin: beim Blättern bleibt es aufgeklappt. */}
+      <OhneBudget monat={monat} />
       {offen && <KategorieBlatt kategorie={offen} monat={monat} onSchliessen={() => setOffen(null)} />}
     </>
   );

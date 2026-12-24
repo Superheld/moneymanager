@@ -12,6 +12,7 @@ import {
   type Abzugsgruppe,
   type Cent,
   type ErwarteterEingang,
+  type IstBuchung,
 } from "../core";
 import { belegZuBuchung } from "./buchung/belegZuBuchung";
 import { zeilenname } from "./buchung/buchungszeile";
@@ -19,8 +20,10 @@ import { kurzzeile, type Kurzzeile } from "./buchung/kurzzeile";
 import { depotJeKonto, depotsLaden } from "./depot/depotsichten";
 import type { Kontozuordnung } from "./fints/bankzugangPort";
 import { freibestandLaden, freiJeKontoAus, type FreiJeKontoDeps } from "./freiJeKonto";
+import type { Umsatz } from "./import/umsatz";
 import { registerfilter, type Registerfilter } from "./kontensichten";
 import type {
+  BelegeImUmfeld,
   BelegeNachBuchung,
   BuchungenNachKonto,
   DepotRepository,
@@ -201,15 +204,7 @@ export async function kontomonatLaden(
   const eigene = imMonat.map((z) => jeId.get(z.istId!)!);
   const belege = belegZuBuchung(await deps.umsatzRepo.zuBuchungen(eigene.map((b) => b.id)));
   const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
-  const passt = registerfilter({ ...filter, kategorie: "alle", nurDubletten: false });
-  const treffer = eigene
-    .filter((b) => passt({
-      buchung: b,
-      bezeichnung: zeilenname(b, belege.get(b.id)),
-      verwendungszweck: belege.get(b.id)?.verwendungszweck ?? "",
-      kategorieName: (b.kategorieId && kategorieNamen.get(b.kategorieId)) || "",
-    }))
-    .reverse();
+  const treffer = passende(eigene, belege, kategorieNamen, filter);
 
   const dieser = heute.slice(0, 7);
   return {
@@ -221,6 +216,56 @@ export async function kontomonatLaden(
     davor: davor.length > 0,
     danach: monat < dieser || gebucht.some((z) => monatVon(z) > monat),
     gebucht: imMonat.length,
+    treffer: treffer.length,
+    ab: seite.ab,
+    zeilen: treffer.slice(seite.ab, seite.ab + seite.anzahl).map((b) => kurzzeile(b, belege.get(b.id), kategorieNamen)),
+  };
+}
+
+/** Was zum Filter passt, neueste zuerst; `eigene` stehen in der Ordnung des Kontos. */
+function passende(eigene: readonly IstBuchung[], belege: ReadonlyMap<string, Umsatz>, kategorieNamen: ReadonlyMap<string, string>, filter: Monatsfilter): IstBuchung[] {
+  const passt = registerfilter({ ...filter, kategorie: "alle", nurDubletten: false });
+  return eigene
+    .filter((b) => passt({
+      buchung: b,
+      bezeichnung: zeilenname(b, belege.get(b.id)),
+      verwendungszweck: belege.get(b.id)?.verwendungszweck ?? "",
+      kategorieName: (b.kategorieId && kategorieNamen.get(b.kategorieId)) || "",
+    }))
+    .reverse();
+}
+
+// ── Suchen über alle Monate ──────────────────────────────────────────────────────────
+
+/** Ohne Anfang und Ende: über einer Auswahl aus vielen Monaten sagte ein Kontostand nichts. */
+export interface Kontofunde {
+  readonly kontoId: string;
+  readonly treffer: number;
+  readonly ab: number;
+  /** Neueste zuerst. */
+  readonly zeilen: readonly Kurzzeile[];
+}
+
+/** Was auf einem Konto zur Suche passt, über alle Monate; eine Seite davon. `null`, wenn es das Konto nicht gibt. */
+export async function kontosucheLaden(
+  deps: Omit<KontomonatDeps, "umsatzRepo"> & { readonly umsatzRepo: BelegeImUmfeld },
+  kontoId: string,
+  filter: Monatsfilter,
+  seite: Seitenwahl,
+): Promise<Kontofunde | null> {
+  seitePruefen(seite, MONATSSEITE_HOECHSTENS);
+  const [konten, buchungen, kategorien, umsaetze] = await Promise.all([
+    deps.kontoRepo.alle(),
+    deps.ledger.nachKonto(kontoId),
+    deps.kategorieRepo.alle(),
+    deps.umsatzRepo.umfeldDesKontos(kontoId),
+  ]);
+  if (!konten.some((k) => k.id === kontoId)) return null;
+  const belege = belegZuBuchung(umsaetze);
+  const kategorieNamen = new Map(kategorien.map((k) => [k.id, k.name]));
+  const treffer = passende(buchungen, belege, kategorieNamen, filter);
+  return {
+    kontoId,
     treffer: treffer.length,
     ab: seite.ab,
     zeilen: treffer.slice(seite.ab, seite.ab + seite.anzahl).map((b) => kurzzeile(b, belege.get(b.id), kategorieNamen)),

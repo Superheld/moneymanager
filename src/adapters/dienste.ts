@@ -256,6 +256,8 @@ import {
 } from "../application/vermoegen/vermoegensangaben";
 import {
   depotblattLaden,
+  depotverlaufLaden,
+  type Depotstufe,
   vermoegensblattLaden,
   vermoegensdetailsLaden,
   vermoegensstandLaden,
@@ -346,6 +348,10 @@ import { kommtNochLaden, type KommtNochSeite } from "../application/kommtNoch";
 import { monatsplanLaden } from "../application/monatsplan";
 import {
   ausgabenblattLaden,
+  ohneBudgetLaden,
+  ohneBudgetBlattLaden,
+  type OhneBudget,
+  type OhneBudgetBlatt,
   ausgabenmonatLaden,
   verlaufLaden,
   type Ausgabenblatt,
@@ -357,6 +363,8 @@ import type { Monatsplanung } from "../application";
 import { uebersichtsstandLaden, type Uebersichtsstand } from "../application/uebersichtsstand";
 import {
   kontomonatLaden,
+  kontosucheLaden,
+  type Kontofunde,
   kontostandLaden,
   type Kontomonat,
   type Kontostandsicht,
@@ -411,6 +419,10 @@ import { abgleichLaden as abgleichLadenUseCase } from "../application/buchung/ab
 import {
   herkunftslaeufeLaden,
   herkunftszeilenLaden,
+  kontolaeufeLaden,
+  kontolaufLaden,
+  type Kontolaeufe,
+  type Laufinhalt,
   type Herkunftsfilter,
   type Herkunftsseite,
   type Laufseite,
@@ -1099,6 +1111,11 @@ export function vermoegenswahl(schuldId: string | null, heute: string): Promise<
 
 export function depotblatt(id: string, heute: string): Promise<Depotblatt | null> {
   return depotblattLaden(VORSORGE_DEPS, id, heute);
+}
+
+/** Der Wert eines Depots je Monats- oder Jahresende. */
+export function depotverlauf(id: string, spanne: Vermoegensspanne, heute: string): Promise<readonly Depotstufe[]> {
+  return depotverlaufLaden(VORSORGE_DEPS, id, spanne, heute);
 }
 
 /** Jedes Depot, Konto und jeder Vermögenswert, mit der Auskunft, ob es zur Vorsorge zählt. */
@@ -2300,6 +2317,11 @@ export function kontomonat(
   return kontomonatLaden(KONTEN_DEPS, kontoId, monat, filter, seite, heute);
 }
 
+/** Konto, Buchungen: was zur Suche passt, über alle Monate; eine Seite. */
+export function kontosuche(kontoId: string, filter: Monatsfilter, seite: Seitenwahl): Promise<Kontofunde | null> {
+  return kontosucheLaden(KONTEN_DEPS, kontoId, filter, seite);
+}
+
 /** Konto, die nächsten Wochen — erst, wenn jemand sie aufklappt. */
 export function kontowochen(kontoId: string, heute: string): Promise<Kontoausblick | null> {
   return kontowochenLaden(ANALYSE_DEPS, kontoId, heute);
@@ -2313,6 +2335,16 @@ export function ausgabenmonat(monat: string, heute: string): Promise<Ausgabenmon
 /** Eine Kategorie samt allem darunter, mit einer Seite ihrer Buchungen des Monats. `null`: ohne Kategorie. */
 export function ausgabenblatt(kategorieId: string | null, monat: string, seite: Seitenwahl, heute: string): Promise<Ausgabenblatt | null> {
   return ausgabenblattLaden(ANALYSE_DEPS, kategorieId, monat, seite, heute);
+}
+
+/** Was in einem Monat weder ein Vertrag noch ein Budget noch eine Rücklage trug, je Kategorie. */
+export function ohneBudget(monat: string, heute: string): Promise<OhneBudget> {
+  return ohneBudgetLaden(ANALYSE_DEPS, monat, heute);
+}
+
+/** Die Buchungen dahinter, eine Seite. `null`: ohne Kategorie. */
+export function ohneBudgetBlatt(kategorieId: string | null, monat: string, seite: Seitenwahl, heute: string): Promise<OhneBudgetBlatt | null> {
+  return ohneBudgetBlattLaden(ANALYSE_DEPS, kategorieId, monat, seite, heute);
 }
 
 /** Analyse, Verlauf: eingenommen, gekostet und übrig je abgeschlossenem Monat oder je Jahr. */
@@ -2471,6 +2503,16 @@ export function herkunftszeilen(kontoId: string, filter: Herkunftsfilter, seite:
 /** Die Importe eines Kontos (unter einem Zugang nur seine), mit dem, was jeder brachte — eine Seite davon. */
 export function herkunftslaeufe(kontoId: string, zugangId: string | undefined, seite: Seitenwahl): Promise<Laufseite> {
   return herkunftslaeufeLaden(HERKUNFT_DEPS, kontoId, zugangId, seite);
+}
+
+/** Jeder Abruf und jede Datei eines Kontos, auch was nichts Neues brachte; eine Seite. */
+export function kontolaeufe(kontoId: string, seite: Seitenwahl): Promise<Kontolaeufe> {
+  return kontolaeufeLaden(HERKUNFT_DEPS, kontoId, seite);
+}
+
+/** Was einer davon brachte, Zeile für Zeile; eine Seite. */
+export function kontolauf(kontoId: string, laufId: string, seite: Seitenwahl): Promise<Laufinhalt | null> {
+  return kontolaufLaden(HERKUNFT_DEPS, kontoId, laufId, seite);
 }
 
 /**

@@ -321,6 +321,70 @@ describe("kontomonat", () => {
   });
 });
 
+describe("kontosuche", () => {
+  const alleFunde = async (id: string, filter: Monatsfilter) => {
+    const erste = (await dienste.kontosuche(id, filter, SEITE))!;
+    const zeilen = [...erste.zeilen];
+    while (zeilen.length < erste.treffer) zeilen.push(...(await dienste.kontosuche(id, filter, { ...SEITE, ab: zeilen.length }))!.zeilen);
+    return { ...erste, zeilen };
+  };
+
+  it("findet in allen Monaten dieselben Buchungen wie der Kontoauszug, neueste zuerst", async () => {
+    for (const filter of [{ suche: "Kolbeck" }, { suche: "e", art: "einnahmen" }, { suche: "12,99" }, { suche: "gibtesnicht" }] as Partial<Monatsfilter>[]) {
+      const f = await alleFunde("konto-giro", { ...ALLES, ...filter });
+      const auszug = (await dienste.kontoauszug("konto-giro", { ...ALLES, kategorie: "alle", nurDubletten: false, ...filter }, { ab: 0, anzahl: 5000 }, HEUTE))!;
+      expect(f.zeilen.map((z) => [z.id, z.name, z.betrag]), filter.suche).toEqual(auszug.zeilen.map((z) => [z.buchung.id, z.bezeichnung, z.buchung.betrag]));
+      expect(f.treffer).toBe(auszug.treffer);
+    }
+    const monate = (await alleFunde("konto-giro", { ...ALLES, suche: "e" })).zeilen.map((z) => z.datum.slice(0, 7));
+    expect(new Set(monate).size).toBeGreaterThan(3);
+  });
+
+  it("liest nur dieses Konto, trägt keinen Stand und keine zu grosse Seite", async () => {
+    abfragen = [];
+    const f = (await dienste.kontosuche("konto-giro", { ...ALLES, suche: "e" }, SEITE))!;
+    expect(Object.keys(f).sort()).toEqual(["ab", "kontoId", "treffer", "zeilen"]);
+    expect(abfragen.filter((sql) => /FROM ist_buchung\b/.test(sql) && !/WHERE/.test(sql))).toEqual([]);
+    await expect(dienste.kontosuche("konto-giro", ALLES, { ab: 0, anzahl: 26 })).rejects.toThrow();
+    expect(await dienste.kontosuche("gibt-es-nicht", ALLES, SEITE)).toBeNull();
+  });
+});
+
+describe("kontolaeufe und kontolauf", () => {
+  const lauf = (id: string, zeitpunkt: string, quelle: string, konto: string | null, abgeschnitten = 0) =>
+    db.run("INSERT INTO import_lauf (id, quelle, zeitpunkt, dateiname, eingelesen, neu, duplikate, zahlungskonto_id, abgeschnitten) VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?)", [id, quelle, zeitpunkt, quelle === "fints" ? null : "probe.xlsx", konto, abgeschnitten]);
+  const zeile = (id: string, laufId: string, status: string, istId: string | null) => {
+    db.run("INSERT INTO umsatz_roh (id, lauf_id, zahlung_id, buchungstag, betrag, waehrung, gegenpartei, verwendungszweck, roh_hash) VALUES (?, ?, ?, '2026-06-08', -500, 'EUR', 'Ohlert', 'Probe', ?)", [id, laufId, id, `h-${id}`]);
+    db.run("INSERT INTO umsatz_verarbeitung (umsatz_id, zahlungskonto_id, status, istbuchung_id, geaendert_am) VALUES (?, 'konto-giro', ?, ?, '2026-06-09T00:00:00Z')", [id, status, istId]);
+  };
+
+  it("nennt jeden Lauf mit dem, was er diesem Konto Neues brachte, und auch den ohne Neues", async () => {
+    lauf("leer", "2026-07-14T08:00:00Z", "fints", "konto-giro", 1);
+    lauf("anderes", "2026-07-14T09:00:00Z", "fints", "konto-sparen");
+    lauf("datei", "2026-07-13T08:00:00Z", "finanzguru", null);
+    db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, charakter, quelle) VALUES ('steht', '2026-06-08', -500, 'konto-giro', 'Aufwand', 'import')");
+    zeile("a", "datei", "verbucht", "steht");
+    zeile("b", "datei", "verbucht", "weg");
+    zeile("c", "datei", "neu", null);
+    zeile("d", "datei", "verworfen", null);
+    zeile("e", "datei", "duplikat", null);
+    const { zeilen, treffer } = await dienste.kontolaeufe("konto-giro", { ab: 0, anzahl: 25 });
+    expect(zeilen[0]).toEqual({ id: "leer", zeitpunkt: "2026-07-14T08:00:00Z", vonDerBank: true, neue: 0, ohneBuchung: 0, gekappt: true });
+    expect(zeilen[1]).toEqual({ id: "datei", zeitpunkt: "2026-07-13T08:00:00Z", vonDerBank: false, datei: "probe.xlsx", neue: 5, ohneBuchung: 4 });
+    expect(zeilen.map((l) => l.id)).not.toContain("anderes");
+    // Dieselben Läufe und Zahlen wie die Herkunft der alten Oberfläche, dazu der leere.
+    const alt = await dienste.herkunftslaeufe("konto-giro", undefined, { ab: 0, anzahl: 500 });
+    expect(treffer).toBe(alt.treffer + zeilen.filter((l) => l.neue === 0).length);
+    for (const l of alt.laeufe) expect(zeilen.find((x) => x.id === l.lauf.id)?.neue).toBe(l.zeilen);
+
+    const inhalt = (await dienste.kontolauf("konto-giro", "datei", { ab: 0, anzahl: 25 }))!;
+    expect(Object.fromEntries(inhalt.zeilen.map((z) => [z.id, z.stand]))).toEqual({ a: "gebucht", b: "geloescht", c: "offen", d: "weggelegt", e: "doppelt" });
+    expect(inhalt.zeilen.filter((z) => z.istId).map((z) => z.istId)).toEqual(["steht"]);
+    expect(await dienste.kontolauf("gibt-es-nicht", "datei", { ab: 0, anzahl: 25 })).toBeNull();
+    await expect(dienste.kontolaeufe("konto-giro", { ab: 0, anzahl: 26 })).rejects.toThrow();
+  });
+});
+
 describe("kontowochen", () => {
   it("rechnet auch ein Konto, das nicht liquide ist, und keines, das niemand mehr führt", async () => {
     expect((await dienste.kontowochen("konto-tagesgeld", HEUTE))!.wochen).toHaveLength(5);

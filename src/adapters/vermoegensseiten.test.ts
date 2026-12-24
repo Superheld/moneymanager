@@ -105,11 +105,11 @@ describe("Details und Blätter", () => {
   });
 
   it("die Papiere tragen, was die Bank meldet, das wertvollste zuerst; ohne Kaufkurs steht kein Ergebnis da", async () => {
-    db.run("UPDATE depotposition SET einstand_kurs = 80, stueck = 10, wert = 85000 WHERE kennung = 'P2'");
+    db.run("UPDATE depotposition SET einstand_kurs = 80, stueck = 10, wert = 85000, kurs = 85, isin = 'XX0000000001' WHERE kennung = 'P2'");
     const [mit, ohne] = (await dienste.vermoegensdetails()).depots.map((d) => d.papiere);
     expect(mit.map((p) => p.name)).toEqual(["Sammelanlage Breit", "Sammelanlage Schmal"]);
     expect(mit[0].seitKauf).toBeUndefined();
-    expect(mit[1]).toMatchObject({ wert: 85000, stueck: 10, seitKauf: 5000 });
+    expect(mit[1]).toMatchObject({ wert: 85000, stueck: 10, seitKauf: 5000, seitKaufAnteil: 0.0625, kurs: 85, isin: "XX0000000001" });
     expect(ohne).toEqual([]);
     expect((await dienste.depotblatt("depot-1", HEUTE))!.papiere).toEqual(mit);
   });
@@ -117,11 +117,26 @@ describe("Details und Blätter", () => {
   it("das Blatt eines Depots nennt Konto, Vorsorge und nur Monate, zu denen es einen Wert gibt", async () => {
     const [eins, zwei] = [(await dienste.depotblatt("depot-1", HEUTE))!, (await dienste.depotblatt("depot-fall-2", HEUTE))!];
     expect(eins).toMatchObject({ vorsorge: true, verrechnungskonto: { id: "konto-fall-verrechnung", zaehlt: true } });
-    expect(eins.verlauf).toHaveLength(6);
-    expect(eins.verlauf[5].wert).toBe(eins.wert);
+    const verlauf = await dienste.depotverlauf("depot-1", "6", HEUTE);
+    expect(verlauf).toHaveLength(6);
+    expect(verlauf[5]).toEqual({ id: "2026-06", wert: eins.wert });
     expect(zwei).toMatchObject({ vorsorge: false, wert: 318500 });
     expect(zwei.verrechnungskonto).toBeUndefined();
-    expect(zwei.verlauf.map((m) => m.wert)).toEqual([310000, 310000, 324000, 324000, 318500]);
+    expect((await dienste.depotverlauf("depot-fall-2", "6", HEUTE)).map((m) => m.wert)).toEqual([310000, 310000, 324000, 324000, 318500]);
+  });
+
+  it("der Verlauf eines Depots geht über Monate und Jahre und endet immer mit dem Wert von heute", async () => {
+    const wert = (await dienste.depotblatt("depot-1", HEUTE))!.wert;
+    db.run("INSERT INTO depotwert (depot_id, stichtag, gesamtwert, erfasst_am) VALUES ('depot-1', '2023-11-30', 111100, '2023-11-30T00:00:00Z')");
+    const [zwoelf, jahre] = [await dienste.depotverlauf("depot-1", "12", HEUTE), await dienste.depotverlauf("depot-1", "jahre", HEUTE)];
+    expect(zwoelf).toHaveLength(12);
+    expect(zwoelf.slice(6)).toEqual(await dienste.depotverlauf("depot-1", "6", HEUTE));
+    expect(jahre.map((j) => j.id)).toEqual(["2023", "2024", "2025", "2026"]);
+    expect(jahre[0].wert).toBe(111100);
+    expect(jahre[2].wert).toBe(zwoelf.find((m) => m.id === "2025-12")!.wert);
+    expect([jahre[3].wert, zwoelf[11].wert]).toEqual([wert, wert]);
+    expect(await dienste.depotverlauf("gibt-es-nicht", "jahre", HEUTE)).toEqual([]);
+    await expect(dienste.depotverlauf("depot-1", "alles" as "6", HEUTE)).rejects.toThrow();
   });
 
   it("die Schuld nennt Vertrag, Tilgung und was damit bezahlt wurde; Beendetes bleibt an ihr wählbar", async () => {

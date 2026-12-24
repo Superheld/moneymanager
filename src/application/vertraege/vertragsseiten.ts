@@ -41,6 +41,7 @@ import type {
   BelegeNachBuchung,
   EinstellungenRepository,
   KategorieRepository,
+  PersonRepository,
   LedgerPort,
   UmsatzRepository,
   VertragRepository,
@@ -331,6 +332,8 @@ export interface Vertragsblatt {
   readonly kuendigung?: Kuendigungsangabe;
   readonly nummer?: string;
   readonly notizen?: string;
+  /** Fehlt auch, wenn es die Person nicht mehr gibt. */
+  readonly inhaber?: string;
   /** Was das Formular zum Ändern sonst noch braucht. */
   readonly angaben: {
     /** Der nächste Termin nach dem Turnus; er kann in der Zukunft liegen, auch wenn einer überfällig ist. */
@@ -351,14 +354,16 @@ export interface Vertragsblatt {
 export interface VertragsblattDeps extends VertragsseitenDeps {
   readonly umsatzRepo: BelegeNachBuchung;
   readonly kategorieRepo: KategorieRepository;
+  readonly personRepo: PersonRepository;
 }
 
 /** `null`, wenn es den Vertrag nicht (mehr) gibt. */
 export async function vertragsblattLaden(deps: VertragsblattDeps, vertragId: string, seite: Seitenwahl, heute: string): Promise<Vertragsblatt | null> {
   seitePruefen(seite, VERTRAGSSEITE_HOECHSTENS);
-  const [b, kategorien] = await Promise.all([bestandLaden(deps, heute), deps.kategorieRepo.alle()]);
+  const [b, kategorien, personen] = await Promise.all([bestandLaden(deps, heute), deps.kategorieRepo.alle(), deps.personRepo.alle()]);
   const v = b.vertraege.find((x) => x.id === vertragId);
   if (!v) return null;
+  const inhaber = personen.find((p) => p.id === v.inhaberId)?.name;
   const z = v.zahlung;
   const regel = b.regeln.find((r) => r.vertragId === v.id);
   const buchungen = buchungenJeVertrag(b).get(v.id) ?? [];
@@ -390,6 +395,7 @@ export async function vertragsblattLaden(deps: VertragsblattDeps, vertragId: str
     ...kuendigungZu(v, heute),
     ...(v.vertragsnummer ? { nummer: v.vertragsnummer } : {}),
     ...(v.notizen ? { notizen: v.notizen } : {}),
+    ...(inhaber ? { inhaber } : {}),
     angaben: {
       ...(termin ? { termin } : {}),
       seit: v.beginn,

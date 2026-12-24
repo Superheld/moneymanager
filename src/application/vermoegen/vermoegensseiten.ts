@@ -33,9 +33,6 @@ import type { VorsorgeRepository } from "../ports";
 import type { Vorsorgewahl } from "./vermoegensangaben";
 import { vermoegensbestandLaden, type Beobachtungszeile, type VermoegenDeps } from "./vermoegensichten";
 
-/** So viele Monate zeigt der Verlauf eines Depots, der laufende eingeschlossen. */
-const VERLAUF_MONATE = 6;
-
 export interface VermoegensseitenDeps extends VermoegenDeps {
   readonly vorsorgeRepo: VorsorgeRepository;
 }
@@ -139,14 +136,22 @@ export interface Papier {
   readonly stueck?: number;
   /** Fehlt, wenn die Bank nicht sagt, was es gekostet hat. */
   readonly seitKauf?: Cent;
+  /** Dasselbe als Anteil am Kaufwert (0,12 = plus zwölf Prozent). */
+  readonly seitKaufAnteil?: number;
+  readonly isin?: string;
+  /** Eine Notierung, kein Betrag; bei Anleihen ist sie ein Prozentwert. */
+  readonly kurs?: number;
 }
 
-const papier = ({ kennung, name, wert, stueck, ergebnis }: Positionszeile): Papier => ({
+const papier = ({ kennung, name, wert, stueck, isin, kurs, ergebnis }: Positionszeile): Papier => ({
   id: kennung,
   name: name ?? kennung,
   ...(wert === undefined ? {} : { wert }),
   ...(stueck === undefined ? {} : { stueck }),
   ...(ergebnis.veraenderung === undefined ? {} : { seitKauf: ergebnis.veraenderung }),
+  ...(ergebnis.anteil === undefined ? {} : { seitKaufAnteil: ergebnis.anteil }),
+  ...(isin ? { isin } : {}),
+  ...(kurs === undefined ? {} : { kurs }),
 });
 
 /** Das wertvollste zuerst; was keinen Wert hat, zuletzt. */
@@ -165,6 +170,12 @@ export async function vermoegensdetailsLaden(deps: VermoegensseitenDeps): Promis
 export const VERMOEGENSSPANNEN = ["6", "12", "jahre"] as const;
 export type Vermoegensspanne = (typeof VERMOEGENSSPANNEN)[number];
 
+function spannePruefen(spanne: Vermoegensspanne): void {
+  if (!VERMOEGENSSPANNEN.includes(spanne)) throw new Error(`Unbekannte Spanne: ${String(spanne)}`);
+}
+
+const jahreBis = (von: number, bis: number) => Array.from({ length: bis - von + 1 }, (_, i) => von + i);
+
 /** Was am letzten Tag blieb; im laufenden Monat oder Jahr heute. */
 export interface Vermoegensstufe {
   /** „YYYY-MM", bei den Jahren „YYYY". */
@@ -178,14 +189,14 @@ export interface Vermoegensstufe {
 
 /** Der älteste zuerst, der letzte ist heute. Nie vor dem ersten Tag, zu dem es etwas gibt. */
 export async function vermoegensverlaufLaden(deps: VermoegensseitenDeps, spanne: Vermoegensspanne, heute: string): Promise<readonly Vermoegensstufe[]> {
-  if (!VERMOEGENSSPANNEN.includes(spanne)) throw new Error(`Unbekannte Spanne: ${String(spanne)}`);
+  spannePruefen(spanne);
   const e = await vermoegensbestandLaden(deps);
   const tage = [...e.buchungen.map((b) => b.datum), ...[...e.depotwerte, ...e.werte, ...e.staende].map((w) => w.stichtag)];
   const erster = tage.reduce((a, b) => (b < a ? b : a), heute);
   const stufe = (id: string, n: Nettovermoegen): Vermoegensstufe => ({ id, konten: n.konten, depots: n.depots, vermoegenswerte: n.vermoegenswerte, schulden: n.schulden, netto: n.netto });
   if (spanne === "jahre") {
-    const [von, bis] = [parseIso(erster).y, parseIso(heute).y];
-    return Array.from({ length: bis - von + 1 }, (_, i) => von + i).map((y) => stufe(String(y), nettovermoegen(e, y === bis ? heute : toIso({ y, m: 12, d: 31 }))));
+    const bis = parseIso(heute).y;
+    return jahreBis(parseIso(erster).y, bis).map((y) => stufe(String(y), nettovermoegen(e, y === bis ? heute : toIso({ y, m: 12, d: 31 }))));
   }
   const ab = toIso(addMonate({ ...parseIso(heute), d: 1 }, 1 - Number(spanne)));
   return nettovermoegenVerlauf(e, erster > ab ? erster : ab, heute).map((n) => stufe(n.stichtag.slice(0, 7), n));
@@ -305,8 +316,6 @@ export interface Depotblatt {
   readonly verrechnungskonto?: Verweis & { readonly stand: Cent; readonly zaehlt: boolean };
   /** Fehlt, solange es kein Ziel gibt. */
   readonly vorsorge?: boolean;
-  /** Je Monat der letzte Wert, den die Bank bis dahin gemeldet hat; davor fehlt der Monat. */
-  readonly verlauf: readonly { readonly monat: string; readonly wert: Cent }[];
   readonly papiere: readonly Papier[];
   /** Zur Wahl als Verrechnungskonto. */
   readonly konten: readonly Verweis[];
@@ -320,21 +329,41 @@ export async function depotblattLaden(deps: VermoegensseitenDeps, id: string, he
   const { depot } = sicht;
   const aktuell = depotwertVon(e, id, heute);
   const konto = e.konten.find((k) => k.id === depot.verrechnungskontoId);
-  const erster = { ...parseIso(heute), d: 1 };
   return {
     id,
     name: depot.bezeichnung,
     ...(aktuell ? { wert: aktuell.betrag, am: aktuell.stichtag } : {}),
     ...(konto ? { verrechnungskonto: { id: konto.id, name: konto.bezeichnung, stand: kontostaende(e, heute)(konto), zaehlt: istVorsorgekonto(konto) } } : {}),
     ...(ziele[0] ? { vorsorge: depot.vorsorgezielId === ziele[0].id } : {}),
-    verlauf: Array.from({ length: VERLAUF_MONATE }, (_, i) => addMonate(erster, i + 1 - VERLAUF_MONATE)).flatMap((m) => {
-      const letzter = toIso({ ...m, d: tageImMonat(m.y, m.m) });
-      const w = wertAm(sicht.reihe, letzter < heute ? letzter : heute);
-      return w ? [{ monat: letzter.slice(0, 7), wert: w.gesamtwert }] : [];
-    }),
     papiere: papiere(sicht.positionen),
     konten: e.konten.filter((k) => istAktiv(k) || k.id === konto?.id).map((k) => ({ id: k.id, name: k.bezeichnung })),
   };
+}
+
+/** Der letzte Wert, den die Bank bis zum Ende eines Monats oder Jahres gemeldet hatte. */
+export interface Depotstufe {
+  /** „YYYY-MM", bei den Jahren „YYYY". */
+  readonly id: string;
+  readonly wert: Cent;
+}
+
+/** Der älteste zuerst, der letzte ist heute; was vor der ersten Meldung liegt, fehlt. */
+export async function depotverlaufLaden(deps: Pick<VermoegensseitenDeps, "depotRepo">, id: string, spanne: Vermoegensspanne, heute: string): Promise<readonly Depotstufe[]> {
+  spannePruefen(spanne);
+  const reihe = (await deps.depotRepo.werte()).filter((w) => w.depotId === id);
+  const { y } = parseIso(heute);
+  const enden =
+    spanne === "jahre"
+      ? jahreBis(Math.min(y, ...reihe.map((w) => parseIso(w.stichtag).y)), y).map((j) => ({ id: String(j), tag: toIso({ y: j, m: 12, d: 31 }) }))
+      : Array.from({ length: Number(spanne) }, (_, i) => {
+          const m = addMonate({ ...parseIso(heute), d: 1 }, i + 1 - Number(spanne));
+          const tag = toIso({ ...m, d: tageImMonat(m.y, m.m) });
+          return { id: tag.slice(0, 7), tag };
+        });
+  return enden.flatMap((e) => {
+    const w = wertAm(reihe, e.tag < heute ? e.tag : heute);
+    return w ? [{ id: e.id, wert: w.gesamtwert }] : [];
+  });
 }
 
 // ── Was zur Vorsorge zählt ───────────────────────────────────────────────────────────

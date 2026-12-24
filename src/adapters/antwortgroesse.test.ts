@@ -36,7 +36,7 @@ import { kodieren } from "./leitung/kodierung";
 import { ERLAUBT } from "./leitung/aufrufe";
 import { GROESSE_ALTLAST, GROESSE_AUSNAHMEN } from "../architektur.altlast";
 import { SCHREIBEND } from "../testwerkzeug/schreibwege";
-import { ENTWURFSSEITE_HOECHSTENS, AUFGABENSEITE_HOECHSTENS, AUSGABENSEITE_HOECHSTENS, BUDGETSEITE_HOECHSTENS, RUECKLAGENSEITE_HOECHSTENS, KOMMT_SEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
+import { HERKUNFTSSEITE_HOECHSTENS, ENTWURFSSEITE_HOECHSTENS, AUFGABENSEITE_HOECHSTENS, AUSGABENSEITE_HOECHSTENS, BUDGETSEITE_HOECHSTENS, RUECKLAGENSEITE_HOECHSTENS, KOMMT_SEITE_HOECHSTENS, MONATSSEITE_HOECHSTENS, type IstBuchung, type Merkmalskonfiguration, type Vertragserkennung } from "../application";
 import type { Umsatz } from "../application/import";
 
 const halter = vi.hoisted(() => {
@@ -77,6 +77,8 @@ interface Kontext {
   konfiguration: Merkmalskonfiguration;
   /** Die Kategorie mit dem meisten Ungeplanten — die Befunde klappen sie bis zu den Buchungen auf. */
   ungeplant: string | null;
+  /** Der Lauf, der dem Girokonto am meisten brachte. */
+  lauf: string;
   /** Die gespeicherte Regel eines monatlichen Vertrags — der Dialog probiert sie. */
   erkennung: Vertragserkennung;
   /** Das jüngste Training und sein häufigstes Verwechslungspaar — die Karte klappt es auf. */
@@ -201,10 +203,14 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   monatsplan: () => [HEUTE],
   kontostand: () => ["konto-giro", HEUTE],
   kontomonat: () => ["konto-giro", "2026-05", AUSZUG_FILTER, { ab: 0, anzahl: MONATSSEITE_HOECHSTENS }, HEUTE],
+  // Ein Buchstabe, der überall vorkommt: beide Bestände füllen die Seite.
+  kontosuche: () => ["konto-giro", { ...AUSZUG_FILTER, suche: "e" }, { ab: 0, anzahl: MONATSSEITE_HOECHSTENS }],
   kontowochen: () => ["konto-giro", HEUTE],
   ausgabenmonat: () => ["2026-05", HEUTE],
   // Die Kategorie mit den meisten Buchungen, mit der grössten Seite.
   ausgabenblatt: () => ["kat-lebensmittel", "2026-05", { ab: 0, anzahl: AUSGABENSEITE_HOECHSTENS }, HEUTE],
+  ohneBudget: () => ["2026-05", HEUTE],
+  ohneBudgetBlatt: (k) => [k.ungeplant, "2026-05", { ab: 0, anzahl: AUSGABENSEITE_HOECHSTENS }, HEUTE],
   ausgabenverlauf: () => ["12", HEUTE],
   geldausblick: () => [null, HEUTE],
   aufgaben: () => [{ ab: 0, anzahl: AUFGABENSEITE_HOECHSTENS }, HEUTE],
@@ -229,6 +235,7 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   vermoegensblatt: () => ["schuld", "schuld-ratenkredit", HEUTE],
   vermoegenswahl: () => ["schuld-ratenkredit", HEUTE],
   depotblatt: () => ["depot-1", HEUTE],
+  depotverlauf: () => ["depot-1", "12", HEUTE],
   vorsorgewahl: () => [HEUTE],
   vertragsstand: () => [HEUTE],
   vertragsjahr: () => [2026, HEUTE],
@@ -253,6 +260,8 @@ const LESEND: Readonly<Record<string, (k: Kontext) => unknown[]>> = {
   kontoabgleich: () => ["konto-giro"],
   herkunftszeilen: () => ["konto-giro", { status: "alle" }, SEITE],
   herkunftslaeufe: () => ["konto-giro", undefined, SEITE],
+  kontolaeufe: () => ["konto-giro", { ab: 0, anzahl: HERKUNFTSSEITE_HOECHSTENS }],
+  kontolauf: (k) => ["konto-giro", k.lauf, { ab: 0, anzahl: HERKUNFTSSEITE_HOECHSTENS }],
   // Der Dialog fragt für EINE Zeile; hier für eine Buchung und einen Entwurf zugleich, so
   // wie aus einem Entwurf heraus die gebuchte Zeile des Zwillings geöffnet wird.
   buchungsdetail: (k) => [{ istId: k.buchung.id, umsatzId: k.entwurf.id }],
@@ -292,6 +301,7 @@ async function messen(monate: number): Promise<Map<string, number>> {
     entwurf: await entwurfMitZwilling(),
     konfiguration,
     ungeplant: await meisteUngeplant(),
+    lauf: await groessterLauf(),
     erkennung: await erkennungVon(VERTRAG),
     pruefung: { laufId: verwechslung.laufId, paar: verwechslung.paare[0] },
   };
@@ -315,6 +325,12 @@ async function meisteUngeplant(): Promise<string | null> {
   const { ungeplant } = await dienste.analysebefunde("12", HEUTE);
   if (ungeplant.length === 0) throw new Error("Der Spielstand trägt nichts Ungeplantes mehr.");
   return [...ungeplant].sort((a, b) => b.anzahl - a.anzahl)[0].kategorieId ?? null;
+}
+
+async function groessterLauf(): Promise<string> {
+  const { zeilen } = await dienste.kontolaeufe("konto-giro", { ab: 0, anzahl: HERKUNFTSSEITE_HOECHSTENS });
+  if (!zeilen.some((l) => l.neue > 0)) throw new Error("Der Spielstand trägt keinen Lauf mehr für das Girokonto.");
+  return [...zeilen].sort((a, b) => b.neue - a.neue)[0].id;
 }
 
 /** Die gespeicherte Erkennungsregel eines Vertrags. */

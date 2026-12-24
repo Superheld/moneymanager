@@ -14,7 +14,7 @@ const halter = vi.hoisted(() => {
 vi.mock("../../persistence/db", () => ({ getDb: async () => halter.lesen() }));
 vi.mock("../../dienste", async (importOriginal) => {
   const echt = await importOriginal<typeof import("../../dienste")>();
-  const namen = ["ausgabenmonat", "ausgabenblatt", "ausgabenverlauf", "geldausblick", "monatsplan"] as const;
+  const namen = ["ohneBudget", "ausgabenmonat", "ausgabenblatt", "ausgabenverlauf", "geldausblick", "monatsplan"] as const;
   return { ...echt, ...Object.fromEntries(namen.map((n) => [n, vi.fn(echt[n] as (...a: unknown[]) => unknown)])) };
 });
 
@@ -130,6 +130,36 @@ describe("Ausgaben", () => {
     const nachher = await dienste.ausgabenmonat("2026-06", HEUTE);
     const geaendert = nachher.zeilen.find((z) => vorher.zeilen.every((v) => v.kategorieId !== z.kategorieId || v.betrag !== z.betrag))!;
     await waitFor(() => expect(text()).toContain(euro(geaendert.betrag)));
+  });
+});
+
+describe("Ohne Budget", () => {
+  it("zugeklappt; aufgeklappt je Kategorie bis zur Buchung, und das neue Budget kennt die Kategorie", async () => {
+    spielstand();
+    db.run("INSERT INTO ist_buchung (id, datum, betrag, konto_id, kategorie_id, charakter, quelle, notiz) VALUES ('frei', '2026-06-02', -3300, 'konto-giro', 'kat-steuern', 'Aufwand', 'manuell', 'Ohlert')");
+    const [juni, mai] = [await dienste.ohneBudget("2026-06", HEUTE), await dienste.ohneBudget("2026-05", HEUTE)];
+    const steuern = juni.zeilen.find((z) => z.kategorieId === "kat-steuern")!;
+    const u = oeffnen();
+    const auf = await screen.findByRole("button", { name: new RegExp(`^${t("neu.analyse.ohneBudget.titel")}`) });
+    expect(spion(dienste.ohneBudget)).not.toHaveBeenCalled();
+    await u.click(auf);
+    await screen.findByText(t("neu.analyse.ohneBudget.text"));
+    const teil = () => within(auf.parentElement!);
+    expect(glatt(auf.parentElement!.textContent)).toContain(euro(juni.betrag));
+    await u.click(teil().getByRole("button", { name: new RegExp(`^${steuern.name}`) }));
+
+    const b = within(await screen.findByRole("dialog", { name: steuern.name }));
+    expect(await b.findByRole("button", { name: /^Ohlert/ })).toBeInTheDocument();
+    await u.click(b.getByRole("button", { name: t("neu.budgets.neu") }));
+    const neu = within(await screen.findByRole("dialog", { name: t("neu.budgets.neu") }));
+    expect(await neu.findByRole("combobox", { name: t("neu.budgets.wofuer") })).toHaveValue(steuern.name);
+    await u.keyboard("{Escape}{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Beim Blättern bleibt es aufgeklappt und zeigt den anderen Monat.
+    await u.click(screen.getByRole("button", { name: t("neu.zurueck") }));
+    await waitFor(() => expect(teil().getAllByRole("listitem")).toHaveLength(mai.zeilen.length + (mai.zeilen.length > 1 ? 1 : 0)));
+    expect(spion(dienste.ohneBudget).mock.lastCall![0]).toBe("2026-05");
   });
 });
 

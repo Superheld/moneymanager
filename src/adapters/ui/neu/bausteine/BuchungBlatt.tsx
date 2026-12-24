@@ -169,7 +169,7 @@ function Inhalt({ b, ausBudget, ausVertrag, onKategorie }: { b: Buchungsblatt; a
         ) : b.teile ? (
           <Zeile
             name={t("neu.buchung.aufgeteiltIn")}
-            posten={b.teile.map((x, i) => ({ id: String(i), name: x.kategorie ?? t("neu.buchung.ohneKategorie"), wert: <Betrag cent={x.betrag} /> }))}
+            posten={b.teile.map((x, i) => ({ id: String(i), name: x.kategorie ?? t("neu.buchung.ohneKategorie"), zusatz: x.notiz && <span className="n-leise">{x.notiz}</span>, wert: <Betrag cent={x.betrag} /> }))}
           />
         ) : (
           <Zeile name={t("neu.buchung.kategorie")} wert={wort(b)} {...(onKategorie ? { onKlick: onKategorie } : {})} />

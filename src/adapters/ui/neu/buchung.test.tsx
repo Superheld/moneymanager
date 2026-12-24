@@ -235,6 +235,29 @@ describe("Aufteilen", () => {
   });
 });
 
+describe("Warum sie so zählt", () => {
+  it("steht als ein Satz im Aufklapper und folgt der Kategorie", async () => {
+    const { u, blatt } = await mehrVon(await bar(-1500, "kat-steuern"));
+    expect(blatt.getByText(t("neu.buchung.zaehltWeil.ungeplant"))).toBeInTheDocument();
+    await kategorieWaehlen(u, blatt.getByRole("button", { name: anfang("neu.buchung.kategorie") }), "Lebensmittel");
+    expect(await blatt.findByText(t("neu.buchung.zaehltWeil.laufend", { name: "Lebensmittel" }))).toBeInTheDocument();
+  });
+
+  it("jede Einordnung hat einen Satz, in beiden Sprachen", () => {
+    for (const art of ["einnahme", "fixkosten", "vertragOhneName", "laufend", "uebertrag", "ruecklage", "ruecklageOhneName", "vorsorgeKonto", "vorsorge", "umbuchung", "ungeplant", "wartet"])
+      for (const lng of ["de", "en"]) expect(i18n.exists(`neu.buchung.zaehltWeil.${art}`, { lng, fallbackLng: [] }), `${lng} ${art}`).toBe(true);
+  });
+});
+
+describe("Die Notiz an einem Teil", () => {
+  it("steht im Blatt neben ihrer Kategorie", async () => {
+    const id = await bar(-1500);
+    await dienste.buchungAufteilen(id, [{ kategorieId: "kat-haushalt", betrag: 1000, notiz: "Kesselmann" }, { kategorieId: "kat-steuern", betrag: 500 }]);
+    const { blatt } = await blattVon(id);
+    expect(blatt.getByText("Kesselmann").closest("li")).toHaveTextContent(/10,00/);
+  });
+});
+
 describe("Umbuchen", () => {
   it("die andere Seite antippen; danach hinüberwechseln und trennen", async () => {
     const id = await bar(-1500);

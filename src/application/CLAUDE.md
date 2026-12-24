@@ -90,14 +90,17 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `monatsplan` | `monatsplan.ts` | der laufende Monat je Zeile: bis heute gebucht, noch erwartet, am Ende |
 | `kontostand` | `kontoseiten.ts` | ein Konto mit jedem Abzug, dazu die Auswahl aller Konten |
 | `kontomonat` | `kontoseiten.ts` | die Buchungen eines Monats, mit Stand am Anfang und am Ende |
+| `kontosuche` | `kontoseiten.ts` | was auf einem Konto zur Suche passt, über alle Monate, seitenweise; ohne Kontostand |
+| `kontolaeufe`, `kontolauf` | `herkunftsicht.ts` | jeder Abruf und jede Datei eines Kontos, auch was nichts Neues brachte; die Zeilen eines davon |
 | `kontowochen` | `geldwochensicht.ts` | die nächsten fünf Wochen, erst auf Nachfrage |
 | `ausgabenmonat` | `analyseseiten.ts` | ein Monat je oberster Kategorie gegen den Schnitt der fünf davor |
 | `ausgabenblatt` | ebenda | eine Kategorie samt Unterkategorien: der Verlauf dieser Monate, die Buchungen seitenweise |
+| `ohneBudget`, `ohneBudgetBlatt` | ebenda | was in einem Monat weder Vertrag noch Budget noch Rücklage trug, je Kategorie; die Buchungen dahinter, erst auf Nachfrage |
 | `ausgabenverlauf` | ebenda | eingenommen, gekostet, übrig je abgeschlossenem Monat oder je Jahr |
 | `geldausblick` | `geldwochensicht.ts` | alle Wochen der Liquiditätsvorschau, ein Konto oder alle für den Alltag zusammen |
 | `aufgaben` | `aufgabensicht.ts` | „Zu erledigen": Buchungen zum Ansehen, Doppelte, und wie viele Zeilen aus einer Datei warten |
 | `buchungsblatt` | `buchungsblatt.ts` | eine Buchung mit Budget, Vertrag und weiteren vom selben Empfänger |
-| `buchungsbearbeitung` | `buchungsbearbeitung.ts` | was sich an einer Buchung ändern lässt und was dafür zur Wahl steht, erst auf Nachfrage |
+| `buchungsbearbeitung` | `buchungsbearbeitung.ts` | was sich an einer Buchung ändern lässt, was dafür zur Wahl steht und als was sie zählt, erst auf Nachfrage |
 | `buchungsverlauf` | ebenda | was an ihr geändert wurde, und ob es sich zurücknehmen lässt |
 | `eintragskonten` | ebenda | die Konten, auf denen man von Hand einträgt |
 | `budgetsstand` | `budgets/budgetseiten.ts` | beide Arten von Budgets, die zwei Summen, Vorschläge |
@@ -116,6 +119,7 @@ Buchungen eines Kontos und liegen bei der Buchung. Angelegt wird dagegen je Bere
 | `vermoegensdetails` | ebenda | die Papiere je Depot |
 | `vermoegensverlauf` | ebenda | was an jedem Monats- oder Jahresende blieb, und woraus |
 | `vermoegensblatt`, `depotblatt` | ebenda | ein Vermögenswert, eine Schuld mit allem Eingetragenen; ein Depot |
+| `depotverlauf` | ebenda | der Wert eines Depots an jedem Monats- oder Jahresende |
 | `vermoegenswahl` | ebenda | die Formulare: Verträge und Vermögenswerte zur Wahl |
 | `vorsorgewahl` | ebenda | jedes Depot, Konto und jeder Vermögenswert, und ob es zur Vorsorge zählt |
 | `vertragsstand` | `vertraege/vertragsseiten.ts` | was diesen Monat noch abgeht und was schon abging, Vorschläge |

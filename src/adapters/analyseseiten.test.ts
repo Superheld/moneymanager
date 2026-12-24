@@ -173,3 +173,45 @@ describe("Ausblick", () => {
     expect(await dienste.geldausblick(null, HEUTE)).toEqual({ konten: [], kontoId: null, wochen: [] });
   });
 });
+
+describe("Ohne Budget", () => {
+  it("ist dieselbe Zahl wie „Ungeplant“ im Verlauf, und jedes Blatt ergibt seine Zeile", async () => {
+    spielstand();
+    const verlauf = await dienste.ausgabenverlauf("6", HEUTE);
+    let gezaehlt = 0;
+    for (const a of verlauf.abschnitte) {
+      const o = await dienste.ohneBudget(a.id, HEUTE);
+      expect(o.betrag, a.id).toBe(a.kosten.find((k) => k.art === "ungeplant")?.betrag ?? 0);
+      expect(summe(o.zeilen, (z) => z.betrag)).toBe(o.betrag);
+      for (const z of o.zeilen) {
+        const b = (await dienste.ohneBudgetBlatt(z.kategorieId, a.id, SEITE, HEUTE))!;
+        expect(b).toMatchObject(z.wartet ? { betrag: z.betrag, name: z.name, wartet: true } : { betrag: z.betrag, name: z.name });
+        expect(b.treffer).toBe(b.zeilen.length);
+        expect(summe(b.zeilen, (x) => -x.betrag)).toBe(z.betrag);
+        gezaehlt++;
+      }
+    }
+    expect(gezaehlt).toBeGreaterThan(3);
+  });
+
+  it("bietet ein Budget nur an, wo eines hängen kann, und danach steht die Kategorie nicht mehr da", async () => {
+    spielstand();
+    ausgabe("frei", "2026-06-02", -3300, "kat-steuern");
+    ausgabe("ohne", "2026-06-02", -1100, null);
+    ausgabe("morgen", "2026-06-16", -9900, "kat-steuern");
+    const b = (await dienste.ohneBudgetBlatt("kat-steuern", "2026-06", SEITE, HEUTE))!;
+    expect(b).toMatchObject({ budgetMoeglich: true });
+    expect(b.zeilen.map((z) => z.id)).toContain("frei");
+    expect(b.zeilen.map((z) => z.id)).not.toContain("morgen");
+    expect((await dienste.ohneBudgetBlatt(null, "2026-06", SEITE, HEUTE))!.budgetMoeglich).toBe(false);
+    const hindernisse = (await dienste.budgetwahl(HEUTE)).kategorien;
+    for (const z of (await dienste.ohneBudget("2026-06", HEUTE)).zeilen) {
+      if (!z.kategorieId) continue;
+      expect((await dienste.ohneBudgetBlatt(z.kategorieId, "2026-06", SEITE, HEUTE))!.budgetMoeglich).toBe(!hindernisse.find((k) => k.id === z.kategorieId)!.hindernis);
+    }
+    await dienste.budgetErstellen({ wofuer: { kategorieId: "kat-steuern" }, art: "monatlich", betrag: 5000, kontoId: "konto-giro", abMonat: "2026-06" });
+    expect((await dienste.ohneBudget("2026-06", HEUTE)).zeilen.map((z) => z.kategorieId)).not.toContain("kat-steuern");
+    expect(await dienste.ohneBudgetBlatt("gibt-es-nicht", "2026-06", SEITE, HEUTE)).toBeNull();
+    await expect(dienste.ohneBudget("2026-13", HEUTE)).rejects.toThrow();
+  });
+});

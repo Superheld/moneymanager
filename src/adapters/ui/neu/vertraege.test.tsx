@@ -420,12 +420,14 @@ describe("Das Blatt", () => {
     expect(reihen("SELECT count(*) FROM ist_buchung WHERE vertrag_id = 'vertrag-internet' AND kategorie_id = 'kat-sport'")).toEqual([[0]]);
   });
 
-  it("Vertragsnummer und Notizen stehen da, wenn es sie gibt", async () => {
+  it("Vertragsnummer, Notizen und Inhaber stehen da, wenn es sie gibt", async () => {
     spielstand();
-    db.run("UPDATE vertrag SET vertragsnummer = 'K-77', notizen = 'Erst nach Rückruf' WHERE id = 'vertrag-internet'");
+    db.run("INSERT INTO person (id, name) VALUES ('person-probe', 'Ohlertine')");
+    db.run("UPDATE vertrag SET vertragsnummer = 'K-77', notizen = 'Erst nach Rückruf', inhaber_id = 'person-probe' WHERE id = 'vertrag-internet'");
     const { b } = await vertragOeffnen("Halvern");
     expect(zeileVon(b, t("neu.vertraege.nummer")).getByText("K-77")).toBeInTheDocument();
     expect(b.getByText("Erst nach Rückruf")).toBeInTheDocument();
+    expect(zeileVon(b, t("neu.vertraege.inhaber")).getByText("Ohlertine")).toBeInTheDocument();
   });
 
   it("sagt, wenn es den Vertrag nicht mehr gibt", async () => {
