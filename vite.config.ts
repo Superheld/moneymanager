@@ -8,6 +8,11 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(async () => ({
   plugins: [react()],
 
+  // Vite legt Dateien unter 4 KiB sonst als `data:` ins CSS. Der kleinste Schnitt der Schrift
+  // liegt darunter, und die CSP lässt Schriften nur aus der App selbst zu (`font-src 'self'`):
+  // seine Zeichen kämen aus einer Ersatzschrift, und jeder Start meldete einen Verstoss.
+  build: { assetsInlineLimit: 0 },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

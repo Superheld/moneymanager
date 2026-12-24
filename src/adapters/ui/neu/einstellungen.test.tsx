@@ -161,6 +161,14 @@ describe("App", () => {
     await waitFor(() => expect(window.history.state.moneymanager).toMatchObject({ bereich: "einstellungen", training: true }));
   });
 
+  it.each(["amServer", "fenster"] as const)("Unfertiges: der zweite Bankweg steht am Server nicht da, er schaltete dort nichts (%s)", async (art) => {
+    const { u, s } = await oeffnen(art, "app");
+    await u.click(await s.findByRole("button", { name: new RegExp(t("selten")) }));
+    await u.click(await s.findByRole("button", zeile(e("unfertiges"))));
+    const b = await blatt(e("unfertiges"));
+    expect(b.getAllByRole("switch").map((x) => x.getAttribute("aria-label"))).toEqual([e("experiment.training")]);
+  });
+
   it("die Suche beim Start lässt sich ausschalten; gesucht wird trotzdem auf Druck", async () => {
     spion(tuer.aktualisierungJetztSuchen).mockResolvedValue({ art: "neu", aktualisierung: { version: "9.9.9" } });
     const { u, s } = await oeffnen("allein", "app");
