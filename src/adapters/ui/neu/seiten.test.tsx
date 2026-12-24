@@ -612,20 +612,31 @@ describe("Zu erledigen", () => {
     expect((await sqliteLedgerRepository.nachIds(["zwei-bank", "zwei-datei"])).length).toBe(2);
   });
 
-  it.each([
-    ["bank", 0, "verworfen"],
-    ["datei", 1, "neu"],
-  ] as const)("zwei gleiche: die von der %s entfernen nimmt den Weg ihrer Herkunft", async (welche, stelle, status) => {
+  it("zwei gleiche: entfernen lässt sich nur, was nicht von der Bank kam", async () => {
     spielstand();
     doppeltBuchen();
     const u = oeffnen("aufgaben");
-    await u.click(await screen.findByRole("button", { name: t("neu.aufgaben.eineEntfernen") }));
+    await u.click(await screen.findByRole("button", { name: t("neu.aufgaben.vergleichen") }));
     const blatt = within(await screen.findByRole("dialog"));
-    await u.click((await blatt.findAllByRole("button", { name: t("neu.aufgaben.dieseEntfernen") }))[stelle]);
+    await u.click(await blatt.findByRole("button", { name: t("neu.aufgaben.dieseEntfernen") }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(gezaehlt(dienste.buchungEntfernen)).toBe(1);
-    expect((await sqliteLedgerRepository.nachIds(["zwei-bank", "zwei-datei"])).map((b) => b.id)).toEqual([welche === "bank" ? "zwei-datei" : "zwei-bank"]);
-    expect(wert(`SELECT status FROM umsatz_verarbeitung WHERE umsatz_id = 'u-${welche}'`)).toBe(status);
+    expect((await sqliteLedgerRepository.nachIds(["zwei-bank", "zwei-datei"])).map((b) => b.id)).toEqual(["zwei-bank"]);
+    expect(wert("SELECT status FROM umsatz_verarbeitung WHERE umsatz_id = 'u-datei'")).toBe("neu");
+  });
+
+  it("zwei gleiche, beide von der Bank: es bleibt „Es sind zwei“", async () => {
+    spielstand();
+    doppeltBuchen();
+    // Ein anderer Abruf: innerhalb eines Laufs gilt nichts als doppelt.
+    db.run("INSERT INTO import_lauf (id, quelle, zeitpunkt) VALUES ('abruf-2', 'fints', '2026-06-10T00:00:00Z')");
+    db.run("UPDATE umsatz_roh SET lauf_id = 'abruf-2' WHERE id = 'u-datei'");
+    const u = oeffnen("aufgaben");
+    await u.click(await screen.findByRole("button", { name: t("neu.aufgaben.vergleichen") }));
+    const blatt = within(await screen.findByRole("dialog"));
+    expect(await blatt.findByRole("button", { name: t("neu.aufgaben.esSindZwei") })).toBeInTheDocument();
+    expect(blatt.queryByRole("button", { name: t("neu.aufgaben.dieseEntfernen") })).toBeNull();
+    expect(blatt.queryByText(t("neu.aufgaben.folge"))).toBeNull();
   });
 
   it("sagt, wenn alles erledigt ist, und dann steht auch keine Zahl in „Mehr“", async () => {

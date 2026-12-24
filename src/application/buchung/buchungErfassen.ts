@@ -3,7 +3,8 @@
 // bis der Import sie abgleicht. quelle = 'manuell', kein planRef.
 
 import { FachlicherFehler, istCent, type Cent, type Charakter, type IstBuchung } from "../../core";
-import type { LedgerPort } from "../ports";
+import type { BelegeNachBuchung, LedgerPort } from "../ports";
+import { bankbuchungenSchuetzen } from "./bankbuchung";
 
 export interface BuchungEingabe {
   kontoId: string;
@@ -150,10 +151,13 @@ export async function buchungBearbeiten(
  *     es hat nur seinen Partner verloren. Es zu löschen wäre eine Aussage über ein
  *     Konto, über das niemand etwas gesagt hat.
  *
- * Dieselbe Auflösung nimmt `bankzeileVerwerfen` seit jeher vor. Sie steht jetzt hier,
- * damit sie für JEDEN Aufrufer gilt und nicht für die, die daran gedacht haben.
+ * Eine Buchung von der Bank bleibt (`bankbuchung.ts`).
  */
-export async function buchungLoeschen(ledger: LedgerPort, id: string): Promise<void> {
+export async function buchungLoeschen(
+  { ledger, umsatzRepo }: { readonly ledger: LedgerPort; readonly umsatzRepo: Pick<BelegeNachBuchung, "zuBuchungen"> },
+  id: string,
+): Promise<void> {
+  await bankbuchungenSchuetzen(umsatzRepo, [id]);
   const alle = await ledger.alle();
   const buchung = alle.find((b) => b.id === id);
   if (buchung?.transferId) {

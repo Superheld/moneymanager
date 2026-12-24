@@ -274,6 +274,11 @@ function gebuchtMitBeleg(n = 0): string {
   );
   return String(z[0].id);
 }
+/** Dieselbe Frage, aber nichts kam von der Bank: was sie geliefert hat, löscht kein Weg. */
+async function ausDatei(n = 0): Promise<string> {
+  db.run("UPDATE import_lauf SET quelle = 'finanzguru' WHERE quelle = 'fints'");
+  return gebuchtMitBeleg(n);
+}
 async function belegVon(buchungId: string): Promise<Umsatz> {
   const u = (await sqliteUmsatzRepository.alle()).find((x) => x.istbuchungId === buchungId);
   if (!u) throw new Error(`Kein Beleg an ${buchungId}`);
@@ -344,7 +349,7 @@ const FAELLE: Readonly<Record<string, Fall>> = {
   kontoLoeschen: fall(async () => (await dienste.kontoAnlegen({ bezeichnung: "Leer", typ: "Giro" })).id, (id) => dienste.kontoLoeschen(id)),
   kontoStilllegen: direkt(() => dienste.kontoStilllegen("konto-sparen")),
   kontoWiederaufnehmen: direkt(() => dienste.kontoWiederaufnehmen("konto-alt")),
-  kontoVollstaendigLoeschen: fall(() => dienste.kontoStilllegen("konto-tagesgeld"), () => dienste.kontoVollstaendigLoeschen("konto-tagesgeld")),
+  kontoVollstaendigLoeschen: fall(async () => { await ausDatei(); await dienste.kontoStilllegen("konto-tagesgeld"); }, () => dienste.kontoVollstaendigLoeschen("konto-tagesgeld")),
   vorsorgezielFestlegen: direkt(() => dienste.vorsorgezielFestlegen({
     bezeichnung: "Ruhestand", zielMonat: "2050-01", wunschMonatlich: 200000, renteMonatlich: 100000, entnahmeJahre: 25, renditeBp: 300,
   }, HEUTE)),
@@ -421,7 +426,7 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     quelle: "csv", zeitpunkt: `${HEUTE}T10:00:00`, konten: [{ quelleKey: "giro", kontoId: "konto-giro" }],
     rohUmsaetze: [{ buchungstag: "2026-06-12", betrag: -2390, waehrung: "EUR", gegenpartei: "Kesselmann", verwendungszweck: "", kontoName: "giro", quelle: "csv" }],
   } as unknown as Parameters<typeof dienste.importUebernehmen>[0])),
-  umsatzSpeichern: fall(async () => belegVon(gebuchtMitBeleg()), (u) => dienste.umsatzSpeichern(zuruecksetzen(u))),
+  umsatzSpeichern: fall(async () => belegVon(await ausDatei()), (u) => dienste.umsatzSpeichern(zuruecksetzen(u))),
   umsaetzeSammelKategorisieren: fall(
     async () => ({ u: (await offen())[0], k: (await sqliteKategorieRepository.alle()).find((k) => k.id === "kat-sport")! }),
     ({ u, k }) => dienste.umsaetzeSammelKategorisieren([u], k),
@@ -492,12 +497,12 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     (ids) => dienste.kategorieSetzen(ids, "kat-steuern"),
   ),
   buchungenLoeschen: fall(
-    async () => [await buchung(gebuchtMitBeleg(0)), await buchung(gebuchtMitBeleg(1))],
+    async () => [await buchung(await ausDatei(0)), await buchung(await ausDatei(1))],
     (b) => dienste.buchungenLoeschen(b, new Set()),
   ),
   buchungErfassen: direkt(() => dienste.buchungErfassen({ kontoId: "konto-bar", datum: "2026-06-04", betrag: -1500, charakter: "Aufwand" })),
   buchungBearbeiten: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungBearbeiten(b, { datum: b.datum, betrag: -9990, charakter: b.charakter })),
-  buchungLoeschen: direkt(() => dienste.buchungLoeschen(gebuchtMitBeleg())),
+  buchungLoeschen: fall(() => ausDatei(), (id) => dienste.buchungLoeschen(id)),
   pruefmarkerSetzen: direkt(() => dienste.pruefmarkerSetzen(gebuchtMitBeleg(), true)),
   buchungenAbhaken: fall(
     async () => {
@@ -508,7 +513,7 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     (ids) => dienste.buchungenAbhaken(ids),
   ),
   umbuchungLoeschen: direkt(() => dienste.umbuchungLoeschen("transfer-18")),
-  bankzeileVerwerfen: direkt(() => dienste.bankzeileVerwerfen(gebuchtMitBeleg())),
+  bankzeileVerwerfen: fall(() => ausDatei(), (id) => dienste.bankzeileVerwerfen(id)),
   buchungSplitten: fall(async () => buchung(gebuchtMitBeleg()), (b) => dienste.buchungSplitten(b, [
     { betrag: b.betrag - Math.trunc(b.betrag / 2), kategorieId: "kat-steuern" },
     { betrag: Math.trunc(b.betrag / 2), kategorieId: "kat-haushalt" },
@@ -574,7 +579,7 @@ const FAELLE: Readonly<Record<string, Fall>> = {
     (b) => dienste.buchungUmbuchen(b.id, { kontoId: "konto-sparen" }),
   ),
   umbuchungLoesen: direkt(() => dienste.umbuchungLoesen("buchung-0007")),
-  buchungEntfernen: direkt(() => dienste.buchungEntfernen(gebuchtMitBeleg())),
+  buchungEntfernen: fall(() => ausDatei(), (id) => dienste.buchungEntfernen(id)),
   buchungsaenderungenZuruecknehmen: fall(
     async () => {
       const b = await dienste.buchungErfassen({ kontoId: "konto-bar", datum: "2026-06-04", betrag: -1500, charakter: "Aufwand" });

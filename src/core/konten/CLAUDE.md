@@ -176,6 +176,12 @@ In der Zeile steht genau ein Symbol dafür („Auflösen"), und es steht dort in
 | geführt, etwas hängt dran | **Stilllegen** — und den Satz, dass danach auch „Endgültig löschen" hier steht |
 | geführt, nichts hängt dran | Stilllegen **und Löschen** |
 | stillgelegt | **Wieder aufnehmen** und **Endgültig löschen** |
+| etwas von der Bank liegt darauf | nur Stilllegen bzw. Wieder aufnehmen, und den Satz, warum es kein Löschen gibt |
+
+**Ein Konto mit Buchungen von der Bank lässt sich nie löschen** (seit 2026-12-24, `konto.bankBleibt`):
+was die Bank geliefert hat, wird nie gelöscht (`src/application/buchung/CLAUDE.md`), und das Konto
+nähme es mit. `Kontoloeschung.vonDerBank` zählt dafür auch früher verworfene Zeilen. Das hält der
+Use-Case, für beide Löschwege. Die alte Maske bietet den Knopf noch an und bekommt eine Absage.
 
 Warum EIN Symbol und nicht je Handlung eines:
 
@@ -209,14 +215,14 @@ in einen Topf zu werfen liesse den Dialog behaupten, man müsse sie erst wegräu
 das tut, hat umsonst gearbeitet.
 
 In der neuen Oberfläche ist es dasselbe Blatt (`ui/neu/konten/KontoWeg.tsx`), mit derselben
-Abfolge.
+Abfolge; die Zeile dorthin verspricht kein Löschen, weil es das nicht immer gibt.
 
 **Stilllegen steht zusätzlich im Bearbeiten-Dialog**, als Zeile „Zustand" neben der
 Verbindung. Der Schalter dort schreibt SOFORT und nicht beim Speichern: `kontoAnlegen` fasst
 `aktiv` nicht an, ein Feld, das erst beim Speichern wirkt, hätte also keinen Weg in den
 Bestand.
 
-Vier Dinge am Löschweg selbst (`adapters/persistence/sqliteKontoentfernen.ts`):
+Vier Dinge am Löschweg selbst, der nur noch Konten ohne Bankbuchungen trifft (`adapters/persistence/sqliteKontoentfernen.ts`):
 
 - **Erst lesen, dann schreiben.** `inTransaktion` nimmt eine fertige Liste; ein SELECT
   dazwischen gibt es nicht. Das ist hier ohnehin die bessere Form — ein

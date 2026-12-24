@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   istLoeschbar,
+  kontoLoeschen,
   kontoVollstaendigLoeschen,
   type Kontoloeschung,
   type KontoentfernenPort,
@@ -14,6 +15,7 @@ const LEER: Kontoloeschung = {
   buchungen: 0,
   belege: 0,
   bankverbindung: false,
+  vonDerBank: 0,
   umbuchungspaare: 0,
   budgets: 0,
   ruecklagen: 0,
@@ -25,7 +27,7 @@ function konto(over: Partial<Zahlungskonto> = {}): Zahlungskonto {
   return { id: "k1", bezeichnung: "Alte Kasse", typ: "Bargeld", klasse: "liquide", inhaberIds: [], saldo: 0, ...over };
 }
 
-function deps(k: Zahlungskonto | null) {
+function deps(k: Zahlungskonto | null, l: Kontoloeschung = LEER) {
   const geloescht: string[] = [];
   const kontoRepo: ZahlungskontoRepository = {
     async alle() {
@@ -33,11 +35,13 @@ function deps(k: Zahlungskonto | null) {
     },
     async speichern() {},
     async aktivSetzen() {},
-    async loeschen() {},
+    async loeschen(id) {
+      geloescht.push(id);
+    },
   };
   const port: KontoentfernenPort = {
     async zaehlen() {
-      return LEER;
+      return l;
     },
     async vollstaendig(id) {
       geloescht.push(id);
@@ -91,6 +95,13 @@ describe("kontoVollstaendigLoeschen", () => {
     // andere gemeint war.
     const { deps: d, geloescht } = deps(konto());
     await expect(kontoVollstaendigLoeschen(d, "k1")).rejects.toThrow("konto.nichtStillgelegt");
+    expect(geloescht).toEqual([]);
+  });
+
+  it("mit etwas von der Bank darauf geht es auf keinem Weg weg, auch nicht stillgelegt", async () => {
+    const { deps: d, geloescht } = deps(konto({ aktiv: false }), { ...LEER, belege: 1, vonDerBank: 1 });
+    await expect(kontoVollstaendigLoeschen(d, "k1")).rejects.toThrow("konto.bankBleibt");
+    await expect(kontoLoeschen(d, "k1")).rejects.toThrow("konto.bankBleibt");
     expect(geloescht).toEqual([]);
   });
 

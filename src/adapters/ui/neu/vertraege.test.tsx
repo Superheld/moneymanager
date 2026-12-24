@@ -3,7 +3,7 @@
 // Spielstand: mit Daten, leer, mit Fehler, mit Doppeltipp, und dass jede Handlung genau das
 // schreibt, was sie sagt. Ob die Zahlen stimmen, prüft `adapters/vertragsseiten.test.ts`.
 
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Database } from "sql.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -469,6 +469,21 @@ describe("Ändern", () => {
     await u.click(speichern(form));
     await blatt("Halvern");
     expect(spion(dienste.vertragAendern).mock.calls).toEqual([["vertrag-internet", { rhythmus: "quartalsweise", naechste: "2026-07-05", kuendigung: { fristMonate: 1 } }, HEUTE]]);
+  });
+
+  it("wem er gehört, fragt der Stift nur, wenn es mehr als eine Person gibt", async () => {
+    spielstand();
+    const { u, form } = await aendern("Halvern");
+    await aufklappen(u, form);
+    expect(form.queryByText(t("neu.vertraege.inhaber"))).toBeNull();
+    cleanup();
+    db.run("INSERT INTO person (id, name, rolle) VALUES ('person-2', 'Ostrander', 'erwachsen')");
+    const zu = await aendern("Halvern");
+    await aufklappen(zu.u, zu.form);
+    await auswahlWaehlen(zu.u, t("neu.vertraege.inhaber"), "Ostrander", zu.form);
+    await zu.u.click(speichern(zu.form));
+    await blatt("Halvern");
+    expect(spion(dienste.vertragAendern).mock.calls).toEqual([["vertrag-internet", { inhaberId: "person-2" }, HEUTE]]);
   });
 
   it("Löschen fragt nach, nimmt den Vertrag und lässt die Buchungen", async () => {

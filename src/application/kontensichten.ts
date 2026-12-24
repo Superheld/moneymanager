@@ -17,7 +17,8 @@
 // war tabu, also auch das, was per Dateiimport dorthin kam. Die Bank kennt diese Zeilen
 // gar nicht und holt sie nicht zurück; ohne Löschweg blieb eine falsch importierte Zeile
 // für immer im Saldo. Richtig ist die HERKUNFT, und die steht am Import-Lauf — also an
-// einer Stelle, die eine Tabellenspalte nicht kennen kann.
+// einer Stelle, die eine Tabellenspalte nicht kennen kann. Gezeigt wird sie hier, gehalten
+// in `buchung/bankbuchung.ts`.
 //
 // **Liegt direkt in `src/application/`, weil sie bereichsübergreifend zusammenzieht:** das
 // Konto (`konten`), seine Belege und Läufe (`import`), die Bankverbindung (`fints`), den
@@ -52,7 +53,7 @@ import {
   type Zahlungskonto,
   type Vormerkung,
 } from "../core";
-import { ABRUF_QUELLEN, type ImportLauf, type Umsatz } from "./import";
+import { ABRUF_QUELLEN, hatBankbeleg, type ImportLauf, type Umsatz } from "./import";
 import {
   freigegebenePaare,
   ledgerVerdacht,
@@ -348,9 +349,8 @@ export interface Registerzeile {
    */
   readonly einordnung: readonly Buchungseinordnung[];
   /**
-   * Stammt die Buchung aus einem Bankabruf? Nur die sind vor dem Löschen geschützt: was
-   * die Bank geliefert hat, wird verworfen statt gelöscht, sonst käme es beim nächsten
-   * Abruf zurück (siehe Kopf).
+   * Stammt die Buchung aus einem Bankabruf? Nur die sind vor dem Löschen geschützt
+   * (siehe Kopf); durchgesetzt wird es in `buchung/bankbuchung.ts`.
    */
   readonly ausBankabruf: boolean;
 }
@@ -748,6 +748,8 @@ export interface Vergleichsseite {
   readonly umsatz?: Umsatz;
   /** Der Lauf, aus dem sie kam: dieselbe Zahlung aus Datei und Abruf ist genau der Fall. */
   readonly lauf?: ImportLauf;
+  /** Dann lässt sie sich nicht entfernen. */
+  readonly vonDerBank: boolean;
   readonly kontoName: string;
   readonly kategorieName: string;
 }
@@ -795,6 +797,7 @@ export async function dublettenvergleichLaden(
       buchung: b,
       umsatz: u,
       lauf: u ? laeufe.find((l) => l.id === u.laufId) : undefined,
+      vonDerBank: !!u && hatBankbeleg(u),
       kontoName: kontoNamen.get(b.kontoId) ?? "",
       kategorieName: b.kategorieId ? kategorieNamen.get(b.kategorieId) ?? "" : "",
     };

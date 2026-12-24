@@ -4,7 +4,8 @@
 // die liquiden Mittel über alle Konten bleiben unverändert (netto 0).
 
 import { FachlicherFehler, istCent, type Cent, type IstBuchung } from "../../core";
-import type { LedgerPort } from "../ports";
+import type { BelegeNachBuchung, LedgerPort } from "../ports";
+import { bankbuchungenSchuetzen } from "./bankbuchung";
 
 export interface UmbuchungEingabe {
   vonKontoId: string;
@@ -60,8 +61,12 @@ export async function umbuchungErfassen(
   return { ab, zu };
 }
 
-/** Löscht beide Beine einer Umbuchung über ihre transferId. */
-export async function umbuchungLoeschen(ledger: LedgerPort, transferId: string): Promise<void> {
+/** Löscht beide Beine einer Umbuchung über ihre transferId; kam eines von der Bank, keines. */
+export async function umbuchungLoeschen(
+  { ledger, umsatzRepo }: { readonly ledger: LedgerPort; readonly umsatzRepo: Pick<BelegeNachBuchung, "zuBuchungen"> },
+  transferId: string,
+): Promise<void> {
   const beine = (await ledger.alle()).filter((b) => b.transferId === transferId);
+  await bankbuchungenSchuetzen(umsatzRepo, beine.map((b) => b.id));
   for (const b of beine) await ledger.loeschen(b.id);
 }

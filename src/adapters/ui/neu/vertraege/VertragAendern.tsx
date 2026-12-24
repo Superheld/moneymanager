@@ -51,6 +51,7 @@ function Eingabe({ v, wahl, onSchliessen, onEntfernt }: { v: Vertragsblatt; wahl
     kontoId: v.konto?.id ?? (alles ? (wahl.kontoId ?? KEINE) : KEINE),
     nachKontoId: v.nachKonto?.id ?? KEINE,
     kategorieId: v.kategorie?.id ?? KEINE,
+    inhaberId: v.angaben.inhaberId ?? KEINE,
   };
   const { werte, aendern } = useAnnahmen(vorher);
   const vorherK: Kuendigungswerte = {
@@ -80,6 +81,7 @@ function Eingabe({ v, wahl, onSchliessen, onEntfernt }: { v: Vertragsblatt; wahl
       ...(anders("kontoId") && werte.kontoId ? { kontoId: werte.kontoId } : {}),
       ...(werte.nachKontoId !== vorher.nachKontoId ? { nachKontoId: werte.nachKontoId } : {}),
       ...(werte.kategorieId !== vorher.kategorieId ? { kategorieId: werte.kategorieId || null } : {}),
+      ...(werte.inhaberId !== vorher.inhaberId ? { inhaberId: werte.inhaberId || null } : {}),
       ...(k ? { kuendigung: k } : {}),
     };
     if (Object.keys(a).length > 0) await vertragAendern(v.id, a, heute());
@@ -101,6 +103,14 @@ function Eingabe({ v, wahl, onSchliessen, onEntfernt }: { v: Vertragsblatt; wahl
             <Wahlfeld name={t("neu.vertraege.konto")} wert={werte.kontoId} onAendern={(w) => aendern("kontoId", w)} optionen={optionen(vorher.kontoId)} />
             {v.art === "umbuchung" && <Wahlfeld name={t("neu.vertraege.nachKonto")} wert={werte.nachKontoId} onAendern={(w) => aendern("nachKontoId", w)} optionen={optionen(vorher.nachKontoId)} />}
             <Kategoriefeld art={v.art} wert={werte.kategorieId} kategorien={wahl.kategorien} onAendern={(w) => aendern("kategorieId", w)} />
+            {wahl.personen.length > 0 && (
+              <Wahlfeld
+                name={t("neu.vertraege.inhaber")}
+                wert={werte.inhaberId}
+                onAendern={(w) => aendern("inhaberId", w)}
+                optionen={[{ wert: KEINE, text: t("neu.vertraege.ohneInhaber") }, ...wahl.personen.map((p) => ({ wert: p.id, text: p.name }))]}
+              />
+            )}
             {v.art !== "umbuchung" && <Kuendigungsfelder werte={kuendigung.werte} aendern={kuendigung.aendern} />}
             {v.ende ? (
               <>

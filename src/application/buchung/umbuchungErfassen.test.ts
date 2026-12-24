@@ -22,6 +22,9 @@ function memLedger(): LedgerPort & { daten: IstBuchung[] } {
   };
 }
 
+/** Keine Buchung hat einen Beleg. */
+const umsatzRepo = { zuBuchungen: async () => [] };
+
 function konto(id: string, saldoEuro: number): Zahlungskonto {
   return { id, bezeichnung: id, typ: "Giro", klasse: "liquide", inhaberIds: [], saldo: euroZuCent(saldoEuro) };
 }
@@ -60,7 +63,7 @@ describe("umbuchungErfassen", () => {
   it("umbuchungLoeschen entfernt beide Beine", async () => {
     const ledger = memLedger();
     const { ab } = await umbuchungErfassen(ledger, { vonKontoId: "giro", nachKontoId: "tagesgeld", datum: "2026-06-17", betrag: euroZuCent(500) });
-    await umbuchungLoeschen(ledger, ab.transferId!);
+    await umbuchungLoeschen({ ledger, umsatzRepo }, ab.transferId!);
     expect(ledger.daten).toHaveLength(0);
   });
 });

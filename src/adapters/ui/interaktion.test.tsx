@@ -494,10 +494,8 @@ describe("Buchungsdetails", () => {
   // dorthin kamen — die kennt die Bank aber gar nicht, und ohne Löschweg blieb eine
   // falsch importierte Zeile für immer im Saldo stehen.
   //
-  // Eine Zeile aus dem ABRUF wird nicht gelöscht, sondern verworfen: die Buchung fällt
-  // aus dem Ledger, der Umsatz bleibt als Entscheidung stehen. Nur so holt der nächste
-  // Abruf sie nicht zurück — geprüft wird deshalb an beidem, nicht am Knopf.
-  it("verwirft eine Zeile aus dem Bankabruf, statt sie zu löschen", async () => {
+  // Eine Zeile aus dem ABRUF bleibt: der Knopf dieser Maske bekommt eine Absage.
+  it("lässt eine Zeile aus dem Bankabruf stehen", async () => {
     await zweiKonten();
     await sqliteImportLaufRepository.speichern({
       id: "l-bank", quelle: "fints", zeitpunkt: "2026-08-12T09:00:00.000Z",
@@ -524,17 +522,10 @@ describe("Buchungsdetails", () => {
     // Seit 2026-08-27 fragt der Löschweg nach — auch beim Verwerfen einer Bankzeile.
     await nutzer.click(await screen.findByRole("button", { name: "Endgültig löschen" }));
 
-    await waitFor(async () => {
-      expect(await sqliteLedgerRepository.alle()).toHaveLength(0);
-      const umsatz = (await sqliteUmsatzRepository.alle()).find((u) => u.id === "u1");
-      expect(umsatz?.status).toBe("verworfen");
-      expect(umsatz?.istbuchungId).toBeUndefined();
-    });
-
-    // Der Beleg bleibt im Bestand: genau ihn findet der Dublettenfinder beim nächsten
-    // Abruf wieder, und deshalb kommt die verworfene Zeile nicht zurück.
-    const bestand = await sqliteUmsatzRepository.alle();
-    expect(bestand.flatMap((u) => u.belege ?? []).some((b) => b.nativeId === "fints-1")).toBe(true);
+    // Diese Rückfrage zeigt den Fehler mit seiner Kennung.
+    await screen.findByText("buchung.bankBleibt");
+    expect(await sqliteLedgerRepository.alle()).toHaveLength(1);
+    expect((await sqliteUmsatzRepository.alle()).find((u) => u.id === "u1")).toMatchObject({ status: "verbucht", istbuchungId: "i1" });
   });
 
   it("lässt eine Zeile aus einem Dateiimport löschen, auch auf einem Bankkonto", async () => {
@@ -1152,24 +1143,16 @@ describe("Dubletten nebeneinander vergleichen", () => {
     });
   });
 
-  it("verwirft die Bankzeile und lässt die Zeile aus der Datei stehen", async () => {
+  it("lässt die Zeile von der Bank stehen, auch auf den Knopf hin", async () => {
     await paarAnlegen();
     const nutzer = userEvent.setup();
     rendere(<KontenScreen onNavigate={() => {}} />);
 
     await vergleichOeffnen(nutzer);
-
-    // Die Bankzeile ist die zweite Spalte (später importiert, gleiches Datum → rechts
-    // steht der Zwilling). Der Knopf heisst bei ihr „verwerfen", bei der Datei „löschen" —
-    // das ist der sichtbare Unterschied zwischen den beiden Wegen.
     await nutzer.click(await screen.findByRole("button", { name: /diese zeile verwerfen/i }));
 
-    await waitFor(async () => {
-      const ids = (await sqliteLedgerRepository.alle()).map((b) => b.id);
-      expect(ids).toEqual(["i-datei"]);
-      const bank = (await sqliteUmsatzRepository.alle()).find((u) => u.id === "u-bank");
-      expect(bank?.status).toBe("verworfen");
-    });
+    await screen.findAllByText(new RegExp(String(i18n.t("fehler.buchung.bankBleibt"))));
+    expect(await sqliteLedgerRepository.alle()).toHaveLength(2);
   });
 
   it("hält „kein Duplikat“ fest, ohne eine der beiden anzufassen", async () => {

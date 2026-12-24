@@ -22,7 +22,7 @@ import {
 } from "../../core";
 import { spurenAus } from "../buchung/zahlungsspuren";
 import { vorzeichenbehaftet } from "../buchung/vorzeichen";
-import type { KategorieRepository, LedgerPort, UmsatzRepository, VertragRepository, ZahlungskontoRepository } from "../ports";
+import type { KategorieRepository, LedgerPort, PersonRepository, UmsatzRepository, VertragRepository, ZahlungskontoRepository } from "../ports";
 import { vertragAnlegen, type VertragZuordnungsDeps } from "./vertragAnlegen";
 import { naechsteNach, vertragsspur, type Zahlungsart } from "./vertragsseiten";
 
@@ -67,9 +67,12 @@ export interface Vertragsaenderung {
   /** Der letzte Tag des Vertrags; `null`: er läuft doch weiter. */
   readonly ende?: string | null;
   readonly kuendigung?: Kuendigungsangaben;
+  /** Wem er gehört; `null`: niemandem im Besonderen. */
+  readonly inhaberId?: string | null;
 }
 
 export interface VertragPflegeDeps {
+  readonly personRepo: PersonRepository;
   readonly vertragRepo: VertragRepository;
   readonly kontoRepo: ZahlungskontoRepository;
   readonly kategorieRepo: KategorieRepository;
@@ -188,11 +191,13 @@ export async function vertragAendern(deps: VertragPflegeDeps, vertragId: string,
   if (heute !== undefined) tagPruefen(heute, "datum.ungueltig");
   const v = await vertragLesen(deps.vertragRepo, vertragId);
   await kategoriePruefen(deps.kategorieRepo, a.kategorieId);
+  if (a.inhaberId && !(await deps.personRepo.alle()).some((p) => p.id === a.inhaberId)) throw new FachlicherFehler("person.fehlt");
   const neu: Vertrag = {
     ...v,
     ...(a.name !== undefined ? { anbieter: namePruefen(a.name) } : {}),
     ...(a.kategorieId !== undefined ? { kategorieId: a.kategorieId ?? undefined } : {}),
     ...(a.ende !== undefined ? { ende: a.ende ?? undefined } : {}),
+    ...(a.inhaberId !== undefined ? { inhaberId: a.inhaberId ?? undefined } : {}),
     ...(a.kuendigung ? kuendigungAus(a.kuendigung) : {}),
     zahlung: await zahlungAus(deps, v, a, heute),
   };

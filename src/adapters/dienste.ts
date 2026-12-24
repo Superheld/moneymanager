@@ -414,7 +414,7 @@ import {
   type BuchungEingabe,
 } from "../application/buchung/buchungErfassen";
 import { umbuchungLoeschen as umbuchungLoeschenUseCase } from "../application/buchung/umbuchungErfassen";
-import { bankzeileVerwerfen as bankzeileVerwerfenUseCase } from "../application/import/bankzeileVerwerfen";
+import { belegstandSpeichern } from "../application/buchung/bankbuchung";
 import { abgleichLaden as abgleichLadenUseCase } from "../application/buchung/abgleichsicht";
 import {
   herkunftslaeufeLaden,
@@ -532,6 +532,7 @@ import {
 } from "../application/kategorien/kategorieAnlegen";
 import {
   kontoloeschungPruefen as kontoloeschungPruefenUseCase,
+  kontoLoeschen as kontoLoeschenUseCase,
   kontoVollstaendigLoeschen as kontoVollstaendigLoeschenUseCase,
   type Kontoloeschung,
 } from "../application/konten/kontoentfernen";
@@ -956,7 +957,7 @@ export function kategorieLoeschen(id: string): Promise<void> {
 }
 
 export function kontoLoeschen(id: string): Promise<void> {
-  return sqliteZahlungskontoRepository.loeschen(id);
+  return kontoLoeschenUseCase({ kontoRepo: sqliteZahlungskontoRepository, port: sqliteKontoentfernen }, id);
 }
 
 /**
@@ -982,7 +983,8 @@ export function kontoloeschung(id: string): Promise<Kontoloeschung> {
 }
 
 /**
- * Löscht das Konto samt Buchungen, Belegen und Bankverbindung — nur ein stillgelegtes.
+ * Löscht das Konto samt Buchungen, Belegen und Bankverbindung — nur ein stillgelegtes, und
+ * keines, auf dem etwas von der Bank liegt.
  *
  * Neben `kontoLoeschen`, nicht statt dessen: das eine räumt ein leeres Konto weg, das
  * andere nimmt alles mit. Ein Knopf, der je nach Lage das eine oder das andere tut, wäre
@@ -1936,7 +1938,7 @@ export function entwurfZurueckholen(id: string): Promise<void> {
 export function umsatzSpeichern(u: Umsatz): Promise<void> {
   // Ein Beleg, der zurückgeholt oder verworfen wird, kann den Empfänger seiner Buchung
   // mitnehmen — dann trifft eine Regel nicht mehr, oder eine andere.
-  return danachGezieltPflegen((m) => m.umsatzRepo.speichern(u));
+  return danachGezieltPflegen((m) => belegstandSpeichern(m.umsatzRepo, u));
 }
 
 export function umsaetzeSammelKategorisieren(
@@ -2588,9 +2590,9 @@ export function umbuchungLoesen(istId: string): Promise<void> {
   return danachGezieltPflegen((m) => umbuchungLoesenUseCase(m.ledger, istId));
 }
 
-/** Löscht oder verwirft, je nach Herkunft; `nurDiese` lässt die andere Seite einer Umbuchung stehen. */
+/** Nimmt eine Buchung weg, nie eine von der Bank; `nurDiese` lässt die andere Seite einer Umbuchung stehen. */
 export function buchungEntfernen(istId: string, nurDiese?: boolean): Promise<void> {
-  return danachGezieltPflegen((m) => buchungEntfernenUseCase({ ledger: m.ledger, umsatzRepo: m.umsatzRepo, laufRepo: sqliteImportLaufRepository }, istId, nurDiese));
+  return danachGezieltPflegen((m) => buchungEntfernenUseCase(m, istId, nurDiese));
 }
 
 export function buchungsaenderungenZuruecknehmen(istId: string): Promise<void> {
@@ -2628,7 +2630,7 @@ export function buchungBearbeiten(buchung: IstBuchung, eingabe: Parameters<typeo
 }
 
 export function buchungLoeschen(id: string) {
-  return danachGezieltPflegen((m) => buchungLoeschenUseCase(m.ledger, id));
+  return danachGezieltPflegen((m) => buchungLoeschenUseCase(m, id));
 }
 
 /** Setzt den „noch ansehen"-Marker einer Buchung oder nimmt ihn weg. */
@@ -2642,18 +2644,12 @@ export function buchungenAbhaken(istbuchungIds: readonly string[]) {
 }
 
 export function umbuchungLoeschen(transferId: string) {
-  return danachGezieltPflegen((m) => umbuchungLoeschenUseCase(m.ledger, transferId));
+  return danachGezieltPflegen((m) => umbuchungLoeschenUseCase(m, transferId));
 }
 
-/**
- * Verwirft eine Bankzeile: Buchung raus, Umsatz auf „verworfen" — der nächste Abruf holt
- * sie damit nicht zurück. Der Gegenweg zum Löschen einer Datei-Zeile.
- */
+/** Der Name, den die alte Oberfläche ruft; verworfen wird nichts mehr, eine Zeile von der Bank bleibt. */
 export function bankzeileVerwerfen(istbuchungId: string) {
-  return danachGezieltPflegen((m) => bankzeileVerwerfenUseCase(
-    { ledger: m.ledger, umsatzRepo: m.umsatzRepo },
-    istbuchungId,
-  ));
+  return buchungEntfernen(istbuchungId, true);
 }
 
 export function buchungSplitten(buchung: IstBuchung, teile: Parameters<typeof buchungSplittenUseCase>[2]) {

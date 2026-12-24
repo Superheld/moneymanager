@@ -115,7 +115,7 @@ function Doppelte({ doppelte }: { doppelte: Aufgabensicht["doppelte"] }) {
       <p className="n-leise">{t("neu.aufgaben.doppeltText")}</p>
       <Liste>
         {doppelte.paare.map((p) => (
-          <Paar key={p.zeilen.map((z) => z.id).join(" ")} p={p} onEntfernen={() => setOffen(p)} />
+          <Paar key={p.zeilen.map((z) => z.id).join(" ")} p={p} onVergleichen={() => setOffen(p)} />
         ))}
       </Liste>
       {rest > 0 && <p className="n-leise">{t("neu.aufgaben.doppeltRest", { count: rest })}</p>}
@@ -124,7 +124,7 @@ function Doppelte({ doppelte }: { doppelte: Aufgabensicht["doppelte"] }) {
   );
 }
 
-function Paar({ p, onEntfernen }: { p: DoppelteAufgabe; onEntfernen: () => void }) {
+function Paar({ p, onVergleichen }: { p: DoppelteAufgabe; onVergleichen: () => void }) {
   const { t } = useTranslation();
   const datum = useDatum();
   const name = useBuchungsname();
@@ -146,8 +146,8 @@ function Paar({ p, onEntfernen }: { p: DoppelteAufgabe; onEntfernen: () => void 
             <Knopf amOrt gesperrt={laeuft} onKlick={() => void schreiben(() => dublettenFreigeben(a.umsatzId, b.umsatzId))}>
               {t("neu.aufgaben.esSindZwei")}
             </Knopf>
-            <Knopf zweit onKlick={onEntfernen}>
-              {t("neu.aufgaben.eineEntfernen")}
+            <Knopf zweit onKlick={onVergleichen}>
+              {t("neu.aufgaben.vergleichen")}
             </Knopf>
           </Knopfreihe>
           <Klage fehler={fehler} />

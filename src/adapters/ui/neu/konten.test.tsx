@@ -110,8 +110,23 @@ describe("Ein Konto ändern", () => {
 });
 
 describe("Ein Konto loswerden", () => {
+  it("mit Buchungen von der Bank nur stilllegen und wieder aufnehmen", async () => {
+    const u = await konto("konto-tagesgeld");
+    await u.click(await screen.findByRole("button", beginnt(k("wegZeile"))));
+    const s = await blatt(k("weg", { name: "Ruecklage" }));
+    expect(await s.findByText(k("bankBleibt"))).toBeInTheDocument();
+    await u.click(s.getByRole("button", { name: k("stilllegen") }));
+    await u.click(await screen.findByRole("button", beginnt(k("wegStillZeile"))));
+    const still = await blatt(k("wegStill", { name: "Ruecklage" }));
+    expect(await still.findByText(k("bankBleibt"))).toBeInTheDocument();
+    expect(still.getByRole("button", { name: k("aufnehmen") })).toBeInTheDocument();
+    for (const x of ["loeschen", "endgueltig"]) expect(still.queryByRole("button", { name: k(x) })).toBeNull();
+  });
+
   it("stilllegen, wieder aufnehmen, und erst stillgelegt mit seinen Buchungen löschen", async () => {
     const u = await konto("konto-tagesgeld");
+    // Alles aus einer Datei: mit etwas von der Bank darauf ginge es nicht.
+    db.run("UPDATE import_lauf SET quelle = 'finanzguru' WHERE quelle = 'fints'");
     await u.click(await screen.findByRole("button", beginnt(k("wegZeile"))));
     const s = await blatt(k("weg", { name: "Ruecklage" }));
     // Mit Buchungen darauf gibt es hier kein Löschen.
