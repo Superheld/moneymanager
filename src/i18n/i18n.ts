@@ -179,7 +179,7 @@ const de = {
       fensterHalb: "Bei Tagen und Monaten braucht es beides: von und bis.",
       monate: "Bitte ganze Monate eintragen, höchstens 600.",
     },
-    buchung: { fehlt: "Diese Buchung gibt es nicht mehr.", vonDerBank: "Tag und Betrag kommen auf diesem Konto von der Bank und bleiben, wie sie sind.", bankBleibt: "Buchungen von der Bank lassen sich nicht löschen." },
+    buchung: { fehlt: "Diese Buchung gibt es nicht mehr.", vonDerBank: "Tag und Betrag kommen von der Bank und bleiben, wie sie sind.", bankBleibt: "Buchungen von der Bank lassen sich nicht löschen." },
     abgleich: {
       veraltet: "Seit der Vorschau hat sich der Bestand oder das Modell geändert. Es wurde nichts geschrieben — rechne die Vorschau neu.",
     },
@@ -190,6 +190,7 @@ const de = {
       umsatz: {
         terminal: "Diese Zeile ist inzwischen verbucht oder weggelegt.",
         nichtWeggelegt: "Diese Zeile ist nicht (mehr) weggelegt.",
+        bankBleibt: "Diese Zahlung hat auch die Bank gemeldet. Sie lässt sich nicht weglegen.",
       },
       keinJson: "Diese Datei ist kein JSON.",
       keineKonfiguration: "Das ist keine Konfigurationsdatei dieser App.",
@@ -1442,6 +1443,7 @@ const de = {
       weggelegt_other: "{{count}} weggelegt",
       zurueckholen: "Zurückholen",
       schonDa: "Schon da: am {{datum}}",
+      auchBank: "auch von der Bank gemeldet",
       vielleichtDa: "Vielleicht schon da: am {{datum}}",
       aufKonto: "auf {{konto}}",
       stand: { neu: "noch nicht verbucht", verbucht: "verbucht", duplikat: "weggelegt", verworfen: "weggelegt" },
@@ -2254,7 +2256,7 @@ const en: typeof de = {
       fensterHalb: "Days and months need both: from and to.",
       monate: "Please enter whole months, at most 600.",
     },
-    buchung: { fehlt: "That entry no longer exists.", vonDerBank: "On this account the day and amount come from the bank and stay as they are.", bankBleibt: "Transactions from the bank cannot be deleted." },
+    buchung: { fehlt: "That entry no longer exists.", vonDerBank: "The day and amount come from the bank and stay as they are.", bankBleibt: "Transactions from the bank cannot be deleted." },
     abgleich: {
       veraltet: "Your data or the model changed since the preview. Nothing was written — calculate the preview again.",
     },
@@ -2265,6 +2267,7 @@ const en: typeof de = {
       umsatz: {
         terminal: "This row has been posted or put away in the meantime.",
         nichtWeggelegt: "This row is not put away (any more).",
+        bankBleibt: "The bank reported this payment too. It cannot be put away.",
       },
       keinJson: "This file is not JSON.",
       keineKonfiguration: "This is not a configuration file from this app.",
@@ -3508,6 +3511,7 @@ const en: typeof de = {
       weggelegt_other: "{{count}} put away",
       zurueckholen: "Bring back",
       schonDa: "Already there: on {{datum}}",
+      auchBank: "reported by the bank too",
       vielleichtDa: "Possibly already there: on {{datum}}",
       aufKonto: "on {{konto}}",
       stand: { neu: "not posted yet", verbucht: "posted", duplikat: "put away", verworfen: "put away" },

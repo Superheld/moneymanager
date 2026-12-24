@@ -6,7 +6,7 @@
 
 import { FachlicherFehler, type Cent } from "../core";
 import { kategorisieren, umsaetzeVerwerfen, zurueckholen, type Umsatz } from "./import";
-import { inboxLaden, inboxzeilen, inboxauswahl, type Inboxfilter, type InboxDeps } from "./inboxsicht";
+import { gefiltert, inboxLaden, inboxzeilen, inboxauswahl, laesstSichWeglegen, type Inboxfilter, type InboxDeps } from "./inboxsicht";
 import type { KategorieRepository, ZahlungskontoRepository } from "./ports";
 import { seitePruefen, type Seitenwahl } from "./seitenwahl";
 
@@ -29,6 +29,8 @@ export interface Entwurfszeile {
   readonly kategorie?: string;
   /** Sie kann gebucht werden: sie trägt eine Kategorie oder ist eine Umbuchung. */
   readonly fertig: boolean;
+  /** Auch die Bank hat sie gemeldet; dann lässt sie sich nicht weglegen. */
+  readonly vonDerBank?: true;
   readonly verdacht?: {
     readonly sicher: boolean;
     /** Der Tag der anderen Zeile: daran findet man sie wieder. */
@@ -49,6 +51,8 @@ export interface Entwurfsseite {
   readonly offen: number;
   readonly fertig: number;
   readonly weggelegt: number;
+  /** Wie viele sich weglegen lassen: vom Gefundenen, und von allem ohne Kategorie. */
+  readonly weglegbar: { readonly treffer: number; readonly offen: number };
   /** Die Konten mit offenen Zeilen, zum Filtern. */
   readonly konten: readonly { readonly id: string; readonly name: string }[];
 }
@@ -75,6 +79,10 @@ export async function entwuerfeLaden(deps: EntwurfDeps, filter: Inboxfilter, sei
     offen: inbox.offen,
     fertig: inbox.fertig,
     weggelegt: inbox.weggelegt,
+    weglegbar: {
+      treffer: gefiltert(offene, filter).filter(laesstSichWeglegen).length,
+      offen: offene.filter((u) => !u.vorschlag && laesstSichWeglegen(u)).length,
+    },
     konten: konten.filter((k) => mitZeilen.has(k.id)).map((k) => ({ id: k.id, name: k.bezeichnung })),
     zeilen: inbox.zeilen.map(({ umsatz: u, verdacht: v }): Entwurfszeile => {
       const kategorieId = u.vorschlag?.kategorieId;
@@ -90,6 +98,7 @@ export async function entwuerfeLaden(deps: EntwurfDeps, filter: Inboxfilter, sei
         ...(kategorieId ? { kategorieId } : {}),
         ...(kategorie ? { kategorie } : {}),
         fertig: !!u.vorschlag,
+        ...(laesstSichWeglegen(u) ? {} : { vonDerBank: true as const }),
         ...(v
           ? {
               verdacht: {
@@ -137,8 +146,14 @@ export async function entwuerfeZuordnen(
   return neu;
 }
 
+/**
+ * Legt die gemeinten Zeilen weg. Was auch die Bank gemeldet hat, bleibt: genannt ist es ein Fehler,
+ * von einer Suche gefunden wird es übergangen, und die Seite nennt vorher die Zahl ohne sie.
+ */
 export async function entwuerfeWeglegen(deps: InboxDeps, auswahl: Entwurfsauswahl): Promise<number> {
-  return umsaetzeVerwerfen(deps.umsatzRepo, await entwuerfeAuswaehlen(deps, auswahl));
+  const zeilen = await entwuerfeAuswaehlen(deps, auswahl);
+  if ("ids" in auswahl && !zeilen.every(laesstSichWeglegen)) throw new FachlicherFehler("import.umsatz.bankBleibt");
+  return umsaetzeVerwerfen(deps.umsatzRepo, zeilen.filter(laesstSichWeglegen));
 }
 
 /** Holt eine weggelegte Zeile zurück; ist sie schon wieder offen, gibt es nichts zu tun. */

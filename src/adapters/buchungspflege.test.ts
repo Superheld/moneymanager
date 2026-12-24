@@ -84,6 +84,19 @@ describe("buchungAendern", () => {
     expect(await buchung(id)).toMatchObject({ betrag: davor.betrag, datum: davor.datum, notiz: "Vibora", kategorieId: "kat-steuern" });
   });
 
+  it("kam sie von der Bank, stehen Tag und Betrag auch ohne Bankzugang fest", async () => {
+    db.run("DELETE FROM bankkonto_zuordnung");
+    eingelesen("bank", "fints");
+    await expect(dienste.buchungAendern("bank", { betrag: -1 })).rejects.toMatchObject({ code: "buchung.vonDerBank" });
+    await expect(dienste.buchungAendern("bank", { datum: "2026-06-01" })).rejects.toMatchObject({ code: "buchung.vonDerBank" });
+    await dienste.buchungAendern("bank", { notiz: "Kesselmann" });
+    expect(await buchung("bank")).toMatchObject({ betrag: -4321, datum: "2026-06-08", notiz: "Kesselmann" });
+    // Aus einer Datei: sie bleibt änderbar.
+    eingelesen("datei", "datei");
+    await dienste.buchungAendern("datei", { betrag: -4000 });
+    expect((await buchung("datei")).betrag).toBe(-4000);
+  });
+
   it("ein anderes Konto zieht den Beleg mit", async () => {
     eingelesen("eine", "datei");
     await dienste.buchungAendern("eine", { kontoId: "konto-kk" });
@@ -138,6 +151,70 @@ describe("buchungUmbuchen und umbuchungLoesen", () => {
     const blatt = (await dienste.buchungsbearbeitung(a))!;
     expect(blatt.gegenkonten.map((k) => k.id)).not.toContain(online);
     expect(blatt.gegenkonten.map((k) => k.id)).not.toContain("konto-alt");
+  });
+});
+
+describe("Eine getrennte Umbuchung", () => {
+  const getrennt = async () => {
+    const { ab, zu } = await dienste.umbuchungErfassen({ vonKontoId: "konto-bar", nachKontoId: "konto-kk", datum: "2026-06-04", betrag: 1500 });
+    await dienste.umbuchungLoesen(ab.id);
+    expect(await buchung(ab.id)).toMatchObject({ charakter: "Umschichtung" });
+    return { ab: ab.id, zu: zu.id };
+  };
+  const zaehltAls = async (id: string) => (await dienste.buchungsbearbeitung(id))!.einordnung.map((e) => e.art);
+
+  it("zählt mit einer Kategorie als Ausgabe, auf jedem Weg zur Kategorie", async () => {
+    const eine = await getrennt();
+    await dienste.buchungAendern(eine.ab, { kategorieId: "kat-steuern" });
+    expect(await buchung(eine.ab)).toMatchObject({ charakter: "Aufwand", kategorieId: "kat-steuern", betrag: -1500 });
+    expect(await zaehltAls(eine.ab)).not.toContain("vorsorge");
+    // Die andere Seite hat niemand angefasst.
+    expect((await buchung(eine.zu)).charakter).toBe("Umschichtung");
+
+    const zweite = await getrennt();
+    await dienste.kategorieSetzen([zweite.ab], "kat-steuern");
+    expect((await buchung(zweite.ab)).charakter).toBe("Aufwand");
+  });
+
+  it("aufgeteilt sagt es die Richtung", async () => {
+    const { ab, zu } = await getrennt();
+    const teile = [{ kategorieId: "kat-steuern", betrag: 1000 }, { kategorieId: "kat-haushalt", betrag: 500 }];
+    await dienste.buchungAufteilen(ab, teile);
+    await dienste.buchungAufteilen(zu, teile);
+    expect((await buchung(ab)).charakter).toBe("Aufwand");
+    expect((await buchung(zu)).charakter).toBe("Ertrag");
+    expect(await zaehltAls(ab)).not.toContain("vorsorge");
+  });
+});
+
+describe("Eine Zeile aus einer Datei, die auch die Bank gemeldet hat", () => {
+  it("lässt sich nicht weglegen, einzeln nicht und nicht mit einer Suche", async () => {
+    const lauf = (vergleich: string) => wert(`SELECT id FROM import_lauf WHERE quelle ${vergleich} 'fints' LIMIT 1`);
+    const zeile = (id: string, zahlung: string, laufId: string) =>
+      db.run(
+        `INSERT INTO umsatz_roh (id, lauf_id, zahlung_id, buchungstag, betrag, waehrung, gegenpartei, verwendungszweck, roh_hash)
+         VALUES (?, ?, ?, '2026-06-08', -4321, 'EUR', 'Trentmoor', 'Probe', ?)`,
+        [id, laufId, zahlung, `h-${id}`],
+      );
+    for (const id of ["u-beide", "u-nur"]) {
+      zeile(id, id, lauf("<>"));
+      db.run("INSERT INTO umsatz_verarbeitung (umsatz_id, zahlungskonto_id, status, geaendert_am) VALUES (?, 'konto-giro', 'neu', '2026-06-09T00:00:00Z')", [id]);
+    }
+    zeile("u-abruf", "u-beide", lauf("="));
+
+    const filter = { kontoId: "alle", status: "alle", suche: "Trentmoor" } as const;
+    const seite = await dienste.entwuerfe(filter, { ab: 0, anzahl: 20 });
+    expect(seite.zeilen.find((z) => z.id === "u-beide")).toMatchObject({ vonDerBank: true });
+    expect(seite.zeilen.find((z) => z.id === "u-nur")!.vonDerBank).toBeUndefined();
+    expect(seite.treffer).toBe(2);
+    expect(seite.weglegbar.treffer).toBe(1);
+
+    await expect(dienste.entwuerfeWeglegen({ ids: ["u-beide", "u-nur"] })).rejects.toMatchObject({ code: "import.umsatz.bankBleibt" });
+    expect([status("beide"), status("nur")]).toEqual(["neu", "neu"]);
+    expect(await dienste.entwuerfeWeglegen({ filter })).toBe(1);
+    expect([status("beide"), status("nur")]).toEqual(["neu", "verworfen"]);
+    expect(await dienste.inboxRestVerwerfen(filter)).toBe(0);
+    expect(status("beide")).toBe("neu");
   });
 });
 

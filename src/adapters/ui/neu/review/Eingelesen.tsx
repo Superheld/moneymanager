@@ -97,14 +97,16 @@ export function Eingelesen() {
                 <Knopf zweit onKlick={() => setWahl({ auswahl: { filter }, betrag: s.zeilen[0]?.betrag ?? -1, verbuchen: false })}>
                   {t("neu.eingelesen.kategorieFuer", { count: s.treffer })}
                 </Knopf>
-                <Knopf zweit onKlick={() => setFragt("gefundene")}>
-                  {t("neu.eingelesen.weglegenViele", { count: s.treffer })}
-                </Knopf>
+                {s.weglegbar.treffer > 0 && (
+                  <Knopf zweit onKlick={() => setFragt("gefundene")}>
+                    {t("neu.eingelesen.weglegenViele", { count: s.weglegbar.treffer })}
+                  </Knopf>
+                )}
               </Knopfreihe>
             )}
-            {!filtert && s.offen > 0 && (
+            {!filtert && s.weglegbar.offen > 0 && (
               <Knopf zweit onKlick={() => setFragt("rest")}>
-                {t("neu.eingelesen.restWeglegen", { count: s.offen })}
+                {t("neu.eingelesen.restWeglegen", { count: s.weglegbar.offen })}
               </Knopf>
             )}
           </Aufklapper>
@@ -133,7 +135,7 @@ export function Eingelesen() {
       )}
       {fragt && (
         <Rueckfrage
-          titel={t("neu.eingelesen.weglegenTitel", { count: fragt === "rest" ? s.offen : s.treffer })}
+          titel={t("neu.eingelesen.weglegenTitel", { count: fragt === "rest" ? s.weglegbar.offen : s.weglegbar.treffer })}
           knopf={t("neu.eingelesen.weglegen")}
           onTun={() => (fragt === "rest" ? inboxRestVerwerfen(filter) : entwuerfeWeglegen({ filter }))}
           onFertig={() => setFragt(null)}
@@ -175,6 +177,7 @@ function Entwurf({ z, giltTipp, onAndere }: { z: Entwurfszeile; giltTipp: () => 
             {datum.mitJahr(z.datum)}, {z.kontoName}
           </span>
           {z.zweck && <span className="n-eigene-zeile">{z.zweck}</span>}
+          {z.vonDerBank && <span className="n-eigene-zeile">{t("neu.eingelesen.auchBank")}</span>}
           {v && (
             <span className="n-falsch n-eigene-zeile">
               {[t(v.sicher ? "neu.eingelesen.schonDa" : "neu.eingelesen.vielleichtDa", { datum: datum.mitJahr(v.datum) }), v.konto && t("neu.eingelesen.aufKonto", { konto: v.konto }), v.stand && t(`neu.eingelesen.stand.${v.stand}`)].filter(Boolean).join(", ")}
@@ -196,9 +199,11 @@ function Entwurf({ z, giltTipp, onAndere }: { z: Entwurfszeile; giltTipp: () => 
                 {t(z.fertig ? "neu.buchung.andere" : "neu.buchung.wofuer")}
               </Knopf>
             )}
-            <Knopf zweit amOrt gesperrt={laeuft} onKlick={() => tun(() => entwuerfeWeglegen({ ids: [z.id] }))}>
-              {t("neu.eingelesen.weglegen")}
-            </Knopf>
+            {!z.vonDerBank && (
+              <Knopf zweit amOrt gesperrt={laeuft} onKlick={() => tun(() => entwuerfeWeglegen({ ids: [z.id] }))}>
+                {t("neu.eingelesen.weglegen")}
+              </Knopf>
+            )}
           </Knopfreihe>
           <Klage fehler={fehler} />
         </>

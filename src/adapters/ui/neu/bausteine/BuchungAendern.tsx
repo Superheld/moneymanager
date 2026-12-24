@@ -37,7 +37,7 @@ function Eingabe({ b, kategorien, onFertig }: { b: Buchungsbearbeitung; kategori
   const [kategorieId, setKategorieId] = useState(b.kategorieId ?? null);
   const betrag = useBetrag(b.betrag);
 
-  const anDerBank = b.konten.some((k) => k.anDerBank && (k.id === kontoId || k.id === b.kontoId));
+  const anDerBank = b.vonDerBank || b.konten.some((k) => k.anDerBank && (k.id === kontoId || k.id === b.kontoId));
   // Beide Seiten einer Umbuchung tragen denselben Betrag, und jede nennt das Konto der anderen.
   const umbuchung = !!b.gegenbuchung;
   const betragFest = anDerBank || umbuchung || !!b.teile;

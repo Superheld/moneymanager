@@ -55,7 +55,7 @@ export interface Buchungsbearbeitung {
   readonly beleg?: { readonly empfaenger: string; readonly zweck: string; readonly am?: string; readonly datei?: string };
   /** Als was sie zählt und warum, je Teil einmal; dieselbe Einordnung, mit der die Übersicht rechnet. */
   readonly einordnung: readonly Buchungseinordnung[];
-  /** Dann lässt sie sich nicht löschen. */
+  /** Dann lässt sie sich nicht löschen, und Tag und Betrag stehen fest. */
   readonly vonDerBank: boolean;
   /** Nach dem Löschen steht wieder etwas im Eingang. */
   readonly zurueckInDenEingang: boolean;
