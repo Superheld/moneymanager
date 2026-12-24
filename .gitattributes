@@ -1,0 +1,4 @@
+# Zeilenenden sind überall LF, auch in einem Checkout auf Windows. Git wandelte sie dort sonst um:
+# Shell-Skripte und die Vorlagen des Servers laufen mit CRLF nicht, und die Wächter-Tests lesen die
+# Dateien so, wie sie ausgeliefert werden.
+* text=auto eol=lf
