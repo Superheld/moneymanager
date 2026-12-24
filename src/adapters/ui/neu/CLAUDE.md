@@ -102,7 +102,10 @@ Gebaut sind alle Bereiche. Was man ihnen nicht ansieht:
   weg, sobald eines gewählt ist, setzt die Auswahl (Base UI) sich auf den alten Wert zurück.
 - **Rücklagen: was fehlt, misst sich am Zurückgelegten, nicht am Stand.** Ist schon etwas
   ausgegeben, liegt der Stand darunter, die Raten enden trotzdem am Ziel. Deshalb steht das
-  Ausgegebene dabei. Der Stand ist EINE Liste, nach Arten getrennt stehen sie in den Details.
+  Ausgegebene dabei. Der Stand ist EINE Liste, nach Arten getrennt stehen sie unter „Alle“.
+- **Rücklagen, Details:** eine Säule ist der Stand am Monatsende, keine Summe des Monats; die des
+  laufenden ist „Zurückgelegt" im Stand. Die Karten zählen, was dazukam, im laufenden Jahr bis
+  heute. Was noch aussteht, gilt allen zusammen: keine Buchung sagt, für welche Rücklage sie ist.
 - **Rücklagen: ein fester Betrag und ein geändertes Ziel gelten beide ab einem Monat.** Was bis
   dahin zurückgelegt ist, bleibt; das und den Betrag ab dann sagt das Formular vor dem Speichern
   (`zielaenderungsplan`, dieselbe Rechnung wie danach), auch, was es für heute heisst, wenn ein

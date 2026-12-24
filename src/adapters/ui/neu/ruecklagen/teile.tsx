@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Ruecklagenformular, Ruecklagenposten } from "../../../../application";
+import type { Ruecklagenformular, Ruecklagenposten, Ruecklagenverlaufsmonat } from "../../../../application";
 import { useGeld } from "../../bausteine/einstellungenKontext";
 import { Wahlfeld } from "../bausteine/Formular";
 import { Betrag } from "../bausteine/Zahlen";
@@ -39,6 +39,20 @@ export function useAusgegeben(): (r: Ruecklagenposten) => string | undefined {
 }
 
 export const alsSatz = (teile: readonly (string | false | 0 | null | undefined)[]) => teile.filter(Boolean).join(", ");
+
+/** Was in einem Monat dazukam und herausging: „100,00 € dazu, 45,00 € ausgegeben". */
+export function useBewegung(): (m: Omit<Ruecklagenverlaufsmonat, "monat" | "danach">) => string {
+  const { t } = useTranslation();
+  const geld = useGeld();
+  const wort = (schluessel: string, cent: number) => t(`neu.ruecklagen.blatt.${schluessel}`, { betrag: geld.formatMitSymbol(cent) });
+  return (m) =>
+    alsSatz([
+      m.schonDa && wort("schonDa", m.schonDa),
+      wort("dazu", m.dazu),
+      m.ausgegeben > 0 ? wort("ausgegeben", m.ausgegeben) : m.ausgegeben < 0 && wort("kamZurueck", -m.ausgegeben),
+      m.abgeschlossen && wort(m.abgeschlossen > 0 ? "abgeschlossen" : "abgeschlossenMinus", Math.abs(m.abgeschlossen)),
+    ]);
+}
 
 /** Wo das Geld liegt; auf keinem Konto (leer) geht auch. */
 export function Kontofeld({ wert, konten, onAendern }: { wert: string; konten: Ruecklagenformular["konten"]; onAendern: (id: string) => void }) {

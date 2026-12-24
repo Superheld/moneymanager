@@ -15,6 +15,7 @@ import { EinstellungenDaten } from "./einstellungen/EinstellungenDaten";
 import { KontenBuchungen } from "./kontoauszug/KontenBuchungen";
 import { KontenStand } from "./kontoauszug/KontenStand";
 import { Aufgaben, AufgabenMarke } from "./review/Aufgaben";
+import { RuecklagenAlle } from "./ruecklagen/RuecklagenAlle";
 import { RuecklagenDetails } from "./ruecklagen/RuecklagenDetails";
 import { RuecklagenStand } from "./ruecklagen/RuecklagenStand";
 import { UebersichtDetails } from "./uebersicht/UebersichtDetails";
@@ -84,7 +85,7 @@ export const BEREICHE: readonly Bereichseintrag[] = [
     name: "neu.bereich.ruecklagen",
     symbol: <path d="M4 10h16v10H4zM8 10V7a4 4 0 0 1 8 0v3" />,
     platz: "fuss",
-    seiten: [{ ...STAND, Seite: RuecklagenStand }, { ...DETAILS, Seite: RuecklagenDetails }],
+    seiten: [{ ...STAND, Seite: RuecklagenStand }, { ...DETAILS, Seite: RuecklagenDetails }, { ...ALLE, Seite: RuecklagenAlle }],
   },
   {
     id: "vorsorge",

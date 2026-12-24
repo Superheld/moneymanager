@@ -152,9 +152,11 @@ export const ERLAUBT: readonly string[] = [
   "budgetannahme",
   "budgetErstellen",
   "budgetAendern",
-  // Rücklagen: Stand, je Art, eine Rücklage, was das Formular anbietet, die Geschichte, was sich
+  // Rücklagen: Stand, ein Jahr, ein Monat, je Art, eine Rücklage, was das Formular anbietet, die Geschichte, was sich
   // zuordnen lässt; die übrigen schreiben.
   "ruecklagenseite",
+  "ruecklagenjahr",
+  "ruecklagenmonat",
   "ruecklagendetails",
   "ruecklageblatt",
   "ruecklagenformular",
